@@ -1,0 +1,66 @@
+using System.Globalization;
+using Binguschat.Id.Models;
+using Binguschat.Id.Models.Responses;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Binguschat.Id.Http;
+
+public static class ApiResults
+{
+    public static ObjectResult Failure(HttpContext context, ServiceError error) =>
+        Failure(context, FromServiceError(error));
+
+    public static ObjectResult Failure(HttpContext context, ApiFailure failure)
+    {
+        ApplyHeaders(context, failure);
+        return new ObjectResult(ErrorBody(failure)) { StatusCode = failure.Status };
+    }
+
+    public static Task WriteFailureAsync(HttpContext context, ApiFailure failure)
+    {
+        ApplyHeaders(context, failure);
+        context.Response.StatusCode = failure.Status;
+
+        return context.Response.WriteAsJsonAsync(ErrorBody(failure), context.RequestAborted);
+    }
+
+    public static ErrorResponse ErrorBody(ApiFailure failure) =>
+        new(new ApiError(failure.Code, failure.Message, failure.Details ?? []));
+
+    private static void ApplyHeaders(HttpContext context, ApiFailure failure)
+    {
+        if (failure.Code == "invalid_session")
+        {
+            context.Response.Headers.WWWAuthenticate = "Bearer";
+        }
+
+        if (failure.RetryAfter is { } seconds)
+        {
+            context.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    private static ApiFailure FromServiceError(ServiceError error) => error switch
+    {
+        ServiceError.Busy => ApiFailure.Busy,
+        ServiceError.InvalidSession => new(401, "invalid_session", "A valid ID session is required"),
+        ServiceError.InvalidImage => new(400, "invalid_image", "Image is malformed or unsupported"),
+        ServiceError.UnsupportedImage => new(415, "unsupported_media_type", "Content-Type must match PNG, JPEG or WebP image data"),
+        ServiceError.ImageNotSquare => new(422, "image_not_square", "Image must be square; crop it before uploading"),
+        ServiceError.ImageTooLarge => new(422, "image_too_large", "Image must contain at most 16 megapixels"),
+        ServiceError.AnimatedImage => new(422, "animated_image", "Animated images are not supported"),
+        ServiceError.UploadTooLarge => new(413, "request_too_large", "Avatar exceeds the 5 MiB upload limit"),
+        ServiceError.InvalidCredentials => ApiFailure.InvalidCredentials,
+        ServiceError.RegistrationClosed => new(403, "registration_closed", "Registration is closed"),
+        ServiceError.InvalidInvite => new(403, "invalid_invite", "A valid invitation is required"),
+        ServiceError.RegistrationConflict => new(
+            409,
+            "registration_conflict",
+            "Registration could not be completed with these account details"),
+        ServiceError.InvalidVerificationCode => new(
+            400,
+            "invalid_verification_code",
+            "Code is invalid or has expired"),
+        _ => throw new ArgumentOutOfRangeException(nameof(error), error, "Unknown service error")
+    };
+}

@@ -1,0 +1,52 @@
+using Binguschat.Id.Database.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Binguschat.Id.Database;
+
+public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbContext(options)
+{
+    public DbSet<User> Users => Set<User>();
+    public DbSet<IdSession> IdSessions => Set<IdSession>();
+    public DbSet<Invite> Invites => Set<Invite>();
+    public DbSet<ReservedUsername> ReservedUsernames => Set<ReservedUsername>();
+    public DbSet<EmailVerification> EmailVerifications => Set<EmailVerification>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        var users = model.Entity<User>();
+
+        users.HasIndex(user => user.Username).IsUnique();
+        users.HasIndex(user => user.Email).IsUnique();
+        users.Property(user => user.Username).HasMaxLength(32);
+        users.Property(user => user.DisplayName).HasMaxLength(64);
+        users.Property(user => user.Bio).HasMaxLength(300);
+        users.Property(user => user.Version).IsConcurrencyToken();
+
+        var sessions = model.Entity<IdSession>();
+
+        sessions.HasIndex(session => session.SecretHash).IsUnique();
+        sessions.HasIndex(session => session.ExpiresAt);
+        sessions.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(session => session.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        model.Entity<Invite>()
+            .HasIndex(invite => invite.SecretHash)
+            .IsUnique();
+
+        var reservations = model.Entity<ReservedUsername>();
+
+        reservations.HasKey(reservation => reservation.Username);
+        reservations.Property(reservation => reservation.Username).HasMaxLength(32);
+
+        var verifications = model.Entity<EmailVerification>();
+
+        verifications.HasKey(verification => verification.UserId);
+        verifications.HasIndex(verification => verification.Id).IsUnique();
+        verifications.HasOne<User>()
+            .WithOne()
+            .HasForeignKey<EmailVerification>(verification => verification.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

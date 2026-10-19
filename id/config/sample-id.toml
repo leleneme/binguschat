@@ -1,0 +1,55 @@
+# Copy this file to local.toml and replace the example values.
+# Run from id/: dotnet run
+# local.toml and config/keys/ are ignored by Git.
+
+# Public canonical HTTPS origin: no trailing slash or explicit port 443.
+# This may differ from the listener address when using a TLS reverse proxy.
+issuer = "https://id.example.com"
+
+[http]
+host = "127.0.0.1"
+port = 8080
+
+[database]
+connection_string = "Host=localhost;Port=5432;Database=binguschat"
+username = "binguschat"
+password = "replace-me"
+# Optional pool settings (these are the defaults).
+max_pool_size = 10
+connection_timeout_ms = 5000
+
+[signing]
+# Paths are relative to this configuration file.
+# Signing-key loading will be implemented with admission proofs.
+private_key = "keys/id-private.pem"
+
+# Optional; registration defaults to open.
+[registration]
+mode = "open" # open, invite_only, or closed
+
+# Required; filesystem is currently the only provider.
+# Relative roots are resolved against this configuration file's directory.
+# Use "../data/blobs" for a project-local development directory.
+[blob-storage]
+provider = "filesystem"
+fs.root = "/var/lib/binguschat/blobs"
+
+# Required. Development Mailpit service (SMTP 1025, inbox http://localhost:8025).
+[smtp]
+host = "127.0.0.1"
+port = 1025
+security = "none"
+from = "no-reply@id.example.com"
+# Optional resource limits (these are the defaults).
+connection_timeout_ms = 5000
+read_timeout_ms = 10000
+write_timeout_ms = 10000
+max_concurrent_sends = 4
+
+# For a production relay, change the fields above and add credentials if needed:
+# host = "smtp.example.com"
+# port = 587
+# security = "starttls"
+# username = "replace-me"
+# password = "replace-me"
+# Use security = "tls" and port = 465 for implicit TLS.

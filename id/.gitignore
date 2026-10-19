@@ -1,0 +1,6 @@
+/bin/
+/obj/
+/config/local.toml
+/config/keys/
+
+/data/

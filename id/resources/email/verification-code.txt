@@ -1,0 +1,8 @@
+Verify your email address for {{issuer}}.
+
+Enter this code in the app:
+
+{{code}}
+
+This code expires at {{expires_at}} (UTC). Do not share it with anyone.
+If you did not request this email, you can ignore it.

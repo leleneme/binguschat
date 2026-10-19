@@ -1,0 +1,51 @@
+using System.Security.Claims;
+using Binguschat.Id.Http;
+using Binguschat.Id.Http.Authentication;
+using Binguschat.Id.Models;
+using Binguschat.Id.Models.Responses;
+using Binguschat.Id.Services.Core;
+using Binguschat.Id.Services.Domain;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Binguschat.Id.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/v1/me")]
+public sealed class MeController(AvatarService avatars) : ControllerBase
+{
+    /// <summary>Replaces your avatar with a square PNG, JPEG or WebP image.</summary>
+    /// <remarks>Send the raw image body. Maximum 5 MiB and 16 megapixels. Output is 500×500 lossless WebP with nearest-neighbour resizing.</remarks>
+    [HttpPut("avatar")]
+    [Consumes("image/png", "image/jpeg", "image/webp")]
+    [RequestSizeLimit(AvatarImageProcessor.MaxUploadBytes)]
+    [ProducesResponseType<AvatarResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status500InternalServerError)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<AvatarResponse>> UploadAvatarAsync(CancellationToken cancellationToken)
+    {
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var sessionId = Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+        var contentType = Request.ContentType?.Split(';', 2)[0].Trim().ToLowerInvariant();
+
+        if (contentType is not ("image/png" or "image/jpeg" or "image/webp"))
+        {
+            return ApiResults.Failure(HttpContext, ServiceError.UnsupportedImage);
+        }
+
+        var result = await avatars.UploadAsync(userId, sessionId, Request.Body, contentType, cancellationToken);
+
+        if (result.Error is { } error)
+        {
+            return ApiResults.Failure(HttpContext, error);
+        }
+
+        return Ok(result.Value);
+    }
+}

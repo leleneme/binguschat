@@ -1,0 +1,369 @@
+# Binguschat.Id
+
+One ASP.NET Core / .NET 10 project. PostgreSQL persistence uses EF Core and
+Npgsql, validation uses FluentValidation, SMTP uses MailKit, images use NetVips/libvips, and logging uses Serilog. Services use DI
+and `IdDbContext` directly. Expected failures return results or nullable values. Services return operation errors;
+controllers select HTTP status codes and response bodies.
+
+## Run
+
+Start PostgreSQL and Mailpit from the repository root:
+
+```sh
+just infra-up
+```
+
+Copy `config/sample-id.toml` to `config/local.toml` if you do not already have a
+local config. The Compose database is `binguschat`, username `postgres`, password
+`postgres`. The local config remains private and its database settings have been
+converted from the previous format.
+
+Startup applies EF migrations before serving HTTP. The initial migration requires
+an empty database or one already managed by these migrations. Databases created
+by the previous `EnsureCreatedAsync` setup have no migration history and need an
+explicit reset or baseline before use. The service never wipes existing data;
+connection and migration failures abort startup.
+
+From `id/`:
+
+```sh
+dotnet run
+dotnet watch run
+dotnet build
+```
+
+From the repository root: `just id-run`, `just id-watch`, `just id-build`, or
+`dotnet run --project id`. No solution, extra project, global tool, or container
+is required for the application itself. Ctrl+C stops HTTP and background work.
+
+The default config is `config/local.toml`, relative to the project when using
+`dotnet run`. To select another file, use `dotnet run -- --config /path/id.toml`.
+When running the built DLL directly, paths are relative to your working directory.
+Signing-key paths are relative to the TOML file. Signing-key loading remains a
+future admission-proof feature.
+
+The installed Arch SDK omits ASP.NET pruning metadata; the project enables
+`AllowMissingPrunePackageData` so that SDK can restore/build normally. The runtime
+and targeting packs still come from .NET. Dependencies are pinned in the project.
+
+The `id/` application only runs the server. Administrative commands are planned
+for a separate `idclt` client.
+
+## Structure
+
+- `src/Program.cs`: server startup and DI setup.
+- `src/Configuration/`: TOML options and loading through Tomlyn.
+- `src/Database/`: DbContext, shared database configuration, design-time factory and
+  database error classification.
+- `src/Database/Models/`: one file per persisted entity.
+- `src/Database/Migrations/`: EF migrations and model snapshot.
+- `src/Models/Requests/` and `src/Models/Responses/`: one file per API model.
+  Shared service result types (`ServiceError` and `Outcome`) stay in `src/Models/`.
+- Validators live alongside their request or configuration class in the same file.
+- `src/Models/InputRules.cs`: shared input rules used by validators.
+- `src/Controllers/`: one file per attribute-routed controller
+  (for example, `AuthController.cs` for `/api/v1/auth`).
+- `src/Http/`: HTTP error definitions and mapping, a FluentValidation action filter,
+  and shared API error responses using ASP.NET Core middleware.
+- `src/Services/Domain/`: registration, login, email verification and its resend worker.
+- `src/Services/Core/`: SMTP delivery, password hashing, secret generation and shared helpers.
+- `resources/`: embedded email templates.
+
+## Database
+
+`UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)` is configured once.
+Read queries need no `AsNoTracking`. New entities use `Add`; explicit updates use
+`ExecuteUpdateAsync`, `ExecuteDeleteAsync` or `Update`. No repositories or raw SQL
+queries are used. `UseSnakeCaseNamingConvention` applies to tables, columns,
+indexes and keys.
+
+Username/email/secret uniqueness is enforced by database indexes. Registration
+uses a serializable transaction for reservations, invite consumption and account
+creation. Serialization conflicts return `503 service_busy`; retry the request.
+Unique conflicts return generic `409 registration_conflict` and roll back invite
+consumption. Future username reservation mutations must also be serializable.
+
+`User.Version` is an EF concurrency token. Login and verification use conditional
+EF updates to lock the user row and recheck state inside the transaction. Future
+password changes, revocation, rename, suspension and deletion must participate
+in that same user-row concurrency protocol. Credential hashing and SMTP run
+outside transactions. Background work creates its own DI scope/DbContext.
+
+Pool size defaults to ten, with minimum idle one. `connection_timeout_ms` is
+rounded up to whole seconds for Npgsql's pool/connect timeout. Commands have a
+15-second timeout. Store all timestamps in UTC; hosts must keep accurate clocks.
+Never enable EF sensitive-data logging in deployments handling credentials.
+
+### Migrations
+
+The repository pins the EF CLI in `dotnet-tools.json`. From the repository root:
+
+```sh
+dotnet tool restore
+dotnet ef migrations add DescribeChange --project id --output-dir src/Database/Migrations --namespace Binguschat.Id.Database.Migrations
+dotnet ef database update --project id
+```
+
+Commands use the local TOML configuration by default. Pass a different file after
+`--`, for example `-- --config config/sample-id.toml` (relative to `id/`),
+or use an absolute path. The design-time factory
+loads configuration without starting HTTP, background workers, or applying
+migrations. Creating migrations does not require a running database. Review each
+generated migration before applying it. Startup also applies pending migrations.
+
+## HTTP
+
+`GET /hello` returns the sample weather JSON. API fields use snake_case.
+ASP.NET Core binds JSON bodies directly to request models. JSON requests accept
+`application/json` and `application/*+json`; Kestrel limits bodies to 64 KiB,
+including chunked input. JSON must be an object: unknown fields, duplicate keys,
+trailing JSON, wrong scalar types and nesting beyond 32 levels are rejected.
+
+Errors have this shape:
+
+```json
+{"error":{"code":"validation_failed","message":"Request validation failed","details":[{"field":"username","code":"NotNullValidator","message":"'Username' must not be empty."}]}}
+```
+
+Malformed JSON returns `400`, validation `422`, unsupported content type `415`,
+large bodies `413`, and capacity exhaustion `503`. Expected service failures use
+result values. Unexpected exceptions return a generic `500`; logs contain their
+type and the framework request ID (`X-Request-Id`), without request bodies,
+exception messages or stack traces. API responses use `no-store`; public avatar
+images use immutable caching. All responses use `nosniff`. Password/token/code record string representations are redacted.
+
+HTTP request rate limiting belongs to the reverse proxy. Configure limits there
+and restrict direct access to the service in deployments. The ID service keeps
+verification-code guess limits, resend cooldowns and bounded hashing/email work.
+
+## Blob storage
+
+```toml
+[blob-storage]
+provider = "filesystem"
+fs.root = "/var/lib/binguschat/blobs"
+```
+
+The `[blob-storage]` section is required. These are its default field values;
+only `filesystem` is accepted.
+Relative roots are resolved against the TOML file's directory; use
+`fs.root = "../data/blobs"` for a local development path. Unknown settings,
+unsupported providers, and empty or invalid paths reject configuration.
+
+`IBlobStorage` is registered as a singleton backed by `FileSystemBlobStorage`.
+Use streams to avoid buffering an entire blob in memory:
+
+```csharp
+var reference = await blobStorage.PutAsync("avatars", "ab/cd/image.webp", content, cancellationToken);
+await using var blob = await blobStorage.ReadAsync("avatars", "ab/cd/image.webp", cancellationToken);
+```
+
+This maps to `{fs.root}/avatars/ab/cd/image.webp`. `PutAsync` returns
+`fs:avatars:ab/cd/image.webp`; the user's internal `AvatarBlob` field stores this
+provider-qualified reference. It is not a public avatar URL. The provider prefix
+allows future storage migrations; only the filesystem provider exists today.
+
+Pools accept 1–64 ASCII letters, digits, underscores or hyphens. IDs are relative
+paths with `/` separators; each segment accepts ASCII letters, digits, dots,
+underscores or hyphens. Empty segments, dot segments, trailing dots, absolute
+paths, backslashes and colons are rejected. IDs are limited to 1024 characters,
+with at most 255 per segment. Invalid arguments throw; missing blobs return null.
+Other filesystem errors propagate to the caller.
+
+Writes create directories as needed and replace an existing ID by moving a
+completed temporary file in the same directory. Failed or cancelled writes clean
+up their temporary file and leave existing content intact. Concurrent writes to
+the same ID use the last successful replacement. Callers own the input stream
+and must dispose returned read streams. Reads use the caller's cancellation token
+when opening; pass a cancellation token to subsequent stream reads as well.
+
+Existing symbolic links inside storage are rejected. Keep the configured root
+and its directories writable only by trusted processes; these checks do not
+protect against a local actor changing paths concurrently. Configuration loading
+and constructing the storage service do not create directories. Upload limits, image processing, public serving and profile updates belong to
+their feature services.
+
+## Logging
+
+Serilog handles application and framework logs through the existing DI
+`ILogger<T>` instances. Console logs go to stderr. Logging starts before
+configuration loading and flushes on exit.
+
+Application logs start at Information; ASP.NET Core logs start at Warning.
+EF Core events are excluded to avoid exposing SQL or database error details.
+HTTP exception logs contain only the exception type and request ID. Request
+bodies, authorization headers, SMTP credentials, and generated secrets are not
+included in application logs. Logging is configured in `src/Program.cs`.
+
+## API documentation
+
+Start in Development to expose the generated OpenAPI document:
+
+```sh
+ASPNETCORE_ENVIRONMENT=Development dotnet run
+```
+
+`GET /openapi/v1.json` describes the current routes, request/response models,
+and response status codes. Action summaries and selected model descriptions
+come from XML comments. The document is not exposed outside Development.
+FluentValidation remains the source of request validation rules; OpenAPI does not
+automatically include every custom rule.
+
+## Registration
+
+```sh
+curl http://127.0.0.1:8080/api/v1/auth/register \
+    -H 'Content-Type: application/json' \
+    -d '{"username":"astra","password":"choose a unique long passphrase","email":"astra@example.test"}'
+```
+
+`POST /api/v1/auth/register` returns `201` with `account` (id, issuer, username,
+display_name, profile_version), `recovery_code`, `email_verification_required`
+and `verification_email_sent`. Email is required; the invitation is optional
+unless registration is invite-only. Usernames accept
+2–32 ASCII letters/digits/underscores and are stored lowercase. Display name
+initially equals the normalized username. Email is lowercase, including the local
+part; dots and plus tags are preserved. Only single ASCII mailboxes are supported.
+
+Passwords are preserved exactly and require valid Unicode and 15–1024 code points.
+Argon2id uses 64 MiB, three iterations, parallelism one,
+random salts and a shared maximum of two concurrent hash operations.
+
+Every account receives a random 256-bit recovery code shown once; only its
+SHA-256 hash is stored. Save it securely. Registration does not issue a session.
+Account creation and the hashed verification code commit together;
+SMTP submission follows. SMTP failure still returns `201` and the recovery code,
+with `verification_email_sent = false`. Keep the account and request a resend.
+Every new account starts with an unverified email and requires verification
+before guild admission. Missing or invalid email addresses return `422`.
+
+Registration defaults to `open`. Configure `[registration] mode` as `open`,
+`invite_only`, or `closed`. Supplied invites are always validated/consumed, even
+in open mode. Invites must have uses remaining, be unexpired and unrevoked.
+
+## Login
+
+```sh
+curl http://127.0.0.1:8080/api/v1/auth/login \
+    -H 'Content-Type: application/json' \
+    -d '{"login":"astra","password":"choose a unique long passphrase"}'
+```
+
+`POST /api/v1/auth/login` returns `200` with `session_id`, `token`, and UTC
+`expires_at`. Each login creates a fresh public UUID and random 256-bit opaque
+secret; only its SHA-256 hash is stored. Store the token in the native app's
+protected credential storage. The initial inactivity deadline is 30 days after
+creation; there is no separate absolute lifetime. Avatar uploads authenticate
+this session and renew its inactivity deadline after a successful update.
+`GET /me`, logout and session management remain planned.
+
+Use username or verified email. Pending accounts can log in by username. Passwords
+are not trimmed or revalidated against new-account strength rules. Unknown
+accounts, incorrect passwords, unverified email lookups and inactive accounts
+share `401 invalid_credentials`; missing accounts perform dummy Argon2id work.
+Account state, password hash, security generation and identifier eligibility are
+rechecked under the user-row lock before session creation. Login works during
+SMTP outages and when registration is closed.
+
+## Profile pictures
+
+Upload a raw image body using the token returned by login:
+
+```sh
+curl -X PUT http://127.0.0.1:8080/api/v1/me/avatar \
+    -H 'Authorization: Bearer <token>' \
+    -H 'Content-Type: image/png' \
+    --data-binary @avatar.png
+```
+
+PNG, JPEG and WebP are accepted, and the declared content type must match the
+file. Inputs must already be square, at most 5 MiB encoded and 16 megapixels.
+Animations (including APNG) are rejected. The client performs any cropping.
+
+NetVips/libvips applies EXIF orientation, converts to sRGB, and resizes to exactly
+500×500 with nearest-neighbour sampling. Output is lossless WebP, preserving the
+resized pixels without lossy compression artifacts. Metadata is stripped.
+The native runtime is bundled through `NetVips.Native`; no image-processing CLI
+is invoked. Two image operations may run at once; excess work returns
+`503 service_busy` rather than building an unbounded queue.
+
+Success returns `200` with `avatar` (an absolute public URL) and `profile_version`.
+The normalized bytes determine the SHA-256 storage ID. The internal reference
+uses `fs:avatars:<prefix>/<prefix>/<hash>.webp`. Changing the avatar increments the
+profile version; submitting the same normalized content does not. The user and
+session are rechecked under the user-row lock before committing, and successful
+uploads renew session inactivity. Unverified accounts may manage their avatar
+through username login; guild admission still requires email verification.
+
+`GET /avatars/<hash>.webp` serves the image without authentication, with an ETag
+and `Cache-Control: public, max-age=31536000, immutable`. Conditional requests
+can return `304`. Rejected uploads leave the profile unchanged. Old versions and
+orphaned blobs remain until a future retention/cleanup job; they are not deleted
+immediately on replacement. Other profile APIs remain planned.
+
+## Verification
+
+Registration sends an eight-digit code valid for ten minutes. Submit it as a
+string to preserve leading zeros:
+
+```sh
+curl http://127.0.0.1:8080/api/v1/auth/verify-email/confirm \
+    -H 'Content-Type: application/json' \
+    -d '{"email":"astra@example.test","code":"01234567"}'
+```
+
+Success returns `204`, sets `email_verified`, clears `activation_pending`, and
+consumes the code atomically. Codes are bound to the user and current address,
+stored with salted Argon2id, and never returned through the HTTP API. Five wrong
+guesses disable a code; rejected attempts commit their counters. Missing,
+expired, exhausted, wrong, superseded and used codes share the same `400` error.
+Suspended/deleted accounts cannot verify. No login session is issued here.
+
+```sh
+curl http://127.0.0.1:8080/api/v1/auth/verify-email/resend \
+    -H 'Content-Type: application/json' -d '{"email":"astra@example.test"}'
+```
+
+Resend returns generic `202` for unknown, verified, ineligible or account-limited
+addresses. A new code requires a 60-second cooldown and no more than five
+submissions per account per hour, including registration and failed submissions.
+Limits are stored in PostgreSQL. A replacement invalidates the old code and resets
+its guessing counter. Confirmation of existing codes works during SMTP outages.
+
+Resend hashes a code before acceptance, then performs lookup/submission in bounded
+background work with fresh DI scopes. At most four requests are queued/running
+combined. Overload returns `503`; SMTP must be configured. Accepted work is best
+effort across process shutdown/failure, with a five-second host shutdown budget.
+There is no durable delivery queue or automatic retry; pending state allows a
+later resend. Expired records are bounded to one per pending account.
+
+## Email
+
+`just infra-up` starts Mailpit on loopback: [inbox](http://localhost:8025), SMTP
+`127.0.0.1:1025`. It captures messages locally and its inbox is ephemeral.
+The `[smtp]` section is required and cannot be disabled. For Mailpit:
+
+```toml
+[smtp]
+host = "127.0.0.1"
+port = 1025
+security = "none"
+from = "no-reply@id.example.com"
+```
+
+For a real relay use `security = "starttls"` (required STARTTLS, default port 587)
+or `"tls"` (implicit TLS, default port 465), with both username/password when
+needed. Certificate/hostname validation uses system defaults. Plain SMTP is
+restricted to unauthenticated loopback. Connection timeout defaults to five
+seconds, read/write socket timeout to ten; a total submission budget also applies.
+`max_concurrent_sends` defaults to four. SMTP settings are always validated at
+startup, but startup does not connect to the relay. An SMTP outage does not stop
+the server, password login, or verification of an existing code.
+
+Each eligible email submission makes one delivery attempt. There are no SMTP
+retries or automatic resubmissions. If delivery fails, the account remains
+pending and the user can request a new code after the resend cooldown.
+
+Email subjects and bodies remain in `resources/email/`, embedded into the
+application. Templates use `{{issuer}}`, `{{code}}`, and `{{expires_at}}` placeholders.
+Edit them and restart/rebuild; there is no template engine or extra project.

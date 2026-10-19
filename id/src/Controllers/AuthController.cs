@@ -1,0 +1,107 @@
+using Binguschat.Id.Http;
+using Binguschat.Id.Models;
+using Binguschat.Id.Models.Requests;
+using Binguschat.Id.Models.Responses;
+using Binguschat.Id.Services.Domain;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Binguschat.Id.Controllers;
+
+[ApiController]
+[Route("api/v1/auth")]
+[ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+[ProducesResponseType<ErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
+[ProducesResponseType<ErrorResponse>(StatusCodes.Status415UnsupportedMediaType)]
+[ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+[ProducesResponseType<ErrorResponse>(StatusCodes.Status500InternalServerError)]
+[ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+public sealed class AuthController(
+    RegistrationService registration,
+    LoginService login,
+    EmailVerificationService verification,
+    VerificationResends resends) : ControllerBase
+{
+    /// <summary>Creates an account and returns its recovery code once.</summary>
+    /// <remarks>All new accounts require email verification. Registration does not create a login session.</remarks>
+    [HttpPost("register")]
+    [ServiceFilter<ValidationFilter<RegistrationRequest>>]
+    [ProducesResponseType<RegistrationResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RegistrationResponse>> RegisterAsync(
+        RegistrationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await registration.RegisterAsync(request, cancellationToken);
+
+        if (result.Error is { } error)
+        {
+            return ApiResults.Failure(HttpContext, error);
+        }
+
+        return StatusCode(StatusCodes.Status201Created, result.Value);
+    }
+
+    /// <summary>Signs in with a username or verified email and returns a new session.</summary>
+    /// <remarks>The session token is returned once and expires after 30 days of inactivity.</remarks>
+    [HttpPost("login")]
+    [ServiceFilter<ValidationFilter<LoginRequest>>]
+    [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<LoginResponse>> LoginAsync(
+        LoginRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await login.LoginAsync(request, cancellationToken);
+
+        if (result.Error is { } error)
+        {
+            return ApiResults.Failure(HttpContext, error);
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>Verifies an email address using its single-use verification code.</summary>
+    [HttpPost("verify-email/confirm")]
+    [ServiceFilter<ValidationFilter<EmailVerificationRequest>>]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ConfirmEmailAsync(
+        EmailVerificationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await verification.ConfirmAsync(request, cancellationToken);
+
+        if (result.Error is { } error)
+        {
+            return ApiResults.Failure(HttpContext, error);
+        }
+
+        return NoContent();
+    }
+
+    /// <summary>Queues another verification email for an eligible pending account.</summary>
+    /// <remarks>Acceptance does not confirm account existence or guarantee delivery.</remarks>
+    [HttpPost("verify-email/resend")]
+    [ServiceFilter<ValidationFilter<ResendVerificationRequest>>]
+    [ProducesResponseType<MessageResponse>(StatusCodes.Status202Accepted)]
+    public async Task<ActionResult<MessageResponse>> ResendVerificationAsync(ResendVerificationRequest request)
+    {
+        var prepared = await verification.PrepareAsync();
+
+        if (prepared is null)
+        {
+            return ApiResults.Failure(HttpContext, ServiceError.Busy);
+        }
+
+        var address = request.Email!.ToLowerInvariant();
+
+        if (!resends.TrySchedule(address, prepared))
+        {
+            return ApiResults.Failure(HttpContext, ServiceError.Busy);
+        }
+
+        var response = new MessageResponse("If this address needs verification, check its inbox for a code");
+        return Accepted(response);
+    }
+}

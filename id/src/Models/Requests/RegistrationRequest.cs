@@ -1,0 +1,46 @@
+using Binguschat.Id.Models;
+using FluentValidation;
+
+namespace Binguschat.Id.Models.Requests;
+
+/// <summary>Credentials and optional invitation used to create an account.</summary>
+/// <param name="Username">2–32 ASCII letters, digits, or underscores; normalized to lowercase.</param>
+/// <param name="Password">15–1024 Unicode code points; preserved without trimming.</param>
+/// <param name="Email">Required ASCII mailbox address; must be verified before guild admission.</param>
+/// <param name="Invite">Optional invitation code; required when registration is invite-only.</param>
+public sealed record RegistrationRequest(
+    string? Username,
+    string? Password,
+    string? Email,
+    string? Invite)
+{
+    public override string ToString() => "RegistrationRequest[credentials redacted]";
+}
+
+public sealed class RegistrationValidator : AbstractValidator<RegistrationRequest>
+{
+    public RegistrationValidator()
+    {
+        RuleFor(request => request.Username)
+            .Cascade(CascadeMode.Stop)
+            .NotNull()
+            .Must(value => InputRules.Username().IsMatch(value!))
+            .WithMessage("must contain 2–32 ASCII letters, digits, or underscores");
+
+        RuleFor(request => request.Password)
+            .Cascade(CascadeMode.Stop)
+            .NotNull()
+            .Must(value => InputRules.ValidUnicode(value!))
+            .WithMessage("must contain valid Unicode")
+            .Must(value => InputRules.Length(value!) is >= 15 and <= 1024)
+            .WithMessage("must contain 15–1024 Unicode code points");
+
+        RuleFor(request => request.Email)
+            .Mailbox();
+
+        RuleFor(request => request.Invite)
+            .Must(value => InputRules.Invite().IsMatch(value!))
+            .When(request => request.Invite is not null)
+            .WithMessage("must be a valid invitation code");
+    }
+}
