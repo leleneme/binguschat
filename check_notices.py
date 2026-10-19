@@ -28,38 +28,58 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 NOTICE_START = 'Copyright'
 
-def fix_definitions(paths: list[str]):
-    for p_str in paths:
-        path = Path(p_str).absolute()
-        content = path.read_text(encoding='utf-8') if path.exists() else ''
-        if content == '': return
+def fix_definitions(missing_files: list[tuple[str, str]]):
+    for path, comment in missing_files:
+        file = Path(path)
 
-        
-    pass
+        content = file.read_text(encoding='utf-8')
+        newline = '\r\n' if '\r\n' in content else '\n'
+        notice = newline.join(
+            f'{comment} {line}' if line else comment
+            for line in FULL_NOTICE.strip().splitlines()
+        )
 
-def check_all_files(extensions: list[tuple[str, str]], ignore_paths: list[str], notice_start: str, fix: bool = False):
-    """Check for Copyright notices on all project files"""
+        updated = notice + newline * 2 + content
+        file.write_text(updated)
+        print(f'FIXED: {path}')
 
+def check_all_files(
+    extensions: list[tuple[str, str]],
+    ignore_paths: list[str],
+    notice_start: str,
+    fix: bool = False
+):
+    """Check for copyright notices on all project files."""
     candidates: list[tuple[str, str]] = []
+
     for ext, comment in extensions:
         files = glob(f'**/*{ext}', recursive=True)
-        # Add (file path, single-line comment) to list of candidates
-        candidates.extend(map(lambda f: (f, comment), files))
+        candidates.extend((f, comment) for f in files)
 
-    filtered = [(candidate, comment) for candidate, comment in candidates
-                # if any of the candidates contain any ignore substring, discard it
-                if not any([ignore in candidate for ignore in ignore_paths])]
+    filtered = [
+        (path, comment)
+        for path, comment in candidates
+        if not any(
+            ignore in '/' + path.replace('\\', '/')
+            for ignore in ignore_paths
+        )
+    ]
 
-    missing_files = []
+    missing_files: list[tuple[str, str]] = []
+
     for path, comment in filtered:
-        with open(path, 'r') as f:
+        with open(path, 'r', encoding='utf-8-sig') as f:
             line = f.readline()
-            if not line.startswith(f'{comment} {notice_start}'):
-                # print(f'MISSING LICENSE NOTICE FOR: {path}')
-                missing_files.append(path)
+
+        if not line.startswith(f'{comment} {notice_start}'):
+            missing_files.append((path, comment))
+            print(f'MISSING LICENSE NOTICE: {path}')
 
     if fix:
         fix_definitions(missing_files)
+
+    print(f'\nChecked {len(filtered)} files.')
+    print(f'Missing notices: {len(missing_files)}')
 
 
 if __name__ == '__main__':
