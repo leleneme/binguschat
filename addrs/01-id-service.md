@@ -569,9 +569,11 @@ Tomlyn binds TOML to configuration classes. FluentValidation checks configuratio
 and HTTP inputs. Unknown settings and invalid fields reject configuration before
 startup. Validation errors must not expose rejected values or credentials.
 The C# project implements configuration, persistence, registration, email
-verification, login, bearer-session authentication for avatar uploads, and public
-avatar delivery. Successful uploads renew ID session inactivity. `GET /me`,
-session management and other protocol features remain planned.
+verification, login, bearer-session authentication, `GET /api/v1/me`, session
+listing/revocation, logout, logout-all, and public avatar upload/delivery. Successful
+profile reads, session listing/revocation, and uploads renew ID session inactivity.
+Logout-all requires the current password, revokes every ID session, and increments
+security generation. Other account and guild protocol features remain planned.
 
 Blob storage requires a `[blob-storage]` section with `provider = "filesystem"`
 and `fs.root = "/var/lib/binguschat/blobs"` by default. Only the filesystem

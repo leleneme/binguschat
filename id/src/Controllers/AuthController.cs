@@ -4,6 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Security.Claims;
+using Binguschat.Id.Http.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Binguschat.Id.Http;
 using Binguschat.Id.Models;
 using Binguschat.Id.Models.Requests;
@@ -25,8 +28,34 @@ public sealed class AuthController(
     RegistrationService registration,
     LoginService login,
     EmailVerificationService verification,
-    VerificationResends resends) : ControllerBase
+    VerificationResends resends,
+    SessionService sessions) : ControllerBase
 {
+    /// <summary>Revokes the current ID session.</summary>
+    [Authorize]
+    [HttpPost("logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> LogoutAsync(CancellationToken cancellationToken)
+    {
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var sessionId = Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+        var result = await sessions.RevokeAsync(userId, sessionId, sessionId, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : NoContent();
+    }
+
+    /// <summary>Checks your password and revokes all ID sessions, including this one.</summary>
+    [Authorize]
+    [HttpPost("logout-all")]
+    [ServiceFilter<ValidationFilter<LogoutAllRequest>>]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> LogoutAllAsync(LogoutAllRequest request, CancellationToken cancellationToken)
+    {
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var sessionId = Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+        var result = await sessions.LogoutAllAsync(userId, sessionId, request.Password!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : NoContent();
+    }
+
     /// <summary>Creates an account and returns its recovery code once.</summary>
     /// <remarks>All new accounts require email verification. Registration does not create a login session.</remarks>
     [HttpPost("register")]

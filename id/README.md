@@ -367,3 +367,24 @@ pending and the user can request a new code after the resend cooldown.
 Email subjects and bodies remain in `resources/email/`, embedded into the
 application. Templates use `{{issuer}}`, `{{code}}`, and `{{expires_at}}` placeholders.
 Edit them and restart/rebuild; there is no template engine or extra project.
+
+## Current account and sessions
+
+Authenticated requests use `Authorization: Bearer <token>`.
+
+- `GET /api/v1/me` returns your profile, private email/verification state,
+  current `session_id`, and renewed `expires_at`. Avatar is a public URL or null.
+- `GET /api/v1/me/sessions` returns an array of unexpired sessions with
+  `session_id`, `created_at`, `last_activity_at`, `expires_at`, and `current`.
+  Secrets and hashes are never returned.
+- `DELETE /api/v1/me/sessions/<session_id>` revokes an owned session. Returns
+  `204` for absent and foreign IDs too; revoking the current session logs you out.
+- `POST /api/v1/auth/logout` revokes the current session and returns `204`.
+- `POST /api/v1/auth/logout-all` accepts `{"password":"current password"}`,
+  revokes every ID session (including the current one), increments security
+  generation, and returns `204`. Incorrect passwords return `401`.
+
+Successful profile reads, session listing/revocation, and avatar uploads extend
+session inactivity by 30 days. Expired sessions cannot be renewed. Logout and
+revocation share the user-row lock with login and uploads. These operations do
+not immediately revoke guild sessions; guild authentication remains planned.

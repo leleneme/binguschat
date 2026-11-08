@@ -19,8 +19,38 @@ namespace Binguschat.Id.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/me")]
-public sealed class MeController(AvatarService avatars) : ControllerBase
+public sealed class MeController(AvatarService avatars, SessionService sessions) : ControllerBase
 {
+    private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Guid SessionId => Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+
+    /// <summary>Returns your profile and renews session inactivity for 30 days.</summary>
+    [HttpGet]
+    [ProducesResponseType<MeResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<MeResponse>> GetAsync(CancellationToken cancellationToken)
+    {
+        var result = await sessions.GetMeAsync(UserId, SessionId, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
+    /// <summary>Lists your unexpired sessions without exposing credentials.</summary>
+    [HttpGet("sessions")]
+    [ProducesResponseType<List<SessionResponse>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<SessionResponse>>> ListSessionsAsync(CancellationToken cancellationToken)
+    {
+        var result = await sessions.ListAsync(UserId, SessionId, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
+    /// <summary>Revokes an owned session, including the current session.</summary>
+    [HttpDelete("sessions/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RevokeSessionAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await sessions.RevokeAsync(UserId, SessionId, id, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : NoContent();
+    }
+
     /// <summary>Replaces your avatar with a square PNG, JPEG or WebP image.</summary>
     /// <remarks>Send the raw image body. Maximum 5 MiB and 16 megapixels. Output is 500×500 lossless WebP with nearest-neighbour resizing.</remarks>
     [HttpPut("avatar")]
@@ -36,8 +66,6 @@ public sealed class MeController(AvatarService avatars) : ControllerBase
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<AvatarResponse>> UploadAvatarAsync(CancellationToken cancellationToken)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var sessionId = Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
         var contentType = Request.ContentType?.Split(';', 2)[0].Trim().ToLowerInvariant();
 
         if (contentType is not ("image/png" or "image/jpeg" or "image/webp"))
@@ -45,7 +73,7 @@ public sealed class MeController(AvatarService avatars) : ControllerBase
             return ApiResults.Failure(HttpContext, ServiceError.UnsupportedImage);
         }
 
-        var result = await avatars.UploadAsync(userId, sessionId, Request.Body, contentType, cancellationToken);
+        var result = await avatars.UploadAsync(UserId, SessionId, Request.Body, contentType, cancellationToken);
 
         if (result.Error is { } error)
         {
