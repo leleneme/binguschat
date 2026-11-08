@@ -47,8 +47,8 @@ The installed Arch SDK omits ASP.NET pruning metadata; the project enables
 `AllowMissingPrunePackageData` so that SDK can restore/build normally. The runtime
 and targeting packs still come from .NET. Dependencies are pinned in the project.
 
-The `id/` application only runs the server. Administrative commands are planned
-for a separate `idclt` client.
+The same binary runs the server or a local control client through the `ctl`
+subcommand. There is no separate CLI project or executable.
 
 ## Structure
 
@@ -757,3 +757,84 @@ Disable with `enabled = false`; configuration changes require a restart.
 Validation ranges: interval 10–86400 seconds, batch 1–1000, grace 1–8760 hours.
 The grace period and a full scan cycle can delay deletion. Backups, unknown files,
 legacy temporary files and empty directories are not deleted automatically.
+
+## Local administration (`ctl`)
+
+Use the same installed binary:
+
+```sh
+binguschat-id ctl status
+binguschat-id ctl users list
+binguschat-id ctl users list --after <last-subject-id>
+binguschat-id ctl users show <subject-id>
+binguschat-id ctl users suspend <subject-id>
+binguschat-id ctl users unsuspend <subject-id>
+binguschat-id ctl sessions revoke-all <subject-id>
+binguschat-id ctl invites list
+binguschat-id ctl invites create --uses 5 --expires-in-days 7
+binguschat-id ctl invites revoke <invite-id>
+```
+
+During development: `dotnet run --project id -- ctl status`. The `ctl` path only
+starts an HTTP client, without loading signing keys, running migrations or workers,
+or accessing PostgreSQL directly. Output is JSON (or `OK` for empty responses).
+Exit codes: 0 success/help, 1 request/connection failure, 2 invalid CLI usage.
+User/invite lists contain at most 100 records; use `--after` to paginate.
+Invite codes are returned once at creation; listing never exposes codes/hashes.
+
+```toml
+[administration]
+enabled = true
+fallback_port = 9841
+# directory = "/run/binguschat-id/control"
+```
+
+By default, control files live under `$XDG_RUNTIME_DIR/binguschat-id/control`
+when that environment variable is absolute, otherwise under the current user's
+local application-data directory (`~/.local/share/binguschat-id/control` on
+standard Linux setups). The socket is `control.sock`; `endpoint` records the
+selected transport and `token` contains a random credential. The Unix directory
+has mode 0700 and token/endpoint/socket have mode 0600. Existing directory
+symlinks are rejected. Windows uses the current user's application-data directory
+and its inherited access controls; protect any custom directory accordingly.
+
+Run `ctl` as the server's OS user, or root with access to its configured control
+directory. For custom server configuration, use
+`binguschat-id ctl --config /path/id.toml status`; this loads that TOML to locate
+the control directory/port, but does not start the server. Relative custom paths
+resolve against the TOML file. The first operator needs no chat account or
+bootstrap token: the client reads the private local credential automatically.
+
+The admin listener is a separate ASP.NET Core host in the same process. It serves
+only `AdminController`; that controller is excluded from the public server's
+route table. Normal account controllers are absent from the admin listener.
+The listener prefers a Unix socket, automatically falling back to IPv4 loopback
+TCP (`127.0.0.1:<fallback_port>`) if sockets cannot be bound. It never binds the
+admin TCP listener to an external address and does not accept listener overrides
+from appsettings/environment. A second server cannot use the same control
+directory concurrently. Do not expose/proxy this listener or its credential files.
+
+Both transports require the private credential in `X-Id-Control`. TCP additionally
+checks the actual peer is loopback; forwarded-address headers are ignored. Host
+must be `localhost` with the selected port, and any Origin header must exactly
+match that localhost origin. Native `ctl` requests omit Origin. Cookies, CORS,
+redirect following, DNS resolution and HTTP proxies are not used by the client.
+Loopback/Origin checks are additional barriers, not a replacement for credentials.
+Credentials rotate on server startup and are removed on orderly shutdown;
+endpoint discovery is published only after the listener starts. Socket files left
+by a crash are replaced after acquiring the private server lock.
+
+Suspension blocks ID authentication and proof issuance, revokes ID sessions and
+pending flows/exports, and increments security generation. Unsuspension preserves
+verification state and does not resurrect sessions or credentials. Explicit
+session revocation also increments generation and clears pending credentials.
+Deleted accounts cannot be reactivated. Mutations lock the user and commit
+atomically with revocation. Local operator mutations log action and subject or
+invite ID, never credentials. Existing guild sessions remain subject to their
+own revalidation deadlines.
+
+For Docker, execute `ctl` inside the running container as the service user, e.g.
+`docker exec --user <service-user> <container> /app/binguschat-id ctl status`.
+No admin port needs publishing. Processes using different runtime directories
+must pass the same configured directory. Disable local administration explicitly
+with `enabled = false`.

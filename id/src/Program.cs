@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Id.Administration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Binguschat.Id.Configuration;
@@ -38,7 +39,7 @@ public static class Program
 
         try
         {
-            return await RunAsync(args);
+            return args is ["ctl", .. var commands] ? await ControlClient.RunAsync(commands) : await RunAsync(args);
         }
         catch (Exception error)
         {
@@ -62,7 +63,7 @@ public static class Program
 
         if (configFile is null)
         {
-            Log.Error("Usage: [--config <path>]");
+            Log.Error("Usage: [--config <path>] | ctl [--config <path>] <command>");
             return 2;
         }
 
@@ -125,6 +126,18 @@ public static class Program
             app.MapOpenApi();
         }
 
+        LocalAdministration? administration;
+        try
+        {
+            administration = await LocalAdministration.StartAsync(config);
+        }
+        catch (Exception error)
+        {
+            Log.Error("Local administration initialization failed ({Type}). Check control directory permissions, another running server, and fallback port", error.GetType().Name);
+            return 1;
+        }
+
+        await using var control = administration;
         await app.RunAsync();
         return 0;
     }
@@ -196,6 +209,7 @@ public static class Program
         builder.Services.AddOpenApi(options => options.AddOperationTransformer(ApiDocumentation.DescribeAsync));
 
         builder.Services.AddControllers()
+            .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(false)))
             .AddJsonOptions(options => ConfigureJson(options.JsonSerializerOptions))
             .ConfigureApiBehaviorOptions(options =>
             {
@@ -221,7 +235,7 @@ public static class Program
         builder.WebHost.UseUrls($"http://{host}:{config.Port}");
     }
 
-    private static void ConfigureJson(JsonSerializerOptions options)
+    internal static void ConfigureJson(JsonSerializerOptions options)
     {
         options.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
         options.PropertyNameCaseInsensitive = false;

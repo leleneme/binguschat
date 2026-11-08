@@ -849,6 +849,46 @@ legacy anonymous temporary files, backups and empty directories are not erased.
 Missing storage is empty and scanning does not create directories. A grace period
 plus a full scan cycle can delay orphan discovery.
 
+### Local operator administration
+
+Administration uses the server binary's `ctl` subcommand, with no separate project
+or executable. `[administration]` defaults to `enabled = true` and
+`fallback_port = 9841`; an optional `directory` overrides the well-known local
+control directory. Prefer `$XDG_RUNTIME_DIR/binguschat-id/control` when available,
+otherwise the current user's local application-data directory. Custom relative
+paths resolve against the TOML file. `ctl --config <path>` locates a custom server;
+ordinary ctl commands need no server config, database access or signing keys.
+
+A separate ASP.NET Core host in the same process serves only the admin controller.
+The public server excludes that controller entirely. Use a private Unix socket
+`control.sock`; automatically fall back to `127.0.0.1:<fallback_port>` if sockets
+are unsupported or unavailable. Never accept network listener overrides for the
+admin host. Protect the directory with Unix mode 0700 and socket/credential files
+with 0600; use current-user private application-data ACLs on Windows. Reject
+symlinked control directories. A process-held file lock prevents concurrent
+servers from sharing a directory and makes stale-socket replacement safe.
+
+Both transports require an independently random 256-bit control credential read
+automatically from a private file and sent in `X-Id-Control`; rotate on startup.
+Publish the selected transport after listener startup and clean files on shutdown.
+Require localhost Host/port, and reject any supplied Origin other than the exact
+localhost origin. On TCP, verify the actual peer is loopback and ignore proxy
+headers. These checks supplement credentials; local TCP alone is not operator
+authentication. The CLI never uses cookies, proxies or redirects and connects
+directly to the socket or IPv4 loopback. Deployments must not publish/proxy the
+control listener or share its private credential directory with untrusted users.
+
+Initial commands cover status, paginated public account metadata, account
+suspension/unsuspension, account-wide session revocation, and invite
+listing/creation/revocation. Mutations identify accounts by permanent subject,
+lock the user, and commit credential/session revocation atomically. Suspension
+increments security generation and clears sessions, pending flows and exports;
+unsuspension never resurrects them. Deleted accounts cannot be reactivated.
+Invite secrets appear only in creation responses. Log local mutations with action
+and target ID, never credential material. Each local operator is currently the
+service OS user/root; per-operator identities and remote administration are outside
+this implementation. No browser UI or remote admin endpoint is provided.
+
 ## 12. Review findings and accepted limits
 
 | Finding | Decision or consequence |

@@ -57,6 +57,7 @@ public static class ApiResults
         ServiceError.ExportNotFound => new(404, "export_not_found", "Export not found"),
         ServiceError.ExportNotReady => new(409, "export_not_ready", "Export is not ready for download"),
         ServiceError.GuildDestinationDenied => new(403, "guild_destination_denied", "This ID server does not permit admission to that guild"),
+        ServiceError.UserNotFound => new(404, "user_not_found", "Account not found"),
         ServiceError.Busy => ApiFailure.Busy,
         ServiceError.InvalidSession => new(401, "invalid_session", "A valid ID session is required"),
         ServiceError.InvalidImage => new(400, "invalid_image", "Image is malformed or unsupported"),

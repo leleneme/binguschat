@@ -24,6 +24,7 @@ public sealed class AppConfig : ConfigSection
     public DatabaseOptions Database { get; set; } = new();
     public SigningOptions Signing { get; set; } = new();
     public RegistrationOptions Registration { get; set; } = new();
+    public AdministrationOptions Administration { get; set; } = new();
     public RetentionOptions Retention { get; set; } = new();
 
     [TomlPropertyName("blob-scan")]
@@ -92,6 +93,9 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
         RuleFor(config => config.BlobScan)
             .SetValidator(new BlobScanOptionsValidator());
 
+        RuleFor(config => config.Administration)
+            .SetValidator(new AdministrationOptionsValidator());
+
         RuleFor(config => config.Retention)
             .SetValidator(new RetentionOptionsValidator());
 
@@ -115,6 +119,7 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             ("signing.", config.Signing),
             ("registration.", config.Registration),
             ("retention.", config.Retention),
+            ("administration.", config.Administration),
             ("blob-scan.", config.BlobScan),
             ("guild-admission.", config.GuildAdmission),
             ("smtp.", config.Smtp),
