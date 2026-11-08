@@ -150,6 +150,7 @@ public static class Program
         services.AddScoped<RegistrationService>();
         services.AddScoped<LoginService>();
         services.AddScoped<SessionService>();
+        services.AddScoped<GuildAdmissionService>();
         services.AddScoped<ProfileService>();
         services.AddScoped<PasswordService>();
         services.AddScoped<AccountService>();
@@ -163,6 +164,7 @@ public static class Program
 
         services.AddSingleton<IValidator<RegistrationRequest>, RegistrationValidator>();
         services.AddSingleton<IValidator<LoginRequest>, LoginValidator>();
+        services.AddSingleton<IValidator<GuildAdmissionRequest>, GuildAdmissionValidator>();
         services.AddSingleton<IValidator<LogoutAllRequest>, LogoutAllValidator>();
         services.AddSingleton<IValidator<UpdateProfileRequest>, UpdateProfileValidator>();
         services.AddSingleton<IValidator<ChangeUsernameRequest>, ChangeUsernameValidator>();

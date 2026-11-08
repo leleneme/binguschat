@@ -27,6 +27,34 @@ public static partial class InputRules
         .Must(EmailAddresses.IsValid)
         .WithMessage("must be a single ASCII mailbox address");
 
+    public static bool IsCanonicalOrigin(string? value)
+    {
+        if (value is null || value.Length > 512 || !value.All(char.IsAscii) ||
+            !Uri.TryCreate(value, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (uri.Scheme != "https" || uri.Host.Length == 0 || uri.Host.EndsWith('.') ||
+            uri.Port is < 1 or > 65535 || Uri.CheckHostName(uri.Host.Trim('[', ']')) == UriHostNameType.Unknown)
+        {
+            return false;
+        }
+
+        if (uri.HostNameType == UriHostNameType.Dns &&
+            (uri.Host.Length > 253 || uri.Host.Split('.').Any(label =>
+                label.Length is 0 or > 63 || !char.IsAsciiLetterOrDigit(label[0]) ||
+                !char.IsAsciiLetterOrDigit(label[^1]) ||
+                !label.All(character => char.IsAsciiLetterOrDigit(character) || character == '-'))))
+        {
+            return false;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        var port = uri.IsDefaultPort ? "" : $":{uri.Port}";
+        return value == $"https://{host}{port}";
+    }
+
     public static bool ValidUnicode(string value)
     {
         var remaining = value.AsSpan();

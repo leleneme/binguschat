@@ -549,6 +549,41 @@ Export a public PEM using:
 openssl pkey -in id/config/keys/id-private.pem -pubout -out id/config/keys/id-public.pem
 ```
 
-Discovery and key loading are implemented. Admission-proof issuance and selection
-of a compatible JOSE library remain separate work; NSec is used here for key
-import and public-key derivation, not a custom JWS implementation.
+Discovery and key loading are implemented. Admission-proof issuance uses jose-jwt with a registered Ed25519 algorithm
+adapter backed by NSec. jose-jwt handles JWS encoding; NSec handles key import
+and signing. No algorithm fallback is used.
+
+## Guild admission proofs
+
+`POST /api/v1/auth/guild-admission` requires an ID bearer session:
+
+```sh
+curl http://127.0.0.1:8080/api/v1/auth/guild-admission \
+    -H 'Authorization: Bearer <ID-session-token>' \
+    -H 'Content-Type: application/json' \
+    -d '{"guild":"https://guild.example","challenge":"<guild-provided-challenge>"}'
+```
+
+The challenge must be a canonical unpadded base64url encoding of 32 random bytes
+(43 characters), obtained from the guild. The origin must be canonical HTTPS:
+lowercase ASCII hostname, no credentials/path/query/fragment/trailing slash,
+and no explicit default port 443. No URL is fetched. Currently all valid guild
+origins are eligible; operator destination restrictions are not implemented.
+
+Returns `200` with `{"proof":"<compact-JWS>"}` and `Cache-Control: no-store`.
+Unverified/activation-pending accounts receive `403 email_verification_required`;
+invalid sessions receive `401`, and invalid input receives `422`.
+
+The protected header contains `alg: Ed25519`, the active discovery key's `kid`,
+and `typ: binguschat-guild-admission+jwt`. Claims contain `iss`, permanent UUID
+`sub`, a single string `aud`, the exact `challenge`, random `jti`, integer Unix
+`iat`/`exp` (300 seconds apart), `security_generation`, `profile_version`, and
+`profile` (`username`, `display_name`, `bio`, public `avatar` URL or null).
+No email, password material, recovery code or session identifiers are included.
+
+Issuance locks the user and rechecks account/session eligibility before signing
+and committing session renewal. Revocation prevents later issuance; already
+issued proofs remain usable through expiry. The guild must verify signature,
+issuer, audience, times and challenge, then consume the challenge atomically.
+The ID server cannot verify challenge provenance or consume it for the guild.
+Guild-side verification, admission policy and session handling remain planned.

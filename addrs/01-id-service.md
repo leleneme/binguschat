@@ -228,6 +228,27 @@ A proof is a short-lived bearer credential. A challenge prevents later replay,
 but does not prevent an attacker holding the proof from racing its first use.
 TLS, protected storage, and redacted logs remain necessary.
 
+### Implemented issuance contract
+
+Guild challenges are exactly 32 random bytes encoded as canonical unpadded
+base64url (43 characters). Request validation rejects noncanonical encoding and
+noncanonical HTTPS origins. Issuer configuration and admission inputs share the
+same origin validation. No guild URL is fetched. Currently any valid origin is
+accepted; operator destination restrictions remain planned.
+
+The ID endpoint returns `200` with `proof` and `Cache-Control: no-store`.
+Unverified or activation-pending accounts receive `403 email_verification_required`.
+Proofs use the active discovery key, random 256-bit `jti`, one string audience,
+and integer Unix times with exactly 300 seconds between `iat` and `exp`. The
+profile snapshot contains username, display name, bio and public avatar URL;
+its version is carried separately. No private account or session data is included.
+
+Issuance uses the existing user-row transaction to recheck the active account,
+session expiry and email verification, then sign and renew session inactivity.
+No proof is returned unless commit succeeds. Already-issued proofs cannot be
+recalled by ID revocation. Challenge validation/consumption, proof verification,
+and guild sessions remain guild-side responsibilities and are not implemented yet.
+
 ## 6. First connection and revalidation
 
 ```mermaid
@@ -376,8 +397,9 @@ Duplicate public keys are published once. IDs are SHA-256 JWK thumbprints per
 RFC 7638/8037, base64url encoded without padding. Only public JWK fields are
 published. Keys load once; restart to apply changes. Discovery uses the configured
 issuer and registration policy, not request headers, and returns
-`Cache-Control: public, max-age=3600`. Admission-proof issuance remains planned;
-key loading does not implement JWS signing.
+`Cache-Control: public, max-age=3600`. Admission-proof issuance is implemented using jose-jwt with a registered
+`Ed25519` algorithm adapter backed by NSec. jose-jwt handles compact JWS encoding;
+NSec handles signing. No algorithm aliases or fallbacks are used.
 
 Cache discovery for up to one hour. An unknown key ID may cause one bounded
 refresh, coalesced per issuer and rate-limited; it must not trigger a fetch for
@@ -730,8 +752,8 @@ references. This is not a scan for externally orphaned files or cached copies.
 | Profiles could be expected to update instantly everywhere | Carry versioned snapshots; refresh through client proofs |
 | EdDSA JOSE identifier was deprecated | Use fully specified Ed25519; choose a compatible .NET implementation |
 
-Before implementation, verify that the selected .NET JWS library supports
-`alg: Ed25519`, benchmark password hashing limits, and define concrete
+The selected JOSE library uses a registered NSec adapter for `alg: Ed25519`.
+Before deployment, benchmark password hashing limits and define concrete
 operator controls for emergency issuer blocking and cleanup retention. These
 are implementation gates, not additional authentication protocols.
 

@@ -41,7 +41,7 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             .Custom(ValidateKnownSettings);
 
         RuleFor(config => config.Issuer)
-            .Must(IsCanonicalIssuer)
+            .Must(InputRules.IsCanonicalOrigin)
             .WithMessage("must be a canonical HTTPS origin without a trailing slash or explicit port 443");
 
         RuleFor(config => config.Http.Host)
@@ -115,24 +115,6 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
                 context.AddFailure(prefix + key, "is not a recognized setting");
             }
         }
-    }
-
-    private static bool IsCanonicalIssuer(string value)
-    {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
-        {
-            return false;
-        }
-
-        if (uri.Scheme != "https" || uri.Host.Length == 0 || uri.Host.EndsWith('.') || uri.Port is < 1 or > 65535)
-        {
-            return false;
-        }
-
-        var host = uri.Host.ToLowerInvariant();
-        var port = uri.IsDefaultPort ? "" : $":{uri.Port}";
-
-        return value == $"https://{host}{port}";
     }
 
     private static bool ValidConnectionString(string value)

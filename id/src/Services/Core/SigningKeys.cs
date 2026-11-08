@@ -6,6 +6,9 @@
 
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using Jose;
+using Binguschat.Id.Models;
 using Binguschat.Id.Configuration;
 using Binguschat.Id.Models.Responses;
 using NSec.Cryptography;
@@ -15,6 +18,11 @@ namespace Binguschat.Id.Services.Core;
 public sealed class SigningKeys : IDisposable
 {
     private readonly Key privateKey;
+    private readonly JwtSettings jwtSettings = new JwtSettings().RegisterJws("Ed25519", new Ed25519Algorithm());
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+    };
 
     public SigningKeyResponse ActiveKey { get; }
     public IReadOnlyList<SigningKeyResponse> PublicKeys { get; }
@@ -54,6 +62,17 @@ public sealed class SigningKeys : IDisposable
             throw;
         }
     }
+
+    internal string SignAdmission(GuildAdmissionClaims claims) => JWT.Encode(
+        JsonSerializer.Serialize(claims, JsonOptions),
+        privateKey,
+        "Ed25519",
+        extraHeaders: new Dictionary<string, object>
+        {
+            ["typ"] = "binguschat-guild-admission+jwt",
+            ["kid"] = ActiveKey.Kid
+        },
+        settings: jwtSettings);
 
     private static SigningKeyResponse Describe(PublicKey key)
     {

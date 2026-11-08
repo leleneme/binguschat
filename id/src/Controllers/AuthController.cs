@@ -32,8 +32,26 @@ public sealed class AuthController(
     SessionService sessions,
     PasswordService passwords,
     PasswordResetRequests resetRequests,
-    AccountService accounts) : ControllerBase
+    AccountService accounts,
+    GuildAdmissionService admission) : ControllerBase
 {
+    /// <summary>Issues a five-minute identity proof bound to a guild origin and challenge.</summary>
+    [Authorize]
+    [HttpPost("guild-admission")]
+    [ServiceFilter<ValidationFilter<GuildAdmissionRequest>>]
+    [ProducesResponseType<GuildAdmissionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<GuildAdmissionResponse>> GuildAdmissionAsync(
+        GuildAdmissionRequest request, CancellationToken cancellationToken)
+    {
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var sessionId = Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+        var result = await admission.IssueAsync(userId, sessionId, request, cancellationToken);
+        Response.Headers.CacheControl = "no-store";
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
     /// <summary>Consumes the single-use token and activates the new email address.</summary>
     [HttpPost("email-change/confirm")]
     [ServiceFilter<ValidationFilter<ConfirmEmailChangeRequest>>]
