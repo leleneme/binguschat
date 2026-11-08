@@ -87,7 +87,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
         }, cancellationToken);
     }
 
-    private async Task<Outcome<T>> WithSessionAsync<T>(
+    internal async Task<Outcome<T>> WithSessionAsync<T>(
         Guid userId,
         Guid sessionId,
         Func<User, DateTimeOffset, Task<Outcome<T>>> action,

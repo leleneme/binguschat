@@ -573,7 +573,8 @@ verification, login, bearer-session authentication, `GET /api/v1/me`, session
 listing/revocation, logout, logout-all, and public avatar upload/delivery. Successful
 profile reads, session listing/revocation, and uploads renew ID session inactivity.
 Logout-all requires the current password, revokes every ID session, and increments
-security generation. Other account and guild protocol features remain planned.
+security generation. Display-name/bio editing and avatar removal are also implemented. Other account
+and guild protocol features remain planned.
 
 Blob storage requires a `[blob-storage]` section with `provider = "filesystem"`
 and `fs.root = "/var/lib/binguschat/blobs"` by default. Only the filesystem
@@ -593,8 +594,8 @@ processes. Feature services enforce content validation and access control.
 Persist internal avatar references as `fs:<pool>:<id>` in `users.avatar_blob`,
 for example `fs:avatars:ab/cd/image.webp`. The prefix identifies the provider for
 future migrations; it is not a public URL. The filesystem implementation is
-registered through DI. Avatar upload and delivery are implemented; other profile
-APIs and blob retention/cleanup jobs remain planned.
+registered through DI. Avatar upload, delivery, removal, and display-name/bio editing are implemented;
+username changes and blob retention/cleanup jobs remain planned.
 
 Avatar uploads use raw PNG, JPEG or WebP bodies with matching content types, a
 5 MiB encoded limit and a 16-megapixel decoded limit. Reject malformed, animated
@@ -618,6 +619,20 @@ Exports contain account data held by the ID server, not guild data. Restrict
 downloads to their owner, expire files after 24 hours, limit concurrent jobs,
 and clean up private artifacts. Mail and export workers must check account state
 before processing and avoid reviving deleted data.
+
+### Implemented profile mutation contracts
+
+`PATCH /api/v1/me` accepts optional `display_name` and `bio`. Omitted or null
+fields are unchanged. Display names require non-whitespace text and at most 64
+Unicode code points; bios allow 300. Preserve submitted text without trimming;
+an empty bio clears it. Empty patches are allowed as no-ops.
+
+Profile patches and `DELETE /api/v1/me/avatar` return `200` with `username`,
+`display_name`, `bio`, `avatar` (public URL or null), and `profile_version`.
+Increment the version once per actual change; repeated removal is a no-op.
+Both operations lock the active user, recheck and renew the session, and commit
+atomically. Removal currently clears only the database reference. Shared blobs
+and cached images remain available; unreferenced-blob cleanup is not implemented.
 
 ## 12. Review findings and accepted limits
 

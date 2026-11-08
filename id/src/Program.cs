@@ -138,12 +138,14 @@ public static class Program
         services.AddScoped<RegistrationService>();
         services.AddScoped<LoginService>();
         services.AddScoped<SessionService>();
+        services.AddScoped<ProfileService>();
         services.AddScoped<EmailVerificationService>();
         services.AddScoped<AvatarService>();
 
         services.AddSingleton<IValidator<RegistrationRequest>, RegistrationValidator>();
         services.AddSingleton<IValidator<LoginRequest>, LoginValidator>();
         services.AddSingleton<IValidator<LogoutAllRequest>, LogoutAllValidator>();
+        services.AddSingleton<IValidator<UpdateProfileRequest>, UpdateProfileValidator>();
         services.AddSingleton<IValidator<EmailVerificationRequest>, EmailVerificationValidator>();
         services.AddSingleton<IValidator<ResendVerificationRequest>, ResendVerificationValidator>();
 

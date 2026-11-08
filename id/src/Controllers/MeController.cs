@@ -8,6 +8,7 @@ using System.Security.Claims;
 using Binguschat.Id.Http;
 using Binguschat.Id.Http.Authentication;
 using Binguschat.Id.Models;
+using Binguschat.Id.Models.Requests;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Core;
 using Binguschat.Id.Services.Domain;
@@ -19,7 +20,7 @@ namespace Binguschat.Id.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/me")]
-public sealed class MeController(AvatarService avatars, SessionService sessions) : ControllerBase
+public sealed class MeController(AvatarService avatars, SessionService sessions, ProfileService profiles) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private Guid SessionId => Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
@@ -30,6 +31,27 @@ public sealed class MeController(AvatarService avatars, SessionService sessions)
     public async Task<ActionResult<MeResponse>> GetAsync(CancellationToken cancellationToken)
     {
         var result = await sessions.GetMeAsync(UserId, SessionId, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
+    /// <summary>Updates your display name and bio; omitted or null fields remain unchanged.</summary>
+    [HttpPatch]
+    [ServiceFilter<ValidationFilter<UpdateProfileRequest>>]
+    [ProducesResponseType<ProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ProfileResponse>> UpdateAsync(
+        UpdateProfileRequest request, CancellationToken cancellationToken)
+    {
+        var result = await profiles.UpdateAsync(UserId, SessionId, request, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
+    /// <summary>Removes your avatar. Repeating the request leaves the profile version unchanged.</summary>
+    [HttpDelete("avatar")]
+    [ProducesResponseType<ProfileResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ProfileResponse>> RemoveAvatarAsync(CancellationToken cancellationToken)
+    {
+        var result = await profiles.RemoveAvatarAsync(UserId, SessionId, cancellationToken);
         return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
     }
 

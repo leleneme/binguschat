@@ -299,7 +299,7 @@ through username login; guild admission still requires email verification.
 and `Cache-Control: public, max-age=31536000, immutable`. Conditional requests
 can return `304`. Rejected uploads leave the profile unchanged. Old versions and
 orphaned blobs remain until a future retention/cleanup job; they are not deleted
-immediately on replacement. Other profile APIs remain planned.
+immediately on replacement. Display-name/bio editing and avatar removal are implemented; username changes remain planned.
 
 ## Verification
 
@@ -388,3 +388,29 @@ Successful profile reads, session listing/revocation, and avatar uploads extend
 session inactivity by 30 days. Expired sessions cannot be renewed. Logout and
 revocation share the user-row lock with login and uploads. These operations do
 not immediately revoke guild sessions; guild authentication remains planned.
+
+## Profile editing
+
+`PATCH /api/v1/me` accepts `display_name` and `bio`:
+
+```sh
+curl -X PATCH http://127.0.0.1:8080/api/v1/me \
+    -H 'Authorization: Bearer <token>' \
+    -H 'Content-Type: application/json' \
+    -d '{"display_name":"Astra", "bio":"Hello!"}'
+```
+
+Omitted or null fields remain unchanged. Display names must contain non-whitespace
+text and at most 64 Unicode code points; bios allow up to 300. An empty bio clears
+it. Values are preserved without trimming. An empty patch is a successful no-op.
+Username changes are not part of this endpoint.
+
+`DELETE /api/v1/me/avatar` clears the avatar reference. Both endpoints return
+`200` with `username`, `display_name`, `bio`, `avatar` (URL or null), and
+`profile_version`. The version increments once only when public data changes.
+Successful requests renew session inactivity, including no-ops. Mutations share
+the user-row lock and session recheck used by session management.
+
+Avatar removal does not immediately erase the stored image or cached copies.
+Content-addressed files may be shared by multiple accounts; unreferenced-file
+cleanup remains planned.
