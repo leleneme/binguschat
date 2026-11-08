@@ -82,6 +82,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
                 .SetProperty(account => account.SecurityGeneration, account => account.SecurityGeneration + 1)
                 .SetProperty(account => account.UpdatedAt, now), cancellationToken);
 
+            await db.AccountTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.IdSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             return Outcome<bool>.Success(true);
         }, cancellationToken);

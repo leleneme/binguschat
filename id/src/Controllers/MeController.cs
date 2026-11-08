@@ -20,10 +20,30 @@ namespace Binguschat.Id.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/me")]
-public sealed class MeController(AvatarService avatars, SessionService sessions, ProfileService profiles) : ControllerBase
+public sealed class MeController(AvatarService avatars, SessionService sessions, ProfileService profiles, PasswordService passwords) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private Guid SessionId => Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+
+    /// <summary>Changes your password, rotates recovery code, and revokes all sessions.</summary>
+    [HttpPost("password")]
+    [ServiceFilter<ValidationFilter<ChangePasswordRequest>>]
+    [ProducesResponseType<RecoveryCodeResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RecoveryCodeResponse>> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        var result = await passwords.ChangeAsync(UserId, SessionId, request.CurrentPassword!, request.NewPassword!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
+    /// <summary>Replaces your recovery code after checking your password.</summary>
+    [HttpPost("recovery-code/regenerate")]
+    [ServiceFilter<ValidationFilter<RegenerateRecoveryCodeRequest>>]
+    [ProducesResponseType<RecoveryCodeResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RecoveryCodeResponse>> RegenerateRecoveryCodeAsync(RegenerateRecoveryCodeRequest request, CancellationToken cancellationToken)
+    {
+        var result = await passwords.RegenerateAsync(UserId, SessionId, request.Password!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
 
     /// <summary>Returns your profile and renews session inactivity for 30 days.</summary>
     [HttpGet]

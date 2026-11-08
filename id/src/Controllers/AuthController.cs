@@ -29,8 +29,44 @@ public sealed class AuthController(
     LoginService login,
     EmailVerificationService verification,
     VerificationResends resends,
-    SessionService sessions) : ControllerBase
+    SessionService sessions,
+    PasswordService passwords,
+    PasswordResetRequests resetRequests) : ControllerBase
 {
+    /// <summary>Accepts a password reset request without revealing account eligibility.</summary>
+    [HttpPost("password-reset/request")]
+    [ServiceFilter<ValidationFilter<PasswordResetRequest>>]
+    [ProducesResponseType<MessageResponse>(StatusCodes.Status202Accepted)]
+    public ActionResult<MessageResponse> RequestPasswordReset(PasswordResetRequest request)
+    {
+        if (!resetRequests.TrySchedule(request.Login!.ToLowerInvariant()))
+        {
+            return ApiResults.Failure(HttpContext, ServiceError.Busy);
+        }
+
+        return Accepted(new MessageResponse("If this account is eligible, check its verified email for a reset token"));
+    }
+
+    /// <summary>Consumes an email reset token and returns a replacement recovery code.</summary>
+    [HttpPost("password-reset/confirm")]
+    [ServiceFilter<ValidationFilter<ConfirmPasswordResetRequest>>]
+    [ProducesResponseType<RecoveryCodeResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RecoveryCodeResponse>> ConfirmPasswordResetAsync(ConfirmPasswordResetRequest request, CancellationToken cancellationToken)
+    {
+        var result = await passwords.RecoverAsync(null, request.Token!, request.NewPassword!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
+    /// <summary>Consumes a recovery code and returns its replacement; login is required afterward.</summary>
+    [HttpPost("recover")]
+    [ServiceFilter<ValidationFilter<RecoverAccountRequest>>]
+    [ProducesResponseType<RecoveryCodeResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RecoveryCodeResponse>> RecoverAsync(RecoverAccountRequest request, CancellationToken cancellationToken)
+    {
+        var result = await passwords.RecoverAsync(request.Username!, request.RecoveryCode!, request.NewPassword!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
     /// <summary>Revokes the current ID session.</summary>
     [Authorize]
     [HttpPost("logout")]

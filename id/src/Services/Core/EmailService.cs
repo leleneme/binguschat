@@ -33,6 +33,17 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
         return SendAsync(address, verificationSubject, body, cancellationToken);
     }
 
+    public Task<bool> SendPasswordResetAsync(
+        string address, string token, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        var body = Resources.Read("resources/email/password-reset.txt")
+            .Replace("{{issuer}}", config.Issuer)
+            .Replace("{{token}}", token)
+            .Replace("{{expires_at}}", expiresAt.ToString("u"));
+        var subject = Resources.Read("resources/email/password-reset.subject.txt").Trim();
+        return SendAsync(address, subject, body, cancellationToken);
+    }
+
     private async Task<bool> SendAsync(
         string address,
         string subject,

@@ -573,8 +573,8 @@ verification, login, bearer-session authentication, `GET /api/v1/me`, session
 listing/revocation, logout, logout-all, and public avatar upload/delivery. Successful
 profile reads, session listing/revocation, and uploads renew ID session inactivity.
 Logout-all requires the current password, revokes every ID session, and increments
-security generation. Display-name/bio editing and avatar removal are also implemented. Other account
-and guild protocol features remain planned.
+security generation. Display-name/bio editing and avatar removal are also implemented. Password changes, email resets, recovery-code recovery and regeneration are
+implemented. Other account and guild protocol features remain planned.
 
 Blob storage requires a `[blob-storage]` section with `provider = "filesystem"`
 and `fs.root = "/var/lib/binguschat/blobs"` by default. Only the filesystem
@@ -619,6 +619,22 @@ Exports contain account data held by the ID server, not guild data. Restrict
 downloads to their owner, expire files after 24 hours, limit concurrent jobs,
 and clean up private artifacts. Mail and export workers must check account state
 before processing and avoid reviving deleted data.
+
+### Implemented password and recovery contracts
+
+Password changes, email reset confirmation, and recovery-code recovery return
+`200` with a replacement `recovery_code`, revoke all ID sessions, invalidate
+pending reset tokens, and increment security generation. The client must log in
+again. Password changes also rotate the recovery code. Regeneration requires the
+current password and ID session, returns a new code, and preserves sessions.
+Invalid recovery credentials return `400 invalid_recovery_credential`.
+
+`account_tokens` currently stores one outstanding password-reset token per user,
+with its hash, security generation, and one-hour expiry. Requests replace the
+previous token. Reset requests use the same generic `202` for all eligibility
+outcomes and bounded background work (four queued/running requests total), with
+one SMTP attempt and no automatic retries. HTTP abuse limits remain the reverse
+proxy's responsibility. Email changes and their pending tokens are not implemented.
 
 ### Implemented profile mutation contracts
 

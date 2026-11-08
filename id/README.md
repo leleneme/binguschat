@@ -414,3 +414,35 @@ the user-row lock and session recheck used by session management.
 Avatar removal does not immediately erase the stored image or cached copies.
 Content-addressed files may be shared by multiple accounts; unreferenced-file
 cleanup remains planned.
+
+## Passwords and recovery
+
+| Endpoint | Body | Result |
+| --- | --- | --- |
+| `POST /api/v1/me/password` | `current_password`, `new_password` | `200` with replacement `recovery_code` |
+| `POST /api/v1/me/recovery-code/regenerate` | `password` | `200` with replacement `recovery_code` |
+| `POST /api/v1/auth/password-reset/request` | `login` (username or email) | Generic `202` |
+| `POST /api/v1/auth/password-reset/confirm` | `token`, `new_password` | `200` with replacement `recovery_code` |
+| `POST /api/v1/auth/recover` | `username`, `recovery_code`, `new_password` | `200` with replacement `recovery_code` |
+
+The `/me` endpoints require a bearer session. New passwords use the registration
+rules (15–1024 Unicode code points). Password changes and recovery atomically
+replace the password and recovery code, increment security generation, revoke
+all ID sessions, and invalidate outstanding password-reset tokens. Log in again
+after success. Recovery-code regeneration alone preserves sessions and password.
+Save replacement recovery codes immediately; they are returned once.
+
+Email resets require an active account with a verified email. Requests perform
+lookup and a single SMTP submission in bounded background work, keeping account
+eligibility out of the accepted response. Reset tokens contain 256 random bits,
+are hashed in PostgreSQL, expire after one hour, and are consumed atomically.
+A new request replaces the previous token. The email contains a token for native
+app entry, with no redirect or browser flow. Templates live in `resources/email/`.
+Worker capacity exhaustion returns `503`; acceptance does not guarantee delivery.
+No automatic SMTP retries are performed. Configure reset-request abuse limits
+at the reverse proxy alongside other authentication limits.
+
+Recovery codes also work for accounts awaiting email verification; recovery does
+not verify email. Invalid, expired, or consumed recovery credentials return
+`400 invalid_recovery_credential`. Logout-all also invalidates pending reset tokens.
+Guild sessions are not immediately revoked by these ID operations.

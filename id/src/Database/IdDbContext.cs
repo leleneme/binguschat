@@ -17,8 +17,15 @@ public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbConte
     public DbSet<ReservedUsername> ReservedUsernames => Set<ReservedUsername>();
     public DbSet<EmailVerification> EmailVerifications => Set<EmailVerification>();
 
+    public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
+        var tokens = model.Entity<AccountToken>();
+        tokens.HasKey(token => token.UserId);
+        tokens.HasIndex(token => token.SecretHash).IsUnique();
+        tokens.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
+
         var users = model.Entity<User>();
 
         users.HasIndex(user => user.Username).IsUnique();

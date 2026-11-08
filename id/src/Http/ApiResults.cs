@@ -48,6 +48,7 @@ public static class ApiResults
 
     private static ApiFailure FromServiceError(ServiceError error) => error switch
     {
+        ServiceError.InvalidRecoveryCredential => new(400, "invalid_recovery_credential", "Recovery credential is invalid or expired"),
         ServiceError.Busy => ApiFailure.Busy,
         ServiceError.InvalidSession => new(401, "invalid_session", "A valid ID session is required"),
         ServiceError.InvalidImage => new(400, "invalid_image", "Image is malformed or unsupported"),
