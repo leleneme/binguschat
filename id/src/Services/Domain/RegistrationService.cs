@@ -20,7 +20,8 @@ public sealed class RegistrationService(
     IdDbContext db,
     AppConfig config,
     PasswordHasher passwords,
-    EmailVerificationService verifications)
+    EmailVerificationService verifications,
+    UsernameReservations reservations)
 {
     public async Task<Outcome<RegistrationResponse>> RegisterAsync(
         RegistrationRequest request,
@@ -112,8 +113,7 @@ public sealed class RegistrationService(
 
     private async Task<bool> IsAccountUnavailableAsync(User account, CancellationToken cancellationToken)
     {
-        bool reserved = await db.ReservedUsernames
-            .AnyAsync(reservation => reservation.Username == account.Username, cancellationToken);
+        bool reserved = await reservations.IsReservedAsync(account.Username!, DateTimeOffset.UtcNow, cancellationToken);
 
         if (reserved)
         {

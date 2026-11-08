@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Data;
+using Binguschat.Id.Services.Core;
 using Binguschat.Id.Configuration;
 using Binguschat.Id.Database;
 using Binguschat.Id.Database.Models;
@@ -14,8 +16,61 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Id.Services.Domain;
 
-public sealed class ProfileService(IdDbContext db, AppConfig config, SessionService sessions, BlobMaintenance maintenance)
+public sealed class ProfileService(IdDbContext db, AppConfig config, SessionService sessions, BlobMaintenance maintenance, PasswordHasher passwords, UsernameReservations reservations)
 {
+    public async Task<Outcome<ProfileResponse>> ChangeUsernameAsync(
+        Guid userId, Guid sessionId, string username, string password, CancellationToken cancellationToken)
+    {
+        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
+
+        if (valid is null)
+        {
+            return Outcome<ProfileResponse>.Fail(ServiceError.Busy);
+        }
+
+        if (valid != true || candidate is null)
+        {
+            return Outcome<ProfileResponse>.Fail(ServiceError.InvalidCredentials);
+        }
+
+        username = username.ToLowerInvariant();
+        return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
+        {
+            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
+            {
+                return Outcome<ProfileResponse>.Fail(ServiceError.InvalidCredentials);
+            }
+
+            if (user.Username == username)
+            {
+                return Outcome<ProfileResponse>.Success(ToResponse(user));
+            }
+
+            if (user.UsernameChangedAt is { } changedAt && changedAt.AddDays(30) > now)
+            {
+                return Outcome<ProfileResponse>.Fail(ServiceError.UsernameCooldown);
+            }
+
+            if (await reservations.IsReservedAsync(username, now, cancellationToken) ||
+                await db.Users.AnyAsync(account => account.Username == username, cancellationToken))
+            {
+                return Outcome<ProfileResponse>.Fail(ServiceError.UsernameConflict);
+            }
+
+            await reservations.ReserveAsync(user.Username!, now, cancellationToken);
+            await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
+                .SetProperty(account => account.Username, username)
+                .SetProperty(account => account.UsernameChangedAt, now)
+                .SetProperty(account => account.UpdatedAt, now)
+                .SetProperty(account => account.ProfileVersion, account => account.ProfileVersion + 1), cancellationToken);
+
+            user.Username = username;
+            user.ProfileVersion++;
+            return Outcome<ProfileResponse>.Success(ToResponse(user));
+        }, cancellationToken, IsolationLevel.Serializable);
+    }
+
     public Task<Outcome<ProfileResponse>> UpdateAsync(
         Guid userId, Guid sessionId, UpdateProfileRequest request, CancellationToken cancellationToken) =>
         sessions.WithSessionAsync(userId, sessionId, async (user, now) =>

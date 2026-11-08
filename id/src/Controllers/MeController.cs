@@ -25,6 +25,20 @@ public sealed class MeController(AvatarService avatars, SessionService sessions,
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private Guid SessionId => Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
 
+    /// <summary>Changes your username with password confirmation and a 30-day cooldown.</summary>
+    [HttpPatch("username")]
+    [ServiceFilter<ValidationFilter<ChangeUsernameRequest>>]
+    [ProducesResponseType<ProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ProfileResponse>> ChangeUsernameAsync(
+        ChangeUsernameRequest request, CancellationToken cancellationToken)
+    {
+        var result = await profiles.ChangeUsernameAsync(UserId, SessionId, request.Username!, request.Password!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
     /// <summary>Starts verification of a new email while keeping your current address active.</summary>
     [HttpPost("email-change")]
     [ServiceFilter<ValidationFilter<ChangeEmailRequest>>]

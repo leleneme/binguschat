@@ -81,7 +81,7 @@ Username/email/secret uniqueness is enforced by database indexes. Registration
 uses a serializable transaction for reservations, invite consumption and account
 creation. Serialization conflicts return `503 service_busy`; retry the request.
 Unique conflicts return generic `409 registration_conflict` and roll back invite
-consumption. Future username reservation mutations must also be serializable.
+consumption. Username reservation mutations also use serializable transactions.
 
 `User.Version` is an EF concurrency token. Login and verification use conditional
 EF updates to lock the user row and recheck state inside the transaction. Future
@@ -299,7 +299,7 @@ through username login; guild admission still requires email verification.
 and `Cache-Control: public, max-age=31536000, immutable`. Conditional requests
 can return `304`. Rejected uploads leave the profile unchanged. Old versions and
 orphaned blobs remain until a future retention/cleanup job; they are not deleted
-immediately on replacement. Display-name/bio editing and avatar removal are implemented; username changes remain planned.
+immediately on replacement. Display-name/bio editing and avatar removal are implemented; username changes are implemented.
 
 ## Verification
 
@@ -478,3 +478,28 @@ scanned. Exports remain unimplemented.
 Mail eligibility is rechecked before submission. Mail already in flight or
 accepted by SMTP cannot be recalled. Deletion does not remove guild data,
 backups or operator logs, or immediately terminate existing guild sessions.
+
+## Username changes
+
+`PATCH /api/v1/me/username` requires a bearer session and JSON body:
+
+```json
+{"username":"new_name","password":"current password"}
+```
+
+Returns `200` with the public profile. The username uses the same validation and
+lowercase normalization as registration. The first rename is available immediately;
+subsequent renames require 30 days. Submitting the current normalized name is a
+successful no-op, including during cooldown. Actual renames increment the profile
+version once, preserve the display name and account ID, and keep sessions valid.
+Successful requests renew session inactivity.
+
+Unavailable names return `409 username_conflict`; cooldown returns
+`409 username_cooldown`. Reservation and account changes commit together under
+serializable isolation. Concurrent conflicts can return retryable `503 service_busy`.
+
+Both rename and deletion reserve the previous username for three calendar months
+from the UTC reservation timestamp. Expired names may be reused by registration
+or rename, without reassigning the former account's subject. Expired reservation
+rows are removed lazily when the name is reclaimed. Existing rows follow the same
+policy; no schema migration is needed.

@@ -35,9 +35,12 @@ providers in this protocol.
 
 Usernames contain 2–32 lowercase ASCII characters from `[a-z0-9_]`. Normalize
 before uniqueness checks. A username change has a 30-day cooldown. Reserve
-previous usernames on rename and deletion to reduce handle impersonation.
-Reservations do not contain a subject reference; they still contain potentially
-identifying text and require an operator retention policy.
+previous usernames for three calendar months after rename or account deletion
+to reduce handle impersonation. Expiry is `reserved_at + 3 months` in UTC;
+after expiry the name may be registered or claimed by a rename. Account subjects
+are never reassigned, even when a username is reused. Reservations contain no
+subject reference. Expired rows are removed when that name is reclaimed; they
+may remain physically stored until then or until operator cleanup.
 
 Public profile fields are `username`, `display_name` (up to 64 characters),
 `bio` (up to 300 characters), `avatar`, and a monotonic `profile_version`.
@@ -528,7 +531,7 @@ serialization conflicts return a retryable service-busy result.
 `User.Version` is an EF concurrency token. Conditional EF updates lock the user
 row before session creation or verification changes. Future credential changes,
 revocation, rename, suspension and deletion must follow that user-row protocol;
-future username reservation changes must also use serializable transactions.
+username reservation changes also use serializable transactions.
 Cryptographic work and SMTP run outside transactions. Background requests create
 fresh DI scopes and DbContexts. Entity reads are untracked; writes explicitly
 add, update, or execute conditional updates/deletes.
@@ -595,7 +598,7 @@ Persist internal avatar references as `fs:<pool>:<id>` in `users.avatar_blob`,
 for example `fs:avatars:ab/cd/image.webp`. The prefix identifies the provider for
 future migrations; it is not a public URL. The filesystem implementation is
 registered through DI. Avatar upload, delivery, removal, and display-name/bio editing are implemented;
-username changes remain planned; reference removal schedules retryable blob cleanup.
+username changes are implemented; reference removal schedules retryable blob cleanup.
 
 Avatar uploads use raw PNG, JPEG or WebP bodies with matching content types, a
 5 MiB encoded limit and a 16-megapixel decoded limit. Reject malformed, animated
@@ -636,6 +639,24 @@ outcomes and bounded background work (four queued/running requests total), with
 one SMTP attempt and no automatic retries. HTTP abuse limits remain the reverse
 proxy's responsibility. Email changes use separate single-use credentials in `email_changes`. Password
 changes, recovery and logout-all invalidate these credentials.
+
+### Implemented username changes
+
+`PATCH /api/v1/me/username` accepts `username` and the current `password`, with
+an ID bearer session. Normalize usernames to lowercase and apply registration's
+2–32 ASCII letter/digit/underscore rules. Verify the password outside the
+transaction, then lock the active user and recheck credentials and session.
+Enforce a 30-day cooldown between actual renames; the first rename has no wait.
+Submitting the current normalized username is a successful no-op after password
+confirmation, even during cooldown.
+
+Use a serializable transaction for availability checks, expired-reservation
+reclamation, old-name reservation, and the rename. Increment `profile_version`
+once for an actual rename; preserve display name, subject, and existing sessions.
+Return `200` with the public profile. Unavailable names return
+`409 username_conflict`; cooldown returns `409 username_cooldown`. Successful
+requests renew session inactivity. Renamed and deleted names share the same
+three-calendar-month reservation policy, including existing reservation rows.
 
 ### Implemented profile mutation contracts
 

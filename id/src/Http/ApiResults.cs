@@ -51,6 +51,8 @@ public static class ApiResults
         ServiceError.InvalidRecoveryCredential => new(400, "invalid_recovery_credential", "Recovery credential is invalid or expired"),
         ServiceError.EmailConflict => new(409, "email_conflict", "Email change could not be completed with these account details"),
         ServiceError.InvalidEmailChange => new(400, "invalid_email_change", "Email change token is invalid or expired"),
+        ServiceError.UsernameConflict => new(409, "username_conflict", "Username is unavailable"),
+        ServiceError.UsernameCooldown => new(409, "username_cooldown", "Username can only be changed once every 30 days"),
         ServiceError.Busy => ApiFailure.Busy,
         ServiceError.InvalidSession => new(401, "invalid_session", "A valid ID session is required"),
         ServiceError.InvalidImage => new(400, "invalid_image", "Image is malformed or unsupported"),

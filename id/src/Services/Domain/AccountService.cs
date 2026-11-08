@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Id.Services.Domain;
 
 public sealed class AccountService(
-    IdDbContext db, PasswordHasher passwords, SessionService sessions, EmailService email, BlobMaintenance maintenance)
+    IdDbContext db, PasswordHasher passwords, SessionService sessions, EmailService email, BlobMaintenance maintenance, UsernameReservations reservations)
 {
     public async Task<Outcome<EmailChangeResponse>> ChangeEmailAsync(
         Guid userId, Guid sessionId, string address, string password, CancellationToken cancellationToken)
@@ -168,8 +168,7 @@ public sealed class AccountService(
             }
 
             await maintenance.ScheduleAsync(user.AvatarBlob, cancellationToken);
-            db.ReservedUsernames.Add(new ReservedUsername { Username = user.Username!, ReservedAt = now });
-            await db.SaveChangesAsync(cancellationToken);
+            await reservations.ReserveAsync(user.Username!, now, cancellationToken);
             await db.IdSessions.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.AccountTokens.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.EmailChanges.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
