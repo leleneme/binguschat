@@ -236,9 +236,16 @@ public sealed class DataExportService(
     public async Task CleanupAsync(CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
-        await db.DataExports.Where(item => item.ExpiresAt <= now ||
-            !db.Users.Any(user => user.Id == item.UserId && user.State == "active")).ExecuteDeleteAsync(cancellationToken);
-        await db.DataExports.Where(item => item.Status == "processing" && item.LeaseExpiresAt <= now && item.Attempts >= MaxAttempts)
+        var expired = db.DataExports.Where(item => item.ExpiresAt <= now ||
+            !db.Users.Any(user => user.Id == item.UserId && user.State == "active"));
+        var expiredIds = await expired.OrderBy(item => item.ExpiresAt).ThenBy(item => item.Id)
+            .Select(item => item.Id).Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
+        await expired.Where(item => expiredIds.Contains(item.Id)).ExecuteDeleteAsync(cancellationToken);
+
+        var exhausted = db.DataExports.Where(item => item.Status == "processing" && item.LeaseExpiresAt <= now && item.Attempts >= MaxAttempts);
+        var exhaustedIds = await exhausted.OrderBy(item => item.LeaseExpiresAt).ThenBy(item => item.Id)
+            .Select(item => item.Id).Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
+        await exhausted.Where(item => exhaustedIds.Contains(item.Id))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Status, "failed")
                 .SetProperty(item => item.LeaseId, (Guid?)null)

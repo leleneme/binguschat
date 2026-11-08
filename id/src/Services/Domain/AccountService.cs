@@ -167,30 +167,37 @@ public sealed class AccountService(
                 return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
             }
 
-            await maintenance.ScheduleAsync(user.AvatarBlob, cancellationToken);
-            await reservations.ReserveAsync(user.Username!, now, cancellationToken);
-            await db.DataExports.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-            await db.IdSessions.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-            await db.AccountTokens.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-            await db.EmailChanges.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-            await db.EmailVerifications.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-            await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
-                .SetProperty(account => account.State, "deleted")
-                .SetProperty(account => account.Username, (string?)null)
-                .SetProperty(account => account.DisplayName, (string?)null)
-                .SetProperty(account => account.Bio, "")
-                .SetProperty(account => account.AvatarBlob, (string?)null)
-                .SetProperty(account => account.Email, (string?)null)
-                .SetProperty(account => account.PasswordHash, (string?)null)
-                .SetProperty(account => account.RecoveryCodeHash, (byte[]?)null)
-                .SetProperty(account => account.EmailVerified, false)
-                .SetProperty(account => account.ActivationPending, false)
-                .SetProperty(account => account.UsernameChangedAt, (DateTimeOffset?)null)
-                .SetProperty(account => account.DeletedAt, now)
-                .SetProperty(account => account.UpdatedAt, now)
-                .SetProperty(account => account.SecurityGeneration, account => account.SecurityGeneration + 1)
-                .SetProperty(account => account.ProfileVersion, account => account.ProfileVersion + 1), cancellationToken);
+            await DeleteLockedAsync(user, now, cancellationToken);
             return Outcome<bool>.Success(true);
         }, cancellationToken, IsolationLevel.Serializable);
+    }
+
+    // Caller must hold the user row lock inside a serializable transaction.
+    internal async Task DeleteLockedAsync(User user, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var userId = user.Id;
+        await maintenance.ScheduleAsync(user.AvatarBlob, cancellationToken);
+        await reservations.ReserveAsync(user.Username!, now, cancellationToken);
+        await db.DataExports.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.IdSessions.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.AccountTokens.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.EmailChanges.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.EmailVerifications.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
+            .SetProperty(account => account.State, "deleted")
+            .SetProperty(account => account.Username, (string?)null)
+            .SetProperty(account => account.DisplayName, (string?)null)
+            .SetProperty(account => account.Bio, "")
+            .SetProperty(account => account.AvatarBlob, (string?)null)
+            .SetProperty(account => account.Email, (string?)null)
+            .SetProperty(account => account.PasswordHash, (string?)null)
+            .SetProperty(account => account.RecoveryCodeHash, (byte[]?)null)
+            .SetProperty(account => account.EmailVerified, false)
+            .SetProperty(account => account.ActivationPending, false)
+            .SetProperty(account => account.UsernameChangedAt, (DateTimeOffset?)null)
+            .SetProperty(account => account.DeletedAt, now)
+            .SetProperty(account => account.UpdatedAt, now)
+            .SetProperty(account => account.SecurityGeneration, account => account.SecurityGeneration + 1)
+            .SetProperty(account => account.ProfileVersion, account => account.ProfileVersion + 1), cancellationToken);
     }
 }

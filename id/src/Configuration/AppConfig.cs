@@ -24,6 +24,7 @@ public sealed class AppConfig : ConfigSection
     public DatabaseOptions Database { get; set; } = new();
     public SigningOptions Signing { get; set; } = new();
     public RegistrationOptions Registration { get; set; } = new();
+    public RetentionOptions Retention { get; set; } = new();
 
     [TomlPropertyName("guild-admission")]
     public GuildAdmissionOptions GuildAdmission { get; set; } = new();
@@ -85,6 +86,9 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             .Must(mode => mode is "open" or "invite_only" or "closed")
             .WithMessage("must be open, invite_only, or closed");
 
+        RuleFor(config => config.Retention)
+            .SetValidator(new RetentionOptionsValidator());
+
         RuleFor(config => config.GuildAdmission)
             .SetValidator(new GuildAdmissionOptionsValidator());
 
@@ -104,6 +108,7 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             ("database.", config.Database),
             ("signing.", config.Signing),
             ("registration.", config.Registration),
+            ("retention.", config.Retention),
             ("guild-admission.", config.GuildAdmission),
             ("smtp.", config.Smtp),
             ("blob-storage.", config.BlobStorage),

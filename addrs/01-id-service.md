@@ -39,8 +39,8 @@ previous usernames for three calendar months after rename or account deletion
 to reduce handle impersonation. Expiry is `reserved_at + 3 months` in UTC;
 after expiry the name may be registered or claimed by a rename. Account subjects
 are never reassigned, even when a username is reused. Reservations contain no
-subject reference. Expired rows are removed when that name is reclaimed; they
-may remain physically stored until then or until operator cleanup.
+subject reference. Expired rows are removed by periodic retention cleanup or when that name
+is reclaimed; availability does not depend on cleanup having run.
 
 Public profile fields are `username`, `display_name` (up to 64 characters),
 `bio` (up to 300 characters), `avatar`, and a monotonic `profile_version`.
@@ -780,6 +780,41 @@ Already-started downloads cannot be recalled. Limit exports to 10,000 sessions
 and 8 MiB of JSON; fail oversized jobs instead of silently omitting data.
 Instances must share the configured avatar storage. PostgreSQL retention and
 backups remain subject to operator policies; row deletion cannot erase backups.
+
+### Implemented retention workers
+
+`[retention]` declares `enabled = true`, `interval_seconds = 300`,
+`batch_size = 100`, and `abandoned_unverified_days = 30`. Existing configurations
+inherit these defaults; samples declare them explicitly. Validate interval
+10–86400 seconds, batch size 1–1000, and abandoned age 1–3650 days.
+
+The general worker runs at startup and after each configured delay. In bounded
+batches it removes expired ID sessions, reset tokens and pending email changes;
+expired/revoked/exhausted invitations; verification records only after code expiry,
+resend cooldown and hourly send-budget expiry; and username reservations after
+three calendar months. This preserves verification abuse limits during cleanup.
+
+An abandoned account must be active, unverified and activation-pending, with both
+creation and last update older than the configured age, and no unexpired ID
+session or verification code. Delete through the same user-row locking and serializable transaction
+as normal deletion, rechecking eligibility before mutation. Remove credentials,
+profile fields, pending flows and exports, reserve the username, schedule avatar
+cleanup, and retain the subject tombstone. Concurrent verification, login and
+profile updates participate in that protocol; never delete from a stale scan.
+
+Each resource runs in a fresh scope and retries failures on a later pass. Each
+abandoned account gets a separate scope/transaction. Preserve expiry predicates
+on final deletes so renewed sessions and rotated codes are not removed. Username
+reservation cleanup uses serializable isolation. Multiple instances may perform
+idempotent work and defer contention to subsequent passes; no in-memory cursor
+is needed after restart. Logs include resource/exception types, not private data.
+
+Disabling general retention does not disable avatar or export workers. They keep
+their existing cleanup schedules; export cleanup now uses bounded batches too.
+Expiry checks remain authoritative even when physical deletion is delayed.
+Do not remove permanent subject tombstones or blob publication lock records.
+Untracked orphan files, backups, and operator logs require separate retention
+procedures; these workers do not scan or erase them.
 
 ## 12. Review findings and accepted limits
 

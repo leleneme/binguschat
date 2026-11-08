@@ -38,17 +38,20 @@ public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbConte
 
         var changes = model.Entity<EmailChange>();
         changes.HasKey(change => change.UserId);
+        changes.HasIndex(change => change.ExpiresAt);
         changes.HasIndex(change => change.Email).IsUnique();
         changes.HasIndex(change => change.SecretHash).IsUnique();
         changes.HasOne<User>().WithMany().HasForeignKey(change => change.UserId).OnDelete(DeleteBehavior.Cascade);
 
         var tokens = model.Entity<AccountToken>();
         tokens.HasKey(token => token.UserId);
+        tokens.HasIndex(token => token.ExpiresAt);
         tokens.HasIndex(token => token.SecretHash).IsUnique();
         tokens.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
 
         var users = model.Entity<User>();
 
+        users.HasIndex(user => new { user.State, user.ActivationPending, user.UpdatedAt });
         users.HasIndex(user => user.Username).IsUnique();
         users.HasIndex(user => user.Email).IsUnique();
         users.Property(user => user.Username).HasMaxLength(32);
@@ -69,14 +72,18 @@ public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbConte
             .HasIndex(invite => invite.SecretHash)
             .IsUnique();
 
+        model.Entity<Invite>().HasIndex(invite => invite.ExpiresAt);
+
         var reservations = model.Entity<ReservedUsername>();
 
         reservations.HasKey(reservation => reservation.Username);
+        reservations.HasIndex(reservation => reservation.ReservedAt);
         reservations.Property(reservation => reservation.Username).HasMaxLength(32);
 
         var verifications = model.Entity<EmailVerification>();
 
         verifications.HasKey(verification => verification.UserId);
+        verifications.HasIndex(verification => verification.ExpiresAt);
         verifications.HasIndex(verification => verification.Id).IsUnique();
         verifications.HasOne<User>()
             .WithOne()

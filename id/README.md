@@ -502,7 +502,7 @@ serializable isolation. Concurrent conflicts can return retryable `503 service_b
 Both rename and deletion reserve the previous username for three calendar months
 from the UTC reservation timestamp. Expired names may be reused by registration
 or rename, without reassigning the former account's subject. Expired reservation
-rows are removed lazily when the name is reclaimed. Existing rows follow the same
+rows are removed by retention cleanup or lazily when the name is reclaimed. Existing rows follow the same
 policy; no schema migration is needed.
 
 ## Issuer discovery
@@ -668,3 +668,52 @@ or extending session inactivity. Valid authentication and verified email remain
 required. Restart to apply policy changes. Existing proofs remain valid until
 their five-minute expiry; this policy does not revoke established guild sessions.
 The policy is local to this ID server and is not advertised in public discovery.
+
+## Retention cleanup
+
+```toml
+[retention]
+enabled = true
+interval_seconds = 300
+batch_size = 100
+abandoned_unverified_days = 30
+```
+
+These defaults also apply to existing configurations. The general retention
+worker runs on startup and then waits `interval_seconds` between passes. Each
+resource gets at most `batch_size` candidates per pass:
+
+| Resource | Eligible for cleanup |
+| --- | --- |
+| ID sessions | Inactivity expiry passed |
+| Password reset tokens | Expiry passed |
+| Pending email changes | Expiry passed; current email is preserved |
+| Email verification records | Code expired and both resend cooldown and hourly budget window ended |
+| Invitations | Expired, revoked, or no remaining uses |
+| Username reservations | Three calendar months after reservation |
+| Abandoned accounts | Active, activation pending, unverified, created and last updated at least the configured number of days ago, with no live ID session or unexpired verification code |
+
+Abandoned accounts follow the same transactional deletion path as user-requested
+deletion: private/public fields and credentials are removed, exports and pending
+flows are deleted, the username is reserved for three months, and avatar cleanup
+is scheduled. Permanent subject tombstones remain. A pending account with a live
+session or unexpired verification code is not abandoned; updates to the account also restart the inactivity wait.
+
+Cleanup rechecks eligibility when deleting rather than trusting an earlier scan.
+Username cleanup and abandoned-account deletion use serializable transactions;
+account deletion locks and rechecks the user. Multiple instances can run workers:
+contention is retried on a later pass. Each account uses a fresh scope/transaction.
+Failures log resource names and exception types, without account identifiers or
+credentials. Each resource is isolated so a failure does not block the others.
+No in-memory progress is required; restarts resume from remaining database rows.
+
+`enabled = false` disables this general worker. Avatar cleanup and durable export
+workers retain their existing independent lifecycles; export cleanup also uses
+`batch_size`. Authentication and token checks enforce expiry even while retention
+is disabled or delayed. Interval range is 10–86400 seconds, batch size 1–1000, and
+abandoned-account age 1–3650 days. Restart after changing settings.
+
+This does not erase backups/logs, remove permanent subject tombstones or blob lock
+records, or scan storage for files orphaned outside tracked cleanup. Existing
+avatar reference cleanup and private export expiry continue to handle their own
+artifacts. The new migration adds indexes for retention scans.

@@ -36,6 +36,13 @@ mode = "open" # open or allowlist; an empty allowlist denies all destinations
 allowed_guilds = [] # Used only in allowlist mode; exact canonical HTTPS origins
 blocked_guilds = [] # Always takes precedence, including over allowed_guilds
 
+# General retention cleanup. Existing avatar/export workers run independently.
+[retention]
+enabled = true
+interval_seconds = 300
+batch_size = 100
+abandoned_unverified_days = 30
+
 # Required; filesystem is currently the only provider.
 # Relative roots are resolved against this configuration file's directory.
 # Use "../data/blobs" for a project-local development directory.

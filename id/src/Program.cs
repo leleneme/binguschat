@@ -154,6 +154,8 @@ public static class Program
         services.AddScoped<ProfileService>();
         services.AddScoped<PasswordService>();
         services.AddScoped<AccountService>();
+        services.AddScoped<RetentionService>();
+        services.AddHostedService<RetentionWorker>();
         services.AddScoped<DataExportService>();
         services.AddHostedService<DataExportWorker>();
         services.AddScoped<UsernameReservations>();

@@ -50,6 +50,9 @@ namespace Binguschat.Id.Database.Migrations
                     b.HasKey("UserId")
                         .HasName("pk_account_tokens");
 
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_account_tokens_expires_at");
+
                     b.HasIndex("SecretHash")
                         .IsUnique()
                         .HasDatabaseName("ix_account_tokens_secret_hash");
@@ -174,6 +177,9 @@ namespace Binguschat.Id.Database.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_email_changes_email");
 
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_email_changes_expires_at");
+
                     b.HasIndex("SecretHash")
                         .IsUnique()
                         .HasDatabaseName("ix_email_changes_secret_hash");
@@ -227,6 +233,9 @@ namespace Binguschat.Id.Database.Migrations
 
                     b.HasKey("UserId")
                         .HasName("pk_email_verifications");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_email_verifications_expires_at");
 
                     b.HasIndex("Id")
                         .IsUnique()
@@ -310,6 +319,9 @@ namespace Binguschat.Id.Database.Migrations
                     b.HasKey("Id")
                         .HasName("pk_invites");
 
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_invites_expires_at");
+
                     b.HasIndex("SecretHash")
                         .IsUnique()
                         .HasDatabaseName("ix_invites_secret_hash");
@@ -330,6 +342,9 @@ namespace Binguschat.Id.Database.Migrations
 
                     b.HasKey("Username")
                         .HasName("pk_reserved_usernames");
+
+                    b.HasIndex("ReservedAt")
+                        .HasDatabaseName("ix_reserved_usernames_reserved_at");
 
                     b.ToTable("reserved_usernames", (string)null);
                 });
@@ -425,6 +440,9 @@ namespace Binguschat.Id.Database.Migrations
                     b.HasIndex("Username")
                         .IsUnique()
                         .HasDatabaseName("ix_users_username");
+
+                    b.HasIndex("State", "ActivationPending", "UpdatedAt")
+                        .HasDatabaseName("ix_users_state_activation_pending_updated_at");
 
                     b.ToTable("users", (string)null);
                 });
