@@ -161,6 +161,7 @@ public static class Program
         services.AddScoped<UsernameReservations>();
         services.AddScoped<BlobMaintenance>();
         services.AddHostedService<BlobCleanupWorker>();
+        services.AddHostedService<BlobOrphanScanner>();
         services.AddSingleton<PasswordResetRequests>();
         services.AddHostedService(provider => provider.GetRequiredService<PasswordResetRequests>());
         services.AddScoped<EmailVerificationService>();

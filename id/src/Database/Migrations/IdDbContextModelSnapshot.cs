@@ -83,6 +83,34 @@ namespace Binguschat.Id.Database.Migrations
                     b.ToTable("blob_cleanup", (string)null);
                 });
 
+            modelBuilder.Entity("Binguschat.Id.Database.Models.BlobScanProgress", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_expires_at");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
+
+                    b.Property<int>("Shard")
+                        .HasColumnType("integer")
+                        .HasColumnName("shard");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_blob_scan_progress");
+
+                    b.ToTable("blob_scan_progress", (string)null);
+                });
+
             modelBuilder.Entity("Binguschat.Id.Database.Models.DataExport", b =>
                 {
                     b.Property<Guid>("Id")

@@ -25,6 +25,8 @@ public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbConte
 
     public DbSet<DataExport> DataExports => Set<DataExport>();
 
+    public DbSet<BlobScanProgress> BlobScanProgress => Set<BlobScanProgress>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         var exports = model.Entity<DataExport>();

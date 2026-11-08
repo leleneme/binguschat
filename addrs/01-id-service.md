@@ -745,7 +745,8 @@ cleanup after 24 hours in `blob_cleanup`. A worker checks every minute in batche
 of 50, retries failed storage operations, and preserves files still referenced by
 users. Upload publication and cleanup lock the same persistent reference row to
 prevent deleting a concurrently published avatar. Lock records contain no account
-references. This is not a scan for externally orphaned files or cached copies.
+references. A separate scanner discovers recognized orphaned avatar files; cached copies
+cannot be erased by these workers.
 
 ### Implemented data export contracts
 
@@ -813,8 +814,40 @@ Disabling general retention does not disable avatar or export workers. They keep
 their existing cleanup schedules; export cleanup now uses bounded batches too.
 Expiry checks remain authoritative even when physical deletion is delayed.
 Do not remove permanent subject tombstones or blob publication lock records.
-Untracked orphan files, backups, and operator logs require separate retention
-procedures; these workers do not scan or erase them.
+The separate blob scanner handles recognized orphaned avatars. Unknown files,
+backups and operator logs require operator retention procedures.
+
+### Implemented filesystem orphan scanner
+
+`[blob-scan]` declares `enabled = true`, `interval_seconds = 30`,
+`batch_size = 200`, and `grace_hours = 24`. Validate interval 10–86400 seconds,
+batch size 1–1000, grace 1–8760 hours. This worker is independent of general
+retention and the existing deletion worker.
+
+Scan only the known filesystem avatar layout (`aa/bb/<sha256>.webp`) and new
+publication temporary files (`.<sha256>.webp.<random-id>.tmp`). Skip symbolic
+links, unknown files, unrecognized layouts and other pools. Keep the root
+writable only by trusted processes; concurrent malicious local filesystem
+changes are outside this protection. The generic blob storage API still accepts
+other safe paths, which are not automatically garbage-collected.
+
+Stream enumeration in bounded passes. Persist the current hash shard and a
+scanner lease in `blob_scan_progress`. Lease lifetime is the configured interval
+plus 120 seconds; only its holder can checkpoint progress. Restart takeover
+waits for expiry and replays the current shard. Enumeration resumes in memory
+between normal passes; completed shards remain checkpointed. Revisit shards
+cyclically to find files added during a prior pass. All replicas share the same
+storage/database. No sorting or loading of the complete filesystem inventory is
+required. Very large shards may need multiple passes or replay after a crash.
+
+Require file modification age at least the configured grace, then acquire the
+destination publication lock and recheck age. Remove recognized temporary files
+under that lock. Queue unreferenced final files for the existing deletion worker,
+preserving any later scheduled deadline. That worker rechecks references before
+deletion. Failed inspections and interrupted scans are retried; unknown files,
+legacy anonymous temporary files, backups and empty directories are not erased.
+Missing storage is empty and scanning does not create directories. A grace period
+plus a full scan cycle can delay orphan discovery.
 
 ## 12. Review findings and accepted limits
 

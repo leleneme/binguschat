@@ -473,8 +473,7 @@ Avatar removal, replacement and account deletion schedule blob cleanup after
 24 hours. A hosted worker checks every minute in batches of 50, skips shared
 files, and retries failures. Publication and cleanup use the same database lock.
 Lock records retain only provider-qualified blob references, not account IDs.
-Existing cached copies cannot be recalled; externally orphaned files are not
-scanned. Account exports are implemented; see Data exports below.
+Existing cached copies cannot be recalled; old unreferenced avatar files are discovered by the orphan scanner. Account exports are implemented; see Data exports below.
 
 Mail eligibility is rechecked before submission. Mail already in flight or
 accepted by SMTP cannot be recalled. Deletion does not remove guild data,
@@ -713,7 +712,48 @@ workers retain their existing independent lifecycles; export cleanup also uses
 is disabled or delayed. Interval range is 10–86400 seconds, batch size 1–1000, and
 abandoned-account age 1–3650 days. Restart after changing settings.
 
-This does not erase backups/logs, remove permanent subject tombstones or blob lock
-records, or scan storage for files orphaned outside tracked cleanup. Existing
+This does not erase backups/logs or remove permanent subject tombstones or blob
+lock records. A separate orphan scanner handles recognized filesystem avatars. Existing
 avatar reference cleanup and private export expiry continue to handle their own
 artifacts. The new migration adds indexes for retention scans.
+
+## Filesystem orphan scanning
+
+```toml
+[blob-scan]
+enabled = true
+interval_seconds = 30
+batch_size = 200
+grace_hours = 24
+```
+
+A separate worker scans the filesystem avatar pool. Existing configurations use
+these defaults. It recognizes the exact `aa/bb/<sha256>.webp` layout and temporary
+files named `.<sha256>.webp.<random-id>.tmp` written by this version. It skips
+symbolic links, unknown files, extra directory layouts, and legacy anonymous
+`.random-id.tmp` files. Other pools are not scanned until their ownership rules
+are implemented. The configured root remains writable only by trusted processes.
+
+A pass inspects at most `batch_size` filesystem entries/shard boundaries, with
+streaming enumeration rather than loading all paths. Progress through the 65,536
+hash shards is checkpointed in PostgreSQL's `blob_scan_progress` table. A lease
+coordinates replicas; it lasts `interval_seconds + 120` seconds and is renewed
+per pass. After a crash, a new worker resumes after lease expiry and replays the
+current shard. Files added during enumeration are found on a subsequent full
+cycle. Large shards take multiple passes; frequent restarts replay that shard.
+All replicas must share the same blob root/database.
+
+Files must be at least `grace_hours` old by last modification time. The worker
+locks the destination's existing publication row and rechecks age. Recognized
+abandoned temporary files can then be removed safely. Unreferenced final files
+are added to the durable cleanup queue; existing later deletion deadlines are
+preserved. The deletion worker rechecks references again before removing them.
+Committed referenced files are preserved, even when shared by multiple accounts.
+Failed inspections are retried on later scans. Missing storage is treated as
+empty and is never created by scanning.
+
+The scanner is independent of general retention and scheduled blob cleanup.
+Disable with `enabled = false`; configuration changes require a restart.
+Validation ranges: interval 10–86400 seconds, batch 1–1000, grace 1–8760 hours.
+The grace period and a full scan cycle can delay deletion. Backups, unknown files,
+legacy temporary files and empty directories are not deleted automatically.

@@ -43,6 +43,13 @@ interval_seconds = 300
 batch_size = 100
 abandoned_unverified_days = 30
 
+# Filesystem avatar orphan scanning; independent of general retention.
+[blob-scan]
+enabled = true
+interval_seconds = 30
+batch_size = 200
+grace_hours = 24
+
 # Required; filesystem is currently the only provider.
 # Relative roots are resolved against this configuration file's directory.
 # Use "../data/blobs" for a project-local development directory.

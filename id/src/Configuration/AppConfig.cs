@@ -26,6 +26,9 @@ public sealed class AppConfig : ConfigSection
     public RegistrationOptions Registration { get; set; } = new();
     public RetentionOptions Retention { get; set; } = new();
 
+    [TomlPropertyName("blob-scan")]
+    public BlobScanOptions BlobScan { get; set; } = new();
+
     [TomlPropertyName("guild-admission")]
     public GuildAdmissionOptions GuildAdmission { get; set; } = new();
 
@@ -86,6 +89,9 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             .Must(mode => mode is "open" or "invite_only" or "closed")
             .WithMessage("must be open, invite_only, or closed");
 
+        RuleFor(config => config.BlobScan)
+            .SetValidator(new BlobScanOptionsValidator());
+
         RuleFor(config => config.Retention)
             .SetValidator(new RetentionOptionsValidator());
 
@@ -109,6 +115,7 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             ("signing.", config.Signing),
             ("registration.", config.Registration),
             ("retention.", config.Retention),
+            ("blob-scan.", config.BlobScan),
             ("guild-admission.", config.GuildAdmission),
             ("smtp.", config.Smtp),
             ("blob-storage.", config.BlobStorage),

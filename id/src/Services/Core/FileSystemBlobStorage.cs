@@ -28,7 +28,11 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
         EnsureNoLinks(destination);
 
         // Publish from the same directory so readers never see a partially written blob.
-        var temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
+        var fileName = Path.GetFileName(destination);
+        var temporaryName = fileName.Length <= 200
+            ? $".{fileName}.{Guid.NewGuid():N}.tmp"
+            : $".{Guid.NewGuid():N}.tmp";
+        var temporary = Path.Combine(directory, temporaryName);
 
         try
         {
@@ -53,6 +57,73 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
         {
             File.Delete(temporary);
         }
+    }
+
+    /// <summary>Enumerates one avatar shard without following symbolic links.</summary>
+    public IEnumerator<string> EnumerateAvatarShard(int shard)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(shard);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(shard, 65535);
+        var prefix = shard.ToString("x4");
+        var path = GetPath("avatars", $"{prefix[..2]}/{prefix[2..]}/_scan");
+        var directory = Path.GetDirectoryName(path)!;
+        try
+        {
+            return Directory.EnumerateFiles(directory, "*", new EnumerationOptions
+            {
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false
+            }).GetEnumerator();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return Enumerable.Empty<string>().GetEnumerator();
+        }
+    }
+
+    public AvatarBlobFile? DescribeAvatarFile(int shard, string path)
+    {
+        var name = Path.GetFileName(path);
+        bool temporary = name.Length == 107 && name[0] == '.' && name[70] == '.' &&
+            name.EndsWith(".tmp", StringComparison.Ordinal) && IsHex(name.AsSpan(71, 32));
+        var target = temporary ? name.Substring(1, 69) : name;
+        if (target.Length != 69 || !target.EndsWith(".webp", StringComparison.Ordinal) || !IsHex(target.AsSpan(0, 64)))
+        {
+            return null;
+        }
+
+        var prefix = shard.ToString("x4");
+        if (!target.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var parent = $"{prefix[..2]}/{prefix[2..]}/";
+        return new AvatarBlobFile(parent + name, parent + target, temporary);
+    }
+
+    public DateTimeOffset? GetLastWriteTime(string pool, string id)
+    {
+        var path = GetPhysicalPath(pool, id);
+        if (path is null)
+        {
+            return null;
+        }
+
+        return new DateTimeOffset(File.GetLastWriteTimeUtc(path));
+    }
+
+    private static bool IsHex(ReadOnlySpan<char> value)
+    {
+        foreach (var character in value)
+        {
+            if (character is not (>= '0' and <= '9' or >= 'a' and <= 'f'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public Task DeleteAsync(string pool, string id, CancellationToken cancellationToken = default)
