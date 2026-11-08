@@ -20,8 +20,10 @@ connection_timeout_ms = 5000
 
 [signing]
 # Paths are relative to this configuration file.
-# Signing-key loading will be implemented with admission proofs.
+# Required unencrypted Ed25519 PKCS#8 PEM, provisioned outside the server.
 private_key = "keys/id-private.pem"
+# Additional Ed25519 SPKI public PEM files for staged/retired keys (maximum seven).
+public_keys = []
 
 # Optional; registration defaults to open.
 [registration]

@@ -18,6 +18,7 @@ local config. The Compose database is `binguschat`, username `postgres`, passwor
 `postgres`. The local config remains private and its database settings have been
 converted from the previous format.
 
+Provision the signing key described under Issuer discovery before the first run.
 Startup applies EF migrations before serving HTTP. The initial migration requires
 an empty database or one already managed by these migrations. Databases created
 by the previous `EnsureCreatedAsync` setup have no migration history and need an
@@ -39,8 +40,8 @@ is required for the application itself. Ctrl+C stops HTTP and background work.
 The default config is `config/local.toml`, relative to the project when using
 `dotnet run`. To select another file, use `dotnet run -- --config /path/id.toml`.
 When running the built DLL directly, paths are relative to your working directory.
-Signing-key paths are relative to the TOML file. Signing-key loading remains a
-future admission-proof feature.
+Signing-key paths are relative to the TOML file. Startup requires a valid
+Ed25519 private key; see Issuer discovery below.
 
 The installed Arch SDK omits ASP.NET pruning metadata; the project enables
 `AllowMissingPrunePackageData` so that SDK can restore/build normally. The runtime
@@ -503,3 +504,51 @@ from the UTC reservation timestamp. Expired names may be reused by registration
 or rename, without reassigning the former account's subject. Expired reservation
 rows are removed lazily when the name is reclaimed. Existing rows follow the same
 policy; no schema migration is needed.
+
+## Issuer discovery
+
+`GET /.well-known/binguschat-id` returns the configured canonical `issuer`,
+`protocol_version: 1`, registration mode, and public Ed25519 JWKs. The issuer
+comes from configuration, never the request Host header. Responses are publicly
+cacheable for one hour. Private key data is never included.
+
+Provision an unencrypted Ed25519 PKCS#8 PEM before starting the server. From the
+repository root, for a new installation (do not overwrite an existing key):
+
+```sh
+mkdir -p id/config/keys
+(umask 077; openssl genpkey -algorithm ED25519 -out id/config/keys/id-private.pem)
+```
+
+Keep this key private and back it up separately from PostgreSQL. Configure:
+
+```toml
+[signing]
+private_key = "keys/id-private.pem"
+public_keys = []
+```
+
+NSec.Cryptography loads the key at startup. Missing, malformed, encrypted, or
+non-Ed25519 keys abort startup before database initialization and HTTP serving.
+Each file must contain exactly one PEM key, at most 16 KiB. Key files are not
+automatically generated or reloaded; restart after configuration changes.
+
+The active public key is derived from the private key. `public_keys` optionally
+lists up to seven additional Ed25519 SPKI PEM files (`BEGIN PUBLIC KEY`). These
+can publish staged or retired keys without loading their private material.
+Duplicate public keys are published once. Each `kid` is the base64url SHA-256
+JWK thumbprint, stable across restarts and PEM re-encoding. Published JWKs use
+`kty: OKP`, `crv: Ed25519`, `alg: Ed25519`, and `use: sig`.
+
+For rotation, publish the next public key first and restart. Wait at least one
+hour before switching `private_key` to the next key; retain the previous public
+key in `public_keys` until all its proofs expire, including clock allowance.
+Export a public PEM using:
+
+```sh
+openssl pkey -in id/config/keys/id-private.pem -pubout -out id/config/keys/id-public.pem
+```
+
+Discovery and key loading are implemented. Admission-proof issuance and selection
+of a compatible JOSE library remain separate work; NSec is used here for key
+import and public-key derivation, not a custom JWS implementation.

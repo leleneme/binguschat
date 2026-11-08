@@ -93,6 +93,17 @@ public static class Program
 
         try
         {
+            // Resolve eagerly: discovery must never start with a missing or invalid signing key.
+            app.Services.GetRequiredService<SigningKeys>();
+        }
+        catch (Exception error)
+        {
+            Log.Error("Signing-key initialization failed ({Type}). Check Ed25519 PEM files and permissions", error.GetType().Name);
+            return 2;
+        }
+
+        try
+        {
             await InitializeDatabaseAsync(app.Services);
         }
         catch (Exception error)
@@ -125,6 +136,7 @@ public static class Program
         services.AddSingleton(config);
         services.AddDbContext<IdDbContext>(options => DatabaseConfiguration.Configure(options, config.Database));
 
+        services.AddSingleton<SigningKeys>();
         services.AddSingleton<PasswordHasher>();
         services.AddSingleton<EmailService>();
         services.AddSingleton<IBlobStorage, FileSystemBlobStorage>();

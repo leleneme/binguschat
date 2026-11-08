@@ -363,6 +363,22 @@ specification does not claim automatic GDPR or LGPD compliance.
 }
 ```
 
+The ID implementation loads an unencrypted Ed25519 PKCS#8 PEM from
+`signing.private_key` at startup using NSec.Cryptography. Paths resolve against
+the TOML file. Missing, encrypted, malformed, or wrong-algorithm keys prevent
+startup before database initialization or HTTP serving. Provision keys externally;
+the server never generates replacement keys automatically.
+
+The active public key is derived from the private key. Optional
+`signing.public_keys = []` lists up to seven Ed25519 SPKI public PEM paths for
+staged or retired keys. Each file must contain exactly one key of at most 16 KiB.
+Duplicate public keys are published once. IDs are SHA-256 JWK thumbprints per
+RFC 7638/8037, base64url encoded without padding. Only public JWK fields are
+published. Keys load once; restart to apply changes. Discovery uses the configured
+issuer and registration policy, not request headers, and returns
+`Cache-Control: public, max-age=3600`. Admission-proof issuance remains planned;
+key loading does not implement JWS signing.
+
 Cache discovery for up to one hour. An unknown key ID may cause one bounded
 refresh, coalesced per issuer and rate-limited; it must not trigger a fetch for
 every malicious request. If refresh fails, reject proofs using an unknown key.

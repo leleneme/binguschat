@@ -41,6 +41,7 @@ public static class ConfigLoader
 
         var directory = Path.GetDirectoryName(path)!;
         config.Signing.PrivateKey = Path.GetFullPath(config.Signing.PrivateKey, directory);
+        config.Signing.PublicKeys = config.Signing.PublicKeys.Select(key => Path.GetFullPath(key, directory)).ToList();
         config.BlobStorage.Fs.Root = Path.GetFullPath(config.BlobStorage.Fs.Root, directory);
 
         return config;

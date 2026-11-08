@@ -69,6 +69,15 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             .Must(path => !path.Contains('\0'))
             .WithMessage("must be a valid file path");
 
+        RuleFor(config => config.Signing.PublicKeys)
+            .NotNull()
+            .Must(paths => paths is not null && paths.Count <= 7)
+            .WithMessage("must contain at most seven additional public key paths");
+
+        RuleForEach(config => config.Signing.PublicKeys)
+            .Must(path => !string.IsNullOrWhiteSpace(path) && !path.Contains('\0'))
+            .WithMessage("must be a valid public key file path");
+
         RuleFor(config => config.Registration.Mode)
             .Must(mode => mode is "open" or "invite_only" or "closed")
             .WithMessage("must be open, invite_only, or closed");
@@ -158,6 +167,7 @@ public sealed class DatabaseOptions : ConfigSection
 public sealed class SigningOptions : ConfigSection
 {
     public string PrivateKey { get; set; } = "keys/id-private.pem";
+    public List<string> PublicKeys { get; set; } = [];
 }
 
 public sealed class RegistrationOptions : ConfigSection
