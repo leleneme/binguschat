@@ -567,8 +567,7 @@ curl http://127.0.0.1:8080/api/v1/auth/guild-admission \
 The challenge must be a canonical unpadded base64url encoding of 32 random bytes
 (43 characters), obtained from the guild. The origin must be canonical HTTPS:
 lowercase ASCII hostname, no credentials/path/query/fragment/trailing slash,
-and no explicit default port 443. No URL is fetched. Currently all valid guild
-origins are eligible; operator destination restrictions are not implemented.
+and no explicit default port 443. No URL is fetched. Guild destination eligibility is controlled by `[guild-admission]`, described below.
 
 Returns `200` with `{"proof":"<compact-JWS>"}` and `Cache-Control: no-store`.
 Unverified/activation-pending accounts receive `403 email_verification_required`;
@@ -638,3 +637,34 @@ Multiple instances must share access to the configured avatar blob storage.
 Generation failures expose only `failed` status, with exception types logged
 server-side. No credential values or export contents are logged. The migration
 is applied automatically at startup.
+
+## Guild destination policy
+
+```toml
+[guild-admission]
+enabled = true
+mode = "allowlist"
+allowed_guilds = ["https://guild.example", "https://events.example:8443"]
+blocked_guilds = ["https://blocked.example"]
+```
+
+The default is `enabled = true`, `mode = "open"`, with empty lists. Existing
+configs without this section keep that behavior. The sample includes the section
+explicitly. Set `enabled = false` to stop all admission-proof issuance.
+
+- `open` permits any canonical guild origin except those blocked.
+- `allowlist` permits only listed origins; an empty allowlist denies all.
+- Blocked origins always win, even if also allowed.
+- Matching is exact and ordinal, including a non-default port. There are no
+  wildcards, subdomain inheritance, redirects or DNS requests.
+
+All configured origins use the same strict validation as the admission endpoint:
+canonical HTTPS, lowercase ASCII host, no path/trailing slash, credentials, query,
+fragment or explicit port 443. Each list permits at most 1000 entries. Unknown
+settings, invalid modes and malformed origins fail configuration validation.
+
+Denied requests return `403 guild_destination_denied`, without issuing a proof
+or extending session inactivity. Valid authentication and verified email remain
+required. Restart to apply policy changes. Existing proofs remain valid until
+their five-minute expiry; this policy does not revoke established guild sessions.
+The policy is local to this ID server and is not advertised in public discovery.

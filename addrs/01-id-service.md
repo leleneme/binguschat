@@ -233,8 +233,21 @@ TLS, protected storage, and redacted logs remain necessary.
 Guild challenges are exactly 32 random bytes encoded as canonical unpadded
 base64url (43 characters). Request validation rejects noncanonical encoding and
 noncanonical HTTPS origins. Issuer configuration and admission inputs share the
-same origin validation. No guild URL is fetched. Currently any valid origin is
-accepted; operator destination restrictions remain planned.
+same origin validation. No guild URL is fetched. `[guild-admission]` controls issuance with
+`enabled` (default true), `mode` (`open`, default, or `allowlist`),
+`allowed_guilds = []`, and `blocked_guilds = []`. Open mode accepts all valid
+origins except blocked ones; allowlist mode requires explicit inclusion. An
+empty allowlist denies all in allowlist mode, and blocked origins always win.
+Set enabled false to stop all proof issuance. The sample declares this section
+explicitly; omission preserves the open defaults for existing configurations.
+
+Match origins exactly and ordinally, including non-default ports. No wildcards,
+subdomain inheritance, DNS lookup or redirect handling is involved. Validate all
+entries as canonical HTTPS origins at startup, with at most 1000 entries per
+list. Unknown modes and settings reject startup. Denial returns
+`403 guild_destination_denied` and does not renew session inactivity. Changes
+require restart and affect new proof issuance only; existing proofs and guild
+sessions are not immediately revoked. This policy is not published in discovery.
 
 The ID endpoint returns `200` with `proof` and `Cache-Control: no-store`.
 Unverified or activation-pending accounts receive `403 email_verification_required`.

@@ -29,6 +29,13 @@ public_keys = []
 [registration]
 mode = "open" # open, invite_only, or closed
 
+# Guild admission defaults to enabled and open when omitted.
+[guild-admission]
+enabled = true
+mode = "open" # open or allowlist; an empty allowlist denies all destinations
+allowed_guilds = [] # Used only in allowlist mode; exact canonical HTTPS origins
+blocked_guilds = [] # Always takes precedence, including over allowed_guilds
+
 # Required; filesystem is currently the only provider.
 # Relative roots are resolved against this configuration file's directory.
 # Use "../data/blobs" for a project-local development directory.

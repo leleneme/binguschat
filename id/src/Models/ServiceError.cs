@@ -9,6 +9,7 @@ namespace Binguschat.Id.Models;
 public enum ServiceError
 {
     Busy,
+    GuildDestinationDenied,
     ExportNotFound,
     ExportNotReady,
     EmailVerificationRequired,

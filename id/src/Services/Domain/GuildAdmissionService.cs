@@ -23,6 +23,13 @@ public sealed class GuildAdmissionService(AppConfig config, SessionService sessi
                 return Task.FromResult(Outcome<GuildAdmissionResponse>.Fail(ServiceError.EmailVerificationRequired));
             }
 
+            var policy = config.GuildAdmission;
+            if (!policy.Enabled || policy.BlockedGuilds.Contains(request.Guild!, StringComparer.Ordinal) ||
+                (policy.Mode == "allowlist" && !policy.AllowedGuilds.Contains(request.Guild!, StringComparer.Ordinal)))
+            {
+                return Task.FromResult(Outcome<GuildAdmissionResponse>.Fail(ServiceError.GuildDestinationDenied));
+            }
+
             var profile = new GuildProfileResponse(
                 user.Username!, user.DisplayName!, user.Bio,
                 user.AvatarBlob is null ? null : $"{config.Issuer}/avatars/{Path.GetFileName(user.AvatarBlob)}");
