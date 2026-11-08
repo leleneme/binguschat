@@ -20,10 +20,30 @@ namespace Binguschat.Id.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/me")]
-public sealed class MeController(AvatarService avatars, SessionService sessions, ProfileService profiles, PasswordService passwords) : ControllerBase
+public sealed class MeController(AvatarService avatars, SessionService sessions, ProfileService profiles, PasswordService passwords, AccountService accounts) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private Guid SessionId => Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+
+    /// <summary>Starts verification of a new email while keeping your current address active.</summary>
+    [HttpPost("email-change")]
+    [ServiceFilter<ValidationFilter<ChangeEmailRequest>>]
+    [ProducesResponseType<EmailChangeResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<EmailChangeResponse>> ChangeEmailAsync(ChangeEmailRequest request, CancellationToken cancellationToken)
+    {
+        var result = await accounts.ChangeEmailAsync(UserId, SessionId, request.Email!, request.Password!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
+    }
+
+    /// <summary>Deletes your account and revokes every ID credential after checking your password.</summary>
+    [HttpDelete]
+    [ServiceFilter<ValidationFilter<DeleteAccountRequest>>]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteAsync(DeleteAccountRequest request, CancellationToken cancellationToken)
+    {
+        var result = await accounts.DeleteAsync(UserId, SessionId, request.Password!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : NoContent();
+    }
 
     /// <summary>Changes your password, rotates recovery code, and revokes all sessions.</summary>
     [HttpPost("password")]

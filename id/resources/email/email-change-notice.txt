@@ -1,0 +1,3 @@
+An email address change was requested for your account at {{issuer}}.
+Your current address remains active until the new address is verified.
+If this was not you, change your password to cancel pending changes and revoke sessions.

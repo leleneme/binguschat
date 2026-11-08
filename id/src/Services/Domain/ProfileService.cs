@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Id.Services.Domain;
 
-public sealed class ProfileService(IdDbContext db, AppConfig config, SessionService sessions)
+public sealed class ProfileService(IdDbContext db, AppConfig config, SessionService sessions, BlobMaintenance maintenance)
 {
     public Task<Outcome<ProfileResponse>> UpdateAsync(
         Guid userId, Guid sessionId, UpdateProfileRequest request, CancellationToken cancellationToken) =>
@@ -50,7 +50,7 @@ public sealed class ProfileService(IdDbContext db, AppConfig config, SessionServ
                     .SetProperty(account => account.ProfileVersion, account => account.ProfileVersion + 1)
                     .SetProperty(account => account.UpdatedAt, now), cancellationToken);
 
-                // Content-addressed blobs can be shared. Retention cleanup remains a separate job.
+                await maintenance.ScheduleAsync(user.AvatarBlob, cancellationToken);
                 user.AvatarBlob = null;
                 user.ProfileVersion++;
             }

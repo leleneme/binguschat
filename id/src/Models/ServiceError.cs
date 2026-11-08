@@ -9,6 +9,8 @@ namespace Binguschat.Id.Models;
 public enum ServiceError
 {
     Busy,
+    EmailConflict,
+    InvalidEmailChange,
     InvalidRecoveryCredential,
     InvalidCredentials,
     RegistrationClosed,

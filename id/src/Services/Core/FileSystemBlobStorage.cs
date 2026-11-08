@@ -55,6 +55,22 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
         }
     }
 
+    public Task DeleteAsync(string pool, string id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var path = GetPath(pool, id);
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Missing blobs are already deleted.
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<Stream?> ReadAsync(string pool, string id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

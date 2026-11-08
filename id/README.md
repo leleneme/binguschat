@@ -412,8 +412,7 @@ Successful requests renew session inactivity, including no-ops. Mutations share
 the user-row lock and session recheck used by session management.
 
 Avatar removal does not immediately erase the stored image or cached copies.
-Content-addressed files may be shared by multiple accounts; unreferenced-file
-cleanup remains planned.
+Content-addressed files may be shared by multiple accounts; unreferenced files are scheduled for cleanup after 24 hours.
 
 ## Passwords and recovery
 
@@ -446,3 +445,36 @@ Recovery codes also work for accounts awaiting email verification; recovery does
 not verify email. Invalid, expired, or consumed recovery credentials return
 `400 invalid_recovery_credential`. Logout-all also invalidates pending reset tokens.
 Guild sessions are not immediately revoked by these ID operations.
+
+## Email changes and account deletion
+
+- `POST /api/v1/me/email-change` requires a bearer session and
+  `{"email":"new@example.test","password":"current password"}`. Returns `200`
+  with `verification_email_sent`, indicating relay acceptance only. The new email
+  is reserved for one hour and receives a single-use 256-bit token; the current
+  verified address receives a notice. Both submissions are attempted once.
+- `POST /api/v1/auth/email-change/confirm` accepts `{"token":"..."}` and returns
+  `204`. The existing address stays active until confirmation. Confirmation
+  activates the new address, clears pending registration verification, and
+  invalidates old password-reset tokens. Public profile versions and ID sessions
+  are unchanged. A new request replaces the previous pending change.
+- `DELETE /api/v1/me` requires a bearer session and JSON body
+  `{"password":"current password"}`. Returns `204`, clears profile/credentials,
+  reserves the username, and revokes sessions, recovery code and pending flows.
+  The subject is retained as a deleted tombstone and is never reassigned.
+
+Pending email reservations block registration and other email changes. Expired
+reservations may be reclaimed. Conflicts return `409 email_conflict`; expired,
+used or invalid confirmation tokens return `400 invalid_email_change`.
+Password changes, recovery and logout-all invalidate pending email changes.
+
+Avatar removal, replacement and account deletion schedule blob cleanup after
+24 hours. A hosted worker checks every minute in batches of 50, skips shared
+files, and retries failures. Publication and cleanup use the same database lock.
+Lock records retain only provider-qualified blob references, not account IDs.
+Existing cached copies cannot be recalled; externally orphaned files are not
+scanned. Exports remain unimplemented.
+
+Mail eligibility is rechecked before submission. Mail already in flight or
+accepted by SMTP cannot be recalled. Deletion does not remove guild data,
+backups or operator logs, or immediately terminate existing guild sessions.

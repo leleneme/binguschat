@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Data;
 using Binguschat.Id.Configuration;
 using Binguschat.Id.Database;
 using Binguschat.Id.Database.Models;
@@ -82,6 +83,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
                 .SetProperty(account => account.SecurityGeneration, account => account.SecurityGeneration + 1)
                 .SetProperty(account => account.UpdatedAt, now), cancellationToken);
 
+            await db.EmailChanges.Where(change => change.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.AccountTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.IdSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             return Outcome<bool>.Success(true);
@@ -92,11 +94,12 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
         Guid userId,
         Guid sessionId,
         Func<User, DateTimeOffset, Task<Outcome<T>>> action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IsolationLevel isolation = IsolationLevel.ReadCommitted)
     {
         try
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(isolation, cancellationToken);
             var users = db.Users.Where(user => user.Id == userId && user.State == "active");
             int active = await users.ExecuteUpdateAsync(
                 setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
@@ -123,7 +126,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
 
             return result;
         }
-        catch (Exception error) when (DatabaseFailures.IsConcurrency(error))
+        catch (Exception error) when (DatabaseFailures.IsConcurrency(error) || DatabaseFailures.IsUnique(error))
         {
             return Outcome<T>.Fail(ServiceError.Busy);
         }

@@ -114,6 +114,13 @@ public sealed class PasswordService(
             await transaction.CommitAsync(cancellationToken);
         }
 
+        // Skip queued mail whose credential was invalidated before submission.
+        if (!await db.AccountTokens.AnyAsync(item => item.SecretHash.SequenceEqual(Secrets.Hash(token)) &&
+            item.ExpiresAt > DateTimeOffset.UtcNow && db.Users.Any(user => user.Id == item.UserId && user.State == "active"), cancellationToken))
+        {
+            return;
+        }
+
         // One delivery attempt; users can request a replacement if submission fails.
         await email.SendPasswordResetAsync(address, token, expiresAt, cancellationToken);
     }
@@ -183,6 +190,7 @@ public sealed class PasswordService(
             .SetProperty(user => user.SecurityGeneration, user => user.SecurityGeneration + 1)
             .SetProperty(user => user.UpdatedAt, now), cancellationToken);
         await db.IdSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.EmailChanges.Where(change => change.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.AccountTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 
         return new RecoveryCodeResponse(code);

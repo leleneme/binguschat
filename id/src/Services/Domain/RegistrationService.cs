@@ -120,6 +120,12 @@ public sealed class RegistrationService(
             return true;
         }
 
+        if (await db.EmailChanges.AnyAsync(change =>
+            change.Email == account.Email && change.ExpiresAt > DateTimeOffset.UtcNow, cancellationToken))
+        {
+            return true;
+        }
+
         return await db.Users.AnyAsync(user =>
             user.Username == account.Username ||
             user.Email == account.Email, cancellationToken);

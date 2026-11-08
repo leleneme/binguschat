@@ -18,7 +18,8 @@ public sealed class AvatarService(
     IdDbContext db,
     AppConfig config,
     AvatarImageProcessor images,
-    IBlobStorage blobs)
+    IBlobStorage blobs,
+    BlobMaintenance maintenance)
 {
     public async Task<Outcome<AvatarResponse>> UploadAsync(
         Guid userId,
@@ -37,7 +38,7 @@ public sealed class AvatarService(
         var hash = Convert.ToHexStringLower(SHA256.HashData(image.Value!));
         var id = BlobId(hash);
         using var content = new MemoryStream(image.Value!);
-        var reference = await blobs.PutAsync("avatars", id, content, cancellationToken);
+        var reference = $"fs:avatars:{id}";
 
         try
         {
@@ -60,10 +61,14 @@ public sealed class AvatarService(
                 .Select(user => new { user.AvatarBlob, user.ProfileVersion })
                 .SingleAsync(cancellationToken);
 
+            await maintenance.LockAsync(reference, cancellationToken);
+            await blobs.PutAsync("avatars", id, content, cancellationToken);
+
             bool changed = profile.AvatarBlob != reference;
 
             if (changed)
             {
+                await maintenance.ScheduleAsync(profile.AvatarBlob, cancellationToken);
                 await users.ExecuteUpdateAsync(setters => setters
                     .SetProperty(user => user.AvatarBlob, reference)
                     .SetProperty(user => user.ProfileVersion, user => user.ProfileVersion + 1)
@@ -82,7 +87,7 @@ public sealed class AvatarService(
 
             return Outcome<AvatarResponse>.Success(response);
         }
-        catch (Exception error) when (DatabaseFailures.IsConcurrency(error))
+        catch (Exception error) when (DatabaseFailures.IsConcurrency(error) || DatabaseFailures.IsUnique(error))
         {
             return Outcome<AvatarResponse>.Fail(ServiceError.Busy);
         }

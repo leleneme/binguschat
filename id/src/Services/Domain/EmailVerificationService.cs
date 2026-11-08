@@ -52,17 +52,24 @@ public sealed class EmailVerificationService(IdDbContext db, PasswordHasher pass
         };
     }
 
-    public Task<bool> DeliverAsync(
+    public async Task<bool> DeliverAsync(
         EmailVerification verification,
         PreparedVerification prepared,
         CancellationToken cancellationToken)
     {
         if (verification.ExpiresAt <= DateTimeOffset.UtcNow)
         {
-            return Task.FromResult(false);
+            return false;
         }
 
-        return email.SendVerificationAsync(
+        bool pending = await db.EmailVerifications.AnyAsync(item => item.UserId == verification.UserId &&
+            item.Id == verification.Id && db.Users.Any(user => user.Id == item.UserId && user.State == "active"), cancellationToken);
+        if (!pending)
+        {
+            return false;
+        }
+
+        return await email.SendVerificationAsync(
             verification.Email,
             prepared.Code,
             verification.ExpiresAt,

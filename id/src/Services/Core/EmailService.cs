@@ -44,6 +44,22 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
         return SendAsync(address, subject, body, cancellationToken);
     }
 
+    public Task<bool> SendEmailChangeAsync(
+        string address, string token, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        var body = Resources.Read("resources/email/email-change.txt")
+            .Replace("{{issuer}}", config.Issuer)
+            .Replace("{{token}}", token)
+            .Replace("{{expires_at}}", expiresAt.ToString("u"));
+        return SendAsync(address, Resources.Read("resources/email/email-change.subject.txt").Trim(), body, cancellationToken);
+    }
+
+    public Task<bool> SendEmailChangeNoticeAsync(string address, CancellationToken cancellationToken)
+    {
+        var body = Resources.Read("resources/email/email-change-notice.txt").Replace("{{issuer}}", config.Issuer);
+        return SendAsync(address, Resources.Read("resources/email/email-change-notice.subject.txt").Trim(), body, cancellationToken);
+    }
+
     private async Task<bool> SendAsync(
         string address,
         string subject,

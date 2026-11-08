@@ -1,0 +1,5 @@
+Verify your new email address at {{issuer}} by entering this token in the app:
+
+{{token}}
+
+Expires at {{expires_at}}. Ignore this message if you did not request this change.

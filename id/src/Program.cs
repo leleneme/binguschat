@@ -140,6 +140,9 @@ public static class Program
         services.AddScoped<SessionService>();
         services.AddScoped<ProfileService>();
         services.AddScoped<PasswordService>();
+        services.AddScoped<AccountService>();
+        services.AddScoped<BlobMaintenance>();
+        services.AddHostedService<BlobCleanupWorker>();
         services.AddSingleton<PasswordResetRequests>();
         services.AddHostedService(provider => provider.GetRequiredService<PasswordResetRequests>());
         services.AddScoped<EmailVerificationService>();
@@ -149,6 +152,9 @@ public static class Program
         services.AddSingleton<IValidator<LoginRequest>, LoginValidator>();
         services.AddSingleton<IValidator<LogoutAllRequest>, LogoutAllValidator>();
         services.AddSingleton<IValidator<UpdateProfileRequest>, UpdateProfileValidator>();
+        services.AddSingleton<IValidator<ChangeEmailRequest>, ChangeEmailRequestValidator>();
+        services.AddSingleton<IValidator<ConfirmEmailChangeRequest>, ConfirmEmailChangeRequestValidator>();
+        services.AddSingleton<IValidator<DeleteAccountRequest>, DeleteAccountRequestValidator>();
         services.AddSingleton<IValidator<ChangePasswordRequest>, ChangePasswordRequestValidator>();
         services.AddSingleton<IValidator<RegenerateRecoveryCodeRequest>, RegenerateRecoveryCodeRequestValidator>();
         services.AddSingleton<IValidator<PasswordResetRequest>, PasswordResetRequestValidator>();

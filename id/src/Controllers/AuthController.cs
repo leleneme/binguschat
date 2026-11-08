@@ -31,8 +31,19 @@ public sealed class AuthController(
     VerificationResends resends,
     SessionService sessions,
     PasswordService passwords,
-    PasswordResetRequests resetRequests) : ControllerBase
+    PasswordResetRequests resetRequests,
+    AccountService accounts) : ControllerBase
 {
+    /// <summary>Consumes the single-use token and activates the new email address.</summary>
+    [HttpPost("email-change/confirm")]
+    [ServiceFilter<ValidationFilter<ConfirmEmailChangeRequest>>]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ConfirmEmailChangeAsync(ConfirmEmailChangeRequest request, CancellationToken cancellationToken)
+    {
+        var result = await accounts.ConfirmEmailChangeAsync(request.Token!, cancellationToken);
+        return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : NoContent();
+    }
+
     /// <summary>Accepts a password reset request without revealing account eligibility.</summary>
     [HttpPost("password-reset/request")]
     [ServiceFilter<ValidationFilter<PasswordResetRequest>>]

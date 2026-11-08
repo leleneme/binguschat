@@ -19,8 +19,21 @@ public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbConte
 
     public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
 
+    public DbSet<EmailChange> EmailChanges => Set<EmailChange>();
+
+    public DbSet<BlobCleanup> BlobCleanup => Set<BlobCleanup>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<BlobCleanup>().HasKey(item => item.Reference);
+        model.Entity<BlobCleanup>().HasIndex(item => item.DueAt);
+
+        var changes = model.Entity<EmailChange>();
+        changes.HasKey(change => change.UserId);
+        changes.HasIndex(change => change.Email).IsUnique();
+        changes.HasIndex(change => change.SecretHash).IsUnique();
+        changes.HasOne<User>().WithMany().HasForeignKey(change => change.UserId).OnDelete(DeleteBehavior.Cascade);
+
         var tokens = model.Entity<AccountToken>();
         tokens.HasKey(token => token.UserId);
         tokens.HasIndex(token => token.SecretHash).IsUnique();

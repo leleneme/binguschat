@@ -57,6 +57,67 @@ namespace Binguschat.Id.Database.Migrations
                     b.ToTable("account_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("Binguschat.Id.Database.Models.BlobCleanup", b =>
+                {
+                    b.Property<string>("Reference")
+                        .HasColumnType("text")
+                        .HasColumnName("reference");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("Reference")
+                        .HasName("pk_blob_cleanup");
+
+                    b.HasIndex("DueAt")
+                        .HasDatabaseName("ix_blob_cleanup_due_at");
+
+                    b.ToTable("blob_cleanup", (string)null);
+                });
+
+            modelBuilder.Entity("Binguschat.Id.Database.Models.EmailChange", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<byte[]>("SecretHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("secret_hash");
+
+                    b.Property<long>("SecurityGeneration")
+                        .HasColumnType("bigint")
+                        .HasColumnName("security_generation");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_email_changes");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_email_changes_email");
+
+                    b.HasIndex("SecretHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_email_changes_secret_hash");
+
+                    b.ToTable("email_changes", (string)null);
+                });
+
             modelBuilder.Entity("Binguschat.Id.Database.Models.EmailVerification", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -313,6 +374,16 @@ namespace Binguschat.Id.Database.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_account_tokens_users_user_id");
+                });
+
+            modelBuilder.Entity("Binguschat.Id.Database.Models.EmailChange", b =>
+                {
+                    b.HasOne("Binguschat.Id.Database.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_email_changes_users_user_id");
                 });
 
             modelBuilder.Entity("Binguschat.Id.Database.Models.EmailVerification", b =>

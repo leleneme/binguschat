@@ -595,7 +595,7 @@ Persist internal avatar references as `fs:<pool>:<id>` in `users.avatar_blob`,
 for example `fs:avatars:ab/cd/image.webp`. The prefix identifies the provider for
 future migrations; it is not a public URL. The filesystem implementation is
 registered through DI. Avatar upload, delivery, removal, and display-name/bio editing are implemented;
-username changes and blob retention/cleanup jobs remain planned.
+username changes remain planned; reference removal schedules retryable blob cleanup.
 
 Avatar uploads use raw PNG, JPEG or WebP bodies with matching content types, a
 5 MiB encoded limit and a 16-megapixel decoded limit. Reject malformed, animated
@@ -634,7 +634,8 @@ with its hash, security generation, and one-hour expiry. Requests replace the
 previous token. Reset requests use the same generic `202` for all eligibility
 outcomes and bounded background work (four queued/running requests total), with
 one SMTP attempt and no automatic retries. HTTP abuse limits remain the reverse
-proxy's responsibility. Email changes and their pending tokens are not implemented.
+proxy's responsibility. Email changes use separate single-use credentials in `email_changes`. Password
+changes, recovery and logout-all invalidate these credentials.
 
 ### Implemented profile mutation contracts
 
@@ -647,8 +648,33 @@ Profile patches and `DELETE /api/v1/me/avatar` return `200` with `username`,
 `display_name`, `bio`, `avatar` (public URL or null), and `profile_version`.
 Increment the version once per actual change; repeated removal is a no-op.
 Both operations lock the active user, recheck and renew the session, and commit
-atomically. Removal currently clears only the database reference. Shared blobs
-and cached images remain available; unreferenced-blob cleanup is not implemented.
+atomically. Removal clears the database reference and schedules cleanup after 24 hours.
+Shared blobs are preserved; cached images cannot be recalled.
+
+### Implemented email changes and deletion
+
+Email-change requests require the current password and ID session, reserve the
+normalized proposed address for one hour, and send a hashed-at-rest 256-bit
+single-use confirmation token. Return `200` with `verification_email_sent`;
+notify the current verified address without exposing the token. Confirmation
+returns `204`, rechecks uniqueness and expiry, activates the new verified address,
+clears old verification and password-reset flows, and preserves ID sessions.
+Pending changes do not disable the current address. Registration and email-change
+reservation mutations use serializable transactions to protect uniqueness across
+`users` and `email_changes`. Expired pending changes can be reclaimed.
+
+Password-confirmed account deletion returns `204`, reserves the username, removes
+profile and credential fields, revokes sessions and pending flows, and retains a
+deleted subject tombstone. Mail eligibility is rechecked before submission;
+messages already in flight or accepted by SMTP cannot be recalled. Exports and
+export workers are not implemented yet.
+
+Avatar reference removal (replacement, explicit removal or deletion) schedules
+cleanup after 24 hours in `blob_cleanup`. A worker checks every minute in batches
+of 50, retries failed storage operations, and preserves files still referenced by
+users. Upload publication and cleanup lock the same persistent reference row to
+prevent deleting a concurrently published avatar. Lock records contain no account
+references. This is not a scan for externally orphaned files or cached copies.
 
 ## 12. Review findings and accepted limits
 
