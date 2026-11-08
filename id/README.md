@@ -474,7 +474,7 @@ Avatar removal, replacement and account deletion schedule blob cleanup after
 files, and retries failures. Publication and cleanup use the same database lock.
 Lock records retain only provider-qualified blob references, not account IDs.
 Existing cached copies cannot be recalled; externally orphaned files are not
-scanned. Exports remain unimplemented.
+scanned. Account exports are implemented; see Data exports below.
 
 Mail eligibility is rechecked before submission. Mail already in flight or
 accepted by SMTP cannot be recalled. Deletion does not remove guild data,
@@ -587,3 +587,54 @@ issued proofs remain usable through expiry. The guild must verify signature,
 issuer, audience, times and challenge, then consume the challenge atomically.
 The ID server cannot verify challenge provenance or consume it for the guild.
 Guild-side verification, admission policy and session handling remain planned.
+
+## Data exports
+
+Create an export using your ID bearer session and current password:
+
+```sh
+curl http://127.0.0.1:8080/api/v1/me/data-exports \
+    -H 'Authorization: Bearer <token>' \
+    -H 'Content-Type: application/json' \
+    -d '{"password":"current password"}'
+```
+
+Returns `202`, a `Location` header, and `id`, `status`, `created_at`,
+`completed_at`, and `expires_at`. Repeated requests reuse your unexpired queued,
+processing or ready export. Poll `GET /api/v1/me/data-exports/<id>` for status;
+when ready, use `GET /api/v1/me/data-exports/<id>?download=true` for a JSON
+attachment. Both require an active owned session, renew inactivity and use
+`Cache-Control: no-store`. Foreign and missing IDs return the same `404`;
+unavailable downloads return `409 export_not_ready`. Expired content cannot be
+downloaded even if cleanup has not run yet.
+
+The versioned JSON includes account/profile data, current private email and
+verification state, pending email address (if any), session IDs/timestamps, and
+`avatar_webp` (base64-encoded normalized image, or null). It excludes all password,
+session, recovery, verification and reset credentials/hashes; guild data and
+operator logs are not included. Session `current` flags are false because the
+background snapshot has no current caller.
+
+PostgreSQL's `data_exports` table stores both the queue and completed bytes.
+There are no private export files to reconcile after a crash. Defaults:
+
+- One worker per server; at most two leased jobs across instances.
+- At most 100 queued/processing unexpired jobs, enforced in serializable transactions.
+- Two-minute leases and a one-minute generation deadline.
+- Three attempts total, with a one-minute delay after a processing failure.
+- Queue polling and expiry cleanup every five seconds while the worker is idle.
+- Pending work expires after 24 hours; finished content expires 24 hours after completion.
+- At most 10,000 sessions and 8 MiB of JSON per export; excess fails rather than silently truncating data.
+
+Lease claims are conditional, and only the owning lease can publish or retry.
+Generation holds the user and job locks in the same order as deletion. The JSON
+is committed atomically with ready status. A crash before commit leaves the job
+recoverable after lease expiry; committed exports survive restarts. A final
+abandoned attempt becomes failed. Expiry cleanup deletes rows and content;
+account deletion deletes all owned jobs/content in its transaction. An already
+started download cannot be recalled.
+
+Multiple instances must share access to the configured avatar blob storage.
+Generation failures expose only `failed` status, with exception types logged
+server-side. No credential values or export contents are logged. The migration
+is applied automatically at startup.

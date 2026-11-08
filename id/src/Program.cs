@@ -154,6 +154,8 @@ public static class Program
         services.AddScoped<ProfileService>();
         services.AddScoped<PasswordService>();
         services.AddScoped<AccountService>();
+        services.AddScoped<DataExportService>();
+        services.AddHostedService<DataExportWorker>();
         services.AddScoped<UsernameReservations>();
         services.AddScoped<BlobMaintenance>();
         services.AddHostedService<BlobCleanupWorker>();
@@ -164,6 +166,7 @@ public static class Program
 
         services.AddSingleton<IValidator<RegistrationRequest>, RegistrationValidator>();
         services.AddSingleton<IValidator<LoginRequest>, LoginValidator>();
+        services.AddSingleton<IValidator<CreateDataExportRequest>, CreateDataExportRequestValidator>();
         services.AddSingleton<IValidator<GuildAdmissionRequest>, GuildAdmissionValidator>();
         services.AddSingleton<IValidator<LogoutAllRequest>, LogoutAllValidator>();
         services.AddSingleton<IValidator<UpdateProfileRequest>, UpdateProfileValidator>();

@@ -20,10 +20,51 @@ namespace Binguschat.Id.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/me")]
-public sealed class MeController(AvatarService avatars, SessionService sessions, ProfileService profiles, PasswordService passwords, AccountService accounts) : ControllerBase
+public sealed class MeController(AvatarService avatars, SessionService sessions, ProfileService profiles, PasswordService passwords, AccountService accounts, DataExportService exports) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private Guid SessionId => Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
+
+    /// <summary>Queues a private account export after checking your password.</summary>
+    [HttpPost("data-exports")]
+    [ServiceFilter<ValidationFilter<CreateDataExportRequest>>]
+    [ProducesResponseType<DataExportResponse>(StatusCodes.Status202Accepted)]
+    public async Task<ActionResult<DataExportResponse>> CreateExportAsync(CreateDataExportRequest request, CancellationToken cancellationToken)
+    {
+        var result = await exports.CreateAsync(UserId, SessionId, request.Password!, cancellationToken);
+        if (result.Error is { } error)
+        {
+            return ApiResults.Failure(HttpContext, error);
+        }
+
+        return Accepted($"/api/v1/me/data-exports/{result.Value!.Id}", result.Value);
+    }
+
+    /// <summary>Returns an owned export's status, or its JSON attachment when download=true.</summary>
+    [HttpGet("data-exports/{id:guid}")]
+    [ProducesResponseType<DataExportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GetExportAsync(Guid id, [FromQuery] bool download, CancellationToken cancellationToken)
+    {
+        var result = await exports.GetAsync(UserId, SessionId, id, download, cancellationToken);
+        if (result.Error is { } error)
+        {
+            return ApiResults.Failure(HttpContext, error);
+        }
+
+        if (!download)
+        {
+            return Ok(result.Value!.Export);
+        }
+
+        if (result.Value!.Content is not { } content)
+        {
+            return ApiResults.Failure(HttpContext, ServiceError.ExportNotReady);
+        }
+
+        return File(content, "application/json", $"binguschat-account-{id}.json");
+    }
 
     /// <summary>Changes your username with password confirmation and a 30-day cooldown.</summary>
     [HttpPatch("username")]

@@ -725,8 +725,7 @@ reservation mutations use serializable transactions to protect uniqueness across
 Password-confirmed account deletion returns `204`, reserves the username, removes
 profile and credential fields, revokes sessions and pending flows, and retains a
 deleted subject tombstone. Mail eligibility is rechecked before submission;
-messages already in flight or accepted by SMTP cannot be recalled. Exports and
-export workers are not implemented yet.
+messages already in flight or accepted by SMTP cannot be recalled. Exports use durable PostgreSQL jobs and artifacts as described below.
 
 Avatar reference removal (replacement, explicit removal or deletion) schedules
 cleanup after 24 hours in `blob_cleanup`. A worker checks every minute in batches
@@ -734,6 +733,40 @@ of 50, retries failed storage operations, and preserves files still referenced b
 users. Upload publication and cleanup lock the same persistent reference row to
 prevent deleting a concurrently published avatar. Lock records contain no account
 references. This is not a scan for externally orphaned files or cached copies.
+
+### Implemented data export contracts
+
+`POST /api/v1/me/data-exports` requires an ID session and `password`. Verify the
+password outside the transaction, then lock and recheck credentials and session.
+Return `202` with `Location`, `id`, `status`, `created_at`, `completed_at` and
+`expires_at`. Reuse an existing unexpired queued, processing or ready export.
+
+`GET /api/v1/me/data-exports/:id` returns owner-only status. Add `?download=true`
+for an `application/json` attachment when ready. Missing/foreign IDs return the
+same `404`; unavailable content returns `409 export_not_ready`. Requests renew
+session inactivity and use no-store caching. Never return expired content, even
+before cleanup. JSON format version 1 contains account/profile/private email
+state, pending email, session IDs/timestamps, and the normalized avatar encoded
+as base64 `avatar_webp`. Exclude all credential material and hashes, guild data,
+internal job records and operator logs.
+
+`data_exports` stores durable jobs and completed JSON bytes in PostgreSQL,
+without filesystem artifacts. Serializable conditional claims enforce at most
+two live leases across instances and a queue cap of 100 pending jobs. Each
+server runs one worker. Lease IDs fence stale workers; leases expire after two
+minutes. Generation has a one-minute deadline and locks the active user then
+the job, matching deletion's lock order. Publish bytes and ready status in one
+transaction. A process failure before commit leaves the job reclaimable after
+lease expiry. Retry up to three attempts, delaying explicit failures by one
+minute; exhausted abandoned jobs become failed.
+
+Workers poll and clean expired rows every five seconds while idle. Pending work
+has a 24-hour deadline; completed content expires 24 hours after completion.
+Deletion removes jobs and artifacts atomically, preventing later publication.
+Already-started downloads cannot be recalled. Limit exports to 10,000 sessions
+and 8 MiB of JSON; fail oversized jobs instead of silently omitting data.
+Instances must share the configured avatar storage. PostgreSQL retention and
+backups remain subject to operator policies; row deletion cannot erase backups.
 
 ## 12. Review findings and accepted limits
 

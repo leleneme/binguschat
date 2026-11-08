@@ -169,6 +169,7 @@ public sealed class AccountService(
 
             await maintenance.ScheduleAsync(user.AvatarBlob, cancellationToken);
             await reservations.ReserveAsync(user.Username!, now, cancellationToken);
+            await db.DataExports.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.IdSessions.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.AccountTokens.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.EmailChanges.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);

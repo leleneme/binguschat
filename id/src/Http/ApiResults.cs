@@ -54,6 +54,8 @@ public static class ApiResults
         ServiceError.UsernameConflict => new(409, "username_conflict", "Username is unavailable"),
         ServiceError.UsernameCooldown => new(409, "username_cooldown", "Username can only be changed once every 30 days"),
         ServiceError.EmailVerificationRequired => new(403, "email_verification_required", "Verify your email before requesting guild admission"),
+        ServiceError.ExportNotFound => new(404, "export_not_found", "Export not found"),
+        ServiceError.ExportNotReady => new(409, "export_not_ready", "Export is not ready for download"),
         ServiceError.Busy => ApiFailure.Busy,
         ServiceError.InvalidSession => new(401, "invalid_session", "A valid ID session is required"),
         ServiceError.InvalidImage => new(400, "invalid_image", "Image is malformed or unsupported"),

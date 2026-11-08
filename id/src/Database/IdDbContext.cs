@@ -23,8 +23,16 @@ public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbConte
 
     public DbSet<BlobCleanup> BlobCleanup => Set<BlobCleanup>();
 
+    public DbSet<DataExport> DataExports => Set<DataExport>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
+        var exports = model.Entity<DataExport>();
+        exports.HasIndex(item => new { item.Status, item.NextAttemptAt });
+        exports.HasIndex(item => item.ExpiresAt);
+        exports.HasIndex(item => item.UserId);
+        exports.HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+
         model.Entity<BlobCleanup>().HasKey(item => item.Reference);
         model.Entity<BlobCleanup>().HasIndex(item => item.DueAt);
 
