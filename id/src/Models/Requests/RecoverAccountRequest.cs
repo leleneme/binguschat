@@ -33,7 +33,7 @@ public sealed class RecoverAccountRequestValidator : AbstractValidator<RecoverAc
         RuleFor(request => request.NewPassword)
             .Cascade(CascadeMode.Stop)
             .NotNull()
-            .Must(value => InputRules.ValidUnicode(value!) && InputRules.Length(value!) is >= 15 and <= 1024)
-            .WithMessage("must contain 15–1024 valid Unicode code points");
+            .Must(value => InputRules.ValidUnicode(value!) && InputRules.Length(value!) is >= 8 and <= 1024)
+            .WithMessage("must contain 8–1024 valid Unicode code points");
     }
 }

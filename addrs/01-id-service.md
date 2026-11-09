@@ -26,6 +26,8 @@ The ID server does not maintain guild membership records. Proof requests do
 reveal the selected guild to the ID server. This design does not promise to
 hide those interactions from the ID operator or its access logs.
 
+An optional Razor Pages website provides browser-based account management.
+Its ordinary form navigation is separate from native guild authentication.
 The native client calls HTTP APIs directly. Login accepts username/password or
 email/password. All non-loopback traffic uses HTTPS with normal certificate
 and hostname verification. There are no browser redirects or external login
@@ -112,7 +114,7 @@ query its session state with `GET /api/v1/me`.
 Passwords use Argon2id with a unique salt and encoded parameters. Start with
 64 MiB, three iterations, and parallelism one; benchmark and bound concurrent
 hashing independently from async HTTP concurrency. Accept long passwords without
-silent truncation, require at least 15 Unicode code points, and cap input at
+silent truncation, require at least 8 Unicode code points, and cap input at
 1024 Unicode code points. Do not trim passwords or require arbitrary
 character classes.
 
@@ -888,6 +890,45 @@ Invite secrets appear only in creation responses. Log local mutations with actio
 and target ID, never credential material. Each local operator is currently the
 service OS user/root; per-operator identities and remote administration are outside
 this implementation. No browser UI or remote admin endpoint is provided.
+
+### Browser account management
+
+`[web]` defaults to `enabled = true` with
+`key_directory = "../data/web-keys"` (relative to the TOML file). Serve Razor Pages
+and local static assets from the existing public host. Disabling this feature
+removes the browser routes without disabling native APIs or local administration.
+Pages call existing domain services, reuse FluentValidation, and render semantic
+HTML with normal forms and inline expandable confirmations. No application CSS,
+modal dialogs, toasts, SPA framework or separate service is introduced.
+
+The website covers registration, verification, login, profiles/username/avatar,
+password/email/recovery management, sessions, exports and deletion. Public tokens
+for reset/email confirmation are entered in POST forms, never placed in URLs.
+Recovery codes are displayed only in the immediate no-store response and are not
+persisted in TempData or client storage. Sensitive password fields are not echoed.
+Normal page navigation uses local redirects; native JSON contracts do not change.
+
+Use an independent HttpOnly, SameSite=Lax ASP.NET protected cookie containing
+public user/session IDs, backed by the existing ID-session row. Check active state
+and unexpired session on every authenticated browser request and renew inactivity.
+Use sliding cookie expiration without an absolute lifetime. All browser mutations,
+including login/registration, require antiforgery protection. Native API endpoints
+continue to require bearer credentials; they do not accept browser cookies.
+Production cookies require HTTPS. Development supports local HTTP prototyping.
+
+Persist and protect Data Protection keys separately from issuer signing keys;
+share them across replicas and preserve them across restarts/deployments. Create
+the Unix directory with mode 0700 and use appropriate deployment ACLs/encryption
+for the key store. Losing these keys invalidates browser cookies without changing
+native bearer credentials or issuer signing identity.
+
+Vendor Cropper.js 2.3.1 locally with its MIT license. It supplies its own internal
+custom-element styling; application pages supply no CSS. Client cropping produces
+a square 500×500 PNG with smoothing disabled to avoid a lossy intermediate. The
+server still validates/uploads and normalizes lossless WebP. Without JS users
+may upload an already-square image. Local scripts, no-store account responses,
+no-referrer policy and restrictive CSP apply; inline styles are permitted because
+Cropper.js requires them; application templates do not add styles. The local admin listener serves neither pages nor assets.
 
 ## 12. Review findings and accepted limits
 

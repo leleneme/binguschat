@@ -226,7 +226,7 @@ unless registration is invite-only. Usernames accept
 initially equals the normalized username. Email is lowercase, including the local
 part; dots and plus tags are preserved. Only single ASCII mailboxes are supported.
 
-Passwords are preserved exactly and require valid Unicode and 15–1024 code points.
+Passwords are preserved exactly and require valid Unicode and 8–1024 code points.
 Argon2id uses 64 MiB, three iterations, parallelism one,
 random salts and a shared maximum of two concurrent hash operations.
 
@@ -426,7 +426,7 @@ Content-addressed files may be shared by multiple accounts; unreferenced files a
 | `POST /api/v1/auth/recover` | `username`, `recovery_code`, `new_password` | `200` with replacement `recovery_code` |
 
 The `/me` endpoints require a bearer session. New passwords use the registration
-rules (15–1024 Unicode code points). Password changes and recovery atomically
+rules (8–1024 Unicode code points). Password changes and recovery atomically
 replace the password and recovery code, increment security generation, revoke
 all ID sessions, and invalidate outstanding password-reset tokens. Log in again
 after success. Recovery-code regeneration alone preserves sessions and password.
@@ -838,3 +838,72 @@ For Docker, execute `ctl` inside the running container as the service user, e.g.
 No admin port needs publishing. Processes using different runtime directories
 must pass the same configured directory. Disable local administration explicitly
 with `enabled = false`.
+
+## Browser account UI
+
+The server now serves an optional Razor Pages website at `/`, alongside the
+unchanged native JSON API. Pages live in `src/Pages/`, shared page/authentication
+helpers in `src/Web/`, and static JavaScript in `wwwroot/`. There is no frontend
+build pipeline and no application CSS. Semantic HTML, ordinary POST forms,
+labels, fieldsets, tables, and inline `<details>` confirmations provide the UI.
+There are no modal confirmations, dialogs, toasts or inline application scripts.
+
+```toml
+[web]
+enabled = true
+key_directory = "../data/web-keys"
+```
+
+Use HTTPS in deployment. The development launch profile sets
+`ASPNETCORE_ENVIRONMENT=Development` for `dotnet run` and `dotnet watch`.
+For local HTTP prototyping:
+
+```sh
+dotnet run --project id
+```
+
+Visit `http://127.0.0.1:8080/`. Routes cover registration, login, email verification,
+password reset, recovery-code recovery, email-change confirmation, account overview,
+profile/username/avatar editing, password/email changes, recovery-code regeneration,
+session management, exports, logout and account deletion. Actions use existing
+domain services and FluentValidation validators. Success uses ordinary navigation
+and in-page messages. Recovery codes appear once in the current no-store response;
+they are not put in URLs, TempData or browser storage.
+
+Browser authentication uses a separate ASP.NET protected HttpOnly, SameSite=Lax
+cookie bound to the existing PostgreSQL ID session. Cookie names and Data
+Protection purposes are isolated by issuer; production cookies use the `__Host-`
+prefix. Each authenticated page
+request rechecks active state/expiry and renews inactivity. Cookies slide without
+an absolute deadline. Revocation/suspension invalidates browser access. Native
+API endpoints continue accepting only bearer credentials, not ambient browser
+cookies. All state-changing page handlers require ASP.NET antiforgery tokens,
+including login and registration. Password inputs are never repopulated.
+Production cookies require HTTPS; only Development permits plain HTTP cookies.
+
+Data Protection keys persist in `key_directory`, resolved relative to the TOML
+file. Keep this directory private, persistent, backed up and shared by replicas.
+The server creates it with Unix mode 0700. On non-Windows deployments the key
+files rely on filesystem/deployment protection at rest; use encrypted storage
+where required. Windows custom directories require appropriate private ACLs.
+These keys protect browser/antiforgery/TempData cookies and are unrelated to the
+Ed25519 issuer signing keys. Losing them invalidates browser cookies, while native
+sessions and issuer signing identity remain separate.
+
+Avatar editing uses locally vendored Cropper.js 2.3.1 (MIT), with its bundled
+internal widget styling. No application stylesheets, style attributes or custom
+CSS are supplied. The editor crops to a square and exports 500×500 PNG with canvas
+smoothing disabled; the existing server validation and lossless WebP normalization
+remain authoritative. Plain form upload still works without JS for already-square
+images. The script never reads the session credential. The HTML content security
+policy allows local scripts and permits inline styles for Cropper.js support;
+no CDN, external script, frame, or object is needed.
+
+The local admin host does not map browser pages or static assets. Disabling
+`web.enabled` removes page/static routes, leaving native APIs and `ctl` intact.
+
+The launch profile is a local tooling setting; running the published executable
+or using `--no-launch-profile` retains the normal Production default. Production
+browser forms require HTTPS (including correct trusted-proxy scheme handling
+when TLS terminates upstream). Running production-mode forms directly over HTTP
+causes ASP.NET antiforgery to reject token generation.

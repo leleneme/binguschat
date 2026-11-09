@@ -11,7 +11,7 @@ namespace Binguschat.Id.Models.Requests;
 
 /// <summary>Credentials and optional invitation used to create an account.</summary>
 /// <param name="Username">2–32 ASCII letters, digits, or underscores; normalized to lowercase.</param>
-/// <param name="Password">15–1024 Unicode code points; preserved without trimming.</param>
+/// <param name="Password">8–1024 Unicode code points; preserved without trimming.</param>
 /// <param name="Email">Required ASCII mailbox address; must be verified before guild admission.</param>
 /// <param name="Invite">Optional invitation code; required when registration is invite-only.</param>
 public sealed record RegistrationRequest(
@@ -38,8 +38,8 @@ public sealed class RegistrationValidator : AbstractValidator<RegistrationReques
             .NotNull()
             .Must(value => InputRules.ValidUnicode(value!))
             .WithMessage("must contain valid Unicode")
-            .Must(value => InputRules.Length(value!) is >= 15 and <= 1024)
-            .WithMessage("must contain 15–1024 Unicode code points");
+            .Must(value => InputRules.Length(value!) is >= 8 and <= 1024)
+            .WithMessage("must contain 8–1024 Unicode code points");
 
         RuleFor(request => request.Email)
             .Mailbox();
