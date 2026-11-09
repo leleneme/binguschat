@@ -46,7 +46,7 @@ public static class ApiResults
         }
     }
 
-    private static ApiFailure FromServiceError(ServiceError error) => error switch
+    public static ApiFailure FromServiceError(ServiceError error) => error switch
     {
         ServiceError.InvalidRecoveryCredential => new(400, "invalid_recovery_credential", "Recovery credential is invalid or expired"),
         ServiceError.EmailConflict => new(409, "email_conflict", "Email change could not be completed with these account details"),

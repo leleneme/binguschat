@@ -1,13 +1,13 @@
 services:
   postgres:
     image: docker.io/library/postgres:18
-    container_name: postgres
+    container_name: postgres-id
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: binguschat
+      POSTGRES_DB: binguschat-id
     volumes:
-      - postgres-volume:/var/lib/postgresql
+      - postgres-id-volume:/var/lib/postgresql
     ports:
       - "5432:5432"
     healthcheck:
@@ -20,6 +20,7 @@ services:
 
   mailpit:
     image: docker.io/axllent/mailpit:v1.31.6
+    container_name: id-mailpit
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
@@ -32,4 +33,4 @@ networks:
     driver: bridge
 
 volumes:
-  postgres-volume:
+  postgres-id-volume:

@@ -1,0 +1,13 @@
+@page "/confirm-email-change"
+@model Binguschat.Id.Pages.ConfirmEmailChangeModel
+@{ ViewData["Title"] = "Confirm email change"; }
+<h1>Confirm your new email</h1>
+<p>Enter the token sent to your new address. Your current email stays active until confirmation.</p>
+<form method="post">
+    <fieldset>
+        <legend>Confirmation token</legend>
+    <p><label asp-for="Input.Token">Confirmation token</label>
+        <input asp-for="Input.Token" type="password" autocomplete="off" required></p>
+    <button type="submit">Confirm email change</button>
+    </fieldset>
+</form>

@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Id.Web;
 using Binguschat.Id.Administration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -83,12 +84,18 @@ public static class Program
             return 2;
         }
 
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [] });
+        var sourceRoot = Path.GetFullPath("../../..", AppContext.BaseDirectory);
+        var contentRoot = File.Exists(Path.Combine(sourceRoot, "Binguschat.Id.csproj")) ? sourceRoot : AppContext.BaseDirectory;
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot });
         builder.Logging.ClearProviders();
         builder.Services.AddSerilog();
 
         ConfigureServices(builder, config);
         ConfigureHttp(builder, config.Http);
+        if (config.Web.Enabled)
+        {
+            BrowserSession.Configure(builder, config);
+        }
 
         await using var app = builder.Build();
 
@@ -117,9 +124,17 @@ public static class Program
         }
 
         app.UseApiResponses();
+        if (config.Web.Enabled)
+        {
+            app.UseStaticFiles();
+        }
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
+        if (config.Web.Enabled)
+        {
+            app.MapRazorPages();
+        }
 
         if (app.Environment.IsDevelopment())
         {

@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Binguschat.Id.Http;
 
@@ -14,6 +15,11 @@ public static class ApiMiddleware
     {
         app.Use(async (context, next) =>
         {
+            if (context.GetEndpoint()?.Metadata.GetMetadata<PageActionDescriptor>() is not null)
+            {
+                context.Items["BrowserPage"] = true;
+            }
+
             context.Response.OnStarting(() =>
             {
                 context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
@@ -48,6 +54,12 @@ public static class ApiMiddleware
                         context.TraceIdentifier);
                 }
 
+                if (context.Items.ContainsKey("BrowserPage") && context.Request.Path != "/error")
+                {
+                    RedirectToBrowserError(context, failure.Status);
+                    return;
+                }
+
                 await ApiResults.WriteFailureAsync(context, failure);
             }
         });
@@ -56,10 +68,18 @@ public static class ApiMiddleware
         {
             var context = status.HttpContext;
             var failure = FailureForStatus(context.Response.StatusCode);
+            if (context.Items.ContainsKey("BrowserPage") && context.Request.Path != "/error")
+            {
+                RedirectToBrowserError(context, failure.Status);
+                return;
+            }
 
             await ApiResults.WriteFailureAsync(context, failure);
         });
     }
+
+    private static void RedirectToBrowserError(HttpContext context, int status) =>
+        context.Response.Redirect($"/error?status={status}&reference={Uri.EscapeDataString(context.TraceIdentifier)}");
 
     private static ApiFailure FailureForStatus(int status) => status switch
     {

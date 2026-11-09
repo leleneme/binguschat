@@ -1,0 +1,25 @@
+@page "/verify-email"
+@model Binguschat.Id.Pages.VerifyEmailModel
+@{ ViewData["Title"] = "Verify email"; }
+<h1>Verify your email</h1>
+<p>Enter the eight-digit code from your email. Codes expire after ten minutes.</p>
+<form method="post">
+    <fieldset>
+        <legend>Verification details</legend>
+    <p><label asp-for="Input.Email">Email</label>
+        <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" required></p>
+    <p><label asp-for="Input.Code">Verification code</label>
+        <input asp-for="Input.Code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required></p>
+    <button type="submit">Verify email</button>
+    </fieldset>
+</form>
+<details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Resend")"><summary>Request another code</summary>
+<form method="post" asp-page-handler="Resend">
+    <fieldset>
+        <legend>Email address</legend>
+    <p><label asp-for="Resend.Email">Email</label>
+        <input asp-for="Resend.Email" type="email" autocomplete="email" autocapitalize="none" required></p>
+    <button type="submit">Request code</button>
+    </fieldset>
+</form>
+</details>

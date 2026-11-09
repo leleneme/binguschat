@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] — BingusChat ID</title>
+</head>
+<body>
+    <header>
+        <a asp-page="/Index">BingusChat ID</a>
+        <nav aria-label="Main navigation">
+            <ul>
+                <li><a asp-page="/Account/Index">Account</a></li>
+                <li><a asp-page="/Account/Profile">Profile</a></li>
+                <li><a asp-page="/Account/Security">Security</a></li>
+                <li><a asp-page="/Account/Sessions">Sessions</a></li>
+                <li><a asp-page="/Account/Exports">Data exports</a></li>
+                <li><a asp-page="/Login">Log in</a></li>
+            </ul>
+        </nav>
+    </header>
+    <main id="main">
+        @if (TempData["Message"] is string message)
+        {
+            <p role="status">@message</p>
+        }
+        <div asp-validation-summary="All" role="alert"></div>
+        @RenderBody()
+    </main>
+    <footer><p>Account management for this ID server.</p></footer>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

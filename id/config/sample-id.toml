@@ -59,6 +59,13 @@ fallback_port = 9841 # Always 127.0.0.1; used only when Unix sockets are unavail
 # Optional custom directory; relative paths resolve against this TOML file.
 # directory = "/run/binguschat-id/control"
 
+# Optional browser account UI, enabled by default. Native JSON APIs are unchanged.
+[web]
+enabled = true
+# Persist and protect this directory across deployments; share it across replicas.
+# These Data Protection keys are separate from issuer signing keys.
+key_directory = "../data/web-keys"
+
 # Required; filesystem is currently the only provider.
 # Relative roots are resolved against this configuration file's directory.
 # Use "../data/blobs" for a project-local development directory.

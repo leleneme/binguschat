@@ -1,0 +1,16 @@
+@page "/login"
+@model Binguschat.Id.Pages.LoginModel
+@{ ViewData["Title"] = "Log in"; }
+<h1>Log in</h1>
+<form method="post">
+    <fieldset>
+        <legend>Credentials</legend>
+    <p><label asp-for="Input.Login">Username or verified email</label>
+        <input asp-for="Input.Login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></p>
+    <p><label asp-for="Input.Password">Password</label>
+        <input asp-for="Input.Password" type="password" autocomplete="current-password" required></p>
+    <button type="submit">Log in</button>
+    </fieldset>
+</form>
+<p><a asp-page="/Register">Create an account</a></p>
+<p><a asp-page="/ResetPassword">Forgot your password?</a></p>

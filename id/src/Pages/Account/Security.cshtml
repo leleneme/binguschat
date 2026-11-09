@@ -1,0 +1,77 @@
+@page "/account/security"
+@model Binguschat.Id.Pages.Account.SecurityModel
+@{ ViewData["Title"] = "Account security"; }
+<h1>Account security</h1>
+@if (Model.RecoveryCode is { } code)
+{
+    <partial name="_RecoveryCode" model="code" />
+    @if (Model.SessionRevoked)
+    {
+        <p>Your password changed and all ID sessions were revoked. <a asp-page="/Login">Log in again</a>.</p>
+    }
+    else
+    {
+        <p><a asp-page="/Account/Security">Return to security settings</a></p>
+    }
+}
+else
+{
+<section aria-labelledby="password-heading"><h2 id="password-heading">Change password</h2>
+<p>This revokes all ID sessions and replaces your recovery code.</p>
+<form method="post" asp-page-handler="Password">
+    <fieldset>
+        <legend>Password credentials</legend>
+    <p><label asp-for="Password.CurrentPassword">Current password</label>
+        <input asp-for="Password.CurrentPassword" type="password" autocomplete="current-password" required></p>
+    <p><label asp-for="Password.NewPassword">New password</label>
+        <input asp-for="Password.NewPassword" type="password" autocomplete="new-password" required></p>
+    <button type="submit">Change password</button>
+    </fieldset>
+</form>
+</section>
+<section aria-labelledby="email-heading"><h2 id="email-heading">Change email</h2>
+<form method="post" asp-page-handler="Email">
+    <fieldset>
+        <legend>Email credentials</legend>
+    <p><label asp-for="Email.Email">New email</label>
+        <input asp-for="Email.Email" type="email" autocomplete="email" autocapitalize="none" required></p>
+    <p><label asp-for="Email.Password">Current password</label>
+        <input asp-for="Email.Password" type="password" autocomplete="current-password" required></p>
+    <button type="submit">Request email change</button>
+    </fieldset>
+</form>
+<p><a asp-page="/ConfirmEmailChange">Enter the confirmation token</a></p>
+</section>
+<details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Recovery")"><summary>Replace recovery code</summary><p>The old code will stop working. Your sessions stay active.</p>
+<form method="post" asp-page-handler="Recovery">
+    <fieldset>
+        <legend>Recovery credentials</legend>
+    <p><label asp-for="Recovery.Password">Current password</label>
+        <input asp-for="Recovery.Password" type="password" autocomplete="current-password" required></p>
+    <button type="submit">Replace recovery code</button>
+    </fieldset>
+</form>
+</details>
+<details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "LogoutAll")"><summary>Log out everywhere</summary><p>This revokes all ID sessions, including this browser. Existing guild sessions may persist until revalidation.</p>
+<form method="post" asp-page-handler="LogoutAll">
+    <fieldset>
+        <legend>Confirm logout</legend>
+    <p><label asp-for="Logout.Password">Current password</label>
+        <input asp-for="Logout.Password" type="password" autocomplete="current-password" required></p>
+    <button type="submit">Log out everywhere</button>
+    </fieldset>
+</form>
+</details>
+<details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Delete")"><summary>Delete account</summary>
+    <p>This permanently removes your account profile and credentials. Your username is reserved for three months. Guild data, backups and cached images are not immediately erased.</p>
+<form method="post" asp-page-handler="Delete">
+    <fieldset>
+        <legend>Confirm deletion</legend>
+    <p><label asp-for="Delete.Password">Current password</label>
+        <input asp-for="Delete.Password" type="password" autocomplete="current-password" required></p>
+    <p><label><input type="checkbox" name="confirmDelete" value="true" required> I understand and want to delete my account</label></p>
+    <button type="submit">Delete my account</button>
+    </fieldset>
+</form>
+</details>
+}

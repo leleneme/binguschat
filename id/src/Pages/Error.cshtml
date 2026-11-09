@@ -1,0 +1,22 @@
+@page "/error"
+@model Binguschat.Id.Pages.ErrorModel
+@{ ViewData["Title"] = "Request failed"; }
+<h1>Request could not be completed</h1>
+<p>Status: @Model.Status</p>
+@if (Model.Status == 400)
+{
+    <p>The form may have expired or the request was invalid. Open the page again before retrying.</p>
+}
+else if (Model.Status == 413)
+{
+    <p>The submitted data was too large. Choose a smaller file and try again.</p>
+}
+else
+{
+    <p>Please try again. If the problem persists, contact the server operator.</p>
+}
+@if (Model.Reference is { } reference)
+{
+    <p>Request reference: <code>@reference</code></p>
+}
+<p><a asp-page="/Account/Index">Return to your account</a> or <a asp-page="/Index">return to the home page</a>.</p>

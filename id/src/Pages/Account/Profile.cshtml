@@ -1,0 +1,62 @@
+@page "/account/profile"
+@model Binguschat.Id.Pages.Account.ProfileModel
+@{ ViewData["Title"] = "Edit profile"; }
+<h1>Edit profile</h1>
+<section aria-labelledby="profile-heading"><h2 id="profile-heading">Display name and bio</h2>
+<form method="post">
+    <fieldset>
+        <legend>Public profile</legend>
+    <p><label asp-for="Input.DisplayName">Display name</label>
+        <input asp-for="Input.DisplayName" type="text" autocomplete="nickname" required></p>
+    <p><label asp-for="Input.Bio">Bio</label><textarea asp-for="Input.Bio" rows="5" cols="50"></textarea></p>
+    <p>Display name: up to 64 Unicode characters. Bio: up to 300.</p>
+    <button type="submit">Save profile</button>
+    </fieldset>
+</form>
+</section>
+<section aria-labelledby="avatar-heading"><h2 id="avatar-heading">Avatar</h2>
+@if (Model.Me.Avatar is { } url)
+{
+    <figure><img src="@(new Uri(url).AbsolutePath)" alt="Your current avatar" width="200" height="200"><figcaption>Current avatar</figcaption></figure>
+}
+<form method="post" enctype="multipart/form-data" asp-page-handler="Avatar" id="avatar-form">
+    <fieldset>
+        <legend>Avatar image</legend>
+    <p><label for="avatar-file">Choose an image</label><input id="avatar-file" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required></p>
+    <p>PNG, JPEG or WebP; at most 5 MiB and 16 megapixels. Crop to a square below.</p>
+    <section id="avatar-editor" aria-label="Avatar crop editor" hidden>
+        <div id="cropper-container"></div>
+        <p><button type="button" id="zoom-in">Zoom in</button> <button type="button" id="zoom-out">Zoom out</button> <button type="button" id="rotate">Rotate 90 degrees</button></p>
+    </section>
+    <p id="avatar-status" role="status"></p>
+    <button type="submit">Save avatar</button>
+    <noscript><p>JavaScript enables cropping. Without it, choose an already-square image.</p></noscript>
+    </fieldset>
+</form>
+<details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "RemoveAvatar")"><summary>Remove avatar</summary>
+    <form method="post" asp-page-handler="RemoveAvatar">
+    <fieldset>
+        <legend>Confirm removal</legend>
+        <p><label><input type="checkbox" name="confirmRemove" value="true" required> Remove my current avatar</label></p>
+        <button type="submit">Remove avatar</button>
+        </fieldset>
+</form>
+</details>
+</section>
+<details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Rename")"><summary>Change username</summary>
+    <p>Current username: <strong>@Model.Me.Username</strong>. Renames have a 30-day cooldown; old names are reserved for three months.</p>
+<form method="post" asp-page-handler="Rename">
+    <fieldset>
+        <legend>Username credentials</legend>
+    <p><label asp-for="Rename.Username">New username</label>
+        <input asp-for="Rename.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></p>
+    <p><label asp-for="Rename.Password">Current password</label>
+        <input asp-for="Rename.Password" type="password" autocomplete="current-password" required></p>
+    <button type="submit">Change username</button>
+    </fieldset>
+</form>
+</details>
+@section Scripts {
+    <script src="~/vendor/cropperjs/cropper.min.js" defer></script>
+    <script src="~/js/avatar-editor.js" defer></script>
+}

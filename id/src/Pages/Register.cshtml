@@ -1,0 +1,30 @@
+@page "/register"
+@model Binguschat.Id.Pages.RegisterModel
+@{ ViewData["Title"] = "Create an account"; }
+<h1>Create an account</h1>
+@if (Model.Registered is { } account)
+{
+    <p>Your account <strong>@account.Account.Username</strong> was created.</p>
+    <p>@(account.VerificationEmailSent ? "Check your email for a verification code." : "Email could not be submitted. Request another code on the verification page.")</p>
+    <partial name="_RecoveryCode" model="account.RecoveryCode" />
+    <p><a asp-page="/Login">Continue to login</a></p>
+    <p><a asp-page="/VerifyEmail">Verify your email</a></p>
+}
+else
+{
+<p>Usernames use 2–32 letters, digits or underscores. Passwords need at least 8 Unicode characters.</p>
+<form method="post">
+    <fieldset>
+        <legend>New account</legend>
+    <p><label asp-for="Input.Username">Username</label>
+        <input asp-for="Input.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></p>
+    <p><label asp-for="Input.Email">Email</label>
+        <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" required></p>
+    <p><label asp-for="Input.Password">Password</label>
+        <input asp-for="Input.Password" type="password" autocomplete="new-password" required></p>
+    <p><label asp-for="Input.Invite">Invitation code (if required)</label>
+        <input asp-for="Input.Invite" type="text" autocomplete="off"></p>
+    <button type="submit">Create account</button>
+    </fieldset>
+</form>
+}
