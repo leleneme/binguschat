@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Id.Services.Domain;
 
 public sealed class AccountService(
-    IdDbContext db, PasswordHasher passwords, SessionService sessions, EmailService email, BlobMaintenance maintenance, UsernameReservations reservations)
+    IdDbContext db, PasswordHasher passwords, SessionService sessions, IEmailService email, BlobMaintenance maintenance, UsernameReservations reservations)
 {
     public async Task<Outcome<EmailChangeResponse>> ChangeEmailAsync(
         Guid userId, Guid sessionId, string address, string password, CancellationToken cancellationToken)

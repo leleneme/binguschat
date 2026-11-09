@@ -28,26 +28,20 @@ public sealed class SigningKeys : IDisposable
     public IReadOnlyList<SigningKeyResponse> PublicKeys { get; }
 
     public SigningKeys(AppConfig config)
+        : this(LoadPrivateKey(config.Signing.PrivateKey), config.Signing.PublicKeys.Select(LoadPublicKey))
     {
-        var bytes = ReadPem(config.Signing.PrivateKey, "PRIVATE KEY");
-        try
-        {
-            privateKey = Key.Import(SignatureAlgorithm.Ed25519, bytes, KeyBlobFormat.PkixPrivateKeyText);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(bytes);
-        }
+    }
 
+    internal SigningKeys(Key key, IEnumerable<PublicKey> additionalPublicKeys)
+    {
+        privateKey = key;
         try
         {
             ActiveKey = Describe(privateKey.PublicKey);
             var keys = new List<SigningKeyResponse> { ActiveKey };
-            foreach (var path in config.Signing.PublicKeys)
+            foreach (var publicKey in additionalPublicKeys)
             {
-                var publicBytes = ReadPem(path, "PUBLIC KEY");
-                var key = PublicKey.Import(SignatureAlgorithm.Ed25519, publicBytes, KeyBlobFormat.PkixPublicKeyText);
-                var description = Describe(key);
+                var description = Describe(publicKey);
                 if (keys.All(item => item.Kid != description.Kid))
                 {
                     keys.Add(description);
@@ -62,6 +56,22 @@ public sealed class SigningKeys : IDisposable
             throw;
         }
     }
+
+    private static Key LoadPrivateKey(string path)
+    {
+        var bytes = ReadPem(path, "PRIVATE KEY");
+        try
+        {
+            return Key.Import(SignatureAlgorithm.Ed25519, bytes, KeyBlobFormat.PkixPrivateKeyText);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    private static PublicKey LoadPublicKey(string path) =>
+        PublicKey.Import(SignatureAlgorithm.Ed25519, ReadPem(path, "PUBLIC KEY"), KeyBlobFormat.PkixPublicKeyText);
 
     internal string SignAdmission(GuildAdmissionClaims claims) => JWT.Encode(
         JsonSerializer.Serialize(claims, JsonOptions),

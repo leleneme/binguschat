@@ -86,18 +86,12 @@ public static class Program
 
         var sourceRoot = Path.GetFullPath("../../..", AppContext.BaseDirectory);
         var contentRoot = File.Exists(Path.Combine(sourceRoot, "Binguschat.Id.csproj")) ? sourceRoot : AppContext.BaseDirectory;
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot });
-        builder.Logging.ClearProviders();
-        builder.Services.AddSerilog();
-
-        ConfigureServices(builder, config);
-        ConfigureHttp(builder, config.Http);
         if (config.Web.Enabled)
         {
-            BrowserSession.Configure(builder, config);
+            BrowserSession.PrepareKeyDirectory(config);
         }
 
-        await using var app = builder.Build();
+        await using var app = CreateApplication(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot }, config);
 
         try
         {
@@ -123,6 +117,39 @@ public static class Program
             return 1;
         }
 
+        LocalAdministration? administration;
+        try
+        {
+            administration = await LocalAdministration.StartAsync(config);
+        }
+        catch (Exception error)
+        {
+            Log.Error("Local administration initialization failed ({Type}). Check control directory permissions, another running server, and fallback port", error.GetType().Name);
+            return 1;
+        }
+
+        await using var control = administration;
+        await app.RunAsync();
+        return 0;
+    }
+
+    internal static WebApplication CreateApplication(
+        WebApplicationOptions options, AppConfig config, Action<WebApplicationBuilder>? customize = null)
+    {
+        var builder = WebApplication.CreateBuilder(options);
+        builder.Logging.ClearProviders();
+        builder.Services.AddSerilog();
+
+        ConfigureServices(builder, config);
+        ConfigureHttp(builder, config.Http);
+        if (config.Web.Enabled)
+        {
+            BrowserSession.Configure(builder, config);
+        }
+
+        customize?.Invoke(builder);
+        var app = builder.Build();
+
         app.UseApiResponses();
         if (config.Web.Enabled)
         {
@@ -141,20 +168,7 @@ public static class Program
             app.MapOpenApi();
         }
 
-        LocalAdministration? administration;
-        try
-        {
-            administration = await LocalAdministration.StartAsync(config);
-        }
-        catch (Exception error)
-        {
-            Log.Error("Local administration initialization failed ({Type}). Check control directory permissions, another running server, and fallback port", error.GetType().Name);
-            return 1;
-        }
-
-        await using var control = administration;
-        await app.RunAsync();
-        return 0;
+        return app;
     }
 
     private static void ConfigureServices(WebApplicationBuilder builder, AppConfig config)
@@ -166,7 +180,7 @@ public static class Program
 
         services.AddSingleton<SigningKeys>();
         services.AddSingleton<PasswordHasher>();
-        services.AddSingleton<EmailService>();
+        services.AddSingleton<IEmailService, EmailService>();
         services.AddSingleton<IBlobStorage, FileSystemBlobStorage>();
         services.AddSingleton<AvatarImageProcessor>();
 

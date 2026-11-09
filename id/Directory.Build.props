@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup Condition="'$(IntegrationTests)' == 'true'">
+    <BaseIntermediateOutputPath>obj/integration/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/integration/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

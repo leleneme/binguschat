@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Id.Services.Domain;
 
 public sealed class PasswordService(
-    IdDbContext db, PasswordHasher passwords, SessionService sessions, EmailService email)
+    IdDbContext db, PasswordHasher passwords, SessionService sessions, IEmailService email)
 {
     public async Task<Outcome<RecoveryCodeResponse>> ChangeAsync(
         Guid userId, Guid sessionId, string currentPassword, string newPassword, CancellationToken cancellationToken)

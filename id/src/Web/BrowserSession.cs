@@ -22,7 +22,7 @@ public sealed class BrowserSession : CookieAuthenticationEvents
 {
     public const string Scheme = "BrowserSession";
 
-    public static void Configure(WebApplicationBuilder builder, AppConfig config)
+    public static void PrepareKeyDirectory(AppConfig config)
     {
         var directory = config.Web.KeyDirectory;
         if (OperatingSystem.IsWindows())
@@ -34,11 +34,14 @@ public sealed class BrowserSession : CookieAuthenticationEvents
             Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+    }
 
+    public static void Configure(WebApplicationBuilder builder, AppConfig config)
+    {
         var suffix = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(config.Issuer)))[..16];
         var cookiePrefix = builder.Environment.IsDevelopment() ? "binguschat" : "__Host-binguschat";
         builder.Services.AddDataProtection().SetApplicationName($"Binguschat.Id.Web:{config.Issuer}")
-            .PersistKeysToFileSystem(new DirectoryInfo(directory));
+            .PersistKeysToFileSystem(new DirectoryInfo(config.Web.KeyDirectory));
         builder.Services.AddScoped<BrowserSession>();
         builder.Services.AddAuthentication().AddCookie(Scheme, options =>
         {

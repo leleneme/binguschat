@@ -930,6 +930,33 @@ may upload an already-square image. Local scripts, no-store account responses,
 no-referrer policy and restrictive CSP apply; inline styles are permitted because
 Cropper.js requires them; application templates do not add styles. The local admin listener serves neither pages nor assets.
 
+### Business integration tests
+
+Keep integration tests in `src/Tests/` in the existing project, compiled only
+when the MSBuild property `IntegrationTests=true` selects their entry point.
+`TestProgram.Main` starts the actual application composition and HTTP pipeline,
+replacing external dependencies through DI. Use ASP.NET TestServer, in-memory
+SQLite with the EF entity model, in-memory blob/mail implementations, generated
+Ed25519 keys, and ephemeral Data Protection. No TOML testing settings, SMTP
+server or production database access is required. Production builds/publishing
+exclude test sources and SQLite/TestHost/xUnit packages; use separate test
+restore/output paths.
+
+The test-only SQLite adapter converts UTC offsets to integer ticks, evaluates
+UtcNow as a query parameter and promotes ReadCommitted to Serializable. Do not
+mock business queries or use EF's non-relational InMemory provider. These tests
+exercise business behavior and HTTP contracts; they do not assert PostgreSQL
+migration/locking equivalence or infrastructure transport correctness.
+
+Preserve the in-memory database, external fakes and keys across full application
+restarts to test export recovery/stale leases and browser session continuity.
+Run real hashing, signature/image processing and mail-queue consumers. Invoke
+scheduled maintenance explicitly and seed expiry timestamps rather than waiting
+for production intervals. The suite includes account/session/recovery/profile,
+invite policies, proofs, uploads, exports, retention, and browser form/CSRF cases.
+Real SMTP/TLS, filesystem scans, Unix sockets, PostgreSQL concurrency, Kestrel
+limits and client-side JavaScript remain separate test scopes.
+
 ## 12. Review findings and accepted limits
 
 | Finding | Decision or consequence |

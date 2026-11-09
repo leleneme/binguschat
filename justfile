@@ -20,3 +20,7 @@ infra-down:
 
 infra-logs *args:
     {{compose-cmd}} logs {{args}}
+
+[working-directory: "id"]
+id-test *args:
+    dotnet run -p:IntegrationTests=true --no-launch-profile -- {{args}}

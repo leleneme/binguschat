@@ -24,7 +24,18 @@
         {
             <p role="status">@message</p>
         }
-        <div asp-validation-summary="All" role="alert"></div>
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <section role="alert" aria-labelledby="validation-heading">
+                <h2 id="validation-heading">Please check the form</h2>
+                <ul>
+                    @foreach (var error in ViewData.ModelState.Values.SelectMany(value => value.Errors))
+                    {
+                        <li>@(string.IsNullOrEmpty(error.ErrorMessage) ? "The submitted form is invalid." : error.ErrorMessage)</li>
+                    }
+                </ul>
+            </section>
+        }
         @RenderBody()
     </main>
     <footer><p>Account management for this ID server.</p></footer>

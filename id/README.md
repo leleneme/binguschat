@@ -907,3 +907,24 @@ or using `--no-launch-profile` retains the normal Production default. Production
 browser forms require HTTPS (including correct trusted-proxy scheme handling
 when TLS terminates upstream). Running production-mode forms directly over HTTP
 causes ASP.NET antiforgery to reject token generation.
+
+## Integration tests
+
+Run `just id-test`, or:
+
+```sh
+dotnet run --project id -p:IntegrationTests=true --no-launch-profile
+```
+
+Tests stay in this project under `src/Tests/` but are compiled only for the test
+build. Its `TestProgram.Main` starts the actual application with TestServer,
+in-memory SQLite, captured mail, and in-memory blobs/signing/browser keys.
+There is no test TOML configuration, SMTP server, PostgreSQL dependency or
+listening network port. Password hashing, signing, validation, routing and Razor
+forms run normally. Tests include full host restarts with preserved external state.
+
+Normal publishing excludes test code and test packages entirely. Test restore
+and build outputs live in separate `obj/integration/` and `bin/integration/` paths.
+See `src/Tests/README.md` for coverage and SQLite/provider limitations. SQLite
+business tests do not replace PostgreSQL migration/locking or real filesystem,
+SMTP, local-control transport and browser-JavaScript tests.

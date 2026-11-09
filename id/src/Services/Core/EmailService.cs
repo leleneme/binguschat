@@ -11,7 +11,7 @@ using MimeKit;
 
 namespace Binguschat.Id.Services.Core;
 
-public sealed class EmailService(AppConfig config, ILogger<EmailService> logger) : IDisposable
+public sealed class EmailService(AppConfig config, ILogger<EmailService> logger) : IEmailService, IDisposable
 {
     private readonly SemaphoreSlim slots = new(config.Smtp.MaxConcurrentSends);
 

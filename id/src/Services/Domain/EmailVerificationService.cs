@@ -23,7 +23,7 @@ public sealed class PreparedVerification(string code, string hash)
     public override string ToString() => "PreparedVerification[credentials redacted]";
 }
 
-public sealed class EmailVerificationService(IdDbContext db, PasswordHasher passwords, EmailService email)
+public sealed class EmailVerificationService(IdDbContext db, PasswordHasher passwords, IEmailService email)
 {
     private const int MaxAttempts = 5;
     private const int MaxSendsPerHour = 5;

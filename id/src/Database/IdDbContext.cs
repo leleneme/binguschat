@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Id.Database;
 
-public sealed class IdDbContext(DbContextOptions<IdDbContext> options) : DbContext(options)
+public class IdDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<IdSession> IdSessions => Set<IdSession>();
