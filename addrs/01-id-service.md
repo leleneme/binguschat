@@ -26,12 +26,10 @@ The ID server does not maintain guild membership records. Proof requests do
 reveal the selected guild to the ID server. This design does not promise to
 hide those interactions from the ID operator or its access logs.
 
-An optional Razor Pages website provides browser-based account management.
-Its ordinary form navigation is separate from native guild authentication.
 The native client calls HTTP APIs directly. Login accepts username/password or
 email/password. All non-loopback traffic uses HTTPS with normal certificate
-and hostname verification. There are no browser redirects or external login
-providers in this protocol.
+and hostname verification. The protocol does not use redirects or external login
+providers.
 
 ## 2. Accounts and profiles
 
@@ -362,7 +360,7 @@ promise of immediate propagation to inactive guilds.
 Recovery uses a verified email reset token or a recovery code. Both are random,
 single use, hashed at rest, and consumed atomically with the password update.
 Email reset tokens expire after one hour; email verification codes after ten minutes.
-Deliver codes for native-app submission, with no required browser flow. Return
+Deliver codes for submission through the HTTP API. Return
 the same accepted response for eligible and ineligible reset requests.
 
 Issue a 256-bit recovery code once, store its hash, and show the replacement
@@ -889,46 +887,7 @@ unsuspension never resurrects them. Deleted accounts cannot be reactivated.
 Invite secrets appear only in creation responses. Log local mutations with action
 and target ID, never credential material. Each local operator is currently the
 service OS user/root; per-operator identities and remote administration are outside
-this implementation. No browser UI or remote admin endpoint is provided.
-
-### Browser account management
-
-`[web]` defaults to `enabled = true` with
-`key_directory = "../data/web-keys"` (relative to the TOML file). Serve Razor Pages
-and local static assets from the existing public host. Disabling this feature
-removes the browser routes without disabling native APIs or local administration.
-Pages call existing domain services, reuse FluentValidation, and render semantic
-HTML with normal forms and inline expandable confirmations. No application CSS,
-modal dialogs, toasts, SPA framework or separate service is introduced.
-
-The website covers registration, verification, login, profiles/username/avatar,
-password/email/recovery management, sessions, exports and deletion. Public tokens
-for reset/email confirmation are entered in POST forms, never placed in URLs.
-Recovery codes are displayed only in the immediate no-store response and are not
-persisted in TempData or client storage. Sensitive password fields are not echoed.
-Normal page navigation uses local redirects; native JSON contracts do not change.
-
-Use an independent HttpOnly, SameSite=Lax ASP.NET protected cookie containing
-public user/session IDs, backed by the existing ID-session row. Check active state
-and unexpired session on every authenticated browser request and renew inactivity.
-Use sliding cookie expiration without an absolute lifetime. All browser mutations,
-including login/registration, require antiforgery protection. Native API endpoints
-continue to require bearer credentials; they do not accept browser cookies.
-Production cookies require HTTPS. Development supports local HTTP prototyping.
-
-Persist and protect Data Protection keys separately from issuer signing keys;
-share them across replicas and preserve them across restarts/deployments. Create
-the Unix directory with mode 0700 and use appropriate deployment ACLs/encryption
-for the key store. Losing these keys invalidates browser cookies without changing
-native bearer credentials or issuer signing identity.
-
-Vendor Cropper.js 2.3.1 locally with its MIT license. It supplies its own internal
-custom-element styling; application pages supply no CSS. Client cropping produces
-a square 500×500 PNG with smoothing disabled to avoid a lossy intermediate. The
-server still validates/uploads and normalizes lossless WebP. Without JS users
-may upload an already-square image. Local scripts, no-store account responses,
-no-referrer policy and restrictive CSP apply; inline styles are permitted because
-Cropper.js requires them; application templates do not add styles. The local admin listener serves neither pages nor assets.
+this implementation. No remote admin endpoint is provided.
 
 ### Business integration tests
 
@@ -937,8 +896,8 @@ when the MSBuild property `IntegrationTests=true` selects their entry point.
 `TestProgram.Main` starts the actual application composition and HTTP pipeline,
 replacing external dependencies through DI. Use ASP.NET TestServer, in-memory
 SQLite with the EF entity model, in-memory blob/mail implementations, generated
-Ed25519 keys, and ephemeral Data Protection. No TOML testing settings, SMTP
-server or production database access is required. Production builds/publishing
+Ed25519 keys. No TOML testing settings, SMTP server or production database
+access is required. Production builds/publishing
 exclude test sources and SQLite/TestHost/xUnit packages; use separate test
 restore/output paths.
 
@@ -949,13 +908,13 @@ exercise business behavior and HTTP contracts; they do not assert PostgreSQL
 migration/locking equivalence or infrastructure transport correctness.
 
 Preserve the in-memory database, external fakes and keys across full application
-restarts to test export recovery/stale leases and browser session continuity.
+restarts to test export recovery and stale leases.
 Run real hashing, signature/image processing and mail-queue consumers. Invoke
 scheduled maintenance explicitly and seed expiry timestamps rather than waiting
 for production intervals. The suite includes account/session/recovery/profile,
-invite policies, proofs, uploads, exports, retention, and browser form/CSRF cases.
-Real SMTP/TLS, filesystem scans, Unix sockets, PostgreSQL concurrency, Kestrel
-limits and client-side JavaScript remain separate test scopes.
+invite policies, proofs, uploads, exports, and retention. Real SMTP/TLS, filesystem
+scans, Unix sockets, PostgreSQL concurrency, and Kestrel limits remain separate
+test scopes.
 
 ## 12. Review findings and accepted limits
 
