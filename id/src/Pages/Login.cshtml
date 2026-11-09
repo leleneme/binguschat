@@ -1,16 +1,36 @@
 @page "/login"
 @model Binguschat.Id.Pages.LoginModel
-@{ ViewData["Title"] = "Log in"; }
-<h1>Log in</h1>
+@{
+    ViewData["Title"] = "Log in";
+}
 <form method="post">
     <fieldset>
-        <legend>Credentials</legend>
-    <p><label asp-for="Input.Login">Username or verified email</label>
-        <input asp-for="Input.Login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></p>
-    <p><label asp-for="Input.Password">Password</label>
-        <input asp-for="Input.Password" type="password" autocomplete="current-password" required></p>
-    <button type="submit">Log in</button>
+        <legend>Log in</legend>
+        <div class="form-row">
+            <label asp-for="Input.Login">Username or email</label>
+            <input asp-for="Input.Login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="form-row">
+            <label asp-for="Input.Password">
+                <span>Password</span>
+            </label>
+            <input asp-for="Input.Password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="login-submit" type="submit">Log in</button>
+        <hr>
+        <div class="password-forget">
+            <a asp-page="/ResetPassword" >Forgot your password?</a>
+        </div>
     </fieldset>
 </form>
-<p><a asp-page="/Register">Create an account</a></p>
-<p><a asp-page="/ResetPassword">Forgot your password?</a></p>
+
+<style>
+    form {
+        max-width: 450px;
+        margin: auto;
+    }
+
+    .password-forget {
+        text-align: center;
+    }
+</style>

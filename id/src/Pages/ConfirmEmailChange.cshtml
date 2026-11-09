@@ -6,8 +6,10 @@
 <form method="post">
     <fieldset>
         <legend>Confirmation token</legend>
-    <p><label asp-for="Input.Token">Confirmation token</label>
-        <input asp-for="Input.Token" type="password" autocomplete="off" required></p>
-    <button type="submit">Confirm email change</button>
+        <div class="form-row">
+            <label asp-for="Input.Token">Confirmation token</label>
+            <input asp-for="Input.Token" type="password" autocomplete="off" required>
+        </div>
+        <button type="submit">Confirm email change</button>
     </fieldset>
 </form>

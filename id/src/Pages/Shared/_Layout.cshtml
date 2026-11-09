@@ -1,25 +1,39 @@
+@{
+    var currentPage = ViewContext.RouteData.Values["page"]?.ToString();
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
 <!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@ViewData["Title"] — BingusChat ID</title>
+    <link rel="stylesheet" href="~/css/index.css" asp-append-version="true">
 </head>
 <body>
-    <header>
-        <a asp-page="/Index">BingusChat ID</a>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <a class="site-name" asp-page="/Index">BingusChat ID</a>
         <nav aria-label="Main navigation">
             <ul>
-                <li><a asp-page="/Account/Index">Account</a></li>
-                <li><a asp-page="/Account/Profile">Profile</a></li>
-                <li><a asp-page="/Account/Security">Security</a></li>
-                <li><a asp-page="/Account/Sessions">Sessions</a></li>
-                <li><a asp-page="/Account/Exports">Data exports</a></li>
-                <li><a asp-page="/Login">Log in</a></li>
+                @if (signedIn)
+                {
+                    <li><a asp-page="/Account/Index" aria-current="@(currentPage == "/Account/Index" ? "page" : null)">Account</a></li>
+                    <li><a asp-page="/Account/Profile" aria-current="@(currentPage == "/Account/Profile" ? "page" : null)">Profile</a></li>
+                    <li><a asp-page="/Account/Security" aria-current="@(currentPage == "/Account/Security" ? "page" : null)">Security</a></li>
+                    <li><a asp-page="/Account/Sessions" aria-current="@(currentPage == "/Account/Sessions" ? "page" : null)">Sessions</a></li>
+                    <li><a asp-page="/Account/Exports" aria-current="@(currentPage == "/Account/Exports" ? "page" : null)">Data exports</a></li>
+                }
+                else
+                {
+                    <li><a asp-page="/Login" aria-current="@(currentPage == "/Login" ? "page" : null)">Log in</a></li>
+                    <li><a asp-page="/Register" aria-current="@(currentPage == "/Register" ? "page" : null)">Create an account</a></li>
+                    <li><a asp-page="/Recover" aria-current="@(currentPage == "/Recover" ? "page" : null)">Recover account</a></li>
+                }
             </ul>
         </nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
         @if (TempData["Message"] is string message)
         {
             <p role="status">@message</p>
@@ -38,7 +52,8 @@
         }
         @RenderBody()
     </main>
-    <footer><p>Account management for this ID server.</p></footer>
+    <footer><p>binguschat-id version 0.1, protocol 1</p></footer>
+    <script src="~/js/index.js" asp-append-version="true" defer></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -5,7 +5,8 @@
 <p>Download your ID account data as JSON. Exports expire 24 hours after completion and do not include guild data or credentials.</p>
 @if (Model.Export is { } export)
 {
-    <section aria-labelledby="export-heading"><h2 id="export-heading">Your export</h2>
+    <section aria-labelledby="export-heading">
+        <h2 id="export-heading">Your export</h2>
         <dl><dt>Status</dt><dd>@export.Status</dd><dt>Expires</dt><dd><time datetime="@export.ExpiresAt.ToString("O")">@export.ExpiresAt.ToString("u")</time></dd></dl>
         @if (export.Status == "ready")
         {
@@ -14,13 +15,16 @@
         <p><a asp-page="/Account/Exports" asp-route-id="@export.Id">Refresh status</a></p>
     </section>
 }
-<section aria-labelledby="request-export-heading"><h2 id="request-export-heading">Request an export</h2>
-<form method="post">
-    <fieldset>
-        <legend>Export credentials</legend>
-    <p><label asp-for="Input.Password">Current password</label>
-        <input asp-for="Input.Password" type="password" autocomplete="current-password" required></p>
-    <button type="submit">Request export</button>
-    </fieldset>
-</form>
+<section aria-labelledby="request-export-heading">
+    <h2 id="request-export-heading">Request an export</h2>
+    <form method="post">
+        <fieldset>
+            <legend>Export credentials</legend>
+            <div class="form-row">
+                <label asp-for="Input.Password">Current password</label>
+                <input asp-for="Input.Password" type="password" autocomplete="current-password" required>
+            </div>
+            <button type="submit">Request export</button>
+        </fieldset>
+    </form>
 </section>

@@ -12,19 +12,27 @@
 }
 else
 {
-<p>Usernames use 2–32 letters, digits or underscores. Passwords need at least 8 Unicode characters.</p>
-<form method="post">
-    <fieldset>
-        <legend>New account</legend>
-    <p><label asp-for="Input.Username">Username</label>
-        <input asp-for="Input.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></p>
-    <p><label asp-for="Input.Email">Email</label>
-        <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" required></p>
-    <p><label asp-for="Input.Password">Password</label>
-        <input asp-for="Input.Password" type="password" autocomplete="new-password" required></p>
-    <p><label asp-for="Input.Invite">Invitation code (if required)</label>
-        <input asp-for="Input.Invite" type="text" autocomplete="off"></p>
-    <button type="submit">Create account</button>
-    </fieldset>
-</form>
+    <p>Usernames use 2–32 letters, digits or underscores. Passwords need at least 8 Unicode characters.</p>
+    <form method="post">
+        <fieldset>
+            <legend>New account</legend>
+            <div class="form-row">
+                <label asp-for="Input.Username">Username</label>
+                <input asp-for="Input.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            </div>
+            <div class="form-row">
+                <label asp-for="Input.Email">Email</label>
+                <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" required>
+            </div>
+            <div class="form-row">
+                <label asp-for="Input.Password">Password</label>
+                <input asp-for="Input.Password" type="password" autocomplete="new-password" required>
+            </div>
+            <div class="form-row">
+                <label asp-for="Input.Invite">Invitation code (if required)</label>
+                <input asp-for="Input.Invite" type="text" autocomplete="off">
+            </div>
+            <button type="submit">Create account</button>
+        </fieldset>
+    </form>
 }

@@ -1,12 +1,14 @@
 @page "/"
 @{ ViewData["Title"] = "Welcome"; }
-<h1>BingusChat ID</h1>
-<p>Create an account or manage your existing identity.</p>
-<ul>
-    <li><a asp-page="/Register">Create an account</a></li>
-    <li><a asp-page="/Login">Log in</a></li>
-    <li><a asp-page="/VerifyEmail">Verify your email</a></li>
-    <li><a asp-page="/ResetPassword">Reset your password</a></li>
-    <li><a asp-page="/Recover">Recover with a recovery code</a></li>
-    <li><a asp-page="/ConfirmEmailChange">Confirm an email change</a></li>
-</ul>
+<p>This is an identity provider for <a href="https://github.com/leleneme/binguschat" target="_blank" rel="noopener noreferrer">BingusChat</a>.</p>
+<p>Your account identifies you across guilds. Manage your profile, security settings and sessions here.</p>
+<hr>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <p><a asp-page="/Account/Index">Your account</a></p>
+}
+else
+{
+    <p><a asp-page="/Login">Log in</a> or <a asp-page="/Register">create an account</a>.</p>
+    <p><a asp-page="/Recover">Recover an existing account</a></p>
+}

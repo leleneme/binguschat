@@ -2,26 +2,33 @@
 @model Binguschat.Id.Pages.Account.SessionsModel
 @{ ViewData["Title"] = "Sessions"; }
 <h1>Your sessions</h1>
-<table>
-    <caption>Unexpired ID sessions</caption>
-    <thead><tr><th scope="col">Session</th><th scope="col">Created</th><th scope="col">Last active</th><th scope="col">Expires</th><th scope="col">Action</th></tr></thead>
-    <tbody>
-    @foreach (var session in Model.Sessions)
-    {
-        <tr>
-            <th scope="row"><code>@session.SessionId</code> @(session.Current ? "(this browser)" : "")</th>
-            <td><time datetime="@session.CreatedAt.ToString("O")">@session.CreatedAt.ToString("u")</time></td>
-            <td><time datetime="@session.LastActivityAt.ToString("O")">@session.LastActivityAt.ToString("u")</time></td>
-            <td><time datetime="@session.ExpiresAt.ToString("O")">@session.ExpiresAt.ToString("u")</time></td>
-            <td><details><summary>Revoke</summary><form method="post" asp-page-handler="Revoke">
-    <fieldset>
-        <legend>Confirm revocation</legend>
-                <input type="hidden" name="id" value="@session.SessionId">
-                <p><label><input type="checkbox" name="confirm" value="true" required> Revoke this session</label></p>
-                <button type="submit">Revoke session</button>
-                </fieldset>
-</form></details></td>
-        </tr>
-    }
-    </tbody>
-</table>
+<div class="table-scroll" role="region" aria-label="Your sessions" tabindex="0">
+    <table>
+        <caption>Unexpired ID sessions</caption>
+        <thead><tr><th scope="col">Session</th><th scope="col">Created</th><th scope="col">Last active</th><th scope="col">Expires</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+            @foreach (var session in Model.Sessions)
+            {
+                <tr>
+                    <th scope="row"><code>@session.SessionId</code> @(session.Current ? "(this browser)" : "")</th>
+                    <td><time datetime="@session.CreatedAt.ToString("O")">@session.CreatedAt.ToString("u")</time></td>
+                    <td><time datetime="@session.LastActivityAt.ToString("O")">@session.LastActivityAt.ToString("u")</time></td>
+                    <td><time datetime="@session.ExpiresAt.ToString("O")">@session.ExpiresAt.ToString("u")</time></td>
+                    <td>
+                        <details>
+                            <summary>Revoke</summary>
+                            <form method="post" asp-page-handler="Revoke">
+                                <fieldset>
+                                    <legend>Confirm revocation</legend>
+                                    <input type="hidden" name="id" value="@session.SessionId">
+                                    <p><label><input type="checkbox" name="confirm" value="true" required> Revoke this session</label></p>
+                                    <button type="submit">Revoke session</button>
+                                </fieldset>
+                            </form>
+                        </details>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

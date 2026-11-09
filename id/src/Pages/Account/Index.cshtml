@@ -2,17 +2,47 @@
 @model Binguschat.Id.Pages.Account.IndexModel
 @{ ViewData["Title"] = "Your account"; }
 <h1>Your account</h1>
-<dl>
-    <dt>Username</dt><dd>@Model.Me.Username</dd>
-    <dt>Display name</dt><dd>@Model.Me.DisplayName</dd>
-    <dt>Email</dt><dd>@Model.Me.Email</dd>
-    <dt>Email verified</dt><dd>@(Model.Me.EmailVerified ? "Yes" : "No")</dd>
-    <dt>Issuer</dt><dd>@Model.Me.Issuer</dd>
-    <dt>Account ID</dt><dd><code>@Model.Me.Id</code></dd>
-    <dt>Session expiry</dt><dd><time datetime="@Model.Me.ExpiresAt.ToString("O")">@Model.Me.ExpiresAt.ToString("u")</time></dd>
-</dl>
+<div class="account-overview">
+    <figure class="account-identity">
+        @if (Model.Me.Avatar is { } avatar)
+        {
+            <img class="account-avatar" src="@(new Uri(avatar).AbsolutePath)" alt="Your avatar" width="128" height="128">
+        }
+        else
+        {
+            <span class="account-avatar">No avatar</span>
+        }
+        <figcaption>@Model.Me.Username</figcaption>
+    </figure>
+    <table class="account-info" aria-label="Account information">
+        <tbody>
+            <tr>
+                <th scope="row">Display name</th>
+                <td>@Model.Me.DisplayName</td>
+            </tr>
+            <tr>
+                <th scope="row">Email</th>
+                <td>@Model.Me.Email</td>
+            </tr>
+            <tr>
+                <th scope="row">Email verified</th>
+                <td>@(Model.Me.EmailVerified ? "Yes" : "No")</td>
+            </tr>
+            <tr>
+                <th scope="row">Issuer</th>
+                <td>@Model.Me.Issuer</td>
+            </tr>
+            <tr>
+                <th scope="row">Account ID</th>
+                <td><code>@Model.Me.Id</code></td>
+            </tr>
+        </tbody>
+    </table>
+</div>
 @if (!Model.Me.EmailVerified)
 {
     <p>Verify your email before joining a guild or logging in by email. <a asp-page="/VerifyEmail">Verify email</a></p>
 }
-<form method="post" asp-page="/Account/Logout"><button type="submit">Log out</button></form>
+<form method="post" asp-page="/Account/Logout" id="logout-form" class="account-logout">
+    <button type="submit">Log out</button>
+</form>

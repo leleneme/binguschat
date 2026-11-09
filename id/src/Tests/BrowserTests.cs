@@ -28,7 +28,7 @@ public sealed class BrowserTests
             Assert.Contains("__RequestVerificationToken", html);
             Assert.DoesNotContain("<style", html);
             Assert.DoesNotContain("style=", html);
-            Assert.DoesNotContain("stylesheet", html);
+            Assert.Contains("/css/index.css", html);
             Assert.Contains("no-store", page.Headers.CacheControl!.ToString());
         }
         Assert.Contains(browser.CookieHeaders, header => header.Contains("httponly", StringComparison.OrdinalIgnoreCase));
