@@ -19,7 +19,7 @@
                 @if (signedIn)
                 {
                     <li><a asp-page="/Account/Index" aria-current="@(currentPage == "/Account/Index" ? "page" : null)">@UiMessages.Get("nav.account")</a></li>
-                    <li><a asp-page="/Account/Profile" aria-current="@(currentPage == "/Account/Profile" ? "page" : null)">@UiMessages.Get("nav.profile")</a></li>
+                    <li><a asp-page="/Account/Profile" aria-current="@(currentPage is "/Account/Profile" or "/Account/Avatar" ? "page" : null)">@UiMessages.Get("nav.profile")</a></li>
                     <li><a asp-page="/Account/Security" aria-current="@(currentPage == "/Account/Security" ? "page" : null)">@UiMessages.Get("nav.security")</a></li>
                     <li><a asp-page="/Account/Sessions" aria-current="@(currentPage == "/Account/Sessions" ? "page" : null)">@UiMessages.Get("nav.sessions")</a></li>
                     <li><a asp-page="/Account/Exports" aria-current="@(currentPage == "/Account/Exports" ? "page" : null)">@UiMessages.Get("nav.exports")</a></li>
@@ -46,7 +46,8 @@
     </main>
     <footer><p>@UiMessages.Format("app.footer", "0.1", 1)</p></footer>
     <script src="~/js/index.js" asp-append-version="true" defer
-            data-logout-confirm="@UiMessages.Get("js.logout_confirm")"
+            data-cancel="@UiMessages.Get("common.cancel")"
+            data-confirm="@UiMessages.Get("common.confirm")"
             data-show="@UiMessages.Get("js.show")"
             data-hide="@UiMessages.Get("js.hide")"
             data-show-label="@UiMessages.Get("js.show_label")"

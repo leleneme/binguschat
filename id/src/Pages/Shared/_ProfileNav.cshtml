@@ -1,0 +1,7 @@
+@{ var avatarPage = ViewContext.RouteData.Values["page"]?.ToString() == "/Account/Avatar"; }
+<nav aria-label="@UiMessages.Get("profile.navigation")">
+    <ul>
+        <li><a asp-page="/Account/Profile" aria-current="@(!avatarPage ? "page" : null)">@UiMessages.Get("profile.general")</a></li>
+        <li><a asp-page="/Account/Avatar" aria-current="@(avatarPage ? "page" : null)">@UiMessages.Get("profile.avatar")</a></li>
+    </ul>
+</nav>

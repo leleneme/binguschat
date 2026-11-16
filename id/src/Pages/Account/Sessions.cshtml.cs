@@ -27,12 +27,11 @@ public sealed class SessionsModel(SessionService sessions) : UiPageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostRevokeAsync(Guid id, bool confirm, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostRevokeAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!confirm || id == Guid.Empty)
+        if (id == Guid.Empty)
         {
-            TempData["Message"] = "notice.confirm_revoke";
-            return RedirectToPage();
+            return BadRequest();
         }
 
         var result = await sessions.RevokeAsync(UserId, SessionId, id, cancellationToken);

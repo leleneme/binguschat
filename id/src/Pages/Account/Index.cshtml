@@ -43,6 +43,6 @@
 {
     <p>@UiMessages.Get("account.verify_notice") <a asp-page="/VerifyEmail">@UiMessages.Get("verify.title")</a></p>
 }
-<form method="post" asp-page="/Account/Logout" id="logout-form">
+<form method="post" asp-page="/Account/Logout" id="logout-form" data-confirm="@UiMessages.Get("confirm.logout")">
     <button type="submit">@UiMessages.Get("common.logout")</button>
 </form>

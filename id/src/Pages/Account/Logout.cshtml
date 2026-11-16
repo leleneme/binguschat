@@ -3,4 +3,4 @@
 @{ ViewData["Title"] = UiMessages.Get("common.logout"); }
 <h1>@UiMessages.Get("common.logout")</h1>
 <p>@UiMessages.Get("logout.failed")</p>
-<form method="post"><button type="submit">@UiMessages.Get("common.logout")</button></form>
+<form method="post" data-confirm="@UiMessages.Get("confirm.logout")"><button type="submit">@UiMessages.Get("common.logout")</button></form>

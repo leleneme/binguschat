@@ -1,30 +1,47 @@
 @page "/account/exports"
 @model Binguschat.Id.Pages.Account.ExportsModel
-@{ ViewData["Title"] = UiMessages.Get("nav.exports"); }
+@{
+    ViewData["Title"] = UiMessages.Get("nav.exports");
+    ViewData["FormErrorsInline"] = Request.Method == "POST";
+}
 <h1>@UiMessages.Get("nav.exports")</h1>
 <p>@UiMessages.Get("exports.help")</p>
-@if (Model.Export is { } export)
-{
+<div class="settings-grid">
+    <section aria-labelledby="request-export-heading">
+        <h2 id="request-export-heading">@UiMessages.Get("exports.request_heading")</h2>
+        <form method="post">
+            <fieldset aria-labelledby="request-export-heading">
+                <div>
+                    <label asp-for="Input.Password">@UiMessages.Get("field.current_password")</label>
+                    <input asp-for="Input.Password" type="password" autocomplete="current-password" required>
+                </div>
+                @if (Request.Method == "POST")
+                {
+                    <partial name="_FormErrors" />
+                }
+                <button type="submit">@UiMessages.Get("exports.request")</button>
+            </fieldset>
+        </form>
+    </section>
     <section aria-labelledby="export-heading">
         <h2 id="export-heading">@UiMessages.Get("exports.current")</h2>
-        <dl><dt>@UiMessages.Get("exports.status")</dt><dd>@UiMessages.Get($"exports.status.{export.Status}")</dd><dt>@UiMessages.Get("common.expires")</dt><dd><time datetime="@export.ExpiresAt.ToString("O")">@export.ExpiresAt.ToString("u")</time></dd></dl>
-        @if (export.Status == "ready")
+        @if (Model.Export is { } export)
         {
-            <p><a asp-page-handler="Download" asp-route-id="@export.Id">@UiMessages.Get("exports.download")</a></p>
+            <dl>
+                <dt>@UiMessages.Get("exports.status")</dt>
+                <dd>@UiMessages.Get($"exports.status.{export.Status}")</dd>
+                <dt>@UiMessages.Get("common.expires")</dt>
+                <dd><time datetime="@export.ExpiresAt.ToString("O")">@export.ExpiresAt.ToString("u")</time></dd>
+            </dl>
+            @if (export.Status == "ready")
+            {
+                <p><a asp-page-handler="Download" asp-route-id="@export.Id">@UiMessages.Get("exports.download")</a></p>
+            }
+            <p><a asp-page="/Account/Exports" asp-route-id="@export.Id">@UiMessages.Get("exports.refresh")</a></p>
         }
-        <p><a asp-page="/Account/Exports" asp-route-id="@export.Id">@UiMessages.Get("exports.refresh")</a></p>
+        else
+        {
+            <p>@UiMessages.Get("exports.none")</p>
+        }
     </section>
-}
-<section aria-labelledby="request-export-heading">
-    <h2 id="request-export-heading">@UiMessages.Get("exports.request_heading")</h2>
-    <form method="post">
-        <fieldset>
-            <legend>@UiMessages.Get("exports.credentials")</legend>
-            <div>
-                <label asp-for="Input.Password">@UiMessages.Get("field.current_password")</label>
-                <input asp-for="Input.Password" type="password" autocomplete="current-password" required>
-            </div>
-            <button type="submit">@UiMessages.Get("exports.request")</button>
-        </fieldset>
-    </form>
-</section>
+</div>

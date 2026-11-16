@@ -79,15 +79,15 @@ public sealed class BrowserTests
         await TestApplication.ExpectAsync(api, HttpStatusCode.Unauthorized);
         using var admin = await browser.GetAsync("/control/status");
         await TestApplication.ExpectAsync(admin, HttpStatusCode.NotFound);
-        using var profile = await browser.GetAsync("/account/profile");
+        using var profile = await browser.GetAsync("/account/profile/avatar");
         string html = await profile.Content.ReadAsStringAsync();
         Assert.Contains("vendor/cropperjs/cropper.min.js", html);
-        Assert.Contains("<details", html);
+        Assert.Contains("/account/profile", html);
         Assert.DoesNotContain("<dialog", html);
     }
 
     [Fact]
-    public async Task Missing_antiforgery_and_unconfirmed_deletion_do_not_mutate_the_account()
+    public async Task Missing_antiforgery_and_incorrect_password_do_not_mutate_the_account()
     {
         var account = await App.AccountAsync();
         using var browser = new TestBrowser(App);
@@ -97,17 +97,16 @@ public sealed class BrowserTests
             Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["Input.DisplayName"] = "forged" })
         });
         await TestApplication.ExpectAsync(forged, HttpStatusCode.BadRequest);
-        using var unconfirmed = await browser.PostFormAsync("/account/security?handler=Delete", new() { ["Delete.Password"] = account.Password });
-        await TestApplication.ExpectAsync(unconfirmed, HttpStatusCode.OK);
-        var html = await unconfirmed.Content.ReadAsStringAsync();
-        Assert.Contains("Confirm that you want to delete", html);
+        using var rejected = await browser.PostFormAsync("/account/security?handler=Delete", new() { ["Delete.Password"] = "wrong-password" });
+        await TestApplication.ExpectAsync(rejected, HttpStatusCode.OK);
+        var html = await rejected.Content.ReadAsStringAsync();
+        Assert.Contains("Invalid username, email or password.", html);
         Assert.DoesNotContain(account.Password, html);
         using var stillActive = await browser.GetAsync("/account");
         Assert.Contains(account.Username, await stillActive.Content.ReadAsStringAsync());
         using var deleted = await browser.PostFormAsync("/account/security?handler=Delete", new()
         {
-            ["Delete.Password"] = account.Password,
-            ["confirmDelete"] = "true"
+            ["Delete.Password"] = account.Password
         });
         await TestApplication.ExpectAsync(deleted, HttpStatusCode.OK);
         Assert.Contains("Your account has been deleted", await deleted.Content.ReadAsStringAsync());

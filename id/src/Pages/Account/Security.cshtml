@@ -1,98 +1,128 @@
-@page "/account/security"
+@page "/account/security/{tab?}"
 @model Binguschat.Id.Pages.Account.SecurityModel
-@{ ViewData["Title"] = UiMessages.Get("security.title"); }
+@{
+    ViewData["Title"] = UiMessages.Get("security.title");
+    ViewData["FormErrorsInline"] = true;
+}
 <h1>@UiMessages.Get("security.title")</h1>
-@if (Model.RecoveryCode is { } code)
-{
-    <partial name="_RecoveryCode" model="code" />
-    @if (Model.SessionRevoked)
-    {
-        <p>@UiMessages.Get("security.password_changed") <a asp-page="/Login">@UiMessages.Get("common.login_again")</a>.</p>
-    }
-    else
-    {
-        <p><a asp-page="/Account/Security">@UiMessages.Get("security.return")</a></p>
-    }
-}
-else
-{
-    <section aria-labelledby="password-heading">
-        <h2 id="password-heading">@UiMessages.Get("security.change_password")</h2>
-        <p>@UiMessages.Get("security.password_help")</p>
-        <form method="post" asp-page-handler="Password">
-            <fieldset>
-                <legend>@UiMessages.Get("security.password_credentials")</legend>
-                <div>
-                    <label asp-for="Password.CurrentPassword">@UiMessages.Get("field.current_password")</label>
-                    <input asp-for="Password.CurrentPassword" type="password" autocomplete="current-password" required>
-                </div>
-                <div>
-                    <label asp-for="Password.NewPassword">@UiMessages.Get("field.new_password")</label>
-                    <input asp-for="Password.NewPassword" type="password" autocomplete="new-password" required>
-                </div>
-                <button type="submit">@UiMessages.Get("security.change_password")</button>
-            </fieldset>
-        </form>
-    </section>
-    <section aria-labelledby="email-heading">
-        <h2 id="email-heading">@UiMessages.Get("security.change_email")</h2>
-        <form method="post" asp-page-handler="Email">
-            <fieldset>
-                <legend>@UiMessages.Get("security.email_credentials")</legend>
-                <div>
-                    <label asp-for="Email.Email">@UiMessages.Get("field.new_email")</label>
-                    <input asp-for="Email.Email" type="email" autocomplete="email" autocapitalize="none" required>
-                </div>
-                <div>
-                    <label asp-for="Email.Password">@UiMessages.Get("field.current_password")</label>
-                    <input asp-for="Email.Password" type="password" autocomplete="current-password" required>
-                </div>
-                <button type="submit">@UiMessages.Get("security.request_email_change")</button>
-            </fieldset>
-        </form>
-        <p><a asp-page="/ConfirmEmailChange">@UiMessages.Get("security.confirm_email")</a></p>
-    </section>
-    <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Recovery")">
-        <summary>@UiMessages.Get("security.replace_recovery")</summary>
-        <p>@UiMessages.Get("security.recovery_help")</p>
-        <form method="post" asp-page-handler="Recovery">
-            <fieldset>
-                <legend>@UiMessages.Get("recover.credentials")</legend>
-                <div>
-                    <label asp-for="Recovery.Password">@UiMessages.Get("field.current_password")</label>
-                    <input asp-for="Recovery.Password" type="password" autocomplete="current-password" required>
-                </div>
-                <button type="submit">@UiMessages.Get("security.replace_recovery")</button>
-            </fieldset>
-        </form>
-    </details>
-    <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "LogoutAll")">
-        <summary>@UiMessages.Get("security.logout_all")</summary>
-        <p>@UiMessages.Get("security.logout_help")</p>
-        <form method="post" asp-page-handler="LogoutAll">
-            <fieldset>
-                <legend>@UiMessages.Get("security.confirm_logout")</legend>
-                <div>
-                    <label asp-for="Logout.Password">@UiMessages.Get("field.current_password")</label>
-                    <input asp-for="Logout.Password" type="password" autocomplete="current-password" required>
-                </div>
-                <button type="submit">@UiMessages.Get("security.logout_all")</button>
-            </fieldset>
-        </form>
-    </details>
-    <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Delete")">
-        <summary>@UiMessages.Get("security.delete")</summary>
-        <p>@UiMessages.Get("security.delete_help")</p>
-        <form method="post" asp-page-handler="Delete">
-            <fieldset>
-                <legend>@UiMessages.Get("security.confirm_delete")</legend>
-                <div>
-                    <label asp-for="Delete.Password">@UiMessages.Get("field.current_password")</label>
-                    <input asp-for="Delete.Password" type="password" autocomplete="current-password" required>
-                </div>
-                <p><label><input type="checkbox" name="confirmDelete" value="true" required> @UiMessages.Get("security.delete_checkbox")</label></p>
-                <button type="submit">@UiMessages.Get("security.delete_submit")</button>
-            </fieldset>
-        </form>
-    </details>
-}
+<div class="settings-layout">
+    <nav aria-label="@UiMessages.Get("security.navigation")">
+        <ul>
+            <li><a asp-page="/Account/Security" asp-route-tab="password" aria-current="@(Model.ActiveTab == "password" ? "page" : null)">@UiMessages.Get("field.password")</a></li>
+            <li><a asp-page="/Account/Security" asp-route-tab="email" aria-current="@(Model.ActiveTab == "email" ? "page" : null)">@UiMessages.Get("field.email")</a></li>
+            <li><a asp-page="/Account/Security" asp-route-tab="recovery" aria-current="@(Model.ActiveTab == "recovery" ? "page" : null)">@UiMessages.Get("field.recovery_code")</a></li>
+            <li><a asp-page="/Account/Security" asp-route-tab="sessions" aria-current="@(Model.ActiveTab == "sessions" ? "page" : null)">@UiMessages.Get("nav.sessions")</a></li>
+            <li><a asp-page="/Account/Security" asp-route-tab="delete" aria-current="@(Model.ActiveTab == "delete" ? "page" : null)">@UiMessages.Get("security.delete")</a></li>
+        </ul>
+    </nav>
+    <div>
+        @if (Model.RecoveryCode is { } code)
+        {
+            <section aria-labelledby="recovery-heading">
+                <partial name="_RecoveryCode" model="code" />
+                @if (Model.SessionRevoked)
+                {
+                    <p>@UiMessages.Get("security.password_changed") <a asp-page="/Login">@UiMessages.Get("common.login_again")</a>.</p>
+                }
+                else
+                {
+                    <p><a asp-page="/Account/Security" asp-route-tab="@Model.ActiveTab">@UiMessages.Get("security.return")</a></p>
+                }
+            </section>
+        }
+        else if (Model.ActiveTab == "password")
+        {
+            <section aria-labelledby="password-heading">
+                <h2 id="password-heading">@UiMessages.Get("security.change_password")</h2>
+                <p>@UiMessages.Get("security.password_help")</p>
+                <form method="post" asp-route-tab="@Model.ActiveTab" asp-page-handler="Password" data-confirm="@UiMessages.Get("confirm.password")">
+                    <fieldset aria-labelledby="password-heading">
+                        <div>
+                            <label asp-for="Password.CurrentPassword">@UiMessages.Get("field.current_password")</label>
+                            <input asp-for="Password.CurrentPassword" type="password" autocomplete="current-password" required>
+                        </div>
+                        <div>
+                            <label asp-for="Password.NewPassword">@UiMessages.Get("field.new_password")</label>
+                            <input asp-for="Password.NewPassword" type="password" autocomplete="new-password" required>
+                        </div>
+                        <partial name="_FormErrors" />
+                        <button type="submit">@UiMessages.Get("security.change_password")</button>
+                    </fieldset>
+                </form>
+            </section>
+        }
+        else if (Model.ActiveTab == "email")
+        {
+            <section aria-labelledby="email-heading">
+                <h2 id="email-heading">@UiMessages.Get("security.change_email")</h2>
+                <form method="post" asp-route-tab="@Model.ActiveTab" asp-page-handler="Email" data-confirm="@UiMessages.Get("confirm.email")">
+                    <fieldset aria-labelledby="email-heading">
+                        <div>
+                            <label asp-for="Email.Email">@UiMessages.Get("field.new_email")</label>
+                            <input asp-for="Email.Email" type="email" autocomplete="email" required>
+                        </div>
+                        <div>
+                            <label asp-for="Email.Password">@UiMessages.Get("field.current_password")</label>
+                            <input asp-for="Email.Password" type="password" autocomplete="current-password" required>
+                        </div>
+                        <partial name="_FormErrors" />
+                        <button type="submit">@UiMessages.Get("security.request_email_change")</button>
+                    </fieldset>
+                </form>
+                <p><a asp-page="/ConfirmEmailChange">@UiMessages.Get("security.confirm_email")</a></p>
+            </section>
+        }
+        else if (Model.ActiveTab == "recovery")
+        {
+            <section aria-labelledby="recovery-heading">
+                <h2 id="recovery-heading">@UiMessages.Get("security.replace_recovery")</h2>
+                <p>@UiMessages.Get("security.recovery_help")</p>
+                <form method="post" asp-route-tab="@Model.ActiveTab" asp-page-handler="Recovery" data-confirm="@UiMessages.Get("confirm.recovery")">
+                    <fieldset aria-labelledby="recovery-heading">
+                        <div>
+                            <label asp-for="Recovery.Password">@UiMessages.Get("field.current_password")</label>
+                            <input asp-for="Recovery.Password" type="password" autocomplete="current-password" required>
+                        </div>
+                        <partial name="_FormErrors" />
+                        <button type="submit">@UiMessages.Get("security.replace_recovery")</button>
+                    </fieldset>
+                </form>
+            </section>
+        }
+        else if (Model.ActiveTab == "sessions")
+        {
+            <section aria-labelledby="logout-heading">
+                <h2 id="logout-heading">@UiMessages.Get("security.logout_all")</h2>
+                <p>@UiMessages.Get("security.logout_help")</p>
+                <form method="post" asp-route-tab="@Model.ActiveTab" asp-page-handler="LogoutAll" data-confirm="@UiMessages.Get("confirm.logout_all")">
+                    <fieldset aria-labelledby="logout-heading">
+                        <div>
+                            <label asp-for="Logout.Password">@UiMessages.Get("field.current_password")</label>
+                            <input asp-for="Logout.Password" type="password" autocomplete="current-password" required>
+                        </div>
+                        <partial name="_FormErrors" />
+                        <button type="submit">@UiMessages.Get("security.logout_all")</button>
+                    </fieldset>
+                </form>
+                    <p><a asp-page="/Account/Sessions">@UiMessages.Get("sessions.heading")</a></p>
+            </section>
+        }
+        else if (Model.ActiveTab == "delete")
+        {
+            <section aria-labelledby="delete-heading" id="account-deletion">
+                <h2 id="delete-heading">@UiMessages.Get("security.delete")</h2>
+                <p>@UiMessages.Get("security.delete_help")</p>
+                <form method="post" asp-route-tab="@Model.ActiveTab" asp-page-handler="Delete" data-confirm="@UiMessages.Get("confirm.delete")">
+                    <fieldset aria-labelledby="delete-heading">
+                        <div>
+                            <label asp-for="Delete.Password">@UiMessages.Get("field.current_password")</label>
+                            <input asp-for="Delete.Password" type="password" autocomplete="current-password" required>
+                        </div>
+                        <partial name="_FormErrors" />
+                        <button type="submit">@UiMessages.Get("security.delete_submit")</button>
+                    </fieldset>
+                </form>
+            </section>
+        }
+    </div>
+</div>

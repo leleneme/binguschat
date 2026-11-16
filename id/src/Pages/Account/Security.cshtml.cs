@@ -24,6 +24,18 @@ public sealed class SecurityModel(PasswordService passwords, AccountService acco
     public string? RecoveryCode { get; private set; }
     public bool SessionRevoked { get; private set; }
 
+    public string ActiveTab => RouteData.Values["tab"] as string ?? (Request.Query["handler"].ToString() switch
+    {
+        "Email" => "email",
+        "Recovery" => "recovery",
+        "LogoutAll" => "sessions",
+        "Delete" => "delete",
+        _ => "password"
+    });
+
+    public IActionResult OnGet(string? tab) =>
+        tab is null or "password" or "email" or "recovery" or "sessions" or "delete" ? Page() : NotFound();
+
     public async Task<IActionResult> OnPostPasswordAsync(CancellationToken cancellationToken)
     {
         if (!await ValidateAsync(Password, "Password"))
@@ -90,13 +102,8 @@ public sealed class SecurityModel(PasswordService passwords, AccountService acco
         return Succeeded(result) ? await SignOutAsync() : Page();
     }
 
-    public async Task<IActionResult> OnPostDeleteAsync(bool confirmDelete, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostDeleteAsync(CancellationToken cancellationToken)
     {
-        if (!confirmDelete)
-        {
-            ModelState.AddModelError("", "confirm_account_deletion");
-        }
-
         if (!await ValidateAsync(Delete, "Delete"))
         {
             return Page();

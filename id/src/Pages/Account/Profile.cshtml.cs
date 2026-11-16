@@ -12,9 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Binguschat.Id.Pages.Account;
 
-[RequestSizeLimit(6 * 1024 * 1024)]
-[RequestFormLimits(MultipartBodyLengthLimit = 6 * 1024 * 1024)]
-public sealed class ProfileModel(SessionService sessions, ProfileService profiles, AvatarService avatars) : UiPageModel
+public sealed class ProfileModel(SessionService sessions, ProfileService profiles) : UiPageModel
 {
     [BindProperty] public UpdateProfileRequest Input { get; set; } = new(null, null);
     [BindProperty] public ChangeUsernameRequest Rename { get; set; } = new(null, null);
@@ -86,39 +84,4 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         return Succeeded(result) ? Done("notice.username_changed") : Page();
     }
 
-    public async Task<IActionResult> OnPostAvatarAsync(IFormFile? avatar, CancellationToken cancellationToken)
-    {
-        if (!await LoadAsync(cancellationToken))
-        {
-            return await SignOutAsync();
-        }
-
-        if (avatar is null || avatar.Length is 0 or > 5 * 1024 * 1024 ||
-            avatar.ContentType is not ("image/png" or "image/jpeg" or "image/webp"))
-        {
-            ModelState.AddModelError("", "avatar_file_invalid");
-            return Page();
-        }
-
-        await using var input = avatar.OpenReadStream();
-        var result = await avatars.UploadAsync(UserId, SessionId, input, avatar.ContentType, cancellationToken);
-        return Succeeded(result) ? Done("notice.avatar_changed") : Page();
-    }
-
-    public async Task<IActionResult> OnPostRemoveAvatarAsync(bool confirmRemove, CancellationToken cancellationToken)
-    {
-        if (!await LoadAsync(cancellationToken))
-        {
-            return await SignOutAsync();
-        }
-
-        if (!confirmRemove)
-        {
-            ModelState.AddModelError("", "confirm_avatar_removal");
-            return Page();
-        }
-
-        var result = await profiles.RemoveAvatarAsync(UserId, SessionId, cancellationToken);
-        return Succeeded(result) ? Done("notice.avatar_removed") : Page();
-    }
 }

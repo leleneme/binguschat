@@ -12,6 +12,7 @@
     const container = document.querySelector('#cropper-container');
     const status = document.querySelector('#avatar-status');
     let cropper;
+    let resizeObserver;
     let url;
     let selectionNumber = 0;
     let prepared = false;
@@ -22,6 +23,8 @@
         const currentSelection = selectionNumber;
         prepared = false;
         cropper = undefined;
+        resizeObserver?.disconnect();
+        resizeObserver = undefined;
         container.replaceChildren();
         editor.hidden = true;
         status.textContent = '';
@@ -36,9 +39,7 @@
 
         const image = new Image();
         image.alt = text.cropAlt;
-        image.width = 500;
-        image.height = 500;
-        image.onload = () => {
+        image.onload = async () => {
             if (currentSelection !== selectionNumber) return;
             if (image.naturalWidth * image.naturalHeight > 16000000) {
                 status.textContent = text.imageTooLarge;
@@ -47,12 +48,50 @@
             }
             editor.hidden = false;
             container.append(image);
-            cropper = new Cropper(image, { container });
-            const selection = cropper.getCropperSelection();
-            selection.keyboard = true;
-            selection.aspectRatio = 1;
-            selection.initialAspectRatio = 1;
-            selection.$reset();
+            try {
+                const instance = new Cropper(image, { container });
+                const canvas = instance.getCropperCanvas();
+                const cropperImage = instance.getCropperImage();
+                const selection = instance.getCropperSelection();
+                cropperImage.rotatable = false;
+                cropperImage.scalable = false;
+                cropperImage.skewable = false;
+                cropperImage.translatable = false;
+                selection.keyboard = true;
+                selection.zoomable = false;
+                selection.precise = true;
+                selection.aspectRatio = 1;
+
+                await cropperImage.$ready();
+                if (currentSelection !== selectionNumber) return;
+
+                const fit = () => {
+                    cropperImage.$center('contain');
+                    const bounds = canvas.getBoundingClientRect();
+                    const picture = cropperImage.getBoundingClientRect();
+                    selection.minInset = [
+                        picture.top - bounds.top,
+                        bounds.right - picture.right,
+                        bounds.bottom - picture.bottom,
+                        picture.left - bounds.left
+                    ].map(value => `${Math.max(0, value)}px`).join(' ');
+                    const size = Math.min(picture.width, picture.height);
+                    selection.$change(
+                        picture.left - bounds.left + (picture.width - size) / 2,
+                        picture.top - bounds.top + (picture.height - size) / 2,
+                        size, size
+                    );
+                };
+                fit();
+                cropper = instance;
+                resizeObserver = new ResizeObserver(fit);
+                resizeObserver.observe(canvas);
+            } catch {
+                if (currentSelection !== selectionNumber) return;
+                status.textContent = text.readFailed;
+                editor.hidden = true;
+                fileInput.value = '';
+            }
         };
         image.onerror = () => {
             if (currentSelection !== selectionNumber) return;
@@ -62,10 +101,6 @@
         url = URL.createObjectURL(file);
         image.src = url;
     });
-
-    document.querySelector('#zoom-in').addEventListener('click', () => cropper?.getCropperImage().$zoom(0.1));
-    document.querySelector('#zoom-out').addEventListener('click', () => cropper?.getCropperImage().$zoom(-0.1));
-    document.querySelector('#rotate').addEventListener('click', () => cropper?.getCropperImage().$rotate('90deg'));
 
     form.addEventListener('submit', async event => {
         if (prepared) return;

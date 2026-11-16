@@ -855,9 +855,17 @@ The server now serves an optional Razor Pages website at `/`, alongside the
 unchanged native JSON API. Pages live in `src/Pages/`, shared page/authentication
 helpers in `src/Web/`, and static CSS/JavaScript in `wwwroot/`. There is no frontend
 build pipeline. Semantic HTML, ordinary POST forms,
-labels, fieldsets, tables, and inline `<details>` confirmations provide the UI.
-Logout uses native browser confirmation. Other confirmations stay inline;
-there are no custom modal dialogs, toasts or inline application scripts.
+labels, fieldsets and tables provide the UI. Profile and Security share a compact
+sidebar layout with 4px gaps. Profile separates General and Avatar; Security has
+password, email, recovery, session and account-deletion tabs. Exports use grouped
+panels, and session actions stay beside their session information.
+
+Sensitive actions use small, non-modal popovers anchored to the submit button,
+with confirm/cancel controls and keyboard dismissal. They use native HTML Popover
+support and shared vanilla JavaScript, without blocking the page. Without JS or
+Popover support, ordinary forms submit directly. Password confirmation and
+antiforgery checks remain enforced on the server; extra confirmation checkboxes
+are not required. There are no toasts or inline application scripts.
 
 ```toml
 [web]
@@ -875,7 +883,7 @@ dotnet run --project id
 
 Visit `http://127.0.0.1:8080/`. Routes cover registration, login, email verification,
 password reset, recovery-code recovery, email-change confirmation, account overview,
-profile/username/avatar editing, password/email changes, recovery-code regeneration,
+profile/username editing, avatar editing at `/account/profile/avatar`, password/email changes, recovery-code regeneration,
 session management, exports, logout and account deletion. Actions use existing
 domain services and FluentValidation validators. Success uses ordinary navigation
 and in-page messages. Recovery codes appear once in the current no-store response;

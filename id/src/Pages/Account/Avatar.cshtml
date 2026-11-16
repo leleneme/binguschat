@@ -1,0 +1,63 @@
+@page "/account/profile/avatar"
+@model Binguschat.Id.Pages.Account.AvatarModel
+@{
+    ViewData["Title"] = UiMessages.Get("profile.avatar");
+    ViewData["FormErrorsInline"] = true;
+}
+<h1>@UiMessages.Get("profile.title")</h1>
+<div class="settings-layout">
+    <partial name="_ProfileNav" />
+    <div>
+        <section aria-labelledby="avatar-heading">
+            <h2 id="avatar-heading">@UiMessages.Get("profile.avatar")</h2>
+            <p>@UiMessages.Get("profile.avatar_intro")</p>
+            <div id="avatar-settings">
+                <div>
+                    <figure>
+                        @if (Model.Me.Avatar is { } url)
+                        {
+                            <img src="@(new Uri(url).AbsolutePath)" alt="@UiMessages.Get("profile.current_avatar_alt")" width="144" height="144">
+                        }
+                        else
+                        {
+                            <span>@UiMessages.Get("account.no_avatar")</span>
+                        }
+                        <figcaption>@UiMessages.Get("profile.current_avatar")</figcaption>
+                    </figure>
+                    @if (Model.Me.Avatar is not null)
+                    {
+                        <form method="post" asp-page-handler="Remove" id="remove-avatar-form" data-confirm="@UiMessages.Get("confirm.remove_avatar")">
+                            <button type="submit">@UiMessages.Get("profile.remove_avatar")</button>
+                        </form>
+                    }
+                </div>
+                <form method="post" enctype="multipart/form-data" id="avatar-form">
+                    <fieldset aria-labelledby="avatar-heading">
+                        <div>
+                            <label for="avatar-file">@UiMessages.Get("profile.choose_image")</label>
+                            <input id="avatar-file" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required aria-describedby="avatar-help">
+                        </div>
+                        <p id="avatar-help">@UiMessages.Get("profile.avatar_help")</p>
+                        <section id="avatar-editor" aria-label="@UiMessages.Get("profile.crop_editor")" hidden>
+                            <div id="cropper-container"></div>
+                        </section>
+                        <p id="avatar-status" role="status"></p>
+                        <partial name="_FormErrors" />
+                        <button type="submit">@UiMessages.Get("profile.save_avatar")</button>
+                        <noscript><p>@UiMessages.Get("profile.crop_noscript")</p></noscript>
+                    </fieldset>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/vendor/cropperjs/cropper.min.js" defer></script>
+    <script src="~/js/avatar-editor.js" asp-append-version="true" defer
+            data-file-invalid="@UiMessages.Get("avatar_file_invalid")"
+            data-crop-alt="@UiMessages.Get("avatar.crop_alt")"
+            data-image-too-large="@UiMessages.Get("image_too_large")"
+            data-read-failed="@UiMessages.Get("avatar.read_failed")"
+            data-preparing="@UiMessages.Get("avatar.preparing")"
+            data-prepare-failed="@UiMessages.Get("avatar.prepare_failed")"></script>
+}
