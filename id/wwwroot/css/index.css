@@ -347,7 +347,6 @@ figure img {
     max-width: 100%;
     height: auto;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
 }
 
 figcaption {
@@ -445,7 +444,6 @@ figcaption {
     width: 128px;
     height: 128px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
     object-fit: cover;
 }
 

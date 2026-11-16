@@ -1,4 +1,4 @@
-Verify your new email address at {{issuer}} by entering this token in the app:
+Verify your new email address at {{issuer}} by entering this code in the app:
 
 {{token}}
 
