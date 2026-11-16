@@ -14,6 +14,7 @@ using Binguschat.Id.Models.Responses;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Id.Web;
@@ -48,17 +49,25 @@ public sealed class BrowserSession : CookieAuthenticationEvents
         builder.Services.AddDataProtection().SetApplicationName($"Binguschat.Id.Web:{config.Issuer}")
             .PersistKeysToFileSystem(new DirectoryInfo(config.Web.KeyDirectory));
         builder.Services.AddScoped<BrowserSession>();
-        builder.Services.AddAuthentication().AddCookie(Scheme, options =>
-        {
-            options.Cookie.Name = $"{cookiePrefix}.browser.{suffix}";
-            options.Cookie.HttpOnly = true;
-            options.Cookie.SameSite = SameSiteMode.Lax;
-            options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
-            options.LoginPath = "/login";
-            options.ExpireTimeSpan = TimeSpan.FromDays(30);
-            options.SlidingExpiration = true;
-            options.EventsType = typeof(BrowserSession);
-        });
+        builder.Services.AddAuthentication(options => options.DefaultScheme = "RequestSession")
+            .AddPolicyScheme("RequestSession", null, options =>
+            {
+                options.ForwardDefaultSelector = context =>
+                    context.GetEndpoint()?.Metadata.GetMetadata<PageActionDescriptor>() is not null
+                        ? Scheme
+                        : IdSessionHandler.SchemeName;
+            })
+            .AddCookie(Scheme, options =>
+            {
+                options.Cookie.Name = $"{cookiePrefix}.browser.{suffix}";
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+                options.LoginPath = "/login";
+                options.ExpireTimeSpan = TimeSpan.FromDays(30);
+                options.SlidingExpiration = true;
+                options.EventsType = typeof(BrowserSession);
+            });
         builder.Services.AddAuthorization(options => options.AddPolicy(Scheme,
             policy => policy.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser()));
         builder.Services.AddRazorPages(options =>

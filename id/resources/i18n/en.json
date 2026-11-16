@@ -240,5 +240,7 @@
   "sessions.help": "Check your active sessions and log out of any you don't use anymore.",
   "sessions.activity": "Activity",
   "exports.none": "You haven't requested an export yet.",
-  "security.navigation": "Security settings"
+  "security.navigation": "Security settings",
+  "language.label": "Language",
+  "language.change": "Change language"
 }

@@ -122,6 +122,18 @@ footer {
     border-top: 1px solid var(--divider);
 }
 
+footer form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+footer button[type="submit"] {
+    margin: 0;
+}
+
 hr {
     margin: 12px 0;
     border: 0;
@@ -130,6 +142,7 @@ hr {
 
 button,
 input,
+select,
 textarea,
 input::file-selector-button {
     font: inherit;
@@ -138,6 +151,7 @@ input::file-selector-button {
 
 button,
 input:not([type="checkbox"], [type="hidden"]),
+select,
 textarea,
 input::file-selector-button {
     border: 1px solid var(--border);

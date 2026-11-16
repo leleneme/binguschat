@@ -44,7 +44,20 @@
         }
         @RenderBody()
     </main>
-    <footer><p>@UiMessages.Format("app.footer", "0.1")</p></footer>
+    <footer>
+        <p>@UiMessages.Format("app.footer", "0.1")</p>
+        <form method="post" asp-page="/Language">
+            <input type="hidden" name="returnUrl" value="@Context.Request.PathBase@Context.Request.Path@Context.Request.QueryString">
+            <label for="language">@UiMessages.Get("language.label")</label>
+            <select id="language" name="language">
+                @foreach (var language in UiMessages.SupportedLanguages)
+                {
+                    <option value="@language" lang="@language" selected="@(language == CultureInfo.CurrentUICulture.Name)">@CultureInfo.GetCultureInfo(language).NativeName</option>
+                }
+            </select>
+            <button type="submit">@UiMessages.Get("language.change")</button>
+        </form>
+    </footer>
     <script src="~/js/index.js" asp-append-version="true" defer
             data-cancel="@UiMessages.Get("common.cancel")"
             data-confirm="@UiMessages.Get("common.confirm")"
