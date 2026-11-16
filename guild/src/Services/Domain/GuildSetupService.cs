@@ -1,0 +1,35 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Data;
+using Binguschat.Guild.Configuration;
+using Binguschat.Guild.Database;
+using Binguschat.Guild.Database.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Binguschat.Guild.Services.Domain;
+
+public sealed class GuildSetupService(GuildDbContext db, AppConfig config)
+{
+    public async Task InitializeAsync(CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var guild = await db.GuildSettings.SingleOrDefaultAsync(cancellationToken);
+
+        if (guild is null)
+        {
+            db.GuildSettings.Add(new GuildSettings { Origin = config.Origin, Name = config.Guild.Name });
+            db.EventHeads.Add(new EventHead());
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        else if (guild.Origin != config.Origin)
+        {
+            throw new InvalidOperationException("Configured origin differs from the persisted guild origin; refusing to serve a different identity");
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+}

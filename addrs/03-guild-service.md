@@ -1,0 +1,334 @@
+# Guild Service
+
+**Project:** BingusChat
+**Status:** Proposal, version 0.1 — not implemented
+**Stack:** C# · .NET 10 / ASP.NET Core · EF Core / Npgsql · FluentValidation · PostgreSQL
+**Scope:** Guild membership, authentication, permissions, channels, messages and live events. Voice is a later phase.
+
+This draft builds on [ID Service and Guild Authentication](01-id-service.md).
+That document remains authoritative for identity proofs, issuer discovery and
+session freshness. This document proposes the guild implementation around it.
+
+## 1. Deployment and ownership
+
+Each application instance serves exactly one guild with one canonical HTTPS
+origin. This is a permanent architectural constraint. A guild can represent a friend group, community or
+temporary event. Multiple guilds can trust the same ID servers without sharing
+their databases or memberships. Guilds are independent and do not replicate
+messages, membership or other state between each other.
+
+The guild owns its members, roles, invitations, bans, channels, messages and
+sessions. The ID server owns account credentials and public profile identity.
+The guild never receives an ID password, recovery code or ID session secret.
+It does not require an ID connection for ordinary authenticated activity.
+
+Use a stable guild UUID in addition to its origin. Changing origin requires
+fresh admission because proofs are audience-bound. Moving domains or restoring
+an old backup must not silently preserve credentials for a different deployment.
+
+Target small and medium communities first. Do not introduce a broker, distributed
+cache, microservices or multiple active replicas for the initial implementation.
+Database durability must not depend on the application's memory.
+
+## 2. Identity, membership and admission
+
+Identify an account by `(issuer, subject)`, with a unique database constraint.
+Give its guild member record a separate immutable UUID. Handles and display
+names can change; message authors, permissions and bans reference immutable IDs.
+
+Cache the signed public profile and its version. Accept updates only from verified
+ID proofs with a newer version; never accept client-supplied identity fields as
+authoritative. Do not fetch avatar URLs on the guild server in v1. Do not store
+email addresses, ID credential material or full admission proofs in member rows.
+
+Keep issuer trust separate from membership admission:
+
+| Policy | Default and behavior |
+| --- | --- |
+| Issuer trust | `open`: any valid issuer except explicitly blocked origins; optional `allowlist` and key pinning |
+| New membership | `invite_only`; operators can choose `open` or `closed` |
+| Existing members | May reconnect without another invite unless banned or their issuer is no longer trusted |
+
+A trusted issuer proves an identity, not a right to join. Blocked issuers and
+local bans always win. An invite cannot override either or grant privileged roles.
+Consume invite uses and create membership/session in one transaction. Store
+only hashes of random 256-bit invite secrets; support expiry, use limits and revocation.
+
+Leaving or kicking a member revokes their sessions and removes assigned roles.
+Rejoining requires the current admission rules. Preserve minimal identity and
+generation state so leaving cannot reset revocation protection. Bans persist
+separately from active membership. The owner cannot leave or be kicked without
+an ownership transfer.
+
+Provision the owner explicitly through local administration using issuer and
+subject. Never make the first public account to connect the owner.
+
+## 3. Connection and session flow
+
+1. The client fetches `/.well-known/binguschat-guild` for the canonical origin,
+   guild UUID, protocol version and public admission/freshness settings.
+2. The guild creates a five-minute challenge: exactly 32 random bytes encoded
+   as canonical unpadded base64url. Persist its hash and expiry; bound outstanding challenges.
+3. The client sends the guild origin and challenge to its ID admission endpoint.
+4. The client submits the signed proof and, if needed, an invite to the guild.
+5. The guild checks issuer policy, safely discovers its keys, validates the
+   proof, and applies membership and ban rules. Challenge consumption, generation
+   changes, invite consumption and session creation commit atomically.
+6. Return a guild session secret once, its public UUID and its deadlines.
+   The client uses this credential for HTTP and WebSocket requests.
+
+Follow the ID spec's exact Ed25519 header/claim validation, canonical origins,
+clock allowance, SSRF protections, bounded discovery cache and key-refresh rules.
+Perform discovery and cryptography before opening the transaction; recheck
+challenge expiry, policy, membership and generation at commit.
+
+Guild sessions use random 256-bit secrets, stored only as SHA-256 hashes. Each
+device has its own session. Default inactivity expiry is 30 days. Identity
+freshness lasts 30 days from signed `iat`, followed by seven days of unconditional
+grace. Ordinary guild activity renews inactivity only. Return all three deadlines.
+Transport heartbeats alone do not renew inactivity; clients renew while actively used.
+
+Revalidation requires a new proof for the same issuer and subject. Never move
+freshness backward or roll back the member's highest security generation. A
+higher generation revokes all older sessions; during revalidation return a new
+secret for a replacement session atomically, as specified by the ID protocol.
+
+Permit the special revalidation endpoint to recover an identity-expired session
+for up to seven further days if its secret is retained and inactivity has not
+expired. It grants no ordinary access until proof verification succeeds.
+Explicitly revoked, banned or idle-expired sessions cannot use this exception.
+
+Enforce trust, membership, generation and deadlines on HTTP requests, live event
+delivery and connection timers. Revoke or close affected connections after a
+local ban, kick, issuer block or session revocation. An open socket cannot bypass
+expiry. No guild-to-ID account polling or revocation notification system is added.
+
+## 4. Channels and permissions
+
+Start with text channels, a guild-wide `everyone` role, custom roles and one
+owner. Defer categories, per-member channel overrides and explicit deny rules.
+
+Permission names are explicit, for example `view_channel`, `read_history`,
+`send_messages`, `manage_messages`, `manage_channels`, `manage_roles`,
+`manage_invites`, `manage_guild`, `kick_members` and `ban_members`. Unknown names
+are rejected. Channel grants affect channel permissions only, never guild administration.
+
+Guild role grants are combined by union. A channel can inherit those grants or
+replace them with its own role-grant set; replacement is complete, not a mixture
+of allow/deny precedence rules. The owner has all permissions. Normal roles do
+not have an implicit administrator bypass.
+
+Role assignment requires `manage_roles`. An operator cannot assign or modify a
+role at or above their highest rank, grant permissions they do not possess, or
+change ownership. Moderation cannot target the owner or equal/higher-ranked
+members. Only the owner can transfer ownership. Channel managers likewise cannot
+grant channel permissions they do not possess.
+
+Check authorization in domain services for every operation, including history,
+events and later attachment downloads. A channel UUID or existing socket is not
+authorization. Serialize permission changes with protected mutations so stale
+checks cannot authorize writes after revocation commits. Already transmitted
+data cannot be recalled.
+
+In v1, granting history access reveals all retained history of that channel.
+Joining-time history boundaries and encrypted history are outside this draft.
+
+## 5. Messages
+
+Use HTTP for durable mutations and paginated history. Start with plain text,
+up to 4,000 Unicode code points per message; no arbitrary HTML or remote embeds.
+Messages have a UUID, channel, author member UUID, server timestamps, revision
+and channel ordering derived from their creation event sequence.
+
+Creation accepts a client-generated UUID for idempotency. Enforce uniqueness on
+`(member_id, channel_id, client_message_id)`. After rechecking access, a retry with
+the same content returns the existing message; conflicting content returns `409`.
+This prevents duplicate messages after a committed request loses its response.
+
+Authors can edit/delete their own messages while allowed to use the channel.
+`manage_messages` permits deleting others' messages, not impersonating their
+authors or editing their text. Edits use an expected revision to prevent lost
+updates. Deletion removes message content and emits a tombstone; it does not
+promise deletion from backups or clients that already received it.
+
+Use bounded cursor pagination, never unbounded history reads. Sort by creation
+sequence, not client clocks. Membership removal does not rewrite old authorship.
+
+## 6. Live events and reconnects
+
+Use a versioned JSON protocol over an authenticated WebSocket at `/api/v1/events`.
+Native clients supply the guild bearer credential in the upgrade request header,
+never the URL. Check authentication before upgrading. Start with one live socket
+per session; a new connection replaces the previous one.
+
+Durable events include message creation/edit/deletion, channel changes, member
+profile changes and permission/membership changes. Presence, typing and later
+voice activity are ephemeral and are not written to the durable event log.
+Presence describes active connections, not whether a person is actually available.
+
+Persist each durable mutation and its event in the same PostgreSQL transaction.
+Initially use a single guild event-head row, updated transactionally, to allocate
+commit-ordered sequence numbers. Database sequence allocation alone is not a
+safe committed-event cursor. This deliberately serializes durable writes for
+the first version; partitioning streams is a later scaling change.
+
+PostgreSQL is the source of truth. A bounded dispatcher reads committed events;
+an in-memory wakeup can reduce latency but cannot be required for delivery.
+After a crash, committed mutations remain available for replay. Delivery is at
+least once: envelopes contain protocol version, event type, sequence cursor and
+resource/revision identifiers. Encode cursors as strings. Clients deduplicate
+events and ignore older revisions.
+
+An authenticated snapshot returns guild settings, visible channels, the caller's
+permissions and a consistent event cursor from one database snapshot. Member
+directories and message history remain paginated. The client then subscribes
+after that cursor; replay and live delivery follow the same ordered stream.
+
+Retain replay events for seven days by default, with a configured storage cap.
+If a cursor is older than the available history, return `resync_required` rather
+than silently skip events. Permission changes also require clients to refresh
+their visible state. Replay always uses current permissions; old event payloads
+must not expose content that was deleted or is no longer accessible.
+
+Bound replay batches, frame size, connection count and per-connection output
+queues. Start with 64 KiB inbound frames and a queue cap of 256 events or 1 MiB,
+whichever comes first. Disconnect slow consumers; they reconnect and replay.
+Never block a database transaction on socket writes. Serialize sends per socket,
+use ping/pong deadlines, and cancel pending work on disconnect.
+
+## 7. Proposed HTTP endpoints
+
+Use `/api/v1`, explicit JSON models, bearer authentication, bounded bodies and
+the same error envelope/status conventions as the ID service. Secret responses
+are `no-store`; authenticated resources are not publicly cacheable.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /.well-known/binguschat-guild` | Public discovery |
+| `POST /api/v1/auth/challenges` | Create admission/revalidation challenge |
+| `POST /api/v1/auth/sessions` | Redeem proof and optional invite |
+| `POST /api/v1/auth/sessions/renew` | Renew inactivity |
+| `POST /api/v1/auth/sessions/revalidate` | Apply fresh identity proof |
+| `GET /api/v1/auth/sessions` | List own sessions without secrets |
+| `DELETE /api/v1/auth/sessions/:id` | Revoke own session, including logout |
+| `GET /api/v1/guild` / `PATCH /api/v1/guild` | Read/update guild settings |
+| `GET /api/v1/snapshot` | Bootstrap or recover live state |
+| `GET /api/v1/members` / `GET /api/v1/members/:id` | Authorized member directory |
+| `DELETE /api/v1/members/me` | Leave guild |
+| `DELETE /api/v1/members/:id` | Kick member |
+| `PUT /api/v1/bans/:memberId` / `DELETE /api/v1/bans/:memberId` | Ban/unban identity |
+| `GET /api/v1/roles` / `POST /api/v1/roles` | List/create roles |
+| `PATCH /api/v1/roles/:id` / `DELETE /api/v1/roles/:id` | Modify/remove role |
+| `PUT /api/v1/members/:id/roles` | Replace assigned roles |
+| `GET /api/v1/channels` / `POST /api/v1/channels` | List/create channels |
+| `PATCH /api/v1/channels/:id` / `DELETE /api/v1/channels/:id` | Modify/remove channel |
+| `GET /api/v1/channels/:id/messages` / `POST /api/v1/channels/:id/messages` | History/send |
+| `PATCH /api/v1/channels/:id/messages/:messageId` / `DELETE /api/v1/channels/:id/messages/:messageId` | Edit/delete |
+| `GET /api/v1/invites` / `POST /api/v1/invites` / `DELETE /api/v1/invites/:id` | Manage invites |
+| `GET /api/v1/events` | WebSocket upgrade and resumable subscription |
+
+Routes are a starting contract; exact request/response fields should be specified
+alongside each implementation step. Ownership transfer is local administration
+only initially. Guild deletion and channel-history purge require explicit local
+confirmation and background cleanup, not an accidental ordinary settings update.
+
+## 8. Storage and operation
+
+Keep one project, `Binguschat.Guild`, under `guild/`, with C# in `src/` and TOML
+configuration beside the project file. Reuse the ID project's direct style:
+controllers, explicit models, colocated FluentValidation validators, concrete
+DI services, EF Core with global no-tracking and snake_case names, and no repositories.
+Do not extract a shared framework before a concrete need appears.
+
+Initial tables cover guild settings, member identities/profile snapshots, roles,
+member roles, channels, channel grants, bans, invites, challenges, sessions,
+messages, event head, durable events and moderation audit entries. Use foreign
+keys, uniqueness constraints, concurrency checks and explicit transactions.
+Challenges, sessions, invites and events need bounded retention workers.
+
+Log moderation actions with actor/target immutable IDs, action and time. Never
+log session/invite secrets, admission proofs or message bodies. Bound audit
+retention separately from messages. No general promise of anonymity or automatic
+erasure follows from an ID account deletion.
+
+Reuse the same-binary `ctl` approach with private local control transport for
+owner provisioning, issuer policy, emergency session revocation and diagnostics.
+Keep public administrative permissions separate from OS-level operator access.
+Provide liveness/readiness checks, explicit trusted-proxy configuration, bounded
+resource use and reverse-proxy request limits. Persist and back up PostgreSQL;
+restoring an old backup can restore revoked sessions, so invalidate sessions as
+part of rollback recovery. An ID outage is different from a guild/database outage.
+
+### Implemented foundation
+
+`guild/Binguschat.Guild.csproj` implements project setup, TOML configuration,
+PostgreSQL persistence and the initial EF migration. The initial schema includes
+guild settings, member identities, text channels, sessions, challenges, invites,
+bans, messages, the event head, events and audit entries. Roles, role assignments,
+channel permission grants and attachments are deliberately absent for now.
+Authentication, membership admission, messaging and event delivery are not yet implemented.
+
+Startup applies migrations and initializes a single guild UUID and event head.
+The configured canonical origin must match the persisted origin after setup;
+`guild.name` supplies the initial name. Database queries are untracked by default,
+with snake_case naming and a bounded Npgsql pool. Configuration rejects unknown
+settings. `/health/live` checks HTTP liveness; `/health/ready` checks the initialized
+guild record with a two-second database deadline and returns `503` on failure.
+
+The same binary supports `ctl status` and `ctl owner set <issuer> <subject>`.
+Owner setup creates a pending identity without a fabricated profile or session;
+ID proof verification is still required once authentication is implemented.
+Repeating the same owner is a no-op; changing owners requires `--replace`.
+Ownership updates and audit entries commit atomically. The private local control
+host follows the ID service's Unix-socket/loopback fallback and credential model,
+using a separate `binguschat-guild/control` directory and TCP fallback port 9842.
+The public host excludes the administrative controller entirely.
+
+Development uses a separate `postgres-guild` Compose service with database
+`binguschat-guild`, a dedicated volume and host binding `127.0.0.1:5433`.
+The guild HTTP listener defaults to `127.0.0.1:8081`. See
+[the guild README](../guild/README.md) for configuration and command examples.
+
+## 9. Voice, attachments and later work
+
+Implement text and reliable reconnects before voice. Proposed voice direction:
+WebRTC with Opus, a maintained SFU/media implementation and TURN for restrictive
+networks. The guild authorizes room membership; the media component transports
+audio. Do not implement ICE, DTLS-SRTP or an audio router from scratch.
+
+Voice admission needs short-lived, room-scoped credentials and active enforcement
+of bans, permissions and guild session deadlines at the media component. Media
+credentials expiring only at connection time are insufficient. Server transport
+encryption is not end-to-end encryption; select the media implementation and
+write its protocol/deployment spec before adding endpoints.
+
+Defer attachments, rich embeds, reactions, search, direct messages, bots,
+multi-instance operation and end-to-end encryption. Future attachments use a
+separate blob pool with channel authorization, quotas and orphan cleanup;
+private content must not inherit public immutable-avatar delivery semantics.
+Temporary guilds can be shut down by the operator; automatic lifecycle and
+destruction policies need a separate explicit retention design.
+
+## 10. Implementation order and acceptance
+
+1. Project, configuration, PostgreSQL migrations, health checks and local owner setup.
+2. Issuer trust/discovery, challenge redemption, sessions and revalidation.
+3. Membership, invites, bans and the minimal role/channel permission model.
+4. Text message history, idempotent sending, editing and deletion.
+5. Transactional events, WebSocket delivery, snapshots and replay after restart.
+6. Retention, audit, resource limits and deployment/recovery procedures.
+7. Choose and specify the voice/media implementation, then integrate it.
+
+Test each boundary as it lands. Authentication tests must cover replay races,
+wrong issuer/audience/key, SSRF/DNS rebinding, generation rollback, issuer blocking,
+ID outages and continuously connected sessions passing their hard deadline.
+Use actual PostgreSQL for concurrency-sensitive tests. Messaging tests must cover
+lost responses, duplicate sends, concurrent permission revocation, commit-order
+replay, restart after commit, deleted content, missing history and slow consumers.
+
+## 11. References
+
+- [ID Service and Guild Authentication](01-id-service.md): identity protocol and outage policy.
+- [ASP.NET Core WebSockets](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/websockets?view=aspnetcore-10.0): transport and keepalive support.
+- [RFC 8825](https://www.rfc-editor.org/rfc/rfc8825.html): WebRTC protocol overview, including native endpoints.
+- [RFC 8827](https://www.rfc-editor.org/rfc/rfc8827.html): WebRTC security architecture.

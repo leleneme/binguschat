@@ -1,0 +1,99 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using Binguschat.Guild.Database.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Binguschat.Guild.Database;
+
+public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : DbContext(options)
+{
+    public DbSet<GuildSettings> GuildSettings => Set<GuildSettings>();
+    public DbSet<Member> Members => Set<Member>();
+    public DbSet<Channel> Channels => Set<Channel>();
+    public DbSet<GuildSession> GuildSessions => Set<GuildSession>();
+    public DbSet<AdmissionChallenge> AdmissionChallenges => Set<AdmissionChallenge>();
+    public DbSet<Invite> Invites => Set<Invite>();
+    public DbSet<Ban> Bans => Set<Ban>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<EventHead> EventHeads => Set<EventHead>();
+    public DbSet<GuildEvent> GuildEvents => Set<GuildEvent>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        var guild = model.Entity<GuildSettings>();
+        guild.ToTable("guild_settings", table => table.HasCheckConstraint("ck_guild_settings_singleton", "id = 1"));
+        guild.Property(item => item.Id).ValueGeneratedNever();
+        guild.HasIndex(item => item.GuildId).IsUnique();
+        guild.Property(item => item.Origin).HasMaxLength(512);
+        guild.Property(item => item.Name).HasMaxLength(100);
+        guild.Property(item => item.Version).IsConcurrencyToken();
+        guild.HasOne<Member>().WithMany().HasForeignKey(item => item.OwnerMemberId).OnDelete(DeleteBehavior.Restrict);
+
+        var members = model.Entity<Member>();
+        members.HasIndex(item => new { item.Issuer, item.Subject }).IsUnique();
+        members.Property(item => item.Issuer).HasMaxLength(512);
+        members.Property(item => item.State).HasMaxLength(16);
+        members.Property(item => item.Username).HasMaxLength(32);
+        members.Property(item => item.DisplayName).HasMaxLength(64);
+        members.Property(item => item.Bio).HasMaxLength(300);
+        members.Property(item => item.Avatar).HasMaxLength(2048);
+        members.Property(item => item.Version).IsConcurrencyToken();
+
+        var channels = model.Entity<Channel>();
+        channels.Property(item => item.Name).HasMaxLength(100);
+        channels.Property(item => item.Topic).HasMaxLength(1000);
+        channels.Property(item => item.Type).HasMaxLength(16);
+        channels.Property(item => item.Version).IsConcurrencyToken();
+        channels.HasIndex(item => new { item.Position, item.Id });
+
+        var sessions = model.Entity<GuildSession>();
+        sessions.HasIndex(item => item.SecretHash).IsUnique();
+        sessions.HasIndex(item => item.IdleExpiresAt);
+        sessions.HasIndex(item => item.IdentityVerifiedAt);
+        sessions.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
+
+        var challenges = model.Entity<AdmissionChallenge>();
+        challenges.HasIndex(item => item.SecretHash).IsUnique();
+        challenges.HasIndex(item => item.ExpiresAt);
+
+        var invites = model.Entity<Invite>();
+        invites.HasIndex(item => item.SecretHash).IsUnique();
+        invites.HasIndex(item => item.ExpiresAt);
+        invites.HasOne<Member>().WithMany().HasForeignKey(item => item.CreatedByMemberId).OnDelete(DeleteBehavior.Restrict);
+
+        var bans = model.Entity<Ban>();
+        bans.HasKey(item => item.MemberId);
+        bans.Property(item => item.Reason).HasMaxLength(1000);
+        bans.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
+        bans.HasOne<Member>().WithMany().HasForeignKey(item => item.CreatedByMemberId).OnDelete(DeleteBehavior.Restrict);
+
+        var messages = model.Entity<Message>();
+        messages.Property(item => item.Content).HasMaxLength(4000);
+        messages.HasIndex(item => new { item.AuthorMemberId, item.ChannelId, item.ClientMessageId }).IsUnique();
+        messages.HasIndex(item => new { item.ChannelId, item.CreatedSequence }).IsUnique();
+        messages.HasOne<Channel>().WithMany().HasForeignKey(item => item.ChannelId).OnDelete(DeleteBehavior.Restrict);
+        messages.HasOne<Member>().WithMany().HasForeignKey(item => item.AuthorMemberId).OnDelete(DeleteBehavior.Restrict);
+
+        var head = model.Entity<EventHead>();
+        head.ToTable("event_heads", table => table.HasCheckConstraint("ck_event_heads_singleton", "id = 1"));
+        head.Property(item => item.Id).ValueGeneratedNever();
+
+        var events = model.Entity<GuildEvent>();
+        events.HasKey(item => item.Sequence);
+        events.Property(item => item.Sequence).ValueGeneratedNever();
+        events.Property(item => item.Type).HasMaxLength(64);
+        events.HasIndex(item => item.CreatedAt);
+        // Event resource IDs intentionally survive deletion of the referenced resource.
+
+        var audit = model.Entity<AuditEntry>();
+        audit.Property(item => item.Action).HasMaxLength(64);
+        audit.HasIndex(item => item.CreatedAt);
+        audit.HasOne<Member>().WithMany().HasForeignKey(item => item.ActorMemberId).OnDelete(DeleteBehavior.Restrict);
+        audit.HasOne<Member>().WithMany().HasForeignKey(item => item.TargetMemberId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

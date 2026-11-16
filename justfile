@@ -10,6 +10,22 @@ id-run:
 id-watch:
     dotnet watch run
 
+[working-directory: "guild"]
+guild-build:
+    dotnet build
+
+[working-directory: "guild"]
+guild-run:
+    dotnet run
+
+[working-directory: "guild"]
+guild-watch:
+    dotnet watch run
+
+[working-directory: "guild"]
+guild-ctl *args:
+    dotnet run --no-launch-profile -- ctl {{args}}
+
 compose-cmd := "podman compose -f docker-compose.infra.yaml"
 
 infra-up:

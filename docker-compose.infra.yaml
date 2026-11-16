@@ -18,6 +18,25 @@ services:
     networks:
       - binguschat-network
 
+  postgres-guild:
+    image: docker.io/library/postgres:18
+    container_name: postgres-guild
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: binguschat-guild
+    volumes:
+      - postgres-guild-volume:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d binguschat-guild"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - binguschat-network
+
   mailpit:
     image: docker.io/axllent/mailpit:v1.31.6
     container_name: id-mailpit
@@ -34,3 +53,4 @@ networks:
 
 volumes:
   postgres-id-volume:
+  postgres-guild-volume:

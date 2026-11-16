@@ -1,0 +1,121 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Binguschat.Guild.Administration;
+using Binguschat.Guild.Configuration;
+using Binguschat.Guild.Database;
+using Binguschat.Guild.Http;
+using Binguschat.Guild.Models.Requests;
+using Binguschat.Guild.Services.Domain;
+using FluentValidation;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Serilog;
+using Serilog.Events;
+using Serilog.Filters;
+
+namespace Binguschat.Guild;
+
+public static class Program
+{
+    public static async Task<int> Main(string[] args)
+    {
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+            .Filter.ByExcluding(Matching.FromSource("Microsoft.EntityFrameworkCore"))
+            .Enrich.FromLogContext()
+            .WriteTo.Console(standardErrorFromLevel: LogEventLevel.Verbose,
+                outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext} {Message:lj}{NewLine}")
+            .CreateLogger();
+        try
+        {
+            return args is ["ctl", .. var commands] ? await ControlClient.RunAsync(commands) : await RunAsync(args);
+        }
+        catch (Exception error)
+        {
+            Log.Fatal("Application terminated ({Type}); check configuration, database and local control availability", error.GetType().Name);
+            return 1;
+        }
+        finally
+        {
+            await Log.CloseAndFlushAsync();
+        }
+    }
+
+    private static async Task<int> RunAsync(string[] args)
+    {
+        var path = ConfigLoader.ResolvePath(args);
+        if (path is null)
+        {
+            Console.Error.WriteLine("Usage: [--config <path>] | ctl [--config <path>] <command>");
+            return 2;
+        }
+
+        AppConfig config;
+        try
+        {
+            config = ConfigLoader.Load(path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Error("Configuration failed: {Reason}", error is InvalidOperationException ? error.Message : "Cannot read the configuration file");
+            return 2;
+        }
+
+        var sourceRoot = Path.GetFullPath("../../..", AppContext.BaseDirectory);
+        var contentRoot = File.Exists(Path.Combine(sourceRoot, "Binguschat.Guild.csproj")) ? sourceRoot : AppContext.BaseDirectory;
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot });
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection();
+        builder.Logging.ClearProviders();
+        builder.Services.AddSerilog();
+        builder.Services.AddSingleton(config);
+        builder.Services.AddDbContext<GuildDbContext>(options => DatabaseConfiguration.Configure(options, config.Database));
+        builder.Services.AddScoped<GuildSetupService>();
+        builder.Services.AddControllers()
+            .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(false)))
+            .AddJsonOptions(options => ConfigureJson(options.JsonSerializerOptions))
+            .ConfigureApiBehaviorOptions(options =>
+            {
+                options.SuppressMapClientErrors = true;
+                options.InvalidModelStateResponseFactory = _ => new BadRequestObjectResult(
+                    ApiResults.ErrorBody(new ApiFailure(400, "invalid_json", "Body must match the request format")));
+            });
+        builder.Services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
+        builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
+        var host = config.Http.Host.Contains(':') && !config.Http.Host.StartsWith('[') ? $"[{config.Http.Host}]" : config.Http.Host;
+        builder.WebHost.UseUrls($"http://{host}:{config.Http.Port}");
+
+        await using var app = builder.Build();
+        app.UseApiResponses();
+        app.MapControllers();
+
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GuildDbContext>();
+            await db.Database.MigrateAsync();
+            await scope.ServiceProvider.GetRequiredService<GuildSetupService>().InitializeAsync(CancellationToken.None);
+        }
+
+        await using var control = await LocalAdministration.StartAsync(config);
+        Log.Information("Guild initialized; authentication and messaging are not implemented yet");
+        await app.RunAsync();
+        return 0;
+    }
+
+    internal static void ConfigureJson(JsonSerializerOptions options)
+    {
+        options.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+        options.PropertyNameCaseInsensitive = false;
+        options.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+        options.NumberHandling = JsonNumberHandling.Strict;
+        options.AllowDuplicateProperties = false;
+        options.MaxDepth = 32;
+    }
+}

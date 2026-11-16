@@ -1,0 +1,25 @@
+# Canonical public origin, even when the local HTTP listener is behind a proxy.
+origin = "https://guild.example"
+
+[guild]
+# Initial name, persisted on first startup. Changing this setting does not rename an existing guild.
+name = "BingusChat guild"
+
+[http]
+host = "127.0.0.1"
+port = 8081
+
+[database]
+# Development credentials for the separate postgres-guild Compose service.
+connection_string = "Host=127.0.0.1;Port=5433;Database=binguschat-guild"
+username = "postgres"
+password = "postgres"
+max_pool_size = 10
+connection_timeout_ms = 5000
+
+[administration]
+enabled = true
+fallback_port = 9842
+# Defaults to $XDG_RUNTIME_DIR/binguschat-guild/control, or the user's local data directory.
+# Set a different directory (and fallback port) for each instance running as the same OS user.
+# directory = "../data/control"

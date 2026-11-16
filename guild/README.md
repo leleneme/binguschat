@@ -1,0 +1,148 @@
+# BingusChat guild server
+
+One application instance serves one guild. The foundation uses .NET 10, ASP.NET
+Core controllers, PostgreSQL/EF Core, FluentValidation, TOML and Serilog, in a
+single project. Roles and attachments are not included.
+
+## Run
+
+From the repository root:
+
+```sh
+podman compose -f docker-compose.infra.yaml up -d postgres-guild
+cp guild/config/sample-guild.toml guild/config/local.toml
+just guild-run
+```
+
+An ignored `config/local.toml` has already been created for local development.
+The copy command is for a fresh checkout; keep your own local settings if one
+already exists. Configure the canonical public `origin` before first startup.
+
+The guild database is `binguschat-guild` on `127.0.0.1:5433`, with development
+credentials `postgres` / `postgres`. It has its own Compose service and volume,
+independent of the ID database. Inside the Compose network its address is
+`postgres-guild:5432`. The public HTTP listener defaults to `127.0.0.1:8081`.
+
+```sh
+just guild-build
+just guild-watch
+```
+
+Or run from `guild/`:
+
+```sh
+dotnet run
+dotnet watch run
+dotnet run -- --config /path/to/guild.toml
+```
+
+The development launch profile sets `ASPNETCORE_ENVIRONMENT=Development`.
+Published executables use the normal Production default. HTTP request limits
+belong at the reverse proxy; this foundation exposes no public account or
+messaging operations yet.
+
+## Configuration and database
+
+The TOML file maps to configuration classes with colocated FluentValidation
+validators. Unknown settings and invalid origins fail startup. Errors do not
+print connection strings or passwords. Relative control-directory paths resolve
+against the configuration file.
+
+Startup applies versioned migrations, then initializes a singleton guild row and
+an event head in one transaction. The guild gets a stable UUID. Its origin is
+persisted and must match configuration on subsequent startups; an accidental
+origin change fails startup. `guild.name` supplies the initial name only.
+
+EF queries use no-tracking by default; tables, columns and indexes use snake_case.
+The connection pool defaults to ten connections and commands time out after
+15 seconds. No repository layer or handwritten SQL queries are used.
+
+From `guild/`:
+
+```sh
+dotnet tool restore
+dotnet ef database update
+dotnet ef migrations add ChangeName --output-dir src/Database/Migrations --namespace Binguschat.Guild.Database.Migrations
+```
+
+Use `-- --config /path/to/guild.toml` to select configuration for EF commands.
+`database update` applies schema only; the first application startup initializes
+the guild UUID and event head.
+
+Initial tables:
+
+- `guild_settings`, `members`, `channels`
+- `guild_sessions`, `admission_challenges`, `invites`, `bans`
+- `messages`, `event_heads`, `guild_events`, `audit_entries`
+
+Constraints preserve issuer/subject uniqueness, secret-hash uniqueness, message
+idempotency and channel ordering. Singleton checks prevent adding a second guild
+or event head. Member references preserve authorship and cannot cascade-delete
+messages or audit history. Event resource IDs can survive resource deletion.
+These tables are a foundation; their authentication, messaging and event APIs
+will be implemented in later steps.
+
+## Health checks
+
+```sh
+curl http://localhost:8081/health/live
+curl http://localhost:8081/health/ready
+```
+
+Liveness returns `200` while the HTTP service is responding. Readiness queries
+the initialized guild row with a two-second deadline and returns `503` if the
+database is unavailable or setup is incomplete. Responses expose only status,
+not database details. Owner provisioning is not required for health readiness.
+
+## Local owner setup
+
+Keep the server running, then use its same-binary local control client:
+
+```sh
+just guild-ctl status
+just guild-ctl owner set https://id.example.com 00000000-0000-4000-8000-000000000001
+```
+
+Replace the example with your ID issuer and immutable account UUID (`id` from
+`GET /api/v1/me`), not your username or email. From `guild/`, the equivalent is:
+
+```sh
+dotnet run --no-launch-profile -- ctl status
+dotnet run --no-launch-profile -- ctl owner set https://id.example.com <account-uuid>
+```
+
+Provisioning creates a pending member identity without inventing a username or
+profile, issuing a session or contacting the ID server. The owner must still
+prove that identity through signed ID admission once authentication is added.
+The first public login will never become owner automatically.
+
+Setting the same owner is idempotent. Replacing an existing owner requires an
+explicit `--replace` flag; left or banned members are ineligible. Ownership and
+an audit record commit atomically. The new owner does not inherit any secrets
+from the former owner. Only this local control host provides owner provisioning.
+
+Control uses a Unix socket, falling back to `127.0.0.1:9842` if unavailable.
+The default directory is `$XDG_RUNTIME_DIR/binguschat-guild/control`, or
+`~/.local/share/binguschat-guild/control` on Linux without that environment
+variable. The directory is private (0700), with socket and credentials 0600.
+Both transports require a random control credential, exact localhost Host and
+Origin checks, and actual loopback peers for TCP. Public routing excludes the
+admin controller entirely. The CLI does not follow redirects or use proxies.
+
+Optional administration is declared with `enabled = true` or `false`, rather
+than by omitting its configuration. When disabled, `ctl` is unavailable.
+Instances running as the same OS user need distinct control directories and
+fallback ports. The client finds custom settings with:
+
+```sh
+dotnet run --no-launch-profile -- ctl --config /path/to/guild.toml status
+```
+
+Keep the private control directory separate from untrusted users and never
+publish the fallback port through Docker or a reverse proxy.
+
+## Next steps
+
+Issuer discovery/proof validation and guild sessions come next, followed by
+membership admission and text-channel/message operations. There are no roles,
+attachments, media endpoints or fabricated authentication shortcuts in this step.
