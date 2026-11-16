@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Binguschat.Id.Web;
+using Binguschat.Id.Configuration;
 using Binguschat.Id.Models.Requests;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Domain;
@@ -12,10 +13,11 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Binguschat.Id.Pages;
 
-public sealed class RegisterModel(RegistrationService registration) : UiPageModel
+public sealed class RegisterModel(RegistrationService registration, AppConfig config) : UiPageModel
 {
     [BindProperty] public RegistrationRequest Input { get; set; } = new(null, null, null, null);
     public RegistrationResponse? Registered { get; private set; }
+    public bool InviteRequired => config.Registration.Mode == "invite_only";
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
@@ -29,6 +31,7 @@ public sealed class RegisterModel(RegistrationService registration) : UiPageMode
         if (Succeeded(result))
         {
             Registered = result.Value;
+            TempData["VerificationEmail"] = Input.Email;
         }
 
         return Page();

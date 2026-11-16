@@ -1,97 +1,97 @@
 @page "/account/security"
 @model Binguschat.Id.Pages.Account.SecurityModel
-@{ ViewData["Title"] = "Account security"; }
-<h1>Account security</h1>
+@{ ViewData["Title"] = UiMessages.Get("security.title"); }
+<h1>@UiMessages.Get("security.title")</h1>
 @if (Model.RecoveryCode is { } code)
 {
     <partial name="_RecoveryCode" model="code" />
     @if (Model.SessionRevoked)
     {
-        <p>Your password changed and all ID sessions were revoked. <a asp-page="/Login">Log in again</a>.</p>
+        <p>@UiMessages.Get("security.password_changed") <a asp-page="/Login">@UiMessages.Get("common.login_again")</a>.</p>
     }
     else
     {
-        <p><a asp-page="/Account/Security">Return to security settings</a></p>
+        <p><a asp-page="/Account/Security">@UiMessages.Get("security.return")</a></p>
     }
 }
 else
 {
     <section aria-labelledby="password-heading">
-        <h2 id="password-heading">Change password</h2>
-        <p>This revokes all ID sessions and replaces your recovery code.</p>
+        <h2 id="password-heading">@UiMessages.Get("security.change_password")</h2>
+        <p>@UiMessages.Get("security.password_help")</p>
         <form method="post" asp-page-handler="Password">
             <fieldset>
-                <legend>Password credentials</legend>
-                <div class="form-row">
-                    <label asp-for="Password.CurrentPassword">Current password</label>
+                <legend>@UiMessages.Get("security.password_credentials")</legend>
+                <div>
+                    <label asp-for="Password.CurrentPassword">@UiMessages.Get("field.current_password")</label>
                     <input asp-for="Password.CurrentPassword" type="password" autocomplete="current-password" required>
                 </div>
-                <div class="form-row">
-                    <label asp-for="Password.NewPassword">New password</label>
+                <div>
+                    <label asp-for="Password.NewPassword">@UiMessages.Get("field.new_password")</label>
                     <input asp-for="Password.NewPassword" type="password" autocomplete="new-password" required>
                 </div>
-                <button type="submit">Change password</button>
+                <button type="submit">@UiMessages.Get("security.change_password")</button>
             </fieldset>
         </form>
     </section>
     <section aria-labelledby="email-heading">
-        <h2 id="email-heading">Change email</h2>
+        <h2 id="email-heading">@UiMessages.Get("security.change_email")</h2>
         <form method="post" asp-page-handler="Email">
             <fieldset>
-                <legend>Email credentials</legend>
-                <div class="form-row">
-                    <label asp-for="Email.Email">New email</label>
+                <legend>@UiMessages.Get("security.email_credentials")</legend>
+                <div>
+                    <label asp-for="Email.Email">@UiMessages.Get("field.new_email")</label>
                     <input asp-for="Email.Email" type="email" autocomplete="email" autocapitalize="none" required>
                 </div>
-                <div class="form-row">
-                    <label asp-for="Email.Password">Current password</label>
+                <div>
+                    <label asp-for="Email.Password">@UiMessages.Get("field.current_password")</label>
                     <input asp-for="Email.Password" type="password" autocomplete="current-password" required>
                 </div>
-                <button type="submit">Request email change</button>
+                <button type="submit">@UiMessages.Get("security.request_email_change")</button>
             </fieldset>
         </form>
-        <p><a asp-page="/ConfirmEmailChange">Enter the confirmation token</a></p>
+        <p><a asp-page="/ConfirmEmailChange">@UiMessages.Get("security.confirm_email")</a></p>
     </section>
     <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Recovery")">
-        <summary>Replace recovery code</summary>
-        <p>The old code will stop working. Your sessions stay active.</p>
+        <summary>@UiMessages.Get("security.replace_recovery")</summary>
+        <p>@UiMessages.Get("security.recovery_help")</p>
         <form method="post" asp-page-handler="Recovery">
             <fieldset>
-                <legend>Recovery credentials</legend>
-                <div class="form-row">
-                    <label asp-for="Recovery.Password">Current password</label>
+                <legend>@UiMessages.Get("recover.credentials")</legend>
+                <div>
+                    <label asp-for="Recovery.Password">@UiMessages.Get("field.current_password")</label>
                     <input asp-for="Recovery.Password" type="password" autocomplete="current-password" required>
                 </div>
-                <button type="submit">Replace recovery code</button>
+                <button type="submit">@UiMessages.Get("security.replace_recovery")</button>
             </fieldset>
         </form>
     </details>
     <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "LogoutAll")">
-        <summary>Log out everywhere</summary>
-        <p>This revokes all ID sessions, including this browser. Existing guild sessions may persist until revalidation.</p>
+        <summary>@UiMessages.Get("security.logout_all")</summary>
+        <p>@UiMessages.Get("security.logout_help")</p>
         <form method="post" asp-page-handler="LogoutAll">
             <fieldset>
-                <legend>Confirm logout</legend>
-                <div class="form-row">
-                    <label asp-for="Logout.Password">Current password</label>
+                <legend>@UiMessages.Get("security.confirm_logout")</legend>
+                <div>
+                    <label asp-for="Logout.Password">@UiMessages.Get("field.current_password")</label>
                     <input asp-for="Logout.Password" type="password" autocomplete="current-password" required>
                 </div>
-                <button type="submit">Log out everywhere</button>
+                <button type="submit">@UiMessages.Get("security.logout_all")</button>
             </fieldset>
         </form>
     </details>
     <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Delete")">
-        <summary>Delete account</summary>
-        <p>This permanently removes your account profile and credentials. Your username is reserved for three months. Guild data, backups and cached images are not immediately erased.</p>
+        <summary>@UiMessages.Get("security.delete")</summary>
+        <p>@UiMessages.Get("security.delete_help")</p>
         <form method="post" asp-page-handler="Delete">
             <fieldset>
-                <legend>Confirm deletion</legend>
-                <div class="form-row">
-                    <label asp-for="Delete.Password">Current password</label>
+                <legend>@UiMessages.Get("security.confirm_delete")</legend>
+                <div>
+                    <label asp-for="Delete.Password">@UiMessages.Get("field.current_password")</label>
                     <input asp-for="Delete.Password" type="password" autocomplete="current-password" required>
                 </div>
-                <p><label><input type="checkbox" name="confirmDelete" value="true" required> I understand and want to delete my account</label></p>
-                <button type="submit">Delete my account</button>
+                <p><label><input type="checkbox" name="confirmDelete" value="true" required> @UiMessages.Get("security.delete_checkbox")</label></p>
+                <button type="submit">@UiMessages.Get("security.delete_submit")</button>
             </fieldset>
         </form>
     </details>

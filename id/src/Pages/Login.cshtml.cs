@@ -32,7 +32,7 @@ public sealed class LoginModel(LoginService login) : UiPageModel
 
         if (!await BrowserSession.SignInAsync(HttpContext, result.Value!))
         {
-            ModelState.AddModelError("", "This session was revoked during login. Please try again.");
+            ModelState.AddModelError("", "session_revoked_during_login");
             return Page();
         }
 

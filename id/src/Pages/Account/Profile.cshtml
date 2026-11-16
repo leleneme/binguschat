@@ -1,78 +1,84 @@
 @page "/account/profile"
 @model Binguschat.Id.Pages.Account.ProfileModel
-@{ ViewData["Title"] = "Edit profile"; }
-<h1>Edit profile</h1>
+@{ ViewData["Title"] = UiMessages.Get("profile.title"); }
+<h1>@UiMessages.Get("profile.title")</h1>
 <section aria-labelledby="profile-heading">
-    <h2 id="profile-heading">Display name and bio</h2>
+    <h2 id="profile-heading">@UiMessages.Get("profile.details")</h2>
     <form method="post">
         <fieldset>
-            <legend>Public profile</legend>
-            <div class="form-row">
-                <label asp-for="Input.DisplayName">Display name</label>
+            <legend>@UiMessages.Get("profile.public")</legend>
+            <div>
+                <label asp-for="Input.DisplayName">@UiMessages.Get("field.display_name")</label>
                 <input asp-for="Input.DisplayName" type="text" autocomplete="nickname" required>
             </div>
-            <div class="form-row">
-                <label asp-for="Input.Bio">Bio</label>
+            <div>
+                <label asp-for="Input.Bio">@UiMessages.Get("field.bio")</label>
                 <textarea asp-for="Input.Bio" rows="5" cols="50"></textarea>
             </div>
-            <p>Display name: up to 64 Unicode characters. Bio: up to 300.</p>
-            <button type="submit">Save profile</button>
+            <p>@UiMessages.Get("profile.hints")</p>
+            <button type="submit">@UiMessages.Get("profile.save")</button>
         </fieldset>
     </form>
 </section>
 <section aria-labelledby="avatar-heading">
-    <h2 id="avatar-heading">Avatar</h2>
+    <h2 id="avatar-heading">@UiMessages.Get("profile.avatar")</h2>
     @if (Model.Me.Avatar is { } url)
     {
-        <figure><img src="@(new Uri(url).AbsolutePath)" alt="Your current avatar" width="200" height="200"><figcaption>Current avatar</figcaption></figure>
+        <figure><img src="@(new Uri(url).AbsolutePath)" alt="@UiMessages.Get("profile.current_avatar_alt")" width="200" height="200"><figcaption>@UiMessages.Get("profile.current_avatar")</figcaption></figure>
     }
     <form method="post" enctype="multipart/form-data" asp-page-handler="Avatar" id="avatar-form">
         <fieldset>
-            <legend>Avatar image</legend>
-            <div class="form-row">
-                <label for="avatar-file">Choose an image</label>
+            <legend>@UiMessages.Get("profile.avatar_image")</legend>
+            <div>
+                <label for="avatar-file">@UiMessages.Get("profile.choose_image")</label>
                 <input id="avatar-file" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required>
             </div>
-            <p>PNG, JPEG or WebP; at most 5 MiB and 16 megapixels. Crop to a square below.</p>
-            <section id="avatar-editor" aria-label="Avatar crop editor" hidden>
+            <p>@UiMessages.Get("profile.avatar_help")</p>
+            <section id="avatar-editor" aria-label="@UiMessages.Get("profile.crop_editor")" hidden>
                 <div id="cropper-container"></div>
-                <p><button type="button" id="zoom-in">Zoom in</button> <button type="button" id="zoom-out">Zoom out</button> <button type="button" id="rotate">Rotate 90 degrees</button></p>
+                <p><button type="button" id="zoom-in">@UiMessages.Get("profile.zoom_in")</button> <button type="button" id="zoom-out">@UiMessages.Get("profile.zoom_out")</button> <button type="button" id="rotate">@UiMessages.Get("profile.rotate")</button></p>
             </section>
             <p id="avatar-status" role="status"></p>
-            <button type="submit">Save avatar</button>
-            <noscript><p>JavaScript enables cropping. Without it, choose an already-square image.</p></noscript>
+            <button type="submit">@UiMessages.Get("profile.save_avatar")</button>
+            <noscript><p>@UiMessages.Get("profile.crop_noscript")</p></noscript>
         </fieldset>
     </form>
     <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "RemoveAvatar")">
-        <summary>Remove avatar</summary>
-        <form method="post" asp-page-handler="RemoveAvatar">
+        <summary>@UiMessages.Get("profile.remove_avatar")</summary>
+        <form method="post" asp-page-handler="RemoveAvatar" id="remove-avatar-form">
             <fieldset>
-                <legend>Confirm removal</legend>
-                <p><label><input type="checkbox" name="confirmRemove" value="true" required> Remove my current avatar</label></p>
-                <button type="submit">Remove avatar</button>
+                <legend>@UiMessages.Get("profile.confirm_removal")</legend>
+                <p><label><input type="checkbox" name="confirmRemove" value="true" required> @UiMessages.Get("profile.remove_checkbox")</label></p>
+                <button type="submit">@UiMessages.Get("profile.remove_avatar")</button>
             </fieldset>
         </form>
     </details>
 </section>
 <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Rename")">
-    <summary>Change username</summary>
-    <p>Current username: <strong>@Model.Me.Username</strong>. Renames have a 30-day cooldown; old names are reserved for three months.</p>
+    <summary>@UiMessages.Get("profile.rename")</summary>
+    <p>@UiMessages.Get("profile.current_username") <strong>@Model.Me.Username</strong>. @UiMessages.Get("profile.rename_help")</p>
     <form method="post" asp-page-handler="Rename">
         <fieldset>
-            <legend>Username credentials</legend>
-            <div class="form-row">
-                <label asp-for="Rename.Username">New username</label>
+            <legend>@UiMessages.Get("profile.username_credentials")</legend>
+            <div>
+                <label asp-for="Rename.Username">@UiMessages.Get("field.new_username")</label>
                 <input asp-for="Rename.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
             </div>
-            <div class="form-row">
-                <label asp-for="Rename.Password">Current password</label>
+            <div>
+                <label asp-for="Rename.Password">@UiMessages.Get("field.current_password")</label>
                 <input asp-for="Rename.Password" type="password" autocomplete="current-password" required>
             </div>
-            <button type="submit">Change username</button>
+            <button type="submit">@UiMessages.Get("profile.rename")</button>
         </fieldset>
     </form>
 </details>
 @section Scripts {
     <script src="~/vendor/cropperjs/cropper.min.js" defer></script>
-    <script src="~/js/avatar-editor.js" defer></script>
+    <script src="~/js/avatar-editor.js" asp-append-version="true" defer
+            data-file-invalid="@UiMessages.Get("avatar_file_invalid")"
+            data-crop-alt="@UiMessages.Get("avatar.crop_alt")"
+            data-image-too-large="@UiMessages.Get("image_too_large")"
+            data-read-failed="@UiMessages.Get("avatar.read_failed")"
+            data-preparing="@UiMessages.Get("avatar.preparing")"
+            data-prepare-failed="@UiMessages.Get("avatar.prepare_failed")"></script>
 }

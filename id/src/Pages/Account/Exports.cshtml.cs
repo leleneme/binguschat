@@ -52,7 +52,7 @@ public sealed class ExportsModel(DataExportService exports) : UiPageModel
 
         if (result.Value.Content is not { } content)
         {
-            ModelState.AddModelError("", "This export is not ready or has expired.");
+            ModelState.AddModelError("", "export_unavailable");
             return Page();
         }
 

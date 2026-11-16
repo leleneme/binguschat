@@ -54,6 +54,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="resources/email/**" />
-    <Watch Include="resources/email/**;config/*.toml" />
+    <EmbeddedResource Include="resources/i18n/*.json" LogicalName="Binguschat.Id.resources.i18n.%(Filename)%(Extension)" />
+    <Watch Include="resources/email/**;resources/i18n/*.json;config/*.toml" />
   </ItemGroup>
 </Project>

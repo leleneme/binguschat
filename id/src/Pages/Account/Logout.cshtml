@@ -1,6 +1,6 @@
 @page "/account/logout"
 @model Binguschat.Id.Pages.Account.LogoutModel
-@{ ViewData["Title"] = "Log out"; }
-<h1>Log out</h1>
-<p>Your session could not be revoked. Try again.</p>
-<form method="post"><button type="submit">Log out</button></form>
+@{ ViewData["Title"] = UiMessages.Get("common.logout"); }
+<h1>@UiMessages.Get("common.logout")</h1>
+<p>@UiMessages.Get("logout.failed")</p>
+<form method="post"><button type="submit">@UiMessages.Get("common.logout")</button></form>

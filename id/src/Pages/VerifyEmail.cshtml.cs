@@ -17,19 +17,36 @@ public sealed class VerifyEmailModel(EmailVerificationService verification, Veri
     [BindProperty] public EmailVerificationRequest Input { get; set; } = new(null, null);
     [BindProperty] public ResendVerificationRequest Resend { get; set; } = new(null);
 
+    public void OnGet()
+    {
+        var email = TempData.Peek("VerificationEmail") as string;
+        Input = new(email, null);
+        Resend = new(email);
+    }
+
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
+        Resend = new(Input.Email);
+
         if (!await ValidateAsync(Input))
         {
             return Page();
         }
 
         var result = await verification.ConfirmAsync(Input, cancellationToken);
-        return Succeeded(result) ? Done("Email verified. You can now log in by email.", "/Login") : Page();
+        if (!Succeeded(result))
+        {
+            return Page();
+        }
+
+        TempData.Remove("VerificationEmail");
+        return Done("notice.email_verified", "/Login");
     }
 
     public async Task<IActionResult> OnPostResendAsync()
     {
+        Input = new(Resend.Email, null);
+
         if (!await ValidateAsync(Resend, "Resend"))
         {
             return Page();
@@ -39,10 +56,11 @@ public sealed class VerifyEmailModel(EmailVerificationService verification, Veri
 
         if (prepared is null || !resends.TrySchedule(Resend.Email!.ToLowerInvariant(), prepared))
         {
-            ModelState.AddModelError("", "Server is busy; try again shortly.");
+            ModelState.AddModelError("", "service_busy");
             return Page();
         }
 
-        return Done("If this address needs verification, check its inbox for a code.");
+        TempData["VerificationEmail"] = Resend.Email;
+        return Done("notice.verification_requested");
     }
 }

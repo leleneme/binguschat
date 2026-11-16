@@ -1,28 +1,28 @@
 @page "/account/sessions"
 @model Binguschat.Id.Pages.Account.SessionsModel
-@{ ViewData["Title"] = "Sessions"; }
-<h1>Your sessions</h1>
-<div class="table-scroll" role="region" aria-label="Your sessions" tabindex="0">
+@{ ViewData["Title"] = UiMessages.Get("nav.sessions"); }
+<h1>@UiMessages.Get("sessions.heading")</h1>
+<div role="region" aria-label="@UiMessages.Get("sessions.heading")" tabindex="0">
     <table>
-        <caption>Unexpired ID sessions</caption>
-        <thead><tr><th scope="col">Session</th><th scope="col">Created</th><th scope="col">Last active</th><th scope="col">Expires</th><th scope="col">Action</th></tr></thead>
+        <caption>@UiMessages.Get("sessions.caption")</caption>
+        <thead><tr><th scope="col">@UiMessages.Get("sessions.session")</th><th scope="col">@UiMessages.Get("sessions.created")</th><th scope="col">@UiMessages.Get("sessions.active")</th><th scope="col">@UiMessages.Get("common.expires")</th><th scope="col">@UiMessages.Get("sessions.action")</th></tr></thead>
         <tbody>
             @foreach (var session in Model.Sessions)
             {
                 <tr>
-                    <th scope="row"><code>@session.SessionId</code> @(session.Current ? "(this browser)" : "")</th>
+                    <th scope="row"><code>@session.SessionId</code> @(session.Current ? UiMessages.Get("sessions.current") : "")</th>
                     <td><time datetime="@session.CreatedAt.ToString("O")">@session.CreatedAt.ToString("u")</time></td>
                     <td><time datetime="@session.LastActivityAt.ToString("O")">@session.LastActivityAt.ToString("u")</time></td>
                     <td><time datetime="@session.ExpiresAt.ToString("O")">@session.ExpiresAt.ToString("u")</time></td>
                     <td>
                         <details>
-                            <summary>Revoke</summary>
+                            <summary>@UiMessages.Get("sessions.revoke")</summary>
                             <form method="post" asp-page-handler="Revoke">
                                 <fieldset>
-                                    <legend>Confirm revocation</legend>
+                                    <legend>@UiMessages.Get("sessions.confirm")</legend>
                                     <input type="hidden" name="id" value="@session.SessionId">
-                                    <p><label><input type="checkbox" name="confirm" value="true" required> Revoke this session</label></p>
-                                    <button type="submit">Revoke session</button>
+                                    <p><label><input type="checkbox" name="confirm" value="true" required> @UiMessages.Get("sessions.checkbox")</label></p>
+                                    <button type="submit">@UiMessages.Get("sessions.submit")</button>
                                 </fieldset>
                             </form>
                         </details>

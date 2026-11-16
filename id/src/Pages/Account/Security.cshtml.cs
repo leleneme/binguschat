@@ -58,8 +58,8 @@ public sealed class SecurityModel(PasswordService passwords, AccountService acco
         }
 
         return Done(result.Value!.VerificationEmailSent
-            ? "A confirmation token was sent to the new address. Your current email stays active until confirmation."
-            : "The change is pending, but email submission failed. Request the change again to send a new token.");
+            ? "notice.email_change_sent"
+            : "notice.email_change_failed");
     }
 
     public async Task<IActionResult> OnPostRecoveryAsync(CancellationToken cancellationToken)
@@ -94,7 +94,7 @@ public sealed class SecurityModel(PasswordService passwords, AccountService acco
     {
         if (!confirmDelete)
         {
-            ModelState.AddModelError("", "Confirm that you want to delete your account.");
+            ModelState.AddModelError("", "confirm_account_deletion");
         }
 
         if (!await ValidateAsync(Delete, "Delete"))
@@ -109,6 +109,6 @@ public sealed class SecurityModel(PasswordService passwords, AccountService acco
             return Page();
         }
         await HttpContext.SignOutAsync(BrowserSession.Scheme);
-        return Done("Your account has been deleted.", "/Index");
+        return Done("notice.account_deleted", "/Index");
     }
 }

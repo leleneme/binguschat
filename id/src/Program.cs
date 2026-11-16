@@ -153,6 +153,7 @@ public static class Program
         app.UseApiResponses();
         if (config.Web.Enabled)
         {
+            app.UseRequestLocalization();
             app.UseStaticFiles();
         }
         app.UseAuthentication();

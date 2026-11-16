@@ -1,22 +1,22 @@
 @page "/error"
 @model Binguschat.Id.Pages.ErrorModel
-@{ ViewData["Title"] = "Request failed"; }
-<h1>Request could not be completed</h1>
-<p>Status: @Model.Status</p>
+@{ ViewData["Title"] = UiMessages.Get("error.title"); }
+<h1>@UiMessages.Get("error.heading")</h1>
+<p>@UiMessages.Format("error.status", Model.Status)</p>
 @if (Model.Status == 400)
 {
-    <p>The form may have expired or the request was invalid. Open the page again before retrying.</p>
+    <p>@UiMessages.Get("error.bad_request")</p>
 }
 else if (Model.Status == 413)
 {
-    <p>The submitted data was too large. Choose a smaller file and try again.</p>
+    <p>@UiMessages.Get("error.too_large")</p>
 }
 else
 {
-    <p>Please try again. If the problem persists, contact the server operator.</p>
+    <p>@UiMessages.Get("error.retry")</p>
 }
 @if (Model.Reference is { } reference)
 {
-    <p>Request reference: <code>@reference</code></p>
+    <p>@UiMessages.Get("error.reference") <code>@reference</code></p>
 }
-<p><a asp-page="/Account/Index">Return to your account</a> or <a asp-page="/Index">return to the home page</a>.</p>
+<p><a asp-page="/Account/Index">@UiMessages.Get("error.account")</a> · <a asp-page="/Index">@UiMessages.Get("error.home")</a>.</p>

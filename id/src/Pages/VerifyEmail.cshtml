@@ -1,32 +1,36 @@
 @page "/verify-email"
 @model Binguschat.Id.Pages.VerifyEmailModel
-@{ ViewData["Title"] = "Verify email"; }
-<h1>Verify your email</h1>
-<p>Enter the eight-digit code from your email. Codes expire after ten minutes.</p>
-<form method="post">
+@{ ViewData["Title"] = UiMessages.Get("verify.title"); }
+<h1>@UiMessages.Get("verify.heading")</h1>
+<p>@UiMessages.Get("verify.help")</p>
+<form method="post" id="verification-form">
     <fieldset>
-        <legend>Verification details</legend>
-        <div class="form-row">
-            <label asp-for="Input.Email">Email</label>
+        <legend>@UiMessages.Get("verify.details")</legend>
+        <div>
+            <label asp-for="Input.Email">@UiMessages.Get("field.email")</label>
             <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" required>
         </div>
-        <div class="form-row">
-            <label asp-for="Input.Code">Verification code</label>
+        <div>
+            <label asp-for="Input.Code">@UiMessages.Get("field.verification_code")</label>
             <input asp-for="Input.Code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required>
         </div>
-        <button type="submit">Verify email</button>
+        <button type="submit">@UiMessages.Get("verify.title")</button>
     </fieldset>
 </form>
 <details open="@(ViewData.ModelState.ErrorCount > 0 && Request.Query["handler"] == "Resend")">
-    <summary>Request another code</summary>
+    <summary>@UiMessages.Get("verify.resend")</summary>
     <form method="post" asp-page-handler="Resend">
         <fieldset>
-            <legend>Email address</legend>
-            <div class="form-row">
-                <label asp-for="Resend.Email">Email</label>
+            <legend>@UiMessages.Get("verify.address")</legend>
+            <div>
+                <label asp-for="Resend.Email">@UiMessages.Get("field.email")</label>
                 <input asp-for="Resend.Email" type="email" autocomplete="email" autocapitalize="none" required>
             </div>
-            <button type="submit">Request code</button>
+            <button type="submit">@UiMessages.Get("verify.request_code")</button>
         </fieldset>
     </form>
 </details>
+@section Scripts {
+    <script src="~/js/verify-email-link.js" asp-append-version="true" defer
+            data-invalid="@UiMessages.Get("verification_link.invalid")"></script>
+}

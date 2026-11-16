@@ -3,32 +3,32 @@
     var signedIn = User.Identity?.IsAuthenticated == true;
 }
 <!doctype html>
-<html lang="en">
+<html lang="@CultureInfo.CurrentUICulture.Name" dir="@(CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? "rtl" : "ltr")">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@ViewData["Title"] — BingusChat ID</title>
+    <title>@UiMessages.Format("app.page_title", ViewData["Title"] ?? UiMessages.Get("app.name"))</title>
     <link rel="stylesheet" href="~/css/index.css" asp-append-version="true">
 </head>
 <body>
-    <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-header">
-        <a class="site-name" asp-page="/Index">BingusChat ID</a>
-        <nav aria-label="Main navigation">
+    <a href="#main">@UiMessages.Get("nav.skip")</a>
+    <header>
+        <a asp-page="/Index">@UiMessages.Get("app.brand")</a>
+        <nav aria-label="@UiMessages.Get("nav.main")">
             <ul>
                 @if (signedIn)
                 {
-                    <li><a asp-page="/Account/Index" aria-current="@(currentPage == "/Account/Index" ? "page" : null)">Account</a></li>
-                    <li><a asp-page="/Account/Profile" aria-current="@(currentPage == "/Account/Profile" ? "page" : null)">Profile</a></li>
-                    <li><a asp-page="/Account/Security" aria-current="@(currentPage == "/Account/Security" ? "page" : null)">Security</a></li>
-                    <li><a asp-page="/Account/Sessions" aria-current="@(currentPage == "/Account/Sessions" ? "page" : null)">Sessions</a></li>
-                    <li><a asp-page="/Account/Exports" aria-current="@(currentPage == "/Account/Exports" ? "page" : null)">Data exports</a></li>
+                    <li><a asp-page="/Account/Index" aria-current="@(currentPage == "/Account/Index" ? "page" : null)">@UiMessages.Get("nav.account")</a></li>
+                    <li><a asp-page="/Account/Profile" aria-current="@(currentPage == "/Account/Profile" ? "page" : null)">@UiMessages.Get("nav.profile")</a></li>
+                    <li><a asp-page="/Account/Security" aria-current="@(currentPage == "/Account/Security" ? "page" : null)">@UiMessages.Get("nav.security")</a></li>
+                    <li><a asp-page="/Account/Sessions" aria-current="@(currentPage == "/Account/Sessions" ? "page" : null)">@UiMessages.Get("nav.sessions")</a></li>
+                    <li><a asp-page="/Account/Exports" aria-current="@(currentPage == "/Account/Exports" ? "page" : null)">@UiMessages.Get("nav.exports")</a></li>
                 }
                 else
                 {
-                    <li><a asp-page="/Login" aria-current="@(currentPage == "/Login" ? "page" : null)">Log in</a></li>
-                    <li><a asp-page="/Register" aria-current="@(currentPage == "/Register" ? "page" : null)">Create an account</a></li>
-                    <li><a asp-page="/Recover" aria-current="@(currentPage == "/Recover" ? "page" : null)">Recover account</a></li>
+                    <li><a asp-page="/Login" aria-current="@(currentPage == "/Login" ? "page" : null)">@UiMessages.Get("common.login")</a></li>
+                    <li><a asp-page="/Register" aria-current="@(currentPage == "/Register" ? "page" : null)">@UiMessages.Get("common.register")</a></li>
+                    <li><a asp-page="/Recover" aria-current="@(currentPage == "/Recover" ? "page" : null)">@UiMessages.Get("common.recover")</a></li>
                 }
             </ul>
         </nav>
@@ -36,24 +36,22 @@
     <main id="main" tabindex="-1">
         @if (TempData["Message"] is string message)
         {
-            <p role="status">@message</p>
+            <p role="status">@UiMessages.Get(message)</p>
         }
-        @if (!ViewData.ModelState.IsValid)
+        @if (ViewData["FormErrorsInline"] is not true)
         {
-            <section role="alert" aria-labelledby="validation-heading">
-                <h2 id="validation-heading">Please check the form</h2>
-                <ul>
-                    @foreach (var error in ViewData.ModelState.Values.SelectMany(value => value.Errors))
-                    {
-                        <li>@(string.IsNullOrEmpty(error.ErrorMessage) ? "The submitted form is invalid." : error.ErrorMessage)</li>
-                    }
-                </ul>
-            </section>
+            <partial name="_FormErrors" />
         }
         @RenderBody()
     </main>
-    <footer><p>binguschat-id version 0.1, protocol 1</p></footer>
-    <script src="~/js/index.js" asp-append-version="true" defer></script>
+    <footer><p>@UiMessages.Format("app.footer", "0.1", 1)</p></footer>
+    <script src="~/js/index.js" asp-append-version="true" defer
+            data-logout-confirm="@UiMessages.Get("js.logout_confirm")"
+            data-show="@UiMessages.Get("js.show")"
+            data-hide="@UiMessages.Get("js.hide")"
+            data-show-label="@UiMessages.Get("js.show_label")"
+            data-hide-label="@UiMessages.Get("js.hide_label")"
+            data-password-label="@UiMessages.Get("field.password")"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

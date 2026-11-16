@@ -1,38 +1,45 @@
 @page "/register"
 @model Binguschat.Id.Pages.RegisterModel
-@{ ViewData["Title"] = "Create an account"; }
-<h1>Create an account</h1>
+@{
+    ViewData["Title"] = UiMessages.Get("common.register");
+    ViewData["FormErrorsInline"] = true;
+}
+<h1>@UiMessages.Get("common.register")</h1>
 @if (Model.Registered is { } account)
 {
-    <p>Your account <strong>@account.Account.Username</strong> was created.</p>
-    <p>@(account.VerificationEmailSent ? "Check your email for a verification code." : "Email could not be submitted. Request another code on the verification page.")</p>
+    <p>@UiMessages.Format("register.created", account.Account.Username)</p>
+    <p>@UiMessages.Get(account.VerificationEmailSent ? "register.verification_sent" : "register.verification_failed")</p>
     <partial name="_RecoveryCode" model="account.RecoveryCode" />
-    <p><a asp-page="/Login">Continue to login</a></p>
-    <p><a asp-page="/VerifyEmail">Verify your email</a></p>
+    <p><a asp-page="/Login">@UiMessages.Get("common.continue_login")</a></p>
+    <p><a asp-page="/VerifyEmail">@UiMessages.Get("verify.heading")</a></p>
 }
 else
 {
-    <p>Usernames use 2–32 letters, digits or underscores. Passwords need at least 8 Unicode characters.</p>
-    <form method="post">
+    <form method="post" id="register-form">
         <fieldset>
-            <legend>New account</legend>
-            <div class="form-row">
-                <label asp-for="Input.Username">Username</label>
-                <input asp-for="Input.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            <div>
+                <label asp-for="Input.Username">@UiMessages.Get("field.username")</label>
+                <input asp-for="Input.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="username-requirements" required>
+                <small id="username-requirements">@UiMessages.Get("register.username_hint")</small>
             </div>
-            <div class="form-row">
-                <label asp-for="Input.Email">Email</label>
+            <div>
+                <label asp-for="Input.Email">@UiMessages.Get("field.email")</label>
                 <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" required>
             </div>
-            <div class="form-row">
-                <label asp-for="Input.Password">Password</label>
-                <input asp-for="Input.Password" type="password" autocomplete="new-password" required>
+            <div>
+                <label asp-for="Input.Password">@UiMessages.Get("field.password")</label>
+                <input asp-for="Input.Password" type="password" autocomplete="new-password" aria-describedby="password-requirements" required>
+                <small id="password-requirements">@UiMessages.Get("register.password_hint")</small>
             </div>
-            <div class="form-row">
-                <label asp-for="Input.Invite">Invitation code (if required)</label>
-                <input asp-for="Input.Invite" type="text" autocomplete="off">
-            </div>
-            <button type="submit">Create account</button>
+            @if (Model.InviteRequired)
+            {
+                <div>
+                    <label asp-for="Input.Invite">@UiMessages.Get("field.invite")</label>
+                    <input asp-for="Input.Invite" type="text" autocomplete="off" required>
+                </div>
+            }
+            <partial name="_FormErrors" />
+            <button type="submit">@UiMessages.Get("register.submit")</button>
         </fieldset>
     </form>
 }

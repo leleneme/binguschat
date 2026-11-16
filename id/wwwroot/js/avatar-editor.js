@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 (() => {
+    const text = document.currentScript.dataset;
     const form = document.querySelector('#avatar-form');
     const Cropper = window.Cropper?.Cropper;
     if (!form || !Cropper || !window.DataTransfer) return;
@@ -28,19 +29,19 @@
         const file = fileInput.files[0];
         if (!file) return;
         if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-            status.textContent = 'Choose a PNG, JPEG or WebP image of at most 5 MiB.';
+            status.textContent = text.fileInvalid;
             fileInput.value = '';
             return;
         }
 
         const image = new Image();
-        image.alt = 'Image to crop for your avatar';
+        image.alt = text.cropAlt;
         image.width = 500;
         image.height = 500;
         image.onload = () => {
             if (currentSelection !== selectionNumber) return;
             if (image.naturalWidth * image.naturalHeight > 16000000) {
-                status.textContent = 'Choose an image of at most 16 megapixels.';
+                status.textContent = text.imageTooLarge;
                 fileInput.value = '';
                 return;
             }
@@ -55,7 +56,7 @@
         };
         image.onerror = () => {
             if (currentSelection !== selectionNumber) return;
-            status.textContent = 'The browser could not open this image.';
+            status.textContent = text.readFailed;
             fileInput.value = '';
         };
         url = URL.createObjectURL(file);
@@ -77,7 +78,7 @@
         busy = true;
         fileInput.disabled = true;
         const currentSelection = selectionNumber;
-        status.textContent = 'Preparing your avatar…';
+        status.textContent = text.preparing;
         try {
             const canvas = await cropper.getCropperSelection().$toCanvas({
                 width: 500,
@@ -86,7 +87,7 @@
             });
             // PNG avoids a lossy intermediate; the server encodes the final lossless WebP.
             const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-            if (!blob) throw new Error('Encoding failed');
+            if (!blob) throw new Error();
             if (currentSelection !== selectionNumber) return;
             const transfer = new DataTransfer();
             transfer.items.add(new File([blob], 'avatar.png', { type: 'image/png' }));
@@ -95,7 +96,7 @@
             prepared = true;
             form.requestSubmit();
         } catch {
-            status.textContent = 'Could not prepare the avatar. Try choosing the image again.';
+            status.textContent = text.prepareFailed;
         } finally {
             busy = false;
             fileInput.disabled = false;

@@ -1,30 +1,30 @@
 @page "/account/exports"
 @model Binguschat.Id.Pages.Account.ExportsModel
-@{ ViewData["Title"] = "Data exports"; }
-<h1>Data exports</h1>
-<p>Download your ID account data as JSON. Exports expire 24 hours after completion and do not include guild data or credentials.</p>
+@{ ViewData["Title"] = UiMessages.Get("nav.exports"); }
+<h1>@UiMessages.Get("nav.exports")</h1>
+<p>@UiMessages.Get("exports.help")</p>
 @if (Model.Export is { } export)
 {
     <section aria-labelledby="export-heading">
-        <h2 id="export-heading">Your export</h2>
-        <dl><dt>Status</dt><dd>@export.Status</dd><dt>Expires</dt><dd><time datetime="@export.ExpiresAt.ToString("O")">@export.ExpiresAt.ToString("u")</time></dd></dl>
+        <h2 id="export-heading">@UiMessages.Get("exports.current")</h2>
+        <dl><dt>@UiMessages.Get("exports.status")</dt><dd>@UiMessages.Get($"exports.status.{export.Status}")</dd><dt>@UiMessages.Get("common.expires")</dt><dd><time datetime="@export.ExpiresAt.ToString("O")">@export.ExpiresAt.ToString("u")</time></dd></dl>
         @if (export.Status == "ready")
         {
-            <p><a asp-page-handler="Download" asp-route-id="@export.Id">Download JSON</a></p>
+            <p><a asp-page-handler="Download" asp-route-id="@export.Id">@UiMessages.Get("exports.download")</a></p>
         }
-        <p><a asp-page="/Account/Exports" asp-route-id="@export.Id">Refresh status</a></p>
+        <p><a asp-page="/Account/Exports" asp-route-id="@export.Id">@UiMessages.Get("exports.refresh")</a></p>
     </section>
 }
 <section aria-labelledby="request-export-heading">
-    <h2 id="request-export-heading">Request an export</h2>
+    <h2 id="request-export-heading">@UiMessages.Get("exports.request_heading")</h2>
     <form method="post">
         <fieldset>
-            <legend>Export credentials</legend>
-            <div class="form-row">
-                <label asp-for="Input.Password">Current password</label>
+            <legend>@UiMessages.Get("exports.credentials")</legend>
+            <div>
+                <label asp-for="Input.Password">@UiMessages.Get("field.current_password")</label>
                 <input asp-for="Input.Password" type="password" autocomplete="current-password" required>
             </div>
-            <button type="submit">Request export</button>
+            <button type="submit">@UiMessages.Get("exports.request")</button>
         </fieldset>
     </form>
 </section>

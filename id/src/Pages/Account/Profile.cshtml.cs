@@ -58,7 +58,7 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
 
         if (Input.DisplayName is null)
         {
-            ModelState.AddModelError("Input.DisplayName", "Display name is required.");
+            ModelState.AddModelError("Input.DisplayName", "validation.display_name.required");
         }
 
         if (!await ValidateAsync(Input))
@@ -67,7 +67,7 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         }
 
         var result = await profiles.UpdateAsync(UserId, SessionId, Input, cancellationToken);
-        return Succeeded(result) ? Done("Profile saved.") : Page();
+        return Succeeded(result) ? Done("notice.profile_saved") : Page();
     }
 
     public async Task<IActionResult> OnPostRenameAsync(CancellationToken cancellationToken)
@@ -83,7 +83,7 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         }
 
         var result = await profiles.ChangeUsernameAsync(UserId, SessionId, Rename.Username!, Rename.Password!, cancellationToken);
-        return Succeeded(result) ? Done("Username updated.") : Page();
+        return Succeeded(result) ? Done("notice.username_changed") : Page();
     }
 
     public async Task<IActionResult> OnPostAvatarAsync(IFormFile? avatar, CancellationToken cancellationToken)
@@ -96,13 +96,13 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         if (avatar is null || avatar.Length is 0 or > 5 * 1024 * 1024 ||
             avatar.ContentType is not ("image/png" or "image/jpeg" or "image/webp"))
         {
-            ModelState.AddModelError("", "Choose a PNG, JPEG or WebP image of at most 5 MiB.");
+            ModelState.AddModelError("", "avatar_file_invalid");
             return Page();
         }
 
         await using var input = avatar.OpenReadStream();
         var result = await avatars.UploadAsync(UserId, SessionId, input, avatar.ContentType, cancellationToken);
-        return Succeeded(result) ? Done("Avatar updated.") : Page();
+        return Succeeded(result) ? Done("notice.avatar_changed") : Page();
     }
 
     public async Task<IActionResult> OnPostRemoveAvatarAsync(bool confirmRemove, CancellationToken cancellationToken)
@@ -114,11 +114,11 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
 
         if (!confirmRemove)
         {
-            ModelState.AddModelError("", "Confirm that you want to remove your avatar.");
+            ModelState.AddModelError("", "confirm_avatar_removal");
             return Page();
         }
 
         var result = await profiles.RemoveAvatarAsync(UserId, SessionId, cancellationToken);
-        return Succeeded(result) ? Done("Avatar removed.") : Page();
+        return Succeeded(result) ? Done("notice.avatar_removed") : Page();
     }
 }

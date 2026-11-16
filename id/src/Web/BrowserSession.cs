@@ -38,6 +38,11 @@ public sealed class BrowserSession : CookieAuthenticationEvents
 
     public static void Configure(WebApplicationBuilder builder, AppConfig config)
     {
+        builder.Services.Configure<RequestLocalizationOptions>(options => options
+            .SetDefaultCulture("en")
+            .AddSupportedCultures(UiMessages.SupportedLanguages)
+            .AddSupportedUICultures(UiMessages.SupportedLanguages));
+
         var suffix = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(config.Issuer)))[..16];
         var cookiePrefix = builder.Environment.IsDevelopment() ? "binguschat" : "__Host-binguschat";
         builder.Services.AddDataProtection().SetApplicationName($"Binguschat.Id.Web:{config.Issuer}")

@@ -5,9 +5,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Security.Claims;
+using System.Text.Json;
 using Binguschat.Id.Http;
 using Binguschat.Id.Http.Authentication;
 using Binguschat.Id.Models;
+using Binguschat.Id.Models.Requests;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
@@ -26,7 +28,11 @@ public abstract class UiPageModel : PageModel
         var result = await validator.ValidateAsync(input, HttpContext.RequestAborted);
         foreach (var error in result.Errors)
         {
-            ModelState.AddModelError($"{prefix}.{error.PropertyName}", error.ErrorMessage);
+            var property = input is RegistrationRequest && error.PropertyName == nameof(RegistrationRequest.Password)
+                ? "NewPassword" : error.PropertyName;
+            var field = JsonNamingPolicy.SnakeCaseLower.ConvertName(property);
+            var reason = error.ErrorCode is "NotNullValidator" or "NotEmptyValidator" ? "required" : "invalid";
+            ModelState.AddModelError($"{prefix}.{error.PropertyName}", $"validation.{field}.{reason}");
         }
 
         return ModelState.IsValid;
@@ -39,13 +45,13 @@ public abstract class UiPageModel : PageModel
             return true;
         }
 
-        ModelState.AddModelError("", ApiResults.FromServiceError(error).Message);
+        ModelState.AddModelError("", ApiResults.FromServiceError(error).Code);
         return false;
     }
 
-    protected IActionResult Done(string message, string? page = null)
+    protected IActionResult Done(string messageKey, string? page = null)
     {
-        TempData["Message"] = message;
+        TempData["Message"] = messageKey;
         return RedirectToPage(page);
     }
 

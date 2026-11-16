@@ -27,11 +27,11 @@ public sealed class ResetPasswordModel(PasswordResetRequests requests, PasswordS
 
         if (!requests.TrySchedule(RequestInput.Login!.ToLowerInvariant()))
         {
-            ModelState.AddModelError("", "Server is busy; try again shortly.");
+            ModelState.AddModelError("", "service_busy");
             return Page();
         }
 
-        return Done("If this account is eligible, check its verified email for a reset token.");
+        return Done("notice.reset_requested");
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)

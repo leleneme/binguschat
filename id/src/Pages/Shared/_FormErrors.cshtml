@@ -1,0 +1,12 @@
+@if (!ViewData.ModelState.IsValid)
+{
+    <section role="alert" aria-labelledby="validation-heading">
+        <h2 id="validation-heading">@UiMessages.Get("form.heading")</h2>
+        <ul>
+            @foreach (var error in ViewData.ModelState.Values.SelectMany(value => value.Errors))
+            {
+                <li>@UiMessages.Get(error.ErrorMessage)</li>
+            }
+        </ul>
+    </section>
+}

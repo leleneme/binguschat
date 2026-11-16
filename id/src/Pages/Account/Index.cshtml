@@ -1,39 +1,39 @@
 @page "/account"
 @model Binguschat.Id.Pages.Account.IndexModel
-@{ ViewData["Title"] = "Your account"; }
-<h1>Your account</h1>
+@{ ViewData["Title"] = UiMessages.Get("account.title"); }
+<h1>@UiMessages.Get("account.title")</h1>
 <div class="account-overview">
-    <figure class="account-identity">
+    <figure>
         @if (Model.Me.Avatar is { } avatar)
         {
-            <img class="account-avatar" src="@(new Uri(avatar).AbsolutePath)" alt="Your avatar" width="128" height="128">
+            <img src="@(new Uri(avatar).AbsolutePath)" alt="@UiMessages.Get("account.avatar")" width="128" height="128">
         }
         else
         {
-            <span class="account-avatar">No avatar</span>
+            <span>@UiMessages.Get("account.no_avatar")</span>
         }
         <figcaption>@Model.Me.Username</figcaption>
     </figure>
-    <table class="account-info" aria-label="Account information">
+    <table aria-label="@UiMessages.Get("account.info")">
         <tbody>
             <tr>
-                <th scope="row">Display name</th>
+                <th scope="row">@UiMessages.Get("field.display_name")</th>
                 <td>@Model.Me.DisplayName</td>
             </tr>
             <tr>
-                <th scope="row">Email</th>
+                <th scope="row">@UiMessages.Get("field.email")</th>
                 <td>@Model.Me.Email</td>
             </tr>
             <tr>
-                <th scope="row">Email verified</th>
-                <td>@(Model.Me.EmailVerified ? "Yes" : "No")</td>
+                <th scope="row">@UiMessages.Get("account.email_verified")</th>
+                <td>@UiMessages.Get(Model.Me.EmailVerified ? "common.yes" : "common.no")</td>
             </tr>
             <tr>
-                <th scope="row">Issuer</th>
+                <th scope="row">@UiMessages.Get("account.issuer")</th>
                 <td>@Model.Me.Issuer</td>
             </tr>
             <tr>
-                <th scope="row">Account ID</th>
+                <th scope="row">@UiMessages.Get("account.id")</th>
                 <td><code>@Model.Me.Id</code></td>
             </tr>
         </tbody>
@@ -41,8 +41,8 @@
 </div>
 @if (!Model.Me.EmailVerified)
 {
-    <p>Verify your email before joining a guild or logging in by email. <a asp-page="/VerifyEmail">Verify email</a></p>
+    <p>@UiMessages.Get("account.verify_notice") <a asp-page="/VerifyEmail">@UiMessages.Get("verify.title")</a></p>
 }
-<form method="post" asp-page="/Account/Logout" id="logout-form" class="account-logout">
-    <button type="submit">Log out</button>
+<form method="post" asp-page="/Account/Logout" id="logout-form">
+    <button type="submit">@UiMessages.Get("common.logout")</button>
 </form>

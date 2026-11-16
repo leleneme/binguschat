@@ -1,0 +1,4 @@
+Open this link to verify your email automatically:
+{{url}}
+
+You can also use the code below.

@@ -31,7 +31,7 @@ public sealed class SessionsModel(SessionService sessions) : UiPageModel
     {
         if (!confirm || id == Guid.Empty)
         {
-            TempData["Message"] = "Select the confirmation checkbox to revoke a session.";
+            TempData["Message"] = "notice.confirm_revoke";
             return RedirectToPage();
         }
 
@@ -42,6 +42,6 @@ public sealed class SessionsModel(SessionService sessions) : UiPageModel
             return await OnGetAsync(cancellationToken);
         }
 
-        return id == SessionId ? await SignOutAsync() : Done("Session revoked.");
+        return id == SessionId ? await SignOutAsync() : Done("notice.session_revoked");
     }
 }

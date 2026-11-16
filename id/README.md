@@ -320,6 +320,16 @@ guesses disable a code; rejected attempts commit their counters. Missing,
 expired, exhausted, wrong, superseded and used codes share the same `400` error.
 Suspended/deleted accounts cannot verify. No login session is issued here.
 
+With `web.enabled = true`, emails also contain a one-click verification link built
+from the configured canonical `issuer`. Its URL fragment carries the same email
+address and numeric code. The page clears the fragment, fills the ordinary
+verification form and submits its antiforgery-protected POST automatically. GET
+requests never consume verification. Without JavaScript, enter the emailed code.
+
+Both methods use the same expiry, five-attempt limit and atomic code consumption.
+Resending invalidates previous codes and links. Successful verification redirects
+to login without creating a session. No additional token or key dependency is used.
+
 ```sh
 curl http://127.0.0.1:8080/api/v1/auth/verify-email/resend \
     -H 'Content-Type: application/json' -d '{"email":"astra@example.test"}'
@@ -843,10 +853,11 @@ with `enabled = false`.
 
 The server now serves an optional Razor Pages website at `/`, alongside the
 unchanged native JSON API. Pages live in `src/Pages/`, shared page/authentication
-helpers in `src/Web/`, and static JavaScript in `wwwroot/`. There is no frontend
-build pipeline and no application CSS. Semantic HTML, ordinary POST forms,
+helpers in `src/Web/`, and static CSS/JavaScript in `wwwroot/`. There is no frontend
+build pipeline. Semantic HTML, ordinary POST forms,
 labels, fieldsets, tables, and inline `<details>` confirmations provide the UI.
-There are no modal confirmations, dialogs, toasts or inline application scripts.
+Logout uses native browser confirmation. Other confirmations stay inline;
+there are no custom modal dialogs, toasts or inline application scripts.
 
 ```toml
 [web]
@@ -891,8 +902,8 @@ Ed25519 issuer signing keys. Losing them invalidates browser cookies, while nati
 sessions and issuer signing identity remain separate.
 
 Avatar editing uses locally vendored Cropper.js 2.3.1 (MIT), with its bundled
-internal widget styling. No application stylesheets, style attributes or custom
-CSS are supplied. The editor crops to a square and exports 500×500 PNG with canvas
+internal widget styling. The shared stylesheet handles the surrounding form.
+The editor crops to a square and exports 500×500 PNG with canvas
 smoothing disabled; the existing server validation and lossless WebP normalization
 remain authoritative. Plain form upload still works without JS for already-square
 images. The script never reads the session credential. The HTML content security
@@ -928,3 +939,22 @@ and build outputs live in separate `obj/integration/` and `bin/integration/` pat
 See `src/Tests/README.md` for coverage and SQLite/provider limitations. SQLite
 business tests do not replace PostgreSQL migration/locking or real filesystem,
 SMTP, local-control transport and browser-JavaScript tests.
+
+## UI translations
+
+All application-authored website text lives in `resources/i18n/en.json`, including
+page titles, labels, hints, validation errors, notifications, accessibility labels
+and JavaScript messages. Account/profile content remains user data. Native browser
+controls and dialogs use the browser's own language.
+
+To add a language, copy the English map to a culture-named file such as
+`resources/i18n/pt-BR.json` and translate its values. Keep keys and numbered
+placeholders (`{0}`, `{1}`) intact. Rebuild/restart to load it. ASP.NET request
+localization discovers the available maps and selects the request language, with
+parent-culture and English fallbacks. The document's language and direction follow
+the selected UI culture.
+
+Razor uses `UiMessages.Get` for text and `UiMessages.Format` for parameterized
+sentences. Values are HTML-encoded; translation values are plain text, not HTML.
+Scripts receive their localized text through encoded `data-*` attributes. Flash
+notifications store message keys and resolve them on the destination request.

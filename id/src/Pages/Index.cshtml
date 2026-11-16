@@ -1,14 +1,14 @@
 @page "/"
-@{ ViewData["Title"] = "Welcome"; }
-<p>This is an identity provider for <a href="https://github.com/leleneme/binguschat" target="_blank" rel="noopener noreferrer">BingusChat</a>.</p>
-<p>Your account identifies you across guilds. Manage your profile, security settings and sessions here.</p>
+@{ ViewData["Title"] = UiMessages.Get("home.title"); }
+<p>@UiMessages.Get("home.description") <a href="https://github.com/leleneme/binguschat" target="_blank" rel="noopener noreferrer">@UiMessages.Get("home.project_link")</a></p>
+<p>@UiMessages.Get("home.account_description")</p>
 <hr>
 @if (User.Identity?.IsAuthenticated == true)
 {
-    <p><a asp-page="/Account/Index">Your account</a></p>
+    <p><a asp-page="/Account/Index">@UiMessages.Get("account.title")</a></p>
 }
 else
 {
-    <p><a asp-page="/Login">Log in</a> or <a asp-page="/Register">create an account</a>.</p>
-    <p><a asp-page="/Recover">Recover an existing account</a></p>
+    <p><a asp-page="/Login">@UiMessages.Get("common.login")</a> · <a asp-page="/Register">@UiMessages.Get("common.register")</a>.</p>
+    <p><a asp-page="/Recover">@UiMessages.Get("home.recover")</a></p>
 }

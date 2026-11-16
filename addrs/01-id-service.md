@@ -507,6 +507,11 @@ Incorrect-guess counters must commit even when the API reports failure. Success
 sets `email_verified`, clears `activation_pending`, and removes the verification
 record. It does not create a login session or change public profile versions.
 
+Verification emails may include a link carrying the email address and the same
+numeric code in its URL fragment. Consumption still requires a POST through the
+existing confirmation flow, with the same expiry, attempt limit and single-use
+checks. No additional verification credential is issued.
+
 Resends rotate the code and reset its guessing counter. Allow one new submission
 per minute and five per account per hour, counting registration and failed SMTP
 submissions. Store these limits in PostgreSQL so they survive restarts and apply

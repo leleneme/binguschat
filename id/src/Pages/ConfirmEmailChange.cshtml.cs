@@ -23,6 +23,6 @@ public sealed class ConfirmEmailChangeModel(AccountService accounts) : UiPageMod
         }
 
         var result = await accounts.ConfirmEmailChangeAsync(Input.Token!, cancellationToken);
-        return Succeeded(result) ? Done("Your new email is verified and active.", "/Account/Index") : Page();
+        return Succeeded(result) ? Done("notice.email_changed", "/Account/Index") : Page();
     }
 }

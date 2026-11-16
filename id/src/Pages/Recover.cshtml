@@ -1,31 +1,31 @@
 @page "/recover"
 @model Binguschat.Id.Pages.RecoverModel
-@{ ViewData["Title"] = "Recover account"; }
-<h1>Recover your account</h1>
+@{ ViewData["Title"] = UiMessages.Get("common.recover"); }
+<h1>@UiMessages.Get("recover.heading")</h1>
 @if (Model.RecoveryCode is { } code)
 {
-    <p>Password replaced. All ID sessions have been revoked.</p>
+    <p>@UiMessages.Get("recover.success")</p>
     <partial name="_RecoveryCode" model="code" />
-    <p><a asp-page="/Login">Continue to login</a></p>
+    <p><a asp-page="/Login">@UiMessages.Get("common.continue_login")</a></p>
 }
 else
 {
     <form method="post">
         <fieldset>
-            <legend>Recovery credentials</legend>
-            <div class="form-row">
-                <label asp-for="Input.Username">Username</label>
+            <legend>@UiMessages.Get("recover.credentials")</legend>
+            <div>
+                <label asp-for="Input.Username">@UiMessages.Get("field.username")</label>
                 <input asp-for="Input.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
             </div>
-            <div class="form-row">
-                <label asp-for="Input.RecoveryCode">Recovery code</label>
+            <div>
+                <label asp-for="Input.RecoveryCode">@UiMessages.Get("field.recovery_code")</label>
                 <input asp-for="Input.RecoveryCode" type="password" autocomplete="off" required>
             </div>
-            <div class="form-row">
-                <label asp-for="Input.NewPassword">New password</label>
+            <div>
+                <label asp-for="Input.NewPassword">@UiMessages.Get("field.new_password")</label>
                 <input asp-for="Input.NewPassword" type="password" autocomplete="new-password" required>
             </div>
-            <button type="submit">Recover account</button>
+            <button type="submit">@UiMessages.Get("common.recover")</button>
         </fieldset>
     </form>
 }

@@ -1,36 +1,21 @@
 @page "/login"
 @model Binguschat.Id.Pages.LoginModel
 @{
-    ViewData["Title"] = "Log in";
+    ViewData["Title"] = UiMessages.Get("common.login");
 }
-<form method="post">
+<form method="post" id="login-form">
     <fieldset>
-        <legend>Log in</legend>
-        <div class="form-row">
-            <label asp-for="Input.Login">Username or email</label>
+        <legend>@UiMessages.Get("common.login")</legend>
+        <div>
+            <label asp-for="Input.Login">@UiMessages.Get("field.login")</label>
             <input asp-for="Input.Login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
         </div>
-        <div class="form-row">
-            <label asp-for="Input.Password">
-                <span>Password</span>
-            </label>
+        <div>
+            <label asp-for="Input.Password">@UiMessages.Get("field.password")</label>
             <input asp-for="Input.Password" type="password" autocomplete="current-password" required>
         </div>
-        <button class="login-submit" type="submit">Log in</button>
+        <button type="submit">@UiMessages.Get("common.login")</button>
         <hr>
-        <div class="password-forget">
-            <a asp-page="/ResetPassword" >Forgot your password?</a>
-        </div>
+        <p><a asp-page="/ResetPassword">@UiMessages.Get("login.forgot")</a></p>
     </fieldset>
 </form>
-
-<style>
-    form {
-        max-width: 450px;
-        margin: auto;
-    }
-
-    .password-forget {
-        text-align: center;
-    }
-</style>

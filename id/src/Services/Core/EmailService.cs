@@ -25,9 +25,14 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
         DateTimeOffset expiresAt,
         CancellationToken cancellationToken = default)
     {
+        var url = $"{config.Issuer}/verify-email#email={Uri.EscapeDataString(address)}&code={code}";
+        var link = config.Web.Enabled
+            ? Resources.Read("resources/email/verification-link.txt").Replace("{{url}}", url)
+            : "";
         var body = verificationBody
             .Replace("{{issuer}}", config.Issuer)
             .Replace("{{code}}", code)
+            .Replace("{{verification_link}}", link)
             .Replace("{{expires_at}}", expiresAt.ToString("u"));
 
         return SendAsync(address, verificationSubject, body, cancellationToken);
