@@ -166,6 +166,59 @@ input::file-selector-button {
     padding: 3px 12px;
 }
 
+select {
+    appearance: none;
+    padding: 3px 26px 3px 6px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='6'%3E%3Cpath d='M0 0h8L4 6z' fill='%23646773'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    cursor: pointer;
+}
+
+@supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+        appearance: base-select;
+    }
+
+    select {
+        align-items: center;
+        gap: 16px;
+        padding: 3px 6px;
+        background-image: none;
+    }
+
+    select::picker-icon {
+        content: "";
+        align-self: center;
+        flex-shrink: 0;
+        width: 8px;
+        height: 6px;
+        background: var(--muted);
+        clip-path: polygon(0 0, 100% 0, 50% 100%);
+    }
+
+    select::picker(select) {
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--control);
+        color: var(--fg);
+        box-shadow: 0 2px 4px #0002;
+    }
+
+    select option {
+        gap: 4px;
+        padding: 3px 4px;
+    }
+
+    select option:is(:checked, :hover, :focus) {
+        background: #5b6271;
+        color: #fff;
+        outline: none;
+    }
+}
+
 button:hover:not(:disabled),
 input::file-selector-button:hover {
     background: #f4f3f6;
