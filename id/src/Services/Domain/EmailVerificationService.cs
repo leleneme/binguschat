@@ -26,7 +26,6 @@ public sealed class PreparedVerification(string code, string hash)
 public sealed class EmailVerificationService(IdDbContext db, PasswordHasher passwords, IEmailService email)
 {
     private const int MaxAttempts = 5;
-    private const int MaxSendsPerHour = 5;
 
     public async Task<PreparedVerification?> PrepareAsync()
     {
@@ -46,9 +45,7 @@ public sealed class EmailVerificationService(IdDbContext db, PasswordHasher pass
             Email = address,
             CodeHash = prepared.Hash,
             CreatedAt = now,
-            ExpiresAt = now.AddMinutes(10),
-            NextSendAt = now.AddMinutes(1),
-            SendWindowStartedAt = now
+            ExpiresAt = now.AddMinutes(10)
         };
     }
 
@@ -99,31 +96,22 @@ public sealed class EmailVerificationService(IdDbContext db, PasswordHasher pass
                 .Select(user => user.Id)
                 .SingleAsync(cancellationToken);
 
-            var previous = await db.EmailVerifications
-                .SingleOrDefaultAsync(verification => verification.UserId == userId, cancellationToken);
-
-            var now = DateTimeOffset.UtcNow;
-
-            if (previous is not null && !CanResend(previous, now))
+            if (!await EmailSendLimits.TryConsumeAsync(
+                db, userId, EmailPurpose.Verification, DateTimeOffset.UtcNow, cancellationToken))
             {
                 return;
             }
 
+            bool exists = await db.EmailVerifications.AnyAsync(verification => verification.UserId == userId, cancellationToken);
             next = NewVerification(userId, address, prepared);
 
-            if (previous is null)
+            if (exists)
             {
-                db.EmailVerifications.Add(next);
+                db.EmailVerifications.Update(next);
             }
             else
             {
-                if (previous.SendWindowStartedAt > now.AddHours(-1))
-                {
-                    next.SendWindowStartedAt = previous.SendWindowStartedAt;
-                    next.SendCount = previous.SendCount + 1;
-                }
-
-                db.EmailVerifications.Update(next);
+                db.EmailVerifications.Add(next);
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -225,14 +213,5 @@ public sealed class EmailVerificationService(IdDbContext db, PasswordHasher pass
                 user.State == "active" &&
                 !user.EmailVerified))
             .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    private static bool CanResend(EmailVerification verification, DateTimeOffset now)
-    {
-        bool cooldownElapsed = verification.NextSendAt <= now;
-        bool windowExpired = verification.SendWindowStartedAt <= now.AddHours(-1);
-        bool belowSendLimit = verification.SendCount < MaxSendsPerHour;
-
-        return cooldownElapsed && (windowExpired || belowSendLimit);
     }
 }

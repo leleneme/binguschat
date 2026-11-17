@@ -41,9 +41,10 @@ public sealed class RetentionTests
             db.ReservedUsernames.Add(new ReservedUsername { Username = activeName, ReservedAt = now.AddMonths(-2) });
             await db.SaveChangesAsync();
             await db.EmailVerifications.Where(item => item.UserId == account.Id).ExecuteUpdateAsync(setters => setters
-                .SetProperty(item => item.ExpiresAt, now.AddMinutes(-1))
+                .SetProperty(item => item.ExpiresAt, now.AddMinutes(-1)));
+            await db.EmailSendLimits.Where(item => item.UserId == account.Id).ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.NextSendAt, now.AddMinutes(-1))
-                .SetProperty(item => item.SendWindowStartedAt, now));
+                .SetProperty(item => item.WindowStartedAt, now));
         });
         await App.WithServiceAsync<RetentionService, bool>(async service =>
         {
@@ -53,6 +54,7 @@ public sealed class RetentionTests
             await service.InvitesAsync(CancellationToken.None);
             await service.UsernamesAsync(CancellationToken.None);
             await service.VerificationsAsync(CancellationToken.None);
+            await service.EmailSendLimitsAsync(CancellationToken.None);
             return true;
         });
         await App.WithDbAsync(async db =>
@@ -64,12 +66,14 @@ public sealed class RetentionTests
             Assert.False(await db.Invites.AnyAsync(item => item.Id == expiredInvite));
             Assert.False(await db.ReservedUsernames.AnyAsync(item => item.Username == expiredName));
             Assert.True(await db.ReservedUsernames.AnyAsync(item => item.Username == activeName));
-            Assert.True(await db.EmailVerifications.AnyAsync(item => item.UserId == account.Id));
-            await db.EmailVerifications.Where(item => item.UserId == account.Id).ExecuteUpdateAsync(setters => setters
-                .SetProperty(item => item.SendWindowStartedAt, DateTimeOffset.UtcNow.AddHours(-2)));
+            // Expired codes go, but the send limit survives until its hourly window has passed.
+            Assert.False(await db.EmailVerifications.AnyAsync(item => item.UserId == account.Id));
+            Assert.True(await db.EmailSendLimits.AnyAsync(item => item.UserId == account.Id));
+            await db.EmailSendLimits.Where(item => item.UserId == account.Id).ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.WindowStartedAt, DateTimeOffset.UtcNow.AddHours(-2)));
         });
-        await App.WithServiceAsync<RetentionService>(service => service.VerificationsAsync(CancellationToken.None));
-        await App.WithDbAsync(async db => Assert.False(await db.EmailVerifications.AnyAsync(item => item.UserId == account.Id)));
+        await App.WithServiceAsync<RetentionService>(service => service.EmailSendLimitsAsync(CancellationToken.None));
+        await App.WithDbAsync(async db => Assert.False(await db.EmailSendLimits.AnyAsync(item => item.UserId == account.Id)));
     }
 
     [Fact]

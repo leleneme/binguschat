@@ -85,6 +85,7 @@ public sealed class RegistrationService(
 
             db.Users.Add(user);
             db.EmailVerifications.Add(verification);
+            db.EmailSendLimits.Add(EmailSendLimits.First(user.Id, EmailPurpose.Verification, verification.CreatedAt));
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

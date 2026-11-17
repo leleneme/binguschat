@@ -16,8 +16,4 @@ public sealed class EmailVerification
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
-    public DateTimeOffset NextSendAt { get; set; }
-
-    public DateTimeOffset SendWindowStartedAt { get; set; }
-    public int SendCount { get; set; } = 1;
 }

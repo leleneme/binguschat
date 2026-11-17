@@ -26,6 +26,7 @@
   "validation.bio.invalid": "Your bio can be up to 300 characters long.",
   "invalid_recovery_credential": "This code is incorrect or has expired.",
   "email_conflict": "Couldn't change your email address. Try a different address.",
+  "email_rate_limited": "Too many emails were requested for this account. Try again later.",
   "invalid_email_change": "This email confirmation code is incorrect or has expired.",
   "username_conflict": "That username is unavailable.",
   "username_cooldown": "You can change your username once every 30 days.",

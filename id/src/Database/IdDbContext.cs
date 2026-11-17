@@ -17,6 +17,8 @@ public class IdDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ReservedUsername> ReservedUsernames => Set<ReservedUsername>();
     public DbSet<EmailVerification> EmailVerifications => Set<EmailVerification>();
 
+    public DbSet<EmailSendLimit> EmailSendLimits => Set<EmailSendLimit>();
+
     public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
 
     public DbSet<EmailChange> EmailChanges => Set<EmailChange>();
@@ -44,6 +46,12 @@ public class IdDbContext(DbContextOptions options) : DbContext(options)
         changes.HasIndex(change => change.Email).IsUnique();
         changes.HasIndex(change => change.SecretHash).IsUnique();
         changes.HasOne<User>().WithMany().HasForeignKey(change => change.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        var sendLimits = model.Entity<EmailSendLimit>();
+        sendLimits.HasKey(limit => new { limit.UserId, limit.Purpose });
+        sendLimits.Property(limit => limit.Purpose).HasMaxLength(32);
+        sendLimits.HasIndex(limit => limit.WindowStartedAt);
+        sendLimits.HasOne<User>().WithMany().HasForeignKey(limit => limit.UserId).OnDelete(DeleteBehavior.Cascade);
 
         var tokens = model.Entity<AccountToken>();
         tokens.HasKey(token => token.UserId);

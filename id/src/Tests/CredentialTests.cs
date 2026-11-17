@@ -40,8 +40,7 @@ public sealed class CredentialTests
         await App.WithDbAsync(async db =>
         {
             Assert.Equal(5, (await db.EmailVerifications.SingleAsync(item => item.UserId == account.Id)).FailedAttempts);
-            await db.EmailVerifications.Where(item => item.UserId == account.Id).ExecuteUpdateAsync(setters => setters
-                .SetProperty(item => item.NextSendAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            await App.ExpireEmailCooldownAsync(db, account.Id, EmailPurpose.Verification);
         });
         using var resend = await client.PostAsJsonAsync("/api/v1/auth/verify-email/resend", new { email = account.Email });
         await TestApplication.ExpectAsync(resend, HttpStatusCode.Accepted);
@@ -135,6 +134,7 @@ public sealed class CredentialTests
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1))));
         using var expired = await client.PostAsJsonAsync("/api/v1/auth/password-reset/confirm", new { token = first.Secret, new_password = "reset-password" });
         await TestApplication.ExpectAsync(expired, HttpStatusCode.BadRequest);
+        await App.WithDbAsync(db => App.ExpireEmailCooldownAsync(db, account.Id, EmailPurpose.PasswordReset));
         using var again = await client.PostAsJsonAsync("/api/v1/auth/password-reset/request", new { login = account.Email });
         await TestApplication.ExpectAsync(again, HttpStatusCode.Accepted);
         var second = await App.Mail.WaitAsync("reset", account.Email, first.Secret);
@@ -145,6 +145,64 @@ public sealed class CredentialTests
         using var oldClient = App.Client(account.Token);
         using var revoked = await oldClient.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(revoked, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Reset_requests_share_the_email_cooldown_and_hourly_budget_and_keep_the_outstanding_token()
+    {
+        var account = await App.AccountAsync();
+        Task Request() => App.WithServiceAsync<PasswordService>(service =>
+            service.ProcessResetRequestAsync(account.Username, CancellationToken.None));
+        Task<byte[]> CurrentToken() => App.WithServiceAsync<IdDbContext, byte[]>(async db =>
+            (await db.AccountTokens.SingleAsync(item => item.UserId == account.Id)).SecretHash);
+        int Sent() => App.Mail.Messages.Count(item => item.Kind == "reset" && item.Address == account.Email);
+
+        await Request();
+        var first = await CurrentToken();
+        Assert.Equal(1, Sent());
+
+        // Within the cooldown: no mail, and the emailed token stays valid.
+        await Request();
+        Assert.Equal(1, Sent());
+        Assert.Equal(first, await CurrentToken());
+
+        // Hourly budget exhausted: still nothing, even after the cooldown.
+        await App.WithDbAsync(db => db.EmailSendLimits
+            .Where(item => item.UserId == account.Id && item.Purpose == EmailPurpose.PasswordReset)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.SendCount, EmailSendLimits.MaxSendsPerWindow)
+                .SetProperty(item => item.NextSendAt, DateTimeOffset.UtcNow.AddSeconds(-1))));
+        await Request();
+        Assert.Equal(1, Sent());
+        Assert.Equal(first, await CurrentToken());
+
+        // A new window starts a fresh budget.
+        await App.WithDbAsync(db => db.EmailSendLimits
+            .Where(item => item.UserId == account.Id && item.Purpose == EmailPurpose.PasswordReset)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.WindowStartedAt, DateTimeOffset.UtcNow.AddHours(-2))));
+        await Request();
+        Assert.Equal(2, Sent());
+        Assert.NotEqual(first, await CurrentToken());
+    }
+
+    [Fact]
+    public async Task Email_change_requests_are_rate_limited_per_account()
+    {
+        var account = await App.AccountAsync();
+        using var client = App.Client(account.Token);
+        using var first = await client.PostAsJsonAsync("/api/v1/me/email-change", new { email = "first_" + account.Email, password = account.Password });
+        await TestApplication.ExpectAsync(first, HttpStatusCode.OK);
+        using var second = await client.PostAsJsonAsync("/api/v1/me/email-change", new { email = "second_" + account.Email, password = account.Password });
+        await TestApplication.ExpectAsync(second, (HttpStatusCode)429);
+        Assert.Contains("email_rate_limited", await second.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(App.Mail.Messages, item => item.Address == "second_" + account.Email);
+        // The rejected request leaves the first pending change in place.
+        await App.WithDbAsync(async db => Assert.Equal("first_" + account.Email,
+            (await db.EmailChanges.SingleAsync(item => item.UserId == account.Id)).Email));
+
+        await App.WithDbAsync(db => App.ExpireEmailCooldownAsync(db, account.Id, EmailPurpose.EmailChange));
+        using var third = await client.PostAsJsonAsync("/api/v1/me/email-change", new { email = "third_" + account.Email, password = account.Password });
+        await TestApplication.ExpectAsync(third, HttpStatusCode.OK);
     }
 
     [Fact]

@@ -17,6 +17,7 @@ public enum ServiceError
     UsernameConflict,
     UsernameCooldown,
     EmailConflict,
+    EmailRateLimited,
     InvalidEmailChange,
     InvalidRecoveryCredential,
     InvalidCredentials,

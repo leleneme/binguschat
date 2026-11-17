@@ -138,6 +138,10 @@ public sealed class TestApplication : IAsyncDisposable
         await action(scope.ServiceProvider.GetRequiredService<IdDbContext>());
     }
 
+    public Task ExpireEmailCooldownAsync(IdDbContext db, Guid userId, string purpose) =>
+        db.EmailSendLimits.Where(item => item.UserId == userId && item.Purpose == purpose)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.NextSendAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+
     public async Task WithServiceAsync<TService>(Func<TService, Task> action) where TService : notnull
     {
         await using var scope = Application.Services.CreateAsyncScope();

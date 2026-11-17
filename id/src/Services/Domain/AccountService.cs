@@ -54,6 +54,11 @@ public sealed class AccountService(
                     return Outcome<bool>.Fail(ServiceError.EmailConflict);
                 }
 
+                if (!await EmailSendLimits.TryConsumeAsync(db, userId, EmailPurpose.EmailChange, now, cancellationToken))
+                {
+                    return Outcome<bool>.Fail(ServiceError.EmailRateLimited);
+                }
+
                 // Expired reservations may be reclaimed. Current verified email remains intact.
                 await db.EmailChanges.Where(change => change.UserId == userId || (change.Email == address && change.ExpiresAt <= now))
                     .ExecuteDeleteAsync(cancellationToken);
@@ -183,6 +188,7 @@ public sealed class AccountService(
         await db.AccountTokens.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.EmailChanges.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.EmailVerifications.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.EmailSendLimits.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
             .SetProperty(account => account.State, "deleted")
             .SetProperty(account => account.Username, (string?)null)

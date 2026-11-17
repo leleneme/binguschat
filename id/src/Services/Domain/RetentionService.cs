@@ -35,11 +35,26 @@ public sealed class RetentionService(IdDbContext db, AppConfig config, IServiceS
     public Task VerificationsAsync(CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
-        var windowEnded = now.AddHours(-1);
-        // Expiry alone is insufficient: preserve durable resend cooldown and hourly budget.
-        return DeleteBatchAsync(db.EmailVerifications.Where(item => item.ExpiresAt <= now &&
-            item.NextSendAt <= now && item.SendWindowStartedAt <= windowEnded)
+        return DeleteBatchAsync(db.EmailVerifications.Where(item => item.ExpiresAt <= now)
             .OrderBy(item => item.ExpiresAt), cancellationToken);
+    }
+
+    public async Task EmailSendLimitsAsync(CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var windowEnded = now - EmailSendLimits.Window;
+        // A limit can go once its cooldown and hourly window have both passed; a later send starts afresh.
+        var expired = db.EmailSendLimits.Where(item => item.NextSendAt <= now && item.WindowStartedAt <= windowEnded);
+        var keys = await expired.OrderBy(item => item.WindowStartedAt)
+            .Select(item => new { item.UserId, item.Purpose })
+            .Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
+
+        foreach (var purpose in keys.GroupBy(item => item.Purpose))
+        {
+            var users = purpose.Select(item => item.UserId).ToList();
+            await expired.Where(item => item.Purpose == purpose.Key && users.Contains(item.UserId))
+                .ExecuteDeleteAsync(cancellationToken);
+        }
     }
 
     public Task InvitesAsync(CancellationToken cancellationToken)

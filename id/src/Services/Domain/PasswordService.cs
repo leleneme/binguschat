@@ -99,6 +99,13 @@ public sealed class PasswordService(
             }
 
             var user = await users.SingleAsync(cancellationToken);
+            // Throttled requests keep the outstanding token, so repeated requests cannot keep invalidating it.
+            if (!await EmailSendLimits.TryConsumeAsync(
+                db, user.Id, EmailPurpose.PasswordReset, DateTimeOffset.UtcNow, cancellationToken))
+            {
+                return;
+            }
+
             token = Secrets.Generate();
             address = user.Email!;
             expiresAt = DateTimeOffset.UtcNow.AddHours(1);

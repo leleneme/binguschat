@@ -26,6 +26,7 @@ public sealed class RetentionWorker(
                 await RunAsync("reset tokens", (service, token) => service.ResetTokensAsync(token), stoppingToken);
                 await RunAsync("email changes", (service, token) => service.EmailChangesAsync(token), stoppingToken);
                 await RunAsync("email verification", (service, token) => service.VerificationsAsync(token), stoppingToken);
+                await RunAsync("email send limits", (service, token) => service.EmailSendLimitsAsync(token), stoppingToken);
                 await RunAsync("invitations", (service, token) => service.InvitesAsync(token), stoppingToken);
                 await RunAsync("username reservations", (service, token) => service.UsernamesAsync(token), stoppingToken);
                 await RunAsync("abandoned accounts", (service, token) => service.AbandonedAccountsAsync(token), stoppingToken);

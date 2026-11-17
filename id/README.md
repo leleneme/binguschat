@@ -114,7 +114,7 @@ generated migration before applying it. Startup also applies pending migrations.
 
 ## HTTP
 
-`GET /hello` returns the sample weather JSON. API fields use snake_case.
+API fields use snake_case.
 ASP.NET Core binds JSON bodies directly to request models. JSON requests accept
 `application/json` and `application/*+json`; Kestrel limits bodies to 64 KiB,
 including chunked input. JSON must be an object: unknown fields, duplicate keys,
@@ -343,7 +343,9 @@ curl http://127.0.0.1:8080/api/v1/auth/verify-email/resend \
 Resend returns generic `202` for unknown, verified, ineligible or account-limited
 addresses. A new code requires a 60-second cooldown and no more than five
 submissions per account per hour, including registration and failed submissions.
-Limits are stored in PostgreSQL. A replacement invalidates the old code and resets
+Limits are stored in PostgreSQL (`email_send_limits`). Password-reset and
+email-change emails use the same cooldown and hourly budget, counted separately
+for each kind of email, so one kind never blocks another. A replacement invalidates the old code and resets
 its guessing counter. Confirmation of existing codes works during SMTP outages.
 
 Resend hashes a code before acceptance, then performs lookup/submission in bounded
@@ -437,7 +439,7 @@ Content-addressed files may be shared by multiple accounts; unreferenced files a
 | --- | --- | --- |
 | `POST /api/v1/me/password` | `current_password`, `new_password` | `200` with replacement `recovery_code` |
 | `POST /api/v1/me/recovery-code/regenerate` | `password` | `200` with replacement `recovery_code` |
-| `POST /api/v1/auth/password-reset/request` | `login` (username or email) | Generic `202` |
+| `POST /api/v1/auth/password-reset/request` | `login` (username or email) | Generic `202`; at most one email per minute and five per hour per account |
 | `POST /api/v1/auth/password-reset/confirm` | `token`, `new_password` | `200` with replacement `recovery_code` |
 | `POST /api/v1/auth/recover` | `username`, `recovery_code`, `new_password` | `200` with replacement `recovery_code` |
 
@@ -470,6 +472,9 @@ Guild sessions are not immediately revoked by these ID operations.
   with `verification_email_sent`, indicating relay acceptance only. The new email
   is reserved for one hour and receives a single-use 256-bit token; the current
   verified address receives a notice. Both submissions are attempted once.
+  Requests share the per-account email cooldown and hourly budget (one per minute,
+  five per hour); over the limit returns `429 email_rate_limited` and keeps any
+  existing pending change.
 - `POST /api/v1/auth/email-change/confirm` accepts `{"token":"..."}` and returns
   `204`. The existing address stays active until confirmation. Confirmation
   activates the new address, clears pending registration verification, and
@@ -703,7 +708,8 @@ resource gets at most `batch_size` candidates per pass:
 | ID sessions | Inactivity expiry passed |
 | Password reset tokens | Expiry passed |
 | Pending email changes | Expiry passed; current email is preserved |
-| Email verification records | Code expired and both resend cooldown and hourly budget window ended |
+| Email verification records | Code expired |
+| Email send limits | Cooldown passed and hourly budget window ended |
 | Invitations | Expired, revoked, or no remaining uses |
 | Username reservations | Three calendar months after reservation |
 | Abandoned accounts | Active, activation pending, unverified, created and last updated at least the configured number of days ago, with no live ID session or unexpired verification code |

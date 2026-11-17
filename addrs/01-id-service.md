@@ -522,7 +522,9 @@ checks. No additional verification credential is issued.
 Resends rotate the code and reset its guessing counter. Allow one new submission
 per minute and five per account per hour, counting registration and failed SMTP
 submissions. Store these limits in PostgreSQL so they survive restarts and apply
-across instances. Keep one verification row per account; pending accounts created
+across instances. The same per-account cooldown and hourly budget apply to
+password-reset and email-change emails, tracked separately per kind of email in
+`email_send_limits`. Keep one verification row per account; pending accounts created
 before this feature can request their first code through resend. Future account
 changes lock the user before updating or invalidating its verification record.
 Deletion removes that record as part of private-data cleanup.
@@ -701,7 +703,9 @@ Invalid recovery credentials return `400 invalid_recovery_credential`.
 
 `account_tokens` currently stores one outstanding password-reset token per user,
 with its hash, security generation, and one-hour expiry. Requests replace the
-previous token. Reset requests use the same generic `202` for all eligibility
+previous token, except when the account's reset-email cooldown or hourly budget
+is exhausted: then the request does nothing and the outstanding token stays valid.
+Reset requests use the same generic `202` for all eligibility
 outcomes and bounded background work (four workers, 100 queued/running requests total), with
 one SMTP attempt and no automatic retries. HTTP abuse limits remain the reverse
 proxy's responsibility. Email changes use separate single-use credentials in `email_changes`. Password
@@ -744,7 +748,9 @@ Shared blobs are preserved; cached images cannot be recalled.
 Email-change requests require the current password and ID session, reserve the
 normalized proposed address for one hour, and send a hashed-at-rest 256-bit
 single-use confirmation token. Return `200` with `verification_email_sent`;
-notify the current verified address without exposing the token. Confirmation
+notify the current verified address without exposing the token. Requests over
+the shared email cooldown or hourly budget return `429 email_rate_limited` and keep
+any existing pending change. Confirmation
 returns `204`, rechecks uniqueness and expiry, activates the new verified address,
 clears old verification and password-reset flows, and preserves ID sessions.
 Pending changes do not disable the current address. Registration and email-change
@@ -807,9 +813,10 @@ inherit these defaults; samples declare them explicitly. Validate interval
 
 The general worker runs at startup and after each configured delay. In bounded
 batches it removes expired ID sessions, reset tokens and pending email changes;
-expired/revoked/exhausted invitations; verification records only after code expiry,
-resend cooldown and hourly send-budget expiry; and username reservations after
-three calendar months. This preserves verification abuse limits during cleanup.
+expired/revoked/exhausted invitations; expired verification records; email send
+limits only after their cooldown and hourly window have both passed; and username
+reservations after three calendar months. This preserves email abuse limits during
+cleanup.
 
 An abandoned account must be active, unverified and activation-pending, with both
 creation and last update older than the configured age, and no unexpired ID
