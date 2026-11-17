@@ -14,8 +14,11 @@ public static class EventFrames
 {
     public const int Version = 1;
 
-    /// <summary>First frame: live events follow from this cursor, which history and lists are consistent with.</summary>
-    public sealed record Ready(int V, string Op, string Cursor, Guid MemberId, Guid SessionId);
+    /// <summary>
+    /// First frame. Every event after <c>Cursor</c> follows, in order: replayed ones first when
+    /// <c>Resumed</c>, then live ones.
+    /// </summary>
+    public sealed record Ready(int V, string Op, string Cursor, bool Resumed, Guid MemberId, Guid SessionId);
 
     /// <summary>
     /// A durable event. <c>Data</c> is built from current state when delivered, so it never contains content

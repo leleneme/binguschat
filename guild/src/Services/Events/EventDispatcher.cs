@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Text.Json;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
+using Binguschat.Guild.Http;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,13 @@ public sealed class EventDispatcher(
     ILogger<EventDispatcher> logger) : BackgroundService
 {
     public const int BatchSize = 256;
+
+    // Resuming is for short gaps: it must fit in one connection's outgoing queue.
+    public const int MaxReplay = 200;
+
+    public static readonly ApiFailure ResyncRequired = new(409, "resync_required",
+        "Too much was missed to resume; load a snapshot and reconnect from its cursor");
+    public static readonly ApiFailure InvalidCursor = new(400, "invalid_cursor", "The cursor was not issued by this guild");
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(30);
 
@@ -160,6 +168,65 @@ public sealed class EventDispatcher(
         }
     }
 
+    /// <summary>
+    /// Prepares a connection that resumes after <paramref name="after"/>: the missed events it may see,
+    /// rebuilt from current state and permissions. Fails with <c>resync_required</c> when those events are
+    /// no longer retained or exceed <see cref="MaxReplay"/>. Call while holding <see cref="EventHub.Delivery"/>,
+    /// and register the connection before releasing it, so no event falls between replay and live delivery.
+    /// </summary>
+    public async Task<(ResumePlan? Plan, ApiFailure? Failure)> PlanAsync(Guid memberId, long? after, CancellationToken cancellationToken)
+    {
+        long delivered = Cursor;
+
+        if (after is not { } start)
+        {
+            return (new ResumePlan(delivered, false, []), null);
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GuildDbContext>();
+        long head = await db.EventHeads.Select(item => item.LastSequence).SingleAsync(cancellationToken);
+
+        if (start < 0 || start > head)
+        {
+            return (null, InvalidCursor);
+        }
+
+        // A snapshot can be slightly ahead of delivery; live delivery then skips what it already covers.
+        if (start >= delivered)
+        {
+            return (new ResumePlan(start, true, []), null);
+        }
+
+        long? oldest = await db.GuildEvents.MinAsync(item => (long?)item.Sequence, cancellationToken);
+
+        if (oldest is null || oldest > start + 1)
+        {
+            return (null, ResyncRequired);
+        }
+
+        var events = await db.GuildEvents.Where(item => item.Sequence > start && item.Sequence <= delivered)
+            .OrderBy(item => item.Sequence).Take(MaxReplay + 1).ToListAsync(cancellationToken);
+
+        if (events.Count > MaxReplay)
+        {
+            return (null, ResyncRequired);
+        }
+
+        var data = await HydrateAsync(scope.ServiceProvider, db, events, cancellationToken);
+        var frames = new List<byte[]>();
+
+        foreach (var item in events)
+        {
+            if (await CanReceiveAsync(scope.ServiceProvider, memberId, item, cancellationToken))
+            {
+                frames.Add(Frame(item, data));
+            }
+        }
+
+        return (new ResumePlan(start, true, frames), null);
+    }
+
     private async Task DeliverAsync(IServiceProvider services, List<GuildEvent> events, CancellationToken cancellationToken)
     {
         var db = services.GetRequiredService<GuildDbContext>();
@@ -183,13 +250,12 @@ public sealed class EventDispatcher(
 
         foreach (var item in events)
         {
-            var frame = JsonSerializer.SerializeToUtf8Bytes(new EventFrames.Event(
-                EventFrames.Version, "event", item.Sequence.ToString(CultureInfo.InvariantCulture), item.Type,
-                item.ChannelId, item.ResourceId, item.Revision, data.GetValueOrDefault(item.Sequence)), Json);
+            var frame = Frame(item, data);
 
             foreach (var connection in connections)
             {
-                if (await CanReceiveAsync(services, connection.MemberId, item, cancellationToken))
+                // Resumed connections already have everything up to their cursor.
+                if (item.Sequence > connection.After && await CanReceiveAsync(services, connection.MemberId, item, cancellationToken))
                 {
                     connection.TryEnqueue(frame);
                 }
@@ -202,6 +268,11 @@ public sealed class EventDispatcher(
             }
         }
     }
+
+    private static byte[] Frame(GuildEvent item, Dictionary<long, object?> data) =>
+        JsonSerializer.SerializeToUtf8Bytes(new EventFrames.Event(
+            EventFrames.Version, "event", item.Sequence.ToString(CultureInfo.InvariantCulture), item.Type,
+            item.ChannelId, item.ResourceId, item.Revision, data.GetValueOrDefault(item.Sequence)), Json);
 
     // Channel content goes only to members who can see the channel now; everything else goes to all members.
     private async Task<bool> CanReceiveAsync(IServiceProvider services, Guid memberId, GuildEvent item, CancellationToken cancellationToken)
@@ -286,4 +357,7 @@ public sealed class EventDispatcher(
     /// from <c>GET /api/v1/channels</c>, and refresh it after permission events.
     /// </summary>
     public sealed record ChannelEventData(Guid Id, string Name, string? Topic, int Position, int SlowmodeSeconds);
+
+    /// <summary>Where a new connection starts: its cursor, whether it resumed, and the frames it missed.</summary>
+    public sealed record ResumePlan(long Cursor, bool Resumed, IReadOnlyList<byte[]> Frames);
 }

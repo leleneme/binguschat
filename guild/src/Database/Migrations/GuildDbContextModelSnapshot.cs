@@ -227,6 +227,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("position");
 
+                    b.Property<DateTimeOffset?>("PurgeRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("purge_requested_at");
+
                     b.Property<int>("SlowmodeSeconds")
                         .HasColumnType("integer")
                         .HasColumnName("slowmode_seconds");

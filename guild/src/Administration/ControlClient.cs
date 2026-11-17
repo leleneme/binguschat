@@ -43,8 +43,44 @@ public static class ControlClient
                 route = "control/owner";
                 body = new SetOwnerRequest(issuer, id, Replace: true);
                 break;
+            case ["sessions", "revoke", "--member", var member] when Guid.TryParse(member, out var id) && id != Guid.Empty:
+                method = HttpMethod.Post;
+                route = "control/sessions/revoke";
+                body = new RevokeSessionsRequest(id, false);
+                break;
+            case ["sessions", "revoke", "--all"]:
+                method = HttpMethod.Post;
+                route = "control/sessions/revoke";
+                body = new RevokeSessionsRequest(null, true);
+                break;
+            case ["channels", "deleted"]:
+                method = HttpMethod.Get;
+                route = "control/channels/deleted";
+                break;
+            // Permanent: requires the explicit flag.
+            case ["channels", "purge", var channel, "--confirm"] when Guid.TryParse(channel, out var id) && id != Guid.Empty:
+                method = HttpMethod.Post;
+                route = $"control/channels/{id}/purge";
+                break;
+            case ["issuers"]:
+                method = HttpMethod.Get;
+                route = "control/issuers";
+                break;
+            case ["diagnostics"]:
+                method = HttpMethod.Get;
+                route = "control/diagnostics";
+                break;
             default:
-                Console.Error.WriteLine("Usage: binguschat-guild ctl [--config <path>] status | owner set <issuer> <subject> [--replace]");
+                Console.Error.WriteLine("""
+                    Usage: binguschat-guild ctl [--config <path>] <command>
+                      status
+                      owner set <issuer> <subject> [--replace]
+                      sessions revoke --member <member-id> | --all
+                      channels deleted
+                      channels purge <channel-id> --confirm
+                      issuers
+                      diagnostics
+                    """);
                 return args is [] or ["--help"] or ["help"] ? 0 : 2;
         }
 

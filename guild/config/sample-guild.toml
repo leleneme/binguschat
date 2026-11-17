@@ -42,3 +42,12 @@ identity_grace_days = 7
 directory = "../data/attachments"
 # Largest accepted upload, in bytes.
 max_upload_bytes = 26214400
+
+[events]
+# Hours that delivered events stay available for clients resuming after a disconnect (1-168).
+# Clients away longer than this, or more than 200 events behind, reload a snapshot instead.
+retention_hours = 24
+
+[retention]
+# Days to keep moderation audit entries (1-3650), independently of messages.
+audit_days = 180

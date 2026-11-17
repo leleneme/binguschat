@@ -240,12 +240,21 @@ and `-exclusions`), `author_id`, `channel_id`, `mentions` (repeat to match any),
 
 ## Live events
 
-Connect a WebSocket to `/api/v1/events` with `Authorization: Bearer <token>`. The
-first frame is `ready` with a `cursor`; after that, `event` frames arrive in
-order, each with its `cursor`, `type`, IDs, `revision` and current `data`. Clients
-only receive channel events for channels they can see. One socket per session;
-the server closes it when the session or membership ends (codes 4001, 4003, 4004,
-4008, 4009 are described in `addrs/03-guild-service.md`).
+Start with `GET /api/v1/snapshot`: the guild, your permissions, visible channels
+and roles, plus the `cursor` that state reflects. Then connect a WebSocket to
+`/api/v1/events?after=<cursor>` with `Authorization: Bearer <token>`.
+
+The first frame is `ready`; after that, `event` frames arrive in order, each with
+its `cursor`, `type`, IDs, `revision` and current `data`. Keep the latest cursor.
+After a disconnect, reconnect with `after=<latest cursor>` and the missed events
+are replayed first. If too much was missed (events older than
+`[events] retention_hours`, default 24, or more than 200 events), the upgrade is
+refused with `409 resync_required`: load a new snapshot and connect from its
+cursor.
+
+Clients only receive channel events for channels they can see. One socket per
+session; the server closes it when the session or membership ends (codes 4001,
+4003, 4004, 4008, 4009 are described in `addrs/03-guild-service.md`).
 
 ## Tests
 

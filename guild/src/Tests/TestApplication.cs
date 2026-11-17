@@ -167,7 +167,13 @@ public sealed class TestApplication : IAsyncDisposable
 
     private string? ownerToken;
 
-    /// <summary>The guild owner's session, created once per test run.</summary>
+    /// <summary>Forgets the owner's session (after a test revokes it); the next call signs the owner in again.</summary>
+    public void ResetOwnerSession() => ownerToken = null;
+
+    private FakeIssuer? ownerIssuer;
+    private Guid ownerSubject;
+
+    /// <summary>The guild owner's session, created on first use and again after <see cref="ResetOwnerSession"/>.</summary>
     public async Task<string> OwnerTokenAsync()
     {
         if (ownerToken is not null)
@@ -175,14 +181,17 @@ public sealed class TestApplication : IAsyncDisposable
             return ownerToken;
         }
 
-        var issuer = Issuers.Create();
-        var subject = Guid.NewGuid();
-        var memberId = await AddMemberAsync(issuer, subject);
+        if (ownerIssuer is null)
+        {
+            ownerIssuer = Issuers.Create();
+            ownerSubject = Guid.NewGuid();
+            var memberId = await AddMemberAsync(ownerIssuer, ownerSubject);
 
-        await WithDbAsync(db => db.GuildSettings.Where(guild => guild.Id == 1)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(guild => guild.OwnerMemberId, memberId)));
+            await WithDbAsync(db => db.GuildSettings.Where(guild => guild.Id == 1)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(guild => guild.OwnerMemberId, memberId)));
+        }
 
-        ownerToken = (await SignInAsync(issuer, subject)).Token;
+        ownerToken = (await SignInAsync(ownerIssuer, ownerSubject)).Token;
         return ownerToken!;
     }
 

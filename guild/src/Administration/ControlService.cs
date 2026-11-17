@@ -1,0 +1,112 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using Binguschat.Guild.Configuration;
+using Binguschat.Guild.Database;
+using Binguschat.Guild.Database.Models;
+using Binguschat.Guild.Http;
+using Binguschat.Guild.Models;
+using Binguschat.Guild.Models.Responses;
+using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Domain;
+using Binguschat.Guild.Services.Events;
+using Microsoft.EntityFrameworkCore;
+
+namespace Binguschat.Guild.Administration;
+
+/// <summary>Operator actions over the private control channel. Every change is recorded in the audit log.</summary>
+public sealed class ControlService(
+    GuildDbContext db, AppConfig config, IssuerPolicy policy, EventHub hub, EventDispatcher dispatcher, ILogger<ControlService> logger)
+{
+    public static readonly ApiFailure ChannelNotDeleted = new(404, "deleted_channel_not_found", "No deleted channel has that ID");
+
+    /// <summary>Emergency revocation: one member's sessions, or everyone's. Open sockets close at once.</summary>
+    public async Task<Outcome<RevokedSessionsResponse>> RevokeSessionsAsync(Guid? memberId, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        if (memberId is { } target && !await db.Members.AnyAsync(member => member.Id == target, cancellationToken))
+        {
+            return Outcome<RevokedSessionsResponse>.Fail(GuildAdministration.MemberNotFound);
+        }
+        var sessions = db.GuildSessions.Where(session => session.RevokedAt == null && (memberId == null || session.MemberId == memberId));
+        var ids = await sessions.Select(session => session.Id).ToListAsync(cancellationToken);
+
+        int revoked = await sessions.ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedAt, now), cancellationToken);
+
+        db.AuditEntries.Add(new AuditEntry { Action = memberId is null ? "ctl.sessions.revoke_all" : "ctl.sessions.revoke", TargetMemberId = memberId, CreatedAt = now });
+        await db.SaveChangesAsync(cancellationToken);
+
+        foreach (var id in ids)
+        {
+            hub.CloseSession(id, EventCloseCodes.InvalidSession, "invalid_session");
+        }
+
+        logger.LogInformation("Local operator revoked {Count} sessions ({Scope})", revoked, memberId is null ? "all" : "one member");
+        return Outcome<RevokedSessionsResponse>.Success(new RevokedSessionsResponse(revoked));
+    }
+
+    public Task<List<DeletedChannelResponse>> DeletedChannelsAsync(CancellationToken cancellationToken) =>
+        db.Channels.Where(channel => channel.DeletedAt != null)
+            .OrderBy(channel => channel.DeletedAt)
+            .Select(channel => new DeletedChannelResponse(channel.Id, channel.Name, channel.DeletedAt!.Value, channel.PurgeRequestedAt,
+                db.Messages.Count(message => message.ChannelId == channel.Id)))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>Schedules a deleted channel's content for permanent removal by the retention worker.</summary>
+    public async Task<ApiFailure?> RequestPurgeAsync(Guid channelId, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        int marked = await db.Channels.Where(channel => channel.Id == channelId && channel.DeletedAt != null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(channel => channel.PurgeRequestedAt, now), cancellationToken);
+
+        if (marked == 0)
+        {
+            return ChannelNotDeleted;
+        }
+
+        db.AuditEntries.Add(new AuditEntry { Action = "ctl.channel.purge", CreatedAt = now, TargetChannelId = channelId });
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("Local operator requested a purge of deleted channel {ChannelId}", channelId);
+        return null;
+    }
+
+    public async Task<IssuerPolicyResponse> IssuersAsync(CancellationToken cancellationToken)
+    {
+        var options = config.Issuers;
+        var counts = await db.Members.Where(member => member.State == "active")
+            .GroupBy(member => member.Issuer)
+            .Select(group => new { Issuer = group.Key, Count = group.Count() })
+            .OrderBy(item => item.Issuer)
+            .ToListAsync(cancellationToken);
+
+        return new IssuerPolicyResponse(options.Mode, options.Allowed, options.Blocked, options.PrivateOrigins, options.PrivateNetworks,
+            options.Pinned.Select(pin => new PinnedIssuerResponse(pin.Origin, pin.Keys)).ToList(),
+            counts.Select(item => new IssuerMembersResponse(item.Issuer, policy.IsTrusted(item.Issuer), item.Count)).ToList());
+    }
+
+    public async Task<DiagnosticsResponse> DiagnosticsAsync(CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var live = db.Attachments.Where(item => item.DeletedAt == null);
+
+        return new DiagnosticsResponse(
+            await db.Members.CountAsync(member => member.State == "active", cancellationToken),
+            await db.GuildSessions.CountAsync(session => session.RevokedAt == null && session.IdleExpiresAt > now, cancellationToken),
+            hub.Connections.Count,
+            await db.EventHeads.Select(head => head.LastSequence).SingleAsync(cancellationToken),
+            dispatcher.Cursor,
+            await db.GuildEvents.CountAsync(cancellationToken),
+            await db.Channels.CountAsync(channel => channel.DeletedAt == null, cancellationToken),
+            await db.Channels.CountAsync(channel => channel.DeletedAt != null, cancellationToken),
+            await db.Messages.CountAsync(cancellationToken),
+            await live.CountAsync(cancellationToken),
+            await live.SumAsync(item => (long?)item.Size, cancellationToken) ?? 0,
+            await live.CountAsync(item => item.MessageId == null, cancellationToken));
+    }
+}

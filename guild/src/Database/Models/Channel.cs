@@ -19,6 +19,9 @@ public sealed class Channel
 
     // Deleted channels disappear immediately; their messages stay until an explicit purge.
     public DateTimeOffset? DeletedAt { get; set; }
+
+    // Set by the operator (ctl channels purge); the retention worker then removes the channel's content.
+    public DateTimeOffset? PurgeRequestedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid Version { get; set; } = Guid.NewGuid();
 }

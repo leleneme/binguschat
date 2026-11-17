@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Globalization;
+using System.Net.WebSockets;
 using System.Security.Claims;
 using System.Text.Json;
 using Binguschat.Guild.Http;
@@ -20,12 +22,13 @@ public sealed class EventsController(EventHub hub, EventDispatcher dispatcher, I
     private static readonly ApiFailure Full = new(503, "service_busy", "Too many open event connections; try again shortly");
 
     /// <summary>
-    /// The event socket. Authenticate with the bearer header in the upgrade request. The first frame is
-    /// <c>ready</c> with the cursor live events follow from; then <c>event</c> frames. One socket per session:
-    /// connecting again replaces the previous socket.
+    /// The event socket. Authenticate with the bearer header in the upgrade request. Pass <c>after</c> (a
+    /// cursor) to resume: missed events are replayed, then live ones follow. If too much was missed, the
+    /// upgrade is refused with <c>409 resync_required</c>: load a snapshot and reconnect after its cursor.
+    /// One socket per session; connecting again replaces the previous socket.
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> ConnectAsync()
+    public async Task<IActionResult> ConnectAsync([FromQuery] long? after)
     {
         if (!HttpContext.WebSockets.IsWebSocketRequest)
         {
@@ -38,25 +41,41 @@ public sealed class EventsController(EventHub hub, EventDispatcher dispatcher, I
         }
 
         var sessionId = Guid.Parse(User.FindFirstValue(GuildSessionHandler.SessionIdClaim)!);
+        EventConnection connection;
+        WebSocket socket;
 
-        // Pings detect dead peers; a missing pong within the timeout closes the socket.
-        using var socket = await HttpContext.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext
-        {
-            KeepAliveInterval = TimeSpan.FromSeconds(20),
-            KeepAliveTimeout = TimeSpan.FromSeconds(20)
-        });
-
-        var connection = new EventConnection(socket, MemberId, sessionId);
-
-        // Taking the delivery lock makes the ready cursor exact: every later event reaches this socket.
+        // Holding the delivery lock from planning to registration means no event can fall between the
+        // replayed ones and live delivery, and none is sent twice.
         await hub.Delivery.WaitAsync(HttpContext.RequestAborted);
 
         try
         {
-            var ready = new EventFrames.Ready(EventFrames.Version, "ready", dispatcher.Cursor.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                MemberId, sessionId);
+            var (plan, failure) = await dispatcher.PlanAsync(MemberId, after, HttpContext.RequestAborted);
+
+            if (failure is not null)
+            {
+                return ApiResults.Failure(HttpContext, failure);
+            }
+
+            // Pings detect dead peers; a missing pong within the timeout closes the socket.
+            socket = await HttpContext.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext
+            {
+                KeepAliveInterval = TimeSpan.FromSeconds(20),
+                KeepAliveTimeout = TimeSpan.FromSeconds(20)
+            });
+
+            connection = new EventConnection(socket, MemberId, sessionId) { After = plan!.Cursor };
+
+            var ready = new EventFrames.Ready(EventFrames.Version, "ready", plan.Cursor.ToString(CultureInfo.InvariantCulture),
+                plan.Resumed, MemberId, sessionId);
 
             connection.TryEnqueue(JsonSerializer.SerializeToUtf8Bytes(ready, EventDispatcher.Json));
+
+            foreach (var frame in plan.Frames)
+            {
+                connection.TryEnqueue(frame);
+            }
+
             hub.Register(connection);
         }
         finally
@@ -64,14 +83,17 @@ public sealed class EventsController(EventHub hub, EventDispatcher dispatcher, I
             hub.Delivery.Release();
         }
 
-        try
+        using (socket)
         {
-            using var stopping = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted, lifetime.ApplicationStopping);
-            await connection.RunAsync(stopping.Token);
-        }
-        finally
-        {
-            hub.Remove(connection);
+            try
+            {
+                using var stopping = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted, lifetime.ApplicationStopping);
+                await connection.RunAsync(stopping.Token);
+            }
+            finally
+            {
+                hub.Remove(connection);
+            }
         }
 
         return new EmptyResult();

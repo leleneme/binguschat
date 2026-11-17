@@ -25,12 +25,13 @@ public sealed class EventClient : IAsyncDisposable
 
     public JsonElement Ready { get; }
 
-    public static async Task<EventClient> ConnectAsync(TestApplication app, string token)
+    public static async Task<EventClient> ConnectAsync(TestApplication app, string token, string? after = null)
     {
         var client = app.Application.GetTestServer().CreateWebSocketClient();
         client.ConfigureRequest = request => request.Headers.Authorization = $"Bearer {token}";
 
-        var socket = await client.ConnectAsync(new Uri("wss://guild.test/api/v1/events"), CancellationToken.None);
+        var url = after is null ? "wss://guild.test/api/v1/events" : $"wss://guild.test/api/v1/events?after={after}";
+        var socket = await client.ConnectAsync(new Uri(url), CancellationToken.None);
         var connection = new EventClient(socket, default);
         var ready = await connection.ReceiveAsync(TimeSpan.FromSeconds(5)) ?? throw new InvalidOperationException("No ready frame");
 

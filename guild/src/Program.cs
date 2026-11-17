@@ -80,7 +80,7 @@ public static class Program
         await using var app = CreateApplication(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot }, config);
         await InitializeAsync(app);
 
-        await using var control = await LocalAdministration.StartAsync(config);
+        await using var control = await LocalAdministration.StartAsync(config, app.Services);
 
         Log.Information("Guild initialized; membership admission and messaging are not implemented yet");
         await app.RunAsync();
@@ -118,6 +118,10 @@ public static class Program
         builder.Services.AddSingleton<EventHub>();
         builder.Services.AddSingleton<EventDispatcher>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<EventDispatcher>());
+        builder.Services.AddSingleton<EventRetentionWorker>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<EventRetentionWorker>());
+        builder.Services.AddSingleton<RetentionWorker>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<RetentionWorker>());
         builder.Services.AddScoped<GuildService>();
         builder.Services.AddScoped<MemberService>();
         builder.Services.AddScoped<RoleService>();
@@ -127,6 +131,7 @@ public static class Program
         builder.Services.AddScoped<ChannelService>();
         builder.Services.AddScoped<MessageService>();
         builder.Services.AddScoped<SearchService>();
+        builder.Services.AddScoped<SnapshotService>();
         builder.Services.AddSingleton<AttachmentStorage>();
         builder.Services.AddScoped<AttachmentService>();
         builder.Services.AddSingleton<AttachmentCleanupWorker>();

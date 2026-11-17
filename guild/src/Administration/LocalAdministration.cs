@@ -30,7 +30,11 @@ public sealed class LocalAdministration : IAsyncDisposable
         this.ownership = ownership;
     }
 
-    public static async Task<LocalAdministration?> StartAsync(AppConfig config)
+    /// <summary>
+    /// Starts the private control host. <paramref name="services"/> are the public application's: the event
+    /// hub, signal and dispatcher are shared, so operator actions close sockets and wake delivery at once.
+    /// </summary>
+    public static async Task<LocalAdministration?> StartAsync(AppConfig config, IServiceProvider services)
     {
         if (!config.Administration.Enabled)
         {
@@ -54,7 +58,7 @@ public sealed class LocalAdministration : IAsyncDisposable
 
                 try
                 {
-                    control.app = await StartHostAsync(config, token, true);
+                    control.app = await StartHostAsync(config, services, token, true);
                 }
                 catch (Exception error) when (error is IOException or SocketException or UnauthorizedAccessException or PlatformNotSupportedException or ArgumentException)
                 {
@@ -65,7 +69,7 @@ public sealed class LocalAdministration : IAsyncDisposable
 
             if (!unix)
             {
-                control.app = await StartHostAsync(config, token, false);
+                control.app = await StartHostAsync(config, services, token, false);
             }
 
             if (unix && !OperatingSystem.IsWindows())
@@ -86,7 +90,7 @@ public sealed class LocalAdministration : IAsyncDisposable
         }
     }
 
-    private static async Task<WebApplication> StartHostAsync(AppConfig config, string token, bool unix)
+    private static async Task<WebApplication> StartHostAsync(AppConfig config, IServiceProvider services, string token, bool unix)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [] });
 
@@ -99,11 +103,15 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddDbContext<GuildDbContext>(options => DatabaseConfiguration.Configure(options, config.Database));
         builder.Services.AddScoped<OwnerService>();
 
-        // A separate signal: this host cannot wake the public dispatcher, which picks the event up by polling.
-        builder.Services.AddSingleton<EventSignal>();
         builder.Services.AddScoped<EventLog>();
+        builder.Services.AddScoped<ControlService>();
+        builder.Services.AddSingleton(services.GetRequiredService<EventSignal>());
+        builder.Services.AddSingleton(services.GetRequiredService<EventHub>());
+        builder.Services.AddSingleton(services.GetRequiredService<EventDispatcher>());
+        builder.Services.AddSingleton(services.GetRequiredService<IssuerPolicy>());
         builder.Services.AddScoped(typeof(ValidationFilter<>));
         builder.Services.AddSingleton<IValidator<SetOwnerRequest>, SetOwnerRequestValidator>();
+        builder.Services.AddSingleton<IValidator<RevokeSessionsRequest>, RevokeSessionsRequestValidator>();
 
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(true)))

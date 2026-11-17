@@ -39,6 +39,9 @@ public sealed class EventConnection(WebSocket socket, Guid memberId, Guid sessio
     private int closing;
 
     public Guid MemberId { get; } = memberId;
+
+    /// <summary>Events up to this sequence were already sent (by replay) or covered (by a snapshot).</summary>
+    public long After { get; init; }
     public Guid SessionId { get; } = sessionId;
 
     /// <summary>Queues a frame. Returns false, and starts closing the socket, if the client is too far behind.</summary>

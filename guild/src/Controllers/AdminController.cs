@@ -16,7 +16,7 @@ namespace Binguschat.Guild.Controllers;
 
 [ApiController]
 [Route("control")]
-public sealed class AdminController(GuildDbContext db, OwnerService owners) : ControllerBase
+public sealed class AdminController(GuildDbContext db, OwnerService owners, ControlService control) : ControllerBase
 {
     [HttpGet("status")]
     public async Task<ActionResult<AdminStatusResponse>> StatusAsync(CancellationToken cancellationToken)
@@ -36,4 +36,26 @@ public sealed class AdminController(GuildDbContext db, OwnerService owners) : Co
         var failure = await owners.SetAsync(request, cancellationToken);
         return failure is null ? NoContent() : ApiResults.Failure(HttpContext, failure);
     }
+
+    [HttpPost("sessions/revoke")]
+    [ServiceFilter<ValidationFilter<RevokeSessionsRequest>>]
+    public async Task<IActionResult> RevokeSessionsAsync(RevokeSessionsRequest request, CancellationToken cancellationToken)
+    {
+        var result = await control.RevokeSessionsAsync(request.All ? null : request.MemberId, cancellationToken);
+        return result.Failure is { } failure ? ApiResults.Failure(HttpContext, failure) : Ok(result.Value);
+    }
+
+    [HttpGet("channels/deleted")]
+    public Task<List<DeletedChannelResponse>> DeletedChannelsAsync(CancellationToken cancellationToken) =>
+        control.DeletedChannelsAsync(cancellationToken);
+
+    [HttpPost("channels/{id:guid}/purge")]
+    public async Task<IActionResult> PurgeChannelAsync(Guid id, CancellationToken cancellationToken) =>
+        await control.RequestPurgeAsync(id, cancellationToken) is { } failure ? ApiResults.Failure(HttpContext, failure) : NoContent();
+
+    [HttpGet("issuers")]
+    public Task<IssuerPolicyResponse> IssuersAsync(CancellationToken cancellationToken) => control.IssuersAsync(cancellationToken);
+
+    [HttpGet("diagnostics")]
+    public Task<DiagnosticsResponse> DiagnosticsAsync(CancellationToken cancellationToken) => control.DiagnosticsAsync(cancellationToken);
 }

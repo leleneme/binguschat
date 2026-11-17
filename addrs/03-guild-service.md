@@ -231,8 +231,10 @@ permissions and a consistent event cursor from one database snapshot. Member
 directories and message history remain paginated. The client then subscribes
 after that cursor; replay and live delivery follow the same ordered stream.
 
-Retain replay events for seven days by default, with a configured storage cap.
-If a cursor is older than the available history, return `resync_required` rather
+Retain replay events for 24 hours by default (configurable from 1 to 168), and
+replay at most 200 events per resume: resuming is for short gaps such as a phone
+changing networks; longer absences reload a snapshot. If a cursor is older than
+the available history, or too far behind, return `resync_required` rather
 than silently skip events. Permission changes also require clients to refresh
 their visible state. Replay always uses current permissions; old event payloads
 must not expose content that was deleted or is no longer accessible.
@@ -302,9 +304,8 @@ Reuse the same-binary `ctl` approach with private local control transport for
 owner provisioning, issuer policy, emergency session revocation and diagnostics.
 Keep public administrative permissions separate from OS-level operator access.
 Provide liveness/readiness checks, explicit trusted-proxy configuration, bounded
-resource use and reverse-proxy request limits. Persist and back up PostgreSQL;
-restoring an old backup can restore revoked sessions, so invalidate sessions as
-part of rollback recovery. An ID outage is different from a guild/database outage.
+resource use and reverse-proxy request limits. An ID outage is different from a
+guild/database outage.
 
 ### Implemented foundation
 
@@ -313,7 +314,7 @@ PostgreSQL persistence and the initial EF migration. The initial schema includes
 guild settings, member identities, text channels, sessions, challenges, invites,
 bans, messages, the event head, events and audit entries. Roles, role assignments,
 channel permission grants and attachments are deliberately absent for now.
-Event replay, snapshots and event retention are not yet implemented.
+Typing indicators and presence are not yet implemented.
 
 Startup applies migrations and initializes a single guild UUID and event head.
 The configured canonical origin must match the persisted origin after setup;
@@ -468,8 +469,8 @@ expiry. Discovery's address checks are unit-tested; real DNS and TLS are not exe
 
 ### Implemented channels, messages and live events
 
-Step 4 is implemented, including attachments and search, with live delivery from
-step 5. Replay from a cursor, snapshots and event retention remain.
+Step 4 is implemented, including attachments and search, and so is step 5 (see
+"Implemented resume, snapshots and retention" below).
 
 **Write path.** Every durable change runs in a read-committed transaction that
 first locks the single `event_heads` row, appends its events and commits them
@@ -567,7 +568,60 @@ and `from`/`until` send times. Results are newest first, up to 50, paged with
 searched, whatever the filters request; deleted messages never match. Invalid
 filters return `422 invalid_search`.
 
-The same binary supports `ctl status` and `ctl owner set <issuer> <subject>`.
+### Implemented resume, snapshots and retention
+
+`GET /api/v1/snapshot` returns `cursor`, `guild`, `self` (member, effective
+permissions and highest role position), visible `channels` (with the caller's
+permissions, and overrides for channel managers) and `roles`, all read in one
+repeatable-read transaction together with the event head. Writes commit in event
+order, so that state reflects exactly the events up to `cursor`. Members and
+history stay paged.
+
+`GET /api/v1/events?after=<cursor>` resumes. Before upgrading, under the
+dispatcher's delivery lock, the server checks the cursor: one beyond the event
+head is `400 invalid_cursor`; one whose following events are no longer retained,
+or more than 200 events behind, is `409 resync_required` (load a snapshot and
+reconnect after its cursor). Otherwise the socket opens with
+`{"op":"ready","cursor":<after>,"resumed":true}`, the missed events follow in
+order (built from current state and filtered by current permissions, so deleted
+content is never replayed), then live events. Registering the connection before
+releasing the lock means nothing falls between replay and live delivery, and live
+delivery skips events at or before the connection's cursor, so a snapshot slightly
+ahead of delivery causes no duplicates. Without `after`, `resumed` is false and
+the stream starts at the current cursor.
+
+`[events] retention_hours` (default 24, 1–168) bounds stored events. A worker
+deletes older events every five minutes, in batches, and never deletes events the
+dispatcher has not delivered.
+
+Recommended client flow: on first start, load the snapshot and connect with its
+cursor; keep the latest event cursor; on reconnect, resume with it; on
+`resync_required`, load a new snapshot and connect with its cursor.
+
+### Implemented retention and operator commands
+
+Step 6 is implemented. A retention worker runs every five minutes in batches of
+1000 and deletes sessions that are revoked, idle-expired or past the revalidation
+recovery window; expired challenges; revoked, expired or used-up invites; and
+audit entries older than `[retention] audit_days` (default 180). Attachment and
+event retention run in their own workers (see above).
+
+Deleted channels keep their content until an operator runs
+`ctl channels purge <id> --confirm` (only accepted for deleted channels). The
+worker then removes the channel's attachment files and rows, messages and
+mentions in batches, and finally the channel and its overrides.
+
+`ctl sessions revoke` revokes one member's sessions or everyone's and closes their
+event sockets at once; the control host shares the public application's event hub,
+dispatcher and signal. `ctl issuers` prints the configured issuer policy (it is
+configuration, so changes need a restart) with active members per issuer and
+whether each is trusted. `ctl diagnostics` prints member, session, connection,
+event (head and delivered cursor), channel, message and attachment counts.
+Operator actions are recorded in the audit log.
+
+The same binary supports `ctl status`, `ctl owner set <issuer> <subject>`,
+`ctl sessions revoke --member <id> | --all`, `ctl channels deleted`,
+`ctl channels purge <id> --confirm`, `ctl issuers` and `ctl diagnostics`.
 Owner setup creates a pending identity without a fabricated profile or session;
 ID proof verification is still required once authentication is implemented.
 Repeating the same owner is a no-op; changing owners requires `--replace`.
@@ -610,7 +664,7 @@ destruction policies need a separate explicit retention design.
    search (text, author, mentions, dates, attachments) and attachments uploaded
    over HTTP and referenced by ID when sending.
 5. Transactional events, WebSocket delivery, snapshots and replay after restart.
-6. Retention, audit, resource limits and deployment/recovery procedures.
+6. Retention, audit, resource limits and operator commands.
 7. Choose and specify the voice/media implementation, then integrate it.
 
 Test each boundary as it lands. Authentication tests must cover replay races,

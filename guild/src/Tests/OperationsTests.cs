@@ -1,0 +1,184 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Net;
+using System.Net.Http.Json;
+using Binguschat.Guild.Administration;
+using Binguschat.Guild.Database.Models;
+using Binguschat.Guild.Models.Responses;
+using Binguschat.Guild.Services.Attachments;
+using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Domain;
+using Binguschat.Guild.Services.Events;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Binguschat.Guild.Tests;
+
+public sealed class OperationsTests
+{
+    private static TestApplication App => TestProgram.App;
+
+    [Fact]
+    public async Task Retention_removes_only_data_that_can_no_longer_be_used()
+    {
+        var live = await App.JoinAsync();
+        var revoked = await App.JoinAsync();
+        var now = DateTimeOffset.UtcNow;
+
+        var revokedSession = (await App.Client(revoked.Token).GetFromJsonAsync<List<SessionSummaryResponse>>("/api/v1/auth/sessions",
+            TestApplication.JsonOptions))!.Single().SessionId;
+        await App.Client(revoked.Token).DeleteAsync($"/api/v1/auth/sessions/{revokedSession}");
+
+        var expiredChallenge = Guid.NewGuid();
+        var usedInvite = Guid.NewGuid();
+        var openInvite = Guid.NewGuid();
+        var oldAudit = Guid.NewGuid();
+        var newAudit = Guid.NewGuid();
+
+        await App.WithDbAsync(async db =>
+        {
+            db.AdmissionChallenges.Add(new AdmissionChallenge { Id = expiredChallenge, SecretHash = Secrets.Hash(Secrets.Generate()), ExpiresAt = now.AddMinutes(-1) });
+            db.Invites.Add(new Invite { Id = usedInvite, SecretHash = Secrets.Hash(Secrets.Generate()), RemainingUses = 0, ExpiresAt = now.AddDays(1) });
+            db.Invites.Add(new Invite { Id = openInvite, SecretHash = Secrets.Hash(Secrets.Generate()), RemainingUses = 1, ExpiresAt = now.AddDays(1) });
+            db.AuditEntries.Add(new AuditEntry { Id = oldAudit, Action = "test.old", CreatedAt = now.AddDays(-App.Config.Retention.AuditDays - 1) });
+            db.AuditEntries.Add(new AuditEntry { Id = newAudit, Action = "test.new", CreatedAt = now });
+            await db.SaveChangesAsync();
+        });
+
+        await App.Application.Services.GetRequiredService<RetentionWorker>().RunOnceAsync(CancellationToken.None);
+
+        await App.WithDbAsync(async db =>
+        {
+            Assert.False(await db.GuildSessions.AnyAsync(session => session.Id == revokedSession));
+            Assert.True(await db.GuildSessions.AnyAsync(session => session.MemberId == live.Id));
+            Assert.False(await db.AdmissionChallenges.AnyAsync(challenge => challenge.Id == expiredChallenge));
+            Assert.False(await db.Invites.AnyAsync(invite => invite.Id == usedInvite));
+            Assert.True(await db.Invites.AnyAsync(invite => invite.Id == openInvite));
+            Assert.False(await db.AuditEntries.AnyAsync(entry => entry.Id == oldAudit));
+            Assert.True(await db.AuditEntries.AnyAsync(entry => entry.Id == newAudit));
+        });
+
+        // The live session still works afterwards.
+        using var still = await App.Client(live.Token).GetAsync("/api/v1/members/me");
+        await TestApplication.ExpectAsync(still, HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Purging_a_deleted_channel_removes_its_messages_and_files_only_when_requested()
+    {
+        var channel = await App.ChannelAsync("to-purge");
+        var member = await App.JoinAsync();
+
+        using var uploaded = await App.UploadAsync(member.Token, TestApplication.Png(3, 3), "purged.png");
+        var upload = (await uploaded.Content.ReadFromJsonAsync<AttachmentResponse>(TestApplication.JsonOptions))!;
+
+        using (var sent = await App.SendAsync(member.Token, channel, "goodbye", attachments: [upload.Id]))
+        {
+            await TestApplication.ExpectAsync(sent, HttpStatusCode.Created);
+        }
+
+        var worker = App.Application.Services.GetRequiredService<RetentionWorker>();
+        var storage = App.Application.Services.GetRequiredService<AttachmentStorage>();
+
+        await WithControlAsync(async control =>
+        {
+            // A live channel cannot be purged.
+            Assert.Equal("deleted_channel_not_found", (await control.RequestPurgeAsync(channel, CancellationToken.None))?.Code);
+        });
+
+        using (var deleted = await App.Client(await App.OwnerTokenAsync()).DeleteAsync($"/api/v1/channels/{channel}"))
+        {
+            await TestApplication.ExpectAsync(deleted, HttpStatusCode.NoContent);
+        }
+
+        // Deleting alone keeps the content; only an explicit purge removes it.
+        await worker.RunOnceAsync(CancellationToken.None);
+        Assert.True(await App.WithDbAsync(db => db.Messages.AnyAsync(message => message.ChannelId == channel)));
+
+        await WithControlAsync(async control =>
+        {
+            Assert.Contains(await control.DeletedChannelsAsync(CancellationToken.None), item => item.Id == channel && item.Messages == 1);
+            Assert.Null(await control.RequestPurgeAsync(channel, CancellationToken.None));
+        });
+
+        await worker.RunOnceAsync(CancellationToken.None);
+
+        await App.WithDbAsync(async db =>
+        {
+            Assert.False(await db.Messages.AnyAsync(message => message.ChannelId == channel));
+            Assert.False(await db.Attachments.AnyAsync(item => item.Id == upload.Id));
+            Assert.False(await db.Channels.AnyAsync(item => item.Id == channel));
+            Assert.True(await db.AuditEntries.AnyAsync(entry => entry.Action == "ctl.channel.purge" && entry.TargetChannelId == channel));
+        });
+
+        Assert.Null(storage.Open(upload.Id));
+    }
+
+    [Fact]
+    public async Task Operators_can_revoke_one_member_or_everyone_and_sockets_close_at_once()
+    {
+        var target = await App.JoinAsync();
+        var bystander = await App.JoinAsync();
+        var targetEvents = await EventClient.ConnectAsync(App, target.Token);
+
+        await WithControlAsync(async control =>
+        {
+            var result = await control.RevokeSessionsAsync(target.Id, CancellationToken.None);
+            Assert.Equal(1, result.Value!.Revoked);
+
+            var unknown = await control.RevokeSessionsAsync(Guid.NewGuid(), CancellationToken.None);
+            Assert.Equal("member_not_found", unknown.Failure?.Code);
+        });
+
+        Assert.Equal(EventCloseCodes.InvalidSession, await targetEvents.ClosedAsync());
+        await targetEvents.DisposeAsync();
+
+        using (var targetAfter = await App.Client(target.Token).GetAsync("/api/v1/members/me"))
+        {
+            await TestApplication.ExpectAsync(targetAfter, HttpStatusCode.Unauthorized, "invalid_session");
+        }
+
+        using (var bystanderAfter = await App.Client(bystander.Token).GetAsync("/api/v1/members/me"))
+        {
+            await TestApplication.ExpectAsync(bystanderAfter, HttpStatusCode.OK);
+        }
+
+        await WithControlAsync(async control =>
+        {
+            Assert.True((await control.RevokeSessionsAsync(null, CancellationToken.None)).Value!.Revoked >= 1);
+        });
+
+        using var everyone = await App.Client(bystander.Token).GetAsync("/api/v1/members/me");
+        await TestApplication.ExpectAsync(everyone, HttpStatusCode.Unauthorized, "invalid_session");
+
+        // Everyone signs in again, including the owner used by other tests.
+        App.ResetOwnerSession();
+    }
+
+    [Fact]
+    public async Task Diagnostics_and_issuer_policy_describe_the_running_guild()
+    {
+        var member = await App.JoinAsync();
+
+        await WithControlAsync(async control =>
+        {
+            var diagnostics = await control.DiagnosticsAsync(CancellationToken.None);
+            Assert.True(diagnostics.ActiveMembers >= 1 && diagnostics.LiveSessions >= 1);
+            Assert.True(diagnostics.EventHead >= diagnostics.DeliveredCursor);
+
+            var issuers = await control.IssuersAsync(CancellationToken.None);
+            Assert.Equal("open", issuers.Mode);
+            Assert.Contains(issuers.Members, item => item.Issuer == member.Issuer.Origin && item.Trusted && item.ActiveMembers == 1);
+        });
+    }
+
+    private static async Task WithControlAsync(Func<ControlService, Task> action)
+    {
+        await using var scope = App.Application.Services.CreateAsyncScope();
+        await action(ActivatorUtilities.CreateInstance<ControlService>(scope.ServiceProvider));
+    }
+}
