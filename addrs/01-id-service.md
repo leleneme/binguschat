@@ -199,6 +199,13 @@ The client sends that challenge and the guild origin to
 {"guild":"https://guild.example", "challenge":"base64url-challenge"}
 ```
 
+`guild` must be the canonical origin the client discovered and is connected to,
+the same origin it got the challenge from and will present the proof to (guild
+spec §3, canonical origin discovery). The ID server cannot check this; it signs
+whatever valid origin it receives. A client that takes the origin from any other
+value a guild supplies lets a malicious guild relay another guild's challenge and
+log in there as the user.
+
 The ID server checks the session, active account, required email verification,
 canonical origin, and any configured restriction on guild destinations. It
 performs no outbound request to a client-provided guild URL. It returns

@@ -65,11 +65,53 @@ subject. Never make the first public account to connect the owner.
 
 ## 3. Connection and session flow
 
-1. The client fetches `/.well-known/binguschat-guild` for the canonical origin,
-   guild UUID, protocol version and public admission/freshness settings.
+### Canonical origin discovery
+
+The origin a user enters or saves is only a starting point. On every initial
+connection (adding a guild, starting the client, or connecting again after the
+guild session was discarded), the client fetches `/.well-known/binguschat-guild`
+from that origin. The document's `origin` field names the guild's canonical
+origin. This is how a guild handles redirects and domain migration; HTTP
+redirects are not used for it.
+
+- Fetch the document over HTTPS from the exact origin and do not follow HTTP
+  redirects; a `3xx` response is a discovery failure. Bound time and body size.
+  Both the requested origin and the `origin` field must be canonical origins as
+  defined in the ID spec §4.
+- If `origin` equals the origin it was fetched from, that is the canonical origin.
+- Otherwise the client follows at most one hop. It fetches the document from the
+  named origin, and that document must name itself. If it names any other origin
+  (a chain or a loop), the client refuses to connect. Only the second document
+  is used; nothing from the first carries over.
+- Before following a hop, the client shows both origins and asks the user to
+  confirm. If the user declines, the connection stops. When a saved guild's
+  canonical origin changes, the client asks again before replacing the saved origin.
+- The client displays the canonical origin as the guild's identity, not the
+  origin the user typed.
+
+After discovery, the canonical origin is the only origin used for this guild.
+The client requests the challenge from it, sends it as `guild` to the ID
+admission endpoint (it becomes the proof's `aud`), presents the proof to it,
+and uses it for all later HTTP and WebSocket traffic. The client never takes the
+audience from any other value a guild supplies, and never presents a proof over
+a connection to a different origin.
+
+All of these steps must use the same origin. Otherwise a malicious guild can
+relay an honest guild's challenge, have the user's client obtain a proof for the
+honest guild, and present that proof there as the user. Following a canonical
+origin is safe only because the client then talks to that origin directly: a
+guild that lies about its origin only sends the user to the guild it named.
+
+The guild accepts a proof only when `aud` exactly equals its configured canonical
+origin, and its discovery document always names that same origin.
+
+### Admission steps
+
+1. The client discovers the canonical origin as above. Its discovery document
+   provides the guild UUID, protocol version and public admission/freshness settings.
 2. The guild creates a five-minute challenge: exactly 32 random bytes encoded
    as canonical unpadded base64url. Persist its hash and expiry; bound outstanding challenges.
-3. The client sends the guild origin and challenge to its ID admission endpoint.
+3. The client sends the canonical origin and challenge to its ID admission endpoint.
 4. The client submits the signed proof and, if needed, an invite to the guild.
 5. The guild checks issuer policy, safely discovers its keys, validates the
    proof, and applies membership and ban rules. Challenge consumption, generation
