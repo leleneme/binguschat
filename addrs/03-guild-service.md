@@ -308,7 +308,7 @@ PostgreSQL persistence and the initial EF migration. The initial schema includes
 guild settings, member identities, text channels, sessions, challenges, invites,
 bans, messages, the event head, events and audit entries. Roles, role assignments,
 channel permission grants and attachments are deliberately absent for now.
-Membership admission, messaging and event delivery are not yet implemented.
+Messaging and event delivery are not yet implemented.
 
 Startup applies migrations and initializes a single guild UUID and event head.
 The configured canonical origin must match the persisted origin after setup;
@@ -327,15 +327,14 @@ guild record with a two-second database deadline and returns `503` on failure.
 startup, never from the `Host` or forwarded headers. A request reaching the
 instance through another domain therefore still names the canonical origin,
 which is what lets an old domain point clients at the new one. Responses use
-`Cache-Control: public, max-age=300`. Admission and freshness settings join the
-document when membership admission is implemented.
+`Cache-Control: public, max-age=300`. It also publishes `membership` (the current
+membership mode), `identity_freshness_days` (30) and `identity_grace_days`.
 
 ### Implemented authentication
 
 Step 2 is implemented: issuer trust, safe discovery, proof validation, challenges,
-guild sessions and revalidation. Until membership admission lands, only identities
-already recorded as members (such as a provisioned owner) can create sessions;
-other valid proofs return `403 membership_required`.
+guild sessions and revalidation. Identities that are not current members join
+through membership admission, described below.
 
 `[issuers]` configures trust: `mode` (`open`, default, or `allowlist`), `allowed`,
 `blocked`, `private_origins` with `private_networks` (CIDRs those origins may resolve
@@ -367,7 +366,7 @@ failures `503 issuer_unavailable`.
 
 `POST /api/v1/auth/challenges` returns `challenge` and `expires_at`, capped at
 10,000 outstanding; expired ones are deleted as new ones are created.
-`POST /api/v1/auth/sessions` takes `{"proof":"..."}` and returns `201` with
+`POST /api/v1/auth/sessions` takes `{"proof":"...", "invite":"..."}` (invite optional) and returns `201` with
 `token`, `session_id`, `member_id`, `idle_expires_at`, `identity_revalidate_at`,
 `identity_hard_expires_at` and `revalidation_due`. Challenge consumption, the
 member row lock, ban and generation checks, profile update and session creation
@@ -388,13 +387,74 @@ otherwise `token` is null. A lower generation returns `403 stale_security_genera
 `GET /api/v1/auth/sessions` lists the member's active sessions; `DELETE
 /api/v1/auth/sessions/{id}` revokes one of them (`404 session_not_found` otherwise).
 
+### Implemented membership, roles and moderation
+
+Step 3 is implemented. `guild_settings.membership_mode` is `invite_only` (default),
+`open` or `closed`, changed with `PATCH /api/v1/guild` (`manage_guild`). An identity
+that is not a current member joins when it creates a session: `open` admits any
+valid proof, `invite_only` requires an `invite` (`403 membership_required` without
+one, `400 invalid_invite` if unusable), and `closed` admits nobody new. A banned
+identity is refused (`403 member_banned`) before any invite is spent. Joining,
+invite use and session creation commit together; a refused request spends nothing.
+Former members rejoin the same member record, keeping generation and profile
+versions, so leaving cannot reset revocation protection.
+
+Roles are rows with one boolean column per permission, so adding a permission is
+an ordinary migration. Implemented permissions are `manage_guild`, `manage_roles`,
+`manage_invites`, `kick_members` and `ban_members`; channel and message
+permissions arrive with messaging. A member's permissions are the union of the
+everyone role and their assigned roles. There is no administrator bypass; only the
+owner has every permission.
+
+Positions are dense and unique: everyone is 0, custom roles 1..N, higher ranks
+higher. A member's rank is their highest role's position, or the owner, who
+outranks everyone and cannot be outranked. Moderation (kick, ban, changing another
+member's roles) needs the permission and a strictly higher rank, so equal ranks
+cannot act on each other. Roles can be created, edited, moved, assigned or removed
+only when strictly below the actor's highest role (`403 insufficient_rank`), and a
+role can only gain permissions the actor has (`403 cannot_grant_permission`).
+Members may change their own lower roles. New roles start just above everyone. The
+everyone role cannot be renamed, moved or deleted (`422 everyone_role_fixed`); its
+permissions can be edited by anyone ranked above it with `manage_roles`.
+
+Every administrative change runs in a serializable transaction that first locks
+the guild row and then reads the actor's roles, so concurrent changes are
+serialized and checks never use permissions a committed change has revoked.
+Leaving, kicking and banning revoke the member's sessions and remove their roles;
+the owner cannot leave or be kicked or banned. Moderation and role changes are
+recorded in `audit_entries` with actor, target member or role, action and time.
+
+| Endpoint | Permission | Behavior |
+| --- | --- | --- |
+| `GET /api/v1/guild` | member | Name, membership mode, owner |
+| `PATCH /api/v1/guild` | `manage_guild` | `name`, `membership_mode` |
+| `GET /api/v1/members?after=&limit=` | member | Active members by ID, up to 200 per page |
+| `GET /api/v1/members/me` | member | Self, effective `permissions`, `top_role_position` |
+| `GET /api/v1/members/{id}` | member | One active member |
+| `DELETE /api/v1/members/me` | member | Leave (`409 owner_cannot_leave` for the owner) |
+| `DELETE /api/v1/members/{id}` | `kick_members` + rank | Kick |
+| `PUT /api/v1/members/{id}/roles` | `manage_roles` + rank | Replace roles (`role_ids`) |
+| `GET /api/v1/roles` | member | Roles, highest first |
+| `POST /api/v1/roles` | `manage_roles` | `name`, `color`, `permissions`; at most 250 roles |
+| `PATCH /api/v1/roles/{id}` | `manage_roles` + rank | `name`, `color` (0 = none), `position`, `permissions` (partial) |
+| `DELETE /api/v1/roles/{id}` | `manage_roles` + rank | Delete; assignments go with it |
+| `GET /api/v1/bans` | `ban_members` | Bans with reason and author |
+| `PUT /api/v1/bans/{memberId}` | `ban_members` + rank | Ban a member or former member (`reason` optional) |
+| `DELETE /api/v1/bans/{memberId}` | `ban_members` | Unban; rejoining follows the membership mode |
+| `GET /api/v1/invites` | `manage_invites` | Usable invites, without codes |
+| `POST /api/v1/invites` | `manage_invites` | `max_uses` (1–1000, default 1), `expires_in_seconds` (5 min–30 days, default 7 days); code shown once |
+| `DELETE /api/v1/invites/{id}` | `manage_invites` | Revoke |
+
+Invites can never grant roles. At most 1000 invites are usable at once.
+
 Integration tests (`just guild-test`) run the real application and migrations on
 a throwaway PostgreSQL database (the `postgres-guild` Compose service by default,
 or `GUILD_TEST_DATABASE`), with an in-memory issuer that serves discovery and
 signs real Ed25519 proofs. They cover proof validation cases, replay and
 concurrent challenge redemption, issuer blocking and allowlisting, key rotation
 and rate-limited refresh, bad discovery documents, pinning, generations, bans,
-identity deadlines and recovery, and session management. Discovery's address
+identity deadlines and recovery, session management, membership modes and
+invites, leaving and rejoining, rank and grant rules, role reordering, and bans. Discovery's address
 checks are unit-tested; real DNS and TLS are not exercised.
 
 The same binary supports `ctl status` and `ctl owner set <issuer> <subject>`.

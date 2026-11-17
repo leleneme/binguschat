@@ -37,14 +37,14 @@ public sealed class AuthController(ChallengeService challenges, GuildSessionServ
         return challenge is null ? ApiResults.Failure(HttpContext, ChallengesBusy) : Ok(challenge);
     }
 
-    /// <summary>Redeems an admission proof for a new guild session. The token is returned only here.</summary>
+    /// <summary>Redeems an admission proof for a new guild session, joining first if needed. The token is returned only here.</summary>
     [AllowAnonymous]
     [HttpPost("sessions")]
-    [ServiceFilter<ValidationFilter<ProofRequest>>]
+    [ServiceFilter<ValidationFilter<CreateSessionRequest>>]
     [ProducesResponseType<GuildSessionResponse>(StatusCodes.Status201Created)]
-    public async Task<IActionResult> CreateSessionAsync(ProofRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreateSessionAsync(CreateSessionRequest request, CancellationToken cancellationToken)
     {
-        var result = await sessions.CreateAsync(request.Proof!, cancellationToken);
+        var result = await sessions.CreateAsync(request.Proof!, request.Invite, cancellationToken);
         return Respond(result, StatusCodes.Status201Created);
     }
 

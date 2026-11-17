@@ -20,6 +20,8 @@ public sealed class GuildSessionService(
     GuildDbContext db,
     AdmissionProofVerifier verifier,
     ChallengeService challenges,
+    InviteService invites,
+    GuildAdministration administration,
     SessionDeadlines deadlines)
 {
     public static readonly ApiFailure InvalidChallenge = new(400, "invalid_challenge", "Challenge is unknown, already used or expired");
@@ -30,8 +32,11 @@ public sealed class GuildSessionService(
     public static readonly ApiFailure InvalidSession = new(401, "invalid_session", "A valid guild session is required");
     public static readonly ApiFailure Busy = new(503, "service_busy", "Concurrent update; try again shortly");
 
-    /// <summary>Redeems a challenge and admission proof for a new session. Only existing members are admitted.</summary>
-    public async Task<SessionResult> CreateAsync(string proofText, CancellationToken cancellationToken)
+    /// <summary>
+    /// Redeems a challenge and admission proof for a new session. Identities that are not current members
+    /// join first, under the guild's membership mode; <paramref name="invite"/> is needed in invite_only mode.
+    /// </summary>
+    public async Task<SessionResult> CreateAsync(string proofText, string? invite, CancellationToken cancellationToken)
     {
         // Discovery and cryptography happen before the transaction opens.
         var verification = await verifier.VerifyAsync(proofText, cancellationToken);
@@ -48,17 +53,24 @@ public sealed class GuildSessionService(
                 return Fail(InvalidChallenge);
             }
 
-            // Admitting new members (invites, open membership) arrives with membership; until then only
-            // identities the guild already knows, such as a provisioned owner, can sign in.
-            var members = db.Members.Where(member =>
-                member.Issuer == proof.Issuer && member.Subject == proof.Subject && member.State != "left");
+            var members = db.Members.Where(member => member.Issuer == proof.Issuer && member.Subject == proof.Subject);
+            var member = await LockAsync(members, cancellationToken) == 1 ? await members.SingleAsync(cancellationToken) : null;
 
-            if (await LockAsync(members, cancellationToken) == 0)
+            // Bans always win, before any invite is spent.
+            if (member is not null && await db.Bans.AnyAsync(ban => ban.MemberId == member.Id, cancellationToken))
             {
-                return Fail(MembershipRequired);
+                return Fail(Banned);
             }
 
-            var member = await members.SingleAsync(cancellationToken);
+            if (member is null || member.State == "left")
+            {
+                if (await JoinAsync(invite, now, cancellationToken) is { } refused)
+                {
+                    return Fail(refused);
+                }
+
+                member = await RecordJoinAsync(member, proof, now, cancellationToken);
+            }
 
             if (await AdmitAsync(member, proof, now, cancellationToken) is { } failure)
             {
@@ -192,6 +204,36 @@ public sealed class GuildSessionService(
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.RevokedAt, now), cancellationToken);
 
         return revoked == 1;
+    }
+
+    // Applies the membership mode. An invite is only spent when it is what admits the member.
+    private async Task<ApiFailure?> JoinAsync(string? invite, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var mode = await db.GuildSettings.Select(guild => guild.MembershipMode).SingleAsync(cancellationToken);
+
+        return mode switch
+        {
+            "open" => null,
+            "invite_only" when invite is null => MembershipRequired,
+            "invite_only" => await invites.ConsumeAsync(invite, now, cancellationToken) ? null : InviteService.InvalidInvite,
+            _ => MembershipRequired
+        };
+    }
+
+    // Creates the member, or reactivates a former one. Earlier generation and profile versions are kept.
+    private async Task<Member> RecordJoinAsync(Member? member, AdmissionProof proof, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (member is null)
+        {
+            member = new Member { Issuer = proof.Issuer, Subject = proof.Subject, CreatedAt = now };
+            db.Members.Add(member);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        member.JoinedAt = now;
+        administration.Audit(member.Id, "member.join", now, targetMemberId: member.Id);
+
+        return member;
     }
 
     // Checks ban and generation, then records the proof's generation and (if newer) profile on the member.

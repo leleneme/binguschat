@@ -87,7 +87,7 @@ public sealed class SessionTests
         var challenge = await App.ChallengeAsync();
 
         var proofs = Enumerable.Range(0, 4).Select(_ => issuer.Proof(subject, challenge)).ToArray();
-        var responses = await Task.WhenAll(proofs.Select(App.CreateSessionAsync));
+        var responses = await Task.WhenAll(proofs.Select(proof => App.CreateSessionAsync(proof)));
 
         Assert.Equal(1, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
         foreach (var response in responses.Where(response => response.StatusCode != HttpStatusCode.Created))

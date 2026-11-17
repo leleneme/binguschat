@@ -15,6 +15,7 @@ using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Core;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Xunit;
@@ -143,10 +144,10 @@ public sealed class TestApplication : IAsyncDisposable
         return (await response.Content.ReadFromJsonAsync<ChallengeResponse>(JsonOptions))!.Challenge;
     }
 
-    public async Task<HttpResponseMessage> CreateSessionAsync(string proof)
+    public async Task<HttpResponseMessage> CreateSessionAsync(string proof, string? invite = null)
     {
         using var client = Client();
-        return await client.PostAsJsonAsync("/api/v1/auth/sessions", new { proof });
+        return await client.PostAsJsonAsync("/api/v1/auth/sessions", new { proof, invite });
     }
 
     public async Task<GuildSessionResponse> SignInAsync(FakeIssuer issuer, Guid subject, long generation = 0)
@@ -156,6 +157,67 @@ public sealed class TestApplication : IAsyncDisposable
         await ExpectAsync(response, HttpStatusCode.Created);
 
         return (await response.Content.ReadFromJsonAsync<GuildSessionResponse>(JsonOptions))!;
+    }
+
+    private string? ownerToken;
+
+    /// <summary>The guild owner's session, created once per test run.</summary>
+    public async Task<string> OwnerTokenAsync()
+    {
+        if (ownerToken is not null)
+        {
+            return ownerToken;
+        }
+
+        var issuer = Issuers.Create();
+        var subject = Guid.NewGuid();
+        var memberId = await AddMemberAsync(issuer, subject);
+
+        await WithDbAsync(db => db.GuildSettings.Where(guild => guild.Id == 1)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(guild => guild.OwnerMemberId, memberId)));
+
+        ownerToken = (await SignInAsync(issuer, subject)).Token;
+        return ownerToken!;
+    }
+
+    /// <summary>Signs in a new identity through an invite created by the owner.</summary>
+    public async Task<TestMember> JoinAsync(long generation = 0)
+    {
+        var issuer = Issuers.Create();
+        var subject = Guid.NewGuid();
+        var invite = await InviteAsync();
+
+        using var response = await CreateSessionAsync(issuer.Proof(subject, await ChallengeAsync(), generation), invite);
+        await ExpectAsync(response, HttpStatusCode.Created);
+
+        var session = (await response.Content.ReadFromJsonAsync<GuildSessionResponse>(JsonOptions))!;
+        return new TestMember(issuer, subject, session.MemberId, session.Token!);
+    }
+
+    public async Task<string> InviteAsync(int uses = 1)
+    {
+        using var owner = Client(await OwnerTokenAsync());
+        using var response = await owner.PostAsJsonAsync("/api/v1/invites", new { max_uses = uses });
+        await ExpectAsync(response, HttpStatusCode.OK);
+
+        return (await response.Content.ReadFromJsonAsync<CreatedInviteResponse>(JsonOptions))!.Invite;
+    }
+
+    /// <summary>Creates a role as the owner. New roles always land below every existing custom role.</summary>
+    public async Task<Guid> RoleAsync(string name, object? permissions = null)
+    {
+        using var owner = Client(await OwnerTokenAsync());
+        using var response = await owner.PostAsJsonAsync("/api/v1/roles", new { name, permissions });
+        await ExpectAsync(response, HttpStatusCode.OK);
+
+        return (await response.Content.ReadFromJsonAsync<RoleResponse>(JsonOptions))!.Id;
+    }
+
+    public async Task AssignAsync(Guid memberId, params Guid[] roleIds)
+    {
+        using var owner = Client(await OwnerTokenAsync());
+        using var response = await owner.PutAsJsonAsync($"/api/v1/members/{memberId}/roles", new { role_ids = roleIds });
+        await ExpectAsync(response, HttpStatusCode.OK);
     }
 
     public static async Task ExpectAsync(HttpResponseMessage response, HttpStatusCode status, string? code = null)
@@ -177,6 +239,8 @@ public sealed class TestApplication : IAsyncDisposable
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
     }
+
+    public sealed record TestMember(FakeIssuer Issuer, Guid Subject, Guid Id, string Token);
 
     public sealed class TestClock : TimeProvider
     {

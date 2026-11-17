@@ -38,8 +38,8 @@ dotnet run -- --config /path/to/guild.toml
 
 The development launch profile sets `ASPNETCORE_ENVIRONMENT=Development`.
 Published executables use the normal Production default. HTTP request limits
-belong at the reverse proxy. Guild sign-in and sessions are implemented;
-membership admission and messaging are not yet.
+belong at the reverse proxy. Sign-in, sessions, membership, roles, invites and
+bans are implemented; messaging is not yet.
 
 ## Configuration and database
 
@@ -71,7 +71,7 @@ the guild UUID and event head.
 
 Initial tables:
 
-- `guild_settings`, `members`, `channels`
+- `guild_settings`, `members`, `roles`, `member_roles`, `channels`
 - `guild_sessions`, `admission_challenges`, `invites`, `bans`
 - `messages`, `event_heads`, `guild_events`, `audit_entries`
 
@@ -118,9 +118,10 @@ Members sign in with an admission proof from their ID server:
 3. `POST /api/v1/auth/sessions` with `{"proof":"..."}` returns `201` with a
    bearer `token` (shown only once) and the session's deadlines.
 
-Until membership admission is implemented, only identities already recorded as
-members can sign in, which in practice means the owner set with `ctl owner set`.
-Other valid proofs get `403 membership_required`.
+Identities that are not members join when they sign in, following the guild's
+membership mode: `invite_only` (default) needs an `"invite"` in the same request,
+`open` admits anyone with a valid proof, and `closed` admits nobody new. The owner
+set with `ctl owner set` signs in without an invite.
 
 With `Authorization: Bearer <token>`:
 
@@ -156,6 +157,32 @@ private_networks = []    # CIDRs, e.g. "10.0.0.0/8"
 
 Discovery never follows redirects and refuses issuers that resolve to loopback,
 private, link-local or other internal addresses unless explicitly allowed above.
+
+## Members, roles and moderation
+
+Each role has one boolean column per permission: `manage_guild`, `manage_roles`,
+`manage_invites`, `kick_members` and `ban_members` for now. Members get the union
+of their roles' permissions plus the `everyone` role's. The owner has everything
+and is not affected by roles.
+
+Roles are ordered by `position` (everyone is 0; higher is higher). You can only
+act on members whose highest role is strictly below yours, only edit, move or
+assign roles strictly below your own highest role, and only grant permissions you
+have. Nobody can kick or ban the owner.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET`/`PATCH /api/v1/guild` | Guild name and `membership_mode` (`manage_guild` to change) |
+| `GET /api/v1/members`, `/members/me`, `/members/{id}` | Member list (paged by `after`), yourself with effective permissions |
+| `DELETE /api/v1/members/me` | Leave |
+| `DELETE /api/v1/members/{id}` | Kick |
+| `PUT /api/v1/members/{id}/roles` | Replace a member's roles |
+| `GET`/`POST /api/v1/roles`, `PATCH`/`DELETE /api/v1/roles/{id}` | Manage roles, including `position` |
+| `GET /api/v1/bans`, `PUT`/`DELETE /api/v1/bans/{memberId}` | Ban list, ban, unban |
+| `GET`/`POST /api/v1/invites`, `DELETE /api/v1/invites/{id}` | Manage invites (codes are shown once) |
+
+Moderation and role changes are written to `audit_entries`. Full rules are in
+`addrs/03-guild-service.md`.
 
 ## Tests
 

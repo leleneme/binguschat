@@ -7,17 +7,18 @@
 
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Binguschat.Guild.Controllers;
 
 [ApiController]
 [Route(".well-known/binguschat-guild")]
-public sealed class DiscoveryController(GuildIdentity identity) : ControllerBase
+public sealed class DiscoveryController(GuildIdentity identity, SessionDeadlines deadlines) : ControllerBase
 {
     public const int ProtocolVersion = 1;
 
-    /// <summary>Publishes the guild's canonical origin, permanent ID and protocol version.</summary>
+    /// <summary>Publishes the guild's canonical origin, permanent ID, protocol version and admission settings.</summary>
     [HttpGet]
     [ProducesResponseType<DiscoveryResponse>(StatusCodes.Status200OK)]
     public ActionResult<DiscoveryResponse> Get()
@@ -25,6 +26,7 @@ public sealed class DiscoveryController(GuildIdentity identity) : ControllerBase
         // Built from the persisted identity, never from Host or forwarded headers: a request arriving
         // on an old or alternate domain still names the canonical origin, which is how migration works.
         Response.Headers.CacheControl = "public, max-age=300";
-        return new DiscoveryResponse(identity.Origin, identity.GuildId, ProtocolVersion);
+        return new DiscoveryResponse(identity.Origin, identity.GuildId, ProtocolVersion, identity.MembershipMode,
+            SessionDeadlines.Freshness.Days, deadlines.Grace.Days);
     }
 }

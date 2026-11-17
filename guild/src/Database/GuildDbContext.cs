@@ -13,6 +13,8 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
 {
     public DbSet<GuildSettings> GuildSettings => Set<GuildSettings>();
     public DbSet<Member> Members => Set<Member>();
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<MemberRole> MemberRoles => Set<MemberRole>();
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<GuildSession> GuildSessions => Set<GuildSession>();
     public DbSet<AdmissionChallenge> AdmissionChallenges => Set<AdmissionChallenge>();
@@ -43,6 +45,19 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         members.Property(item => item.Bio).HasMaxLength(300);
         members.Property(item => item.Avatar).HasMaxLength(2048);
         members.Property(item => item.Version).IsConcurrencyToken();
+
+        guild.Property(item => item.MembershipMode).HasMaxLength(16);
+
+        var roles = model.Entity<Role>();
+        roles.Property(item => item.Name).HasMaxLength(100);
+        // Positions are unique; reordering renumbers in two phases to avoid transient collisions.
+        roles.HasIndex(item => item.Position).IsUnique();
+
+        var memberRoles = model.Entity<MemberRole>();
+        memberRoles.HasKey(item => new { item.MemberId, item.RoleId });
+        memberRoles.HasIndex(item => item.RoleId);
+        memberRoles.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
+        memberRoles.HasOne<Role>().WithMany().HasForeignKey(item => item.RoleId).OnDelete(DeleteBehavior.Cascade);
 
         var channels = model.Entity<Channel>();
         channels.Property(item => item.Name).HasMaxLength(100);

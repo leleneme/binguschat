@@ -13,6 +13,7 @@ public sealed class GuildSettings
     public string Origin { get; set; } = "";
     public string Name { get; set; } = "";
     public Guid? OwnerMemberId { get; set; }
+    public string MembershipMode { get; set; } = "invite_only";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid Version { get; set; } = Guid.NewGuid();

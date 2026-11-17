@@ -7,15 +7,27 @@
 
 namespace Binguschat.Guild.Services.Core;
 
-/// <summary>The guild's persisted identity, loaded once at startup before HTTP serving begins.</summary>
+/// <summary>
+/// The guild's persisted identity and public admission policy, loaded at startup before HTTP serving begins.
+/// A single instance serves the guild, so updates after commit keep it current.
+/// </summary>
 public sealed class GuildIdentity
 {
+    private volatile string membershipMode = "invite_only";
+
     public string Origin { get; private set; } = "";
     public Guid GuildId { get; private set; }
 
-    internal void Initialize(string origin, Guid guildId)
+    public string MembershipMode
+    {
+        get => membershipMode;
+        set => membershipMode = value;
+    }
+
+    internal void Initialize(string origin, Guid guildId, string membershipMode)
     {
         Origin = origin;
         GuildId = guildId;
+        MembershipMode = membershipMode;
     }
 }

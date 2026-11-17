@@ -7,4 +7,10 @@
 
 namespace Binguschat.Guild.Models.Responses;
 
-public sealed record DiscoveryResponse(string Origin, Guid GuildId, int ProtocolVersion);
+public sealed record DiscoveryResponse(
+    string Origin,
+    Guid GuildId,
+    int ProtocolVersion,
+    string Membership,
+    int IdentityFreshnessDays,
+    int IdentityGraceDays);

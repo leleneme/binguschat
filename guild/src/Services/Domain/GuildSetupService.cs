@@ -25,6 +25,9 @@ public sealed class GuildSetupService(GuildDbContext db, AppConfig config, Guild
             guild = new GuildSettings { Origin = config.Origin, Name = config.Guild.Name };
             db.GuildSettings.Add(guild);
             db.EventHeads.Add(new EventHead());
+
+            // The everyone role shares the guild's ID, sits at position 0 and starts with no permissions.
+            db.Roles.Add(new Role { Id = guild.GuildId, Name = "everyone", Position = 0 });
             await db.SaveChangesAsync(cancellationToken);
         }
         else if (guild.Origin != config.Origin)
@@ -34,6 +37,6 @@ public sealed class GuildSetupService(GuildDbContext db, AppConfig config, Guild
 
         await transaction.CommitAsync(cancellationToken);
 
-        identity.Initialize(guild.Origin, guild.GuildId);
+        identity.Initialize(guild.Origin, guild.GuildId, guild.MembershipMode);
     }
 }

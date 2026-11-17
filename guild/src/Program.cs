@@ -110,6 +110,12 @@ public static class Program
         builder.Services.AddSingleton<SessionDeadlines>();
         builder.Services.AddScoped<ChallengeService>();
         builder.Services.AddScoped<GuildSessionService>();
+        builder.Services.AddScoped<GuildAdministration>();
+        builder.Services.AddScoped<GuildService>();
+        builder.Services.AddScoped<MemberService>();
+        builder.Services.AddScoped<RoleService>();
+        builder.Services.AddScoped<BanService>();
+        builder.Services.AddScoped<InviteService>();
 
         builder.Services.AddAuthentication(GuildSessionHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, GuildSessionHandler>(GuildSessionHandler.SchemeName, _ => { });
@@ -117,6 +123,13 @@ public static class Program
 
         builder.Services.AddScoped(typeof(ValidationFilter<>));
         builder.Services.AddSingleton<IValidator<ProofRequest>, ProofRequestValidator>();
+        builder.Services.AddSingleton<IValidator<CreateSessionRequest>, CreateSessionRequestValidator>();
+        builder.Services.AddSingleton<IValidator<UpdateGuildRequest>, UpdateGuildRequestValidator>();
+        builder.Services.AddSingleton<IValidator<CreateRoleRequest>, CreateRoleRequestValidator>();
+        builder.Services.AddSingleton<IValidator<UpdateRoleRequest>, UpdateRoleRequestValidator>();
+        builder.Services.AddSingleton<IValidator<SetMemberRolesRequest>, SetMemberRolesRequestValidator>();
+        builder.Services.AddSingleton<IValidator<BanRequest>, BanRequestValidator>();
+        builder.Services.AddSingleton<IValidator<CreateInviteRequest>, CreateInviteRequestValidator>();
 
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(false)))
