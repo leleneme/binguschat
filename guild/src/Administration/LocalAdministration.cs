@@ -38,9 +38,11 @@ public sealed class LocalAdministration : IAsyncDisposable
 
         var directory = config.Administration.Directory;
         PrepareDirectory(directory);
+
         // Never unlink the lock file: that could let two processes lock different inodes.
         var ownership = new FileStream(Path.Combine(directory, "server.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var control = new LocalAdministration(directory, ownership);
+
         try
         {
             var token = Secrets.Generate();
@@ -48,6 +50,7 @@ public sealed class LocalAdministration : IAsyncDisposable
             if (unix)
             {
                 File.Delete(Path.Combine(directory, "control.sock"));
+
                 try
                 {
                     control.app = await StartHostAsync(config, token, true);
@@ -71,6 +74,7 @@ public sealed class LocalAdministration : IAsyncDisposable
 
             WritePrivate(Path.Combine(directory, "token"), token);
             WritePrivate(Path.Combine(directory, "endpoint"), unix ? "unix" : $"tcp:{config.Administration.FallbackPort}");
+
             Log.Information("Local administration ready using {Transport}", unix ? "Unix socket" : "loopback TCP");
             return control;
         }
@@ -84,6 +88,7 @@ public sealed class LocalAdministration : IAsyncDisposable
     private static async Task<WebApplication> StartHostAsync(AppConfig config, string token, bool unix)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [] });
+
         // Admin endpoints are code-defined only; environment/appsettings must not add listeners.
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection();
@@ -94,6 +99,7 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddScoped<OwnerService>();
         builder.Services.AddScoped(typeof(ValidationFilter<>));
         builder.Services.AddSingleton<IValidator<SetOwnerRequest>, SetOwnerRequestValidator>();
+
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(true)))
             .AddJsonOptions(options => Program.ConfigureJson(options.JsonSerializerOptions))
@@ -103,9 +109,11 @@ public sealed class LocalAdministration : IAsyncDisposable
                 options.InvalidModelStateResponseFactory = _ => new BadRequestObjectResult(
                     ApiResults.ErrorBody(new ApiFailure(400, "invalid_json", "Body must match the request format")));
             });
+
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Limits.MaxRequestBodySize = 4096;
+
             if (unix)
             {
                 options.ListenUnixSocket(Path.Combine(config.Administration.Directory, "control.sock"));
@@ -120,14 +128,17 @@ public sealed class LocalAdministration : IAsyncDisposable
         var tokenHash = Secrets.Hash(token);
         var origin = unix ? "http://localhost" : $"http://localhost:{config.Administration.FallbackPort}";
         app.UseApiResponses();
+
         app.Use(async (context, next) =>
         {
             var host = context.Request.Host;
             bool local = unix || context.Connection.RemoteIpAddress is { } address && IPAddress.IsLoopback(address);
             bool validHost = host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) &&
                 host.Port == (unix ? null : config.Administration.FallbackPort);
+
             var suppliedOrigin = context.Request.Headers.Origin;
             var credential = context.Request.Headers["X-Guild-Control"];
+
             if (!local || !validHost ||
                 (suppliedOrigin.Count != 0 && (suppliedOrigin.Count != 1 || suppliedOrigin[0] != origin)) ||
                 credential.Count != 1 || credential[0] is not { Length: 43 } secret || !Secrets.Matches(secret, tokenHash))
@@ -139,6 +150,7 @@ public sealed class LocalAdministration : IAsyncDisposable
             await next(context);
         });
         app.MapControllers();
+
         try
         {
             await app.StartAsync();
@@ -176,6 +188,7 @@ public sealed class LocalAdministration : IAsyncDisposable
     private static void WritePrivate(string path, string value)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N");
+
         try
         {
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };

@@ -21,6 +21,7 @@ public static class ApiMiddleware
                 context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
                 return Task.CompletedTask;
             });
+
             await next(context);
         });
 
@@ -35,6 +36,7 @@ public static class ApiMiddleware
                 await ApiResults.WriteFailureAsync(context, failure);
             }
         });
+
         app.UseStatusCodePages(context => ApiResults.WriteFailureAsync(context.HttpContext,
             FailureForStatus(context.HttpContext.Response.StatusCode)));
     }

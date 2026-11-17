@@ -25,6 +25,7 @@ public sealed class AdminController(GuildDbContext db, OwnerService owners) : Co
         var owner = await db.Members.Where(member => member.Id == guild.OwnerMemberId)
             .Select(member => new OwnerResponse(member.Id, member.Issuer, member.Subject))
             .SingleOrDefaultAsync(cancellationToken);
+
         return new AdminStatusResponse(guild.GuildId, guild.Origin, guild.Name, owner);
     }
 

@@ -26,6 +26,7 @@ public static class ControlClient
         HttpMethod method;
         string route;
         object? body = null;
+
         switch (args)
         {
             case ["status"]:
@@ -84,6 +85,7 @@ public static class ControlClient
                     }
                 }
             };
+
             using var client = new HttpClient(handler)
             {
                 BaseAddress = new Uri(unix ? "http://localhost" : $"http://localhost:{options.FallbackPort}"),

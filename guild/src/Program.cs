@@ -33,6 +33,7 @@ public static class Program
             .WriteTo.Console(standardErrorFromLevel: LogEventLevel.Verbose,
                 outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext} {Message:lj}{NewLine}")
             .CreateLogger();
+
         try
         {
             return args is ["ctl", .. var commands] ? await ControlClient.RunAsync(commands) : await RunAsync(args);
@@ -71,6 +72,7 @@ public static class Program
         var sourceRoot = Path.GetFullPath("../../..", AppContext.BaseDirectory);
         var contentRoot = File.Exists(Path.Combine(sourceRoot, "Binguschat.Guild.csproj")) ? sourceRoot : AppContext.BaseDirectory;
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot });
+
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection();
         builder.Logging.ClearProviders();
@@ -78,6 +80,7 @@ public static class Program
         builder.Services.AddSingleton(config);
         builder.Services.AddDbContext<GuildDbContext>(options => DatabaseConfiguration.Configure(options, config.Database));
         builder.Services.AddScoped<GuildSetupService>();
+
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(false)))
             .AddJsonOptions(options => ConfigureJson(options.JsonSerializerOptions))
@@ -87,8 +90,10 @@ public static class Program
                 options.InvalidModelStateResponseFactory = _ => new BadRequestObjectResult(
                     ApiResults.ErrorBody(new ApiFailure(400, "invalid_json", "Body must match the request format")));
             });
+
         builder.Services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
+
         var host = config.Http.Host.Contains(':') && !config.Http.Host.StartsWith('[') ? $"[{config.Http.Host}]" : config.Http.Host;
         builder.WebHost.UseUrls($"http://{host}:{config.Http.Port}");
 
@@ -104,6 +109,7 @@ public static class Program
         }
 
         await using var control = await LocalAdministration.StartAsync(config);
+
         Log.Information("Guild initialized; authentication and messaging are not implemented yet");
         await app.RunAsync();
         return 0;

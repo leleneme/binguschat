@@ -23,6 +23,7 @@ public sealed class HealthController(GuildDbContext db) : ControllerBase
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(2));
+
         try
         {
             var initialized = await db.GuildSettings.AnyAsync(guild => guild.Id == 1, timeout.Token);

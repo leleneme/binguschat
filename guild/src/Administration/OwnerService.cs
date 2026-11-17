@@ -21,9 +21,11 @@ public sealed class OwnerService(GuildDbContext db, ILogger<OwnerService> logger
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
             // All ownership changes lock this singleton before inspecting or changing its owner.
             await db.GuildSettings.Where(guild => guild.Id == 1).ExecuteUpdateAsync(
                 setters => setters.SetProperty(guild => guild.Version, Guid.NewGuid()), cancellationToken);
+
             var guild = await db.GuildSettings.SingleAsync(cancellationToken);
             var member = await db.Members.SingleOrDefaultAsync(
                 item => item.Issuer == request.Issuer && item.Subject == request.Subject, cancellationToken);
@@ -32,10 +34,12 @@ public sealed class OwnerService(GuildDbContext db, ILogger<OwnerService> logger
             {
                 return null;
             }
+
             if (guild.OwnerMemberId is not null && !request.Replace)
             {
                 return new(409, "owner_already_configured", "An owner already exists; use --replace to transfer ownership");
             }
+
             if (member is not null && (member.State == "left" || await db.Bans.AnyAsync(ban => ban.MemberId == member.Id, cancellationToken)))
             {
                 return new(409, "owner_ineligible", "The selected member has left or is banned");
@@ -50,10 +54,12 @@ public sealed class OwnerService(GuildDbContext db, ILogger<OwnerService> logger
 
             db.AuditEntries.Add(new AuditEntry { Action = "owner.set", TargetMemberId = member.Id });
             await db.SaveChangesAsync(cancellationToken);
+
             await db.GuildSettings.Where(item => item.Id == 1).ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.OwnerMemberId, member.Id)
                 .SetProperty(item => item.UpdatedAt, DateTimeOffset.UtcNow), cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+
             logger.LogInformation("Local operator set guild owner to member {MemberId}", member.Id);
             return null;
         }

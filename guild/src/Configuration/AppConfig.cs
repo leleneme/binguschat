@@ -51,19 +51,24 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
     public ConfigValidator()
     {
         RuleFor(config => config).Custom(ValidateKnownSettings);
+
         RuleFor(config => config.Origin).Must(InputRules.IsCanonicalOrigin)
             .WithMessage("must be a canonical HTTPS origin without a trailing slash or explicit port 443");
+
         RuleFor(config => config.Guild.Name).NotEmpty()
             .Must(name => name is not null && InputRules.ValidUnicode(name) && InputRules.Length(name) <= 100)
             .WithMessage("must contain at most 100 Unicode characters");
+
         RuleFor(config => config.Http.Host).NotEmpty()
             .Must(host => host is not null && Uri.CheckHostName(host.Trim('[', ']')) != UriHostNameType.Unknown)
             .WithMessage("must be a listener hostname or IP address");
         RuleFor(config => config.Http.Port).InclusiveBetween(1, 65535);
+
         RuleFor(config => config.Database.ConnectionString).Must(ValidConnectionString)
             .WithMessage("must be a valid PostgreSQL connection string");
         RuleFor(config => config.Database.MaxPoolSize).InclusiveBetween(1, 100);
         RuleFor(config => config.Database.ConnectionTimeoutMs).InclusiveBetween(250, 60000);
+
         RuleFor(config => config.Administration).SetValidator(new AdministrationOptionsValidator());
     }
 

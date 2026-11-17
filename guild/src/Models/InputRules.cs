@@ -57,5 +57,4 @@ public static class InputRules
     }
 
     public static int Length(string value) => value.EnumerateRunes().Count();
-
 }
