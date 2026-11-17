@@ -31,7 +31,7 @@ public sealed class EmailVerificationService(IdDbContext db, PasswordHasher pass
     public async Task<PreparedVerification?> PrepareAsync()
     {
         var code = RandomNumberGenerator.GetInt32(100_000_000).ToString("D8", CultureInfo.InvariantCulture);
-        var hash = await passwords.HashAsync(code);
+        var hash = await passwords.HashAsync(code, HashPriority.Low);
 
         return hash is null ? null : new PreparedVerification(code, hash);
     }
@@ -139,7 +139,7 @@ public sealed class EmailVerificationService(IdDbContext db, PasswordHasher pass
     {
         var address = request.Email!.ToLowerInvariant();
         var candidate = await FindCandidateAsync(address, cancellationToken);
-        var matches = await passwords.VerifyAsync(request.Code!, candidate?.CodeHash);
+        var matches = await passwords.VerifyAsync(request.Code!, candidate?.CodeHash, HashPriority.Low);
 
         if (matches is null)
         {

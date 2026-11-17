@@ -13,6 +13,7 @@ namespace Binguschat.Id.Services.Core;
 
 public sealed class EmailService(AppConfig config, ILogger<EmailService> logger) : IEmailService, IDisposable
 {
+    private static readonly TimeSpan QueueTimeout = TimeSpan.FromSeconds(5);
     private readonly SemaphoreSlim slots = new(config.Smtp.MaxConcurrentSends);
 
     private readonly string verificationSubject =
@@ -73,7 +74,21 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
     {
         var smtp = config.Smtp;
 
-        if (!EmailAddresses.IsValid(address) || !slots.Wait(0))
+        if (!EmailAddresses.IsValid(address))
+        {
+            return false;
+        }
+
+        // Inline and background sends share these slots, so wait briefly instead of dropping mail.
+        try
+        {
+            if (!await slots.WaitAsync(QueueTimeout, cancellationToken))
+            {
+                logger.LogWarning("SMTP submission skipped: all send slots busy");
+                return false;
+            }
+        }
+        catch (OperationCanceledException)
         {
             return false;
         }

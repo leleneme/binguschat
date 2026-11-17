@@ -37,7 +37,7 @@ public sealed class RegistrationService(
             return Outcome<RegistrationResponse>.Fail(ServiceError.InvalidInvite);
         }
 
-        var passwordHash = await passwords.HashAsync(request.Password!);
+        var passwordHash = await passwords.HashAsync(request.Password!, HashPriority.Low);
 
         if (passwordHash is null)
         {

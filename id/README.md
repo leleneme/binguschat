@@ -228,7 +228,10 @@ part; dots and plus tags are preserved. Only single ASCII mailboxes are supporte
 
 Passwords are preserved exactly and require valid Unicode and 8–1024 code points.
 Argon2id uses 64 MiB, three iterations, parallelism one,
-random salts and a shared maximum of two concurrent hash operations.
+random salts and a shared maximum of four concurrent hash operations. Low-priority
+work (registration, verification-code preparation and confirmation) may use at most
+two of them, so login and authenticated password checks always keep two. Requests
+wait up to four seconds for a slot before returning `503 service_busy`.
 
 Every account receives a random 256-bit recovery code shown once; only its
 SHA-256 hash is stored. Save it securely. Registration does not issue a session.
@@ -285,8 +288,10 @@ NetVips/libvips applies EXIF orientation, converts to sRGB, and resizes to exact
 500×500 with nearest-neighbour sampling. Output is lossless WebP, preserving the
 resized pixels without lossy compression artifacts. Metadata is stripped.
 The native runtime is bundled through `NetVips.Native`; no image-processing CLI
-is invoked. Two image operations may run at once; excess work returns
-`503 service_busy` rather than building an unbounded queue.
+is invoked. Up to eight uploads may be received at once and two image operations
+may run at once. Uploads are fully received before waiting for an image slot, so
+slow clients cannot hold one. Each stage waits up to four seconds for capacity,
+then returns `503 service_busy`.
 
 Success returns `200` with `avatar` (an absolute public URL) and `profile_version`.
 The normalized bytes determine the SHA-256 storage ID. The internal reference
@@ -342,8 +347,8 @@ Limits are stored in PostgreSQL. A replacement invalidates the old code and rese
 its guessing counter. Confirmation of existing codes works during SMTP outages.
 
 Resend hashes a code before acceptance, then performs lookup/submission in bounded
-background work with fresh DI scopes. At most four requests are queued/running
-combined. Overload returns `503`; SMTP must be configured. Accepted work is best
+background work with fresh DI scopes. Four workers process at most 100 queued and
+running requests combined. Overload returns `503`; SMTP must be configured. Accepted work is best
 effort across process shutdown/failure, with a five-second host shutdown budget.
 There is no durable delivery queue or automatic retry; pending state allows a
 later resend. Expired records are bounded to one per pending account.
@@ -367,7 +372,8 @@ or `"tls"` (implicit TLS, default port 465), with both username/password when
 needed. Certificate/hostname validation uses system defaults. Plain SMTP is
 restricted to unauthenticated loopback. Connection timeout defaults to five
 seconds, read/write socket timeout to ten; a total submission budget also applies.
-`max_concurrent_sends` defaults to four. SMTP settings are always validated at
+`max_concurrent_sends` defaults to four; a send waits up to five seconds for a
+free slot before it is reported as failed. SMTP settings are always validated at
 startup, but startup does not connect to the relay. An SMTP outage does not stop
 the server, password login, or verification of an existing code.
 

@@ -10,11 +10,27 @@ using Konscious.Security.Cryptography;
 
 namespace Binguschat.Id.Services.Core;
 
+public enum HashPriority
+{
+    // Credential checks for existing accounts, such as login and authenticated confirmations.
+    High,
+
+    // Cheap-to-trigger unauthenticated work, such as registration and verification codes.
+    Low
+}
+
 public sealed class PasswordHasher : IDisposable
 {
     private const string Prefix = "$argon2id$v=19$m=65536,t=3,p=1$";
 
-    private readonly SemaphoreSlim slots = new(2);
+    private const int Slots = 4;
+    private const int LowPrioritySlots = 2;
+    private static readonly TimeSpan QueueTimeout = TimeSpan.FromSeconds(4);
+
+    // Every operation takes a shared slot; low priority must first take one of its own limited slots,
+    // so low-priority floods can never occupy more than LowPrioritySlots and starve high priority.
+    private readonly SemaphoreSlim slots = new(Slots);
+    private readonly SemaphoreSlim lowPrioritySlots = new(LowPrioritySlots);
     private readonly string dummyHash;
 
     public PasswordHasher()
@@ -22,9 +38,9 @@ public sealed class PasswordHasher : IDisposable
         dummyHash = HashCoreAsync(Secrets.Generate()).GetAwaiter().GetResult();
     }
 
-    public async Task<string?> HashAsync(string value)
+    public async Task<string?> HashAsync(string value, HashPriority priority = HashPriority.High)
     {
-        if (!slots.Wait(0))
+        if (!await AcquireAsync(priority))
         {
             return null;
         }
@@ -35,14 +51,14 @@ public sealed class PasswordHasher : IDisposable
         }
         finally
         {
-            slots.Release();
+            Release(priority);
         }
     }
 
     // Null means capacity exhaustion; a missing hash does dummy verification and returns false.
-    public async Task<bool?> VerifyAsync(string value, string? encoded)
+    public async Task<bool?> VerifyAsync(string value, string? encoded, HashPriority priority = HashPriority.High)
     {
-        if (!slots.Wait(0))
+        if (!await AcquireAsync(priority))
         {
             return null;
         }
@@ -78,7 +94,42 @@ public sealed class PasswordHasher : IDisposable
         }
         finally
         {
-            slots.Release();
+            Release(priority);
+        }
+    }
+
+    // Waits up to QueueTimeout in total; false means capacity stayed exhausted.
+    private async Task<bool> AcquireAsync(HashPriority priority)
+    {
+        var deadline = DateTimeOffset.UtcNow + QueueTimeout;
+
+        if (priority == HashPriority.Low && !await lowPrioritySlots.WaitAsync(QueueTimeout))
+        {
+            return false;
+        }
+
+        var remaining = deadline - DateTimeOffset.UtcNow;
+
+        if (await slots.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero))
+        {
+            return true;
+        }
+
+        if (priority == HashPriority.Low)
+        {
+            lowPrioritySlots.Release();
+        }
+
+        return false;
+    }
+
+    private void Release(HashPriority priority)
+    {
+        slots.Release();
+
+        if (priority == HashPriority.Low)
+        {
+            lowPrioritySlots.Release();
         }
     }
 
@@ -122,5 +173,9 @@ public sealed class PasswordHasher : IDisposable
         return Convert.FromBase64String(value.PadRight(paddedLength, '='));
     }
 
-    public void Dispose() => slots.Dispose();
+    public void Dispose()
+    {
+        slots.Dispose();
+        lowPrioritySlots.Dispose();
+    }
 }

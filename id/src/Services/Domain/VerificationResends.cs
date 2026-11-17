@@ -13,7 +13,9 @@ public sealed class VerificationResends(
     ILogger<VerificationResends> logger) : BackgroundService
 {
     // Limit queued and running resends together, regardless of account existence.
-    private const int Capacity = 4;
+    // Queued items are small, so the queue is much larger than the worker pool.
+    private const int Capacity = 100;
+    private const int Workers = 4;
 
     private readonly SemaphoreSlim slots = new(Capacity);
     private readonly Channel<(string Address, PreparedVerification Prepared)> work =
@@ -37,7 +39,7 @@ public sealed class VerificationResends(
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var workers = Enumerable.Range(0, Capacity)
+        var workers = Enumerable.Range(0, Workers)
             .Select(_ => ConsumeAsync(stoppingToken));
 
         return Task.WhenAll(workers);

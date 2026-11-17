@@ -15,7 +15,13 @@ public sealed class AvatarImageProcessor : IDisposable
     public const int MaxUploadBytes = 5 * 1024 * 1024;
     public const int Size = 500;
     private const long MaxPixels = 16_000_000;
-    private readonly SemaphoreSlim slots = new(2);
+    private const int BufferSlots = 8;
+    private const int ProcessingSlots = 2;
+    private static readonly TimeSpan QueueTimeout = TimeSpan.FromSeconds(4);
+    // Uploads are buffered before taking a processing slot so slow clients cannot hold one.
+    // Buffering has its own larger limit to bound the memory held by in-flight uploads.
+    private readonly SemaphoreSlim bufferSlots = new(BufferSlots);
+    private readonly SemaphoreSlim processingSlots = new(ProcessingSlots);
 
     public AvatarImageProcessor()
     {
@@ -28,7 +34,7 @@ public sealed class AvatarImageProcessor : IDisposable
         string contentType,
         CancellationToken cancellationToken)
     {
-        if (!slots.Wait(0))
+        if (!await bufferSlots.WaitAsync(QueueTimeout, cancellationToken))
         {
             return Outcome<byte[]>.Fail(ServiceError.Busy);
         }
@@ -49,12 +55,24 @@ public sealed class AvatarImageProcessor : IDisposable
                 buffer.Write(chunk, 0, count);
             }
 
-            var encoded = buffer.ToArray();
-            return await Task.Run(() => Transform(encoded, contentType, cancellationToken), cancellationToken);
+            if (!await processingSlots.WaitAsync(QueueTimeout, cancellationToken))
+            {
+                return Outcome<byte[]>.Fail(ServiceError.Busy);
+            }
+
+            try
+            {
+                var encoded = buffer.ToArray();
+                return await Task.Run(() => Transform(encoded, contentType, cancellationToken), cancellationToken);
+            }
+            finally
+            {
+                processingSlots.Release();
+            }
         }
         finally
         {
-            slots.Release();
+            bufferSlots.Release();
         }
     }
 
@@ -173,5 +191,9 @@ public sealed class AvatarImageProcessor : IDisposable
         return false;
     }
 
-    public void Dispose() => slots.Dispose();
+    public void Dispose()
+    {
+        bufferSlots.Dispose();
+        processingSlots.Dispose();
+    }
 }

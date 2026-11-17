@@ -119,6 +119,10 @@ character classes.
 Return a generic `401 invalid_credentials` for unknown accounts and bad
 passwords. Perform a dummy password verification for unknown accounts. Check
 suspension only after verifying the password. Bound concurrent password hashing.
+The implementation allows four concurrent Argon2id operations. Unauthenticated,
+cheap-to-trigger work (registration and verification codes) is low priority and
+limited to two, reserving capacity for login and password checks on existing
+accounts. Requests wait up to four seconds for capacity, then return `503 service_busy`.
 Do not use permanent account lockout that outsiders can trigger.
 
 Login returns `200`. HTTP request rate limiting is handled by the reverse proxy,
@@ -527,8 +531,8 @@ background work after acceptance; code preparation is independent of account
 existence. An exhausted worker/hash budget returns `503 service_busy`.
 Confirmation of existing codes continues during SMTP outages.
 
-Initial resend work uses a hosted background service with at most four queued
-and running requests combined, fresh DI scopes, and a five-second shutdown budget. It is best effort across process failure;
+Initial resend work uses a hosted background service with four workers, at most
+100 queued and running requests combined, fresh DI scopes, and a five-second shutdown budget. It is best effort across process failure;
 the generic accepted response does not guarantee delivery. Preserve pending
 state and allow another resend after its cooldown. Each eligible submission makes
 one SMTP delivery attempt. Do not retry delivery or automatically resubmit failed
@@ -542,7 +546,8 @@ a real relay.
 Unencrypted, unauthenticated loopback SMTP is available for local development.
 Send plain-text verification messages containing the issuer, code, and expiry;
 never log message bodies, codes, recipient addresses, or SMTP credentials. Bound
-concurrent submissions and connection/read/write waits. Commit account changes
+concurrent submissions and connection/read/write waits; a submission waits up to
+five seconds for a free slot rather than failing immediately. Commit account changes
 before submission, keep failed submissions resendable, and do not hold database
 transactions open while contacting SMTP. Relay acceptance does not guarantee
 inbox delivery.
@@ -660,6 +665,9 @@ Avatar uploads use raw PNG, JPEG or WebP bodies with matching content types, a
 5 MiB encoded limit and a 16-megapixel decoded limit. Reject malformed, animated
 or non-square input; clients perform cropping. Use NetVips/libvips with explicit
 format loaders, bounded processing concurrency, and no retained operation cache.
+Receive the upload before taking a processing slot so slow clients cannot hold
+one; bound concurrent uploads separately, and wait up to four seconds for each
+before returning `503 service_busy`.
 Apply EXIF orientation, convert to sRGB, resize to 500×500 with nearest-neighbour
 sampling, and encode lossless WebP without metadata. Publish files addressed by
 the SHA-256 hash of the normalized bytes under the issuer's origin. Serve only
@@ -691,7 +699,7 @@ Invalid recovery credentials return `400 invalid_recovery_credential`.
 `account_tokens` currently stores one outstanding password-reset token per user,
 with its hash, security generation, and one-hour expiry. Requests replace the
 previous token. Reset requests use the same generic `202` for all eligibility
-outcomes and bounded background work (four queued/running requests total), with
+outcomes and bounded background work (four workers, 100 queued/running requests total), with
 one SMTP attempt and no automatic retries. HTTP abuse limits remain the reverse
 proxy's responsibility. Email changes use separate single-use credentials in `email_changes`. Password
 changes, recovery and logout-all invalidate these credentials.
