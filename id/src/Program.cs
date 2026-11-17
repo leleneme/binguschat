@@ -150,6 +150,18 @@ public static class Program
         customize?.Invoke(builder);
         var app = builder.Build();
 
+        if (!app.Environment.IsDevelopment())
+        {
+            // Kestrel only listens on plain HTTP and the issuer must be HTTPS, so production traffic always
+            // arrives through a TLS-terminating proxy. Take the scheme from the configured issuer rather than
+            // trusting X-Forwarded-Proto, so secure cookies and antiforgery work without a proxy allowlist.
+            app.Use((context, next) =>
+            {
+                context.Request.Scheme = Uri.UriSchemeHttps;
+                return next(context);
+            });
+        }
+
         app.UseApiResponses();
         if (config.Web.Enabled)
         {

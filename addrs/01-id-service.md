@@ -125,7 +125,10 @@ limited to two, reserving capacity for login and password checks on existing
 accounts. Requests wait up to four seconds for capacity, then return `503 service_busy`.
 Do not use permanent account lockout that outsiders can trigger.
 
-Login returns `200`. HTTP request rate limiting is handled by the reverse proxy,
+Login returns `200`. The service listens on plain HTTP behind a TLS-terminating
+reverse proxy. Outside Development it treats every request as HTTPS based on the
+HTTPS issuer, and ignores `X-Forwarded-*` headers rather than trusting the proxy.
+HTTP request rate limiting is handled by the reverse proxy,
 not by the ID service. Operators configure proxy limits for authentication and
 registration endpoints and restrict direct access to the service in deployments.
 

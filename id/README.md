@@ -947,10 +947,12 @@ The local admin host does not map browser pages or static assets. Disabling
 `web.enabled` removes page/static routes, leaving native APIs and `ctl` intact.
 
 The launch profile is a local tooling setting; running the published executable
-or using `--no-launch-profile` retains the normal Production default. Production
-browser forms require HTTPS (including correct trusted-proxy scheme handling
-when TLS terminates upstream). Running production-mode forms directly over HTTP
-causes ASP.NET antiforgery to reject token generation.
+or using `--no-launch-profile` retains the normal Production default. Kestrel
+only listens on plain HTTP and the issuer must be HTTPS, so outside Development
+the server treats every request as HTTPS, as if it came through a TLS-terminating
+reverse proxy. `X-Forwarded-*` headers are ignored, so no trusted-proxy list is
+needed. Cookies are always `Secure`, so browsers that reach the listener
+directly over plain HTTP cannot sign in.
 
 ## Integration tests
 
