@@ -38,6 +38,7 @@ else
                     <input asp-for="Input.Invite" type="text" autocomplete="off" required>
                 </div>
             }
+            <p><a asp-page="/Privacy">@UiMessages.Get("privacy.title")</a></p>
             <partial name="_FormErrors" />
             <button type="submit">@UiMessages.Get("register.submit")</button>
         </fieldset>

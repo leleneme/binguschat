@@ -1,6 +1,9 @@
+@using System.Reflection
+@inject Binguschat.Id.Configuration.AppConfig Config
 @{
     var currentPage = ViewContext.RouteData.Values["page"]?.ToString();
     var signedIn = User.Identity?.IsAuthenticated == true;
+    var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 }
 <!doctype html>
 <html lang="@CultureInfo.CurrentUICulture.Name" dir="@(CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? "rtl" : "ltr")">
@@ -45,7 +48,14 @@
         @RenderBody()
     </main>
     <footer>
-        <p>@UiMessages.Format("app.footer", "0.1")</p>
+        <p>@UiMessages.Format("app.footer", version)</p>
+        <p>
+            <a asp-page="/Privacy">@UiMessages.Get("privacy.title")</a> · <a href="https://github.com/leleneme/binguschat">@UiMessages.Get("footer.source")</a>
+            @if (!string.IsNullOrWhiteSpace(Config.Privacy.ContactEmail))
+            {
+                <span> · <a href="mailto:@Uri.EscapeDataString(Config.Privacy.ContactEmail)">@UiMessages.Get("privacy.contact")</a></span>
+            }
+        </p>
         <form method="post" asp-page="/Language">
             <input type="hidden" name="returnUrl" value="@Context.Request.PathBase@Context.Request.Path@Context.Request.QueryString">
             <label for="language">@UiMessages.Get("language.label")</label>

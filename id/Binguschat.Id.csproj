@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Binguschat.Id</RootNamespace>
     <AssemblyName>Binguschat.Id</AssemblyName>
+    <Version>0.1-alpha</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <NoWarn>$(NoWarn);IDE0130</NoWarn>
   </PropertyGroup>
   <PropertyGroup>

@@ -873,6 +873,25 @@ enabled = true
 key_directory = "../data/web-keys"
 ```
 
+The public `/privacy` page combines the built-in data-handling explanation with
+the `[privacy]` section in `config/sample-id.toml`. Before opening a public server,
+fill in `operator_name`, `contact_email`, `legal_basis`, `service_providers`,
+`log_retention`, `backup_retention`, and `international_transfers`. Describe the
+actual purposes and legal grounds, provider roles, processing locations and
+transfer safeguards, and log/backup retention periods or criteria. Use
+`additional_information` for any applicable DPO/representative contacts, legal
+obligations, automated decision-making, or other instance-specific processing.
+Optional `operator_url` and `policy_url` add HTTPS links. The contact email also
+appears in the footer. These are public values; do not put credentials here.
+
+All operator text is rendered as escaped plain text, without Markdown or HTML,
+and appears as written in both UI languages. The built-in explanation is
+translated into English and Brazilian Portuguese and reflects whether retention
+cleanup is enabled and its configured abandoned-account age. Missing operator
+information is marked on the page; existing configurations still start. Populating
+the fields only removes the missing-information notice, and does not verify legal
+compliance. Operators must keep the notice consistent with their deployment.
+
 Use HTTPS in deployment. The development launch profile sets
 `ASPNETCORE_ENVIRONMENT=Development` for `dotnet run` and `dotnet watch`.
 For local HTTP prototyping:

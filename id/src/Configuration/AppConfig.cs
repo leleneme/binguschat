@@ -25,6 +25,7 @@ public sealed class AppConfig : ConfigSection
     public SigningOptions Signing { get; set; } = new();
     public RegistrationOptions Registration { get; set; } = new();
     public WebOptions Web { get; set; } = new();
+    public PrivacyOptions Privacy { get; set; } = new();
     public AdministrationOptions Administration { get; set; } = new();
     public RetentionOptions Retention { get; set; } = new();
 
@@ -97,6 +98,9 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
         RuleFor(config => config.Web)
             .SetValidator(new WebOptionsValidator());
 
+        RuleFor(config => config.Privacy)
+            .SetValidator(new PrivacyOptionsValidator());
+
         RuleFor(config => config.Administration)
             .SetValidator(new AdministrationOptionsValidator());
 
@@ -125,6 +129,7 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             ("retention.", config.Retention),
             ("administration.", config.Administration),
             ("web.", config.Web),
+            ("privacy.", config.Privacy),
             ("blob-scan.", config.BlobScan),
             ("guild-admission.", config.GuildAdmission),
             ("smtp.", config.Smtp),

@@ -66,6 +66,28 @@ enabled = true
 # These Data Protection keys are separate from issuer signing keys.
 key_directory = "../data/web-keys"
 
+# Public privacy notice. Fill these in before opening a server to users.
+# These values are published verbatim as plain text, not HTML. Never put secrets here.
+# Missing information is marked on /privacy; omission does not prevent local development.
+[privacy]
+operator_name = "" # Person or organization responsible for users' data
+contact_email = "" # Public address for support and privacy requests
+operator_url = "" # Optional absolute HTTPS link
+policy_url = "" # Optional absolute HTTPS link to a supplementary privacy notice
+# Explain the legal basis for each purpose and the interests relied on, if applicable.
+legal_basis = ""
+# Name hosting, email, proxy/CDN and other providers, their roles and data they receive.
+service_providers = ""
+# Describe what is logged (including IP addresses), why, and retention periods/criteria.
+log_retention = ""
+# Describe backup retention and what happens to deleted data in backups.
+backup_retention = ""
+# State processing countries and any applicable international-transfer safeguards.
+international_transfers = ""
+# Optional DPO/representative contacts, applicable legal obligations, automated
+# decision-making, or other processing not covered by the built-in notice.
+additional_information = ""
+
 # Required; filesystem is currently the only provider.
 # Relative roots are resolved against this configuration file's directory.
 # Use "../data/blobs" for a project-local development directory.

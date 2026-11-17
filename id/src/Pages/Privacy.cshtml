@@ -1,0 +1,86 @@
+@page "/privacy"
+@model Binguschat.Id.Pages.PrivacyModel
+@{ ViewData["Title"] = UiMessages.Get("privacy.title"); }
+<h1>@UiMessages.Get("privacy.title")</h1>
+@if (!Model.Details.HasRequiredDetails)
+{
+    <p role="status">@UiMessages.Get("privacy.incomplete")</p>
+}
+<section>
+    <h2>@UiMessages.Get("privacy.operator")</h2>
+    <dl>
+        <dt>@UiMessages.Get("privacy.operator_name")</dt>
+        <dd>@Model.Describe(Model.Details.OperatorName)</dd>
+        <dt>@UiMessages.Get("privacy.contact")</dt>
+        <dd>
+            @if (!string.IsNullOrWhiteSpace(Model.Details.ContactEmail))
+            {
+                <a href="mailto:@Uri.EscapeDataString(Model.Details.ContactEmail)">@Model.Details.ContactEmail</a>
+            }
+            else
+            {
+                @UiMessages.Get("privacy.not_provided")
+            }
+        </dd>
+    </dl>
+    @if (!string.IsNullOrEmpty(Model.Details.OperatorUrl))
+    {
+        <p><a href="@Model.Details.OperatorUrl">@UiMessages.Get("privacy.operator_website")</a></p>
+    }
+    @if (!string.IsNullOrEmpty(Model.Details.PolicyUrl))
+    {
+        <p><a href="@Model.Details.PolicyUrl">@UiMessages.Get("privacy.full_notice")</a></p>
+    }
+</section>
+<section>
+    <h2>@UiMessages.Get("privacy.data_heading")</h2>
+    <p>@UiMessages.Get("privacy.account")</p>
+    <p>@UiMessages.Get("privacy.required")</p>
+    <h2>@UiMessages.Get("privacy.basis_heading")</h2>
+    <p>@Model.Describe(Model.Details.LegalBasis)</p>
+</section>
+<section>
+    <h2>@UiMessages.Get("privacy.sharing_heading")</h2>
+    <p>@UiMessages.Get("privacy.sharing")</p>
+    <p>@UiMessages.Get("privacy.hosting")</p>
+    <p>@Model.Describe(Model.Details.ServiceProviders)</p>
+    <h2>@UiMessages.Get("privacy.transfers_heading")</h2>
+    <p>@Model.Describe(Model.Details.InternationalTransfers)</p>
+</section>
+<section>
+    <h2>@UiMessages.Get("privacy.retention_heading")</h2>
+    <p>@UiMessages.Get("privacy.retention_account")</p>
+    @if (Model.Retention.Enabled)
+    {
+        <p>@UiMessages.Format("privacy.retention_cleanup", Model.Retention.AbandonedUnverifiedDays)</p>
+    }
+    else
+    {
+        <p>@UiMessages.Get("privacy.retention_disabled")</p>
+    }
+    <p>@UiMessages.Get("privacy.deletion")</p>
+    <h2>@UiMessages.Get("privacy.logs_heading")</h2>
+    <p>@Model.Describe(Model.Details.LogRetention)</p>
+    <h2>@UiMessages.Get("privacy.backups_heading")</h2>
+    <p>@Model.Describe(Model.Details.BackupRetention)</p>
+</section>
+<section>
+    <h2>@UiMessages.Get("privacy.cookies_heading")</h2>
+    <p>@UiMessages.Get("privacy.cookies")</p>
+    <p>@UiMessages.Get("privacy.tracking")</p>
+</section>
+<section>
+    <h2>@UiMessages.Get("privacy.rights_heading")</h2>
+    <p>@UiMessages.Get("privacy.controls")</p>
+    <p>@UiMessages.Get("privacy.rights")</p>
+    <p>@UiMessages.Get("privacy.consent")</p>
+    <p>@UiMessages.Get("privacy.complaints")</p>
+    <p><a href="https://www.gov.br/anpd/pt-br/canais_atendimento/cidadao-titular-de-dados">@UiMessages.Get("privacy.anpd")</a> · <a href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en">@UiMessages.Get("privacy.eu_authorities")</a></p>
+</section>
+@if (!string.IsNullOrWhiteSpace(Model.Details.AdditionalInformation))
+{
+    <section>
+        <h2>@UiMessages.Get("privacy.additional_heading")</h2>
+        <p>@Model.Details.AdditionalInformation</p>
+    </section>
+}
