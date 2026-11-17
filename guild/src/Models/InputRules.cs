@@ -6,6 +6,7 @@
 
 using System.Buffers;
 using System.Text;
+using Binguschat.Guild.Services.Core;
 
 namespace Binguschat.Guild.Models;
 
@@ -57,4 +58,11 @@ public static class InputRules
     }
 
     public static int Length(string value) => value.EnumerateRunes().Count();
+
+    public static bool IsBase64Url(string value) =>
+        value.Length > 0 && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
+
+    // Exactly 32 random bytes as canonical unpadded base64url, the format of challenges and session secrets.
+    public static bool IsSecret(string? value) =>
+        value is { Length: 43 } && IsBase64Url(value) && Base64Url.TryDecode(value, out var bytes) && bytes.Length == 32;
 }

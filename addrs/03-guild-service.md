@@ -308,7 +308,7 @@ PostgreSQL persistence and the initial EF migration. The initial schema includes
 guild settings, member identities, text channels, sessions, challenges, invites,
 bans, messages, the event head, events and audit entries. Roles, role assignments,
 channel permission grants and attachments are deliberately absent for now.
-Authentication, membership admission, messaging and event delivery are not yet implemented.
+Membership admission, messaging and event delivery are not yet implemented.
 
 Startup applies migrations and initializes a single guild UUID and event head.
 The configured canonical origin must match the persisted origin after setup;
@@ -328,7 +328,74 @@ startup, never from the `Host` or forwarded headers. A request reaching the
 instance through another domain therefore still names the canonical origin,
 which is what lets an old domain point clients at the new one. Responses use
 `Cache-Control: public, max-age=300`. Admission and freshness settings join the
-document when membership and sessions are implemented.
+document when membership admission is implemented.
+
+### Implemented authentication
+
+Step 2 is implemented: issuer trust, safe discovery, proof validation, challenges,
+guild sessions and revalidation. Until membership admission lands, only identities
+already recorded as members (such as a provisioned owner) can create sessions;
+other valid proofs return `403 membership_required`.
+
+`[issuers]` configures trust: `mode` (`open`, default, or `allowlist`), `allowed`,
+`blocked`, `private_origins` with `private_networks` (CIDRs those origins may resolve
+to), and `[[issuers.pinned]]` entries (`origin` plus up to eight `keys`, which are
+discovery `kid` thumbprints). Blocked always wins. Policy is checked before any
+fetch and again on every authenticated request. `[sessions] identity_grace_days`
+(default 7, 0–30) sets the grace after the 30-day freshness deadline.
+
+Discovery fetches `{issuer}/.well-known/binguschat-id` with no proxy, cookies or
+redirects (`3xx` fails), a 5-second connect and 10-second total deadline, a 64 KiB
+body limit and at most four concurrent fetches. The client resolves DNS itself and
+connects only to the checked addresses, so rebinding cannot swap them: all
+resolved addresses must be public, or inside `private_networks` for a listed
+private origin. The document must name the same issuer and protocol version 1,
+with 1–8 Ed25519 keys whose `kid` equals the key's RFC 7638 thumbprint. Pinned
+issuers keep only pinned keys. Keys are cached for one hour per issuer (at most
+1000 issuers). An unknown `kid` refreshes at most once per minute per issuer,
+shared by concurrent requests; a failed fetch is not retried for 10 seconds.
+
+Proofs are at most 8 KiB. The header must be exactly `alg`, `typ` and `kid`; any
+other parameter rejects the proof. Duplicate JSON keys, numbers given as strings and
+non-string audiences are rejected; unknown claims are ignored. Signatures are
+verified with jose-jwt and NSec. Claims follow the ID spec: `aud` equals the guild
+origin, `sub` is a canonical lowercase UUID, lifetime is at most 300 seconds, with
+30 seconds of clock allowance. Profile fields fit the member columns, and an
+avatar URL must be on the issuer's origin. Invalid proofs return
+`400 invalid_proof`; untrusted issuers `403 issuer_not_trusted`; discovery
+failures `503 issuer_unavailable`.
+
+`POST /api/v1/auth/challenges` returns `challenge` and `expires_at`, capped at
+10,000 outstanding; expired ones are deleted as new ones are created.
+`POST /api/v1/auth/sessions` takes `{"proof":"..."}` and returns `201` with
+`token`, `session_id`, `member_id`, `idle_expires_at`, `identity_revalidate_at`,
+`identity_hard_expires_at` and `revalidation_due`. Challenge consumption, the
+member row lock, ban and generation checks, profile update and session creation
+commit in one serializable transaction; a rejected request rolls back and leaves
+the challenge usable. Concurrent conflicts return `503 service_busy`.
+
+Bearer sessions are checked locally on every request: session, active member,
+matching generation, ban (`403 member_banned`), issuer trust, and identity
+deadlines. From day 30 responses carry `Binguschat-Revalidation-Due: true`; after
+the hard deadline ordinary access returns `401 identity_revalidation_required`.
+Ordinary use renews inactivity at most once an hour.
+`POST /api/v1/auth/sessions/renew` extends inactivity only.
+`POST /api/v1/auth/sessions/revalidate` accepts a session up to seven days past
+its hard deadline, requires the same issuer and subject (`403 identity_mismatch`),
+and sets freshness from the proof's `iat`. A higher security generation revokes
+all of the member's sessions and returns a replacement with a new `token`;
+otherwise `token` is null. A lower generation returns `403 stale_security_generation`.
+`GET /api/v1/auth/sessions` lists the member's active sessions; `DELETE
+/api/v1/auth/sessions/{id}` revokes one of them (`404 session_not_found` otherwise).
+
+Integration tests (`just guild-test`) run the real application and migrations on
+a throwaway PostgreSQL database (the `postgres-guild` Compose service by default,
+or `GUILD_TEST_DATABASE`), with an in-memory issuer that serves discovery and
+signs real Ed25519 proofs. They cover proof validation cases, replay and
+concurrent challenge redemption, issuer blocking and allowlisting, key rotation
+and rate-limited refresh, bad discovery documents, pinning, generations, bans,
+identity deadlines and recovery, and session management. Discovery's address
+checks are unit-tested; real DNS and TLS are not exercised.
 
 The same binary supports `ctl status` and `ctl owner set <issuer> <subject>`.
 Owner setup creates a pending identity without a fabricated profile or session;

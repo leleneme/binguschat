@@ -10,7 +10,6 @@ using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Http;
 using Binguschat.Guild.Models.Requests;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Binguschat.Guild.Administration;
 
@@ -63,9 +62,7 @@ public sealed class OwnerService(GuildDbContext db, ILogger<OwnerService> logger
             logger.LogInformation("Local operator set guild owner to member {MemberId}", member.Id);
             return null;
         }
-        catch (Exception error) when (error is DbUpdateConcurrencyException ||
-            error is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected } ||
-            error is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.SerializationFailure } })
+        catch (Exception error) when (DatabaseFailures.IsConcurrency(error))
         {
             return new(503, "service_busy", "Concurrent update; try again shortly");
         }

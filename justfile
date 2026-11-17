@@ -40,3 +40,8 @@ infra-logs *args:
 [working-directory: "id"]
 id-test *args:
     dotnet run -p:IntegrationTests=true --no-launch-profile -- {{args}}
+
+# Needs the postgres-guild Compose service (or GUILD_TEST_DATABASE).
+[working-directory: "guild"]
+guild-test *args:
+    dotnet run -p:IntegrationTests=true --no-launch-profile -- {{args}}

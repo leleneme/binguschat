@@ -24,6 +24,8 @@ public sealed class AppConfig : ConfigSection
     public HttpOptions Http { get; set; } = new();
     public DatabaseOptions Database { get; set; } = new();
     public AdministrationOptions Administration { get; set; } = new();
+    public IssuerOptions Issuers { get; set; } = new();
+    public SessionOptions Sessions { get; set; } = new();
 }
 
 public sealed class GuildOptions : ConfigSection
@@ -70,6 +72,9 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
         RuleFor(config => config.Database.ConnectionTimeoutMs).InclusiveBetween(250, 60000);
 
         RuleFor(config => config.Administration).SetValidator(new AdministrationOptionsValidator());
+
+        RuleFor(config => config.Issuers).SetValidator(new IssuerOptionsValidator());
+        RuleFor(config => config.Sessions.IdentityGraceDays).InclusiveBetween(0, 30);
     }
 
     private static void ValidateKnownSettings(AppConfig config, ValidationContext<AppConfig> context)
@@ -77,7 +82,9 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
         (string Prefix, ConfigSection Section)[] sections =
         [
             ("", config), ("guild.", config.Guild), ("http.", config.Http),
-            ("database.", config.Database), ("administration.", config.Administration)
+            ("database.", config.Database), ("administration.", config.Administration),
+            ("issuers.", config.Issuers), ("sessions.", config.Sessions),
+            .. config.Issuers.Pinned.Select((pin, index) => ($"issuers.pinned[{index}].", (ConfigSection)pin))
         ];
 
         foreach (var (prefix, section) in sections)

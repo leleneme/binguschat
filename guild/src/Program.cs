@@ -10,10 +10,12 @@ using Binguschat.Guild.Administration;
 using Binguschat.Guild.Configuration;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Http;
+using Binguschat.Guild.Http.Authentication;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
 using FluentValidation;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -72,16 +74,49 @@ public static class Program
 
         var sourceRoot = Path.GetFullPath("../../..", AppContext.BaseDirectory);
         var contentRoot = File.Exists(Path.Combine(sourceRoot, "Binguschat.Guild.csproj")) ? sourceRoot : AppContext.BaseDirectory;
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot });
+
+        await using var app = CreateApplication(new WebApplicationOptions { Args = [], ContentRootPath = contentRoot }, config);
+        await InitializeAsync(app);
+
+        await using var control = await LocalAdministration.StartAsync(config);
+
+        Log.Information("Guild initialized; membership admission and messaging are not implemented yet");
+        await app.RunAsync();
+        return 0;
+    }
+
+    internal static WebApplication CreateApplication(
+        WebApplicationOptions options, AppConfig config, Action<WebApplicationBuilder>? customize = null)
+    {
+        var builder = WebApplication.CreateBuilder(options);
 
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection();
         builder.Logging.ClearProviders();
         builder.Services.AddSerilog();
+
         builder.Services.AddSingleton(config);
         builder.Services.AddDbContext<GuildDbContext>(options => DatabaseConfiguration.Configure(options, config.Database));
         builder.Services.AddSingleton<GuildIdentity>();
         builder.Services.AddScoped<GuildSetupService>();
+
+        builder.Services.AddSingleton<IssuerPolicy>();
+        builder.Services.AddSingleton(provider => new IssuerDiscovery(
+            provider.GetRequiredService<IssuerPolicy>(),
+            IssuerDiscovery.CreateHandler(provider.GetRequiredService<IssuerPolicy>()),
+            TimeProvider.System,
+            provider.GetRequiredService<ILogger<IssuerDiscovery>>()));
+        builder.Services.AddSingleton<AdmissionProofVerifier>();
+        builder.Services.AddSingleton<SessionDeadlines>();
+        builder.Services.AddScoped<ChallengeService>();
+        builder.Services.AddScoped<GuildSessionService>();
+
+        builder.Services.AddAuthentication(GuildSessionHandler.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, GuildSessionHandler>(GuildSessionHandler.SchemeName, _ => { });
+        builder.Services.AddAuthorization();
+
+        builder.Services.AddScoped(typeof(ValidationFilter<>));
+        builder.Services.AddSingleton<IValidator<ProofRequest>, ProofRequestValidator>();
 
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(false)))
@@ -99,22 +134,24 @@ public static class Program
         var host = config.Http.Host.Contains(':') && !config.Http.Host.StartsWith('[') ? $"[{config.Http.Host}]" : config.Http.Host;
         builder.WebHost.UseUrls($"http://{host}:{config.Http.Port}");
 
-        await using var app = builder.Build();
+        customize?.Invoke(builder);
+
+        var app = builder.Build();
         app.UseApiResponses();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapControllers();
 
-        await using (var scope = app.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<GuildDbContext>();
-            await db.Database.MigrateAsync();
-            await scope.ServiceProvider.GetRequiredService<GuildSetupService>().InitializeAsync(CancellationToken.None);
-        }
+        return app;
+    }
 
-        await using var control = await LocalAdministration.StartAsync(config);
+    internal static async Task InitializeAsync(WebApplication app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GuildDbContext>();
 
-        Log.Information("Guild initialized; authentication and messaging are not implemented yet");
-        await app.RunAsync();
-        return 0;
+        await db.Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<GuildSetupService>().InitializeAsync(CancellationToken.None);
     }
 
     internal static void ConfigureJson(JsonSerializerOptions options)

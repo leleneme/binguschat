@@ -38,8 +38,8 @@ dotnet run -- --config /path/to/guild.toml
 
 The development launch profile sets `ASPNETCORE_ENVIRONMENT=Development`.
 Published executables use the normal Production default. HTTP request limits
-belong at the reverse proxy; this foundation exposes no public account or
-messaging operations yet.
+belong at the reverse proxy. Guild sign-in and sessions are implemented;
+membership admission and messaging are not yet.
 
 ## Configuration and database
 
@@ -79,8 +79,8 @@ Constraints preserve issuer/subject uniqueness, secret-hash uniqueness, message
 idempotency and channel ordering. Singleton checks prevent adding a second guild
 or event head. Member references preserve authorship and cannot cascade-delete
 messages or audit history. Event resource IDs can survive resource deletion.
-These tables are a foundation; their authentication, messaging and event APIs
-will be implemented in later steps.
+Authentication uses the member, session, challenge and ban tables; messaging and
+event APIs come in later steps.
 
 ## Health checks
 
@@ -107,6 +107,67 @@ curl http://localhost:8081/.well-known/binguschat-guild
 The values come from the database, not from the request's host, so the document
 always names the configured origin even when reached through another domain.
 Clients follow the canonical-origin rules in `addrs/03-guild-service.md`.
+
+## Authentication
+
+Members sign in with an admission proof from their ID server:
+
+1. `POST /api/v1/auth/challenges` returns a five-minute single-use `challenge`.
+2. The client asks its ID server for a proof for this guild's canonical origin
+   and that challenge.
+3. `POST /api/v1/auth/sessions` with `{"proof":"..."}` returns `201` with a
+   bearer `token` (shown only once) and the session's deadlines.
+
+Until membership admission is implemented, only identities already recorded as
+members can sign in, which in practice means the owner set with `ctl owner set`.
+Other valid proofs get `403 membership_required`.
+
+With `Authorization: Bearer <token>`:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/auth/sessions/renew` | Extend the 30-day inactivity deadline |
+| `POST /api/v1/auth/sessions/revalidate` | Apply a fresh proof to reset identity freshness |
+| `GET /api/v1/auth/sessions` | List your active sessions |
+| `DELETE /api/v1/auth/sessions/{id}` | Revoke one of your sessions (your own logs you out) |
+
+Identity freshness lasts 30 days from the proof's issue time, then a grace period
+(`[sessions] identity_grace_days`, default 7) during which responses carry
+`Binguschat-Revalidation-Due: true`. After that, requests need revalidation, which
+still works for seven more days. Bans and issuer trust apply to existing sessions
+immediately. Full rules are in `addrs/03-guild-service.md`.
+
+Issuer trust is configured in `[issuers]`:
+
+```toml
+[issuers]
+mode = "open"            # or "allowlist"
+allowed = []             # used in allowlist mode
+blocked = []             # always wins
+# Private deployments: these issuers may resolve to addresses in private_networks.
+private_origins = []
+private_networks = []    # CIDRs, e.g. "10.0.0.0/8"
+
+# Optional key pinning: only these discovery kid thumbprints are accepted.
+# [[issuers.pinned]]
+# origin = "https://id.example"
+# keys = ["kid-thumbprint"]
+```
+
+Discovery never follows redirects and refuses issuers that resolve to loopback,
+private, link-local or other internal addresses unless explicitly allowed above.
+
+## Tests
+
+```sh
+just guild-test
+```
+
+Integration tests run the real application and migrations on a throwaway
+database created on the `postgres-guild` Compose service (`127.0.0.1:5433`) and
+dropped afterwards. Set `GUILD_TEST_DATABASE` to a connection string with rights
+to create databases to use another server. An in-memory issuer replaces the
+network for discovery and signs real Ed25519 proofs.
 
 ## Local owner setup
 
