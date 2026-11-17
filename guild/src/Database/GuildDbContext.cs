@@ -16,6 +16,8 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<MemberRole> MemberRoles => Set<MemberRole>();
     public DbSet<ChannelRoleOverride> ChannelRoleOverrides => Set<ChannelRoleOverride>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<MessageMention> MessageMentions => Set<MessageMention>();
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<GuildSession> GuildSessions => Set<GuildSession>();
     public DbSet<AdmissionChallenge> AdmissionChallenges => Set<AdmissionChallenge>();
@@ -98,8 +100,26 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         messages.Property(item => item.Content).HasMaxLength(4000);
         messages.HasIndex(item => new { item.AuthorMemberId, item.ChannelId, item.ClientMessageId }).IsUnique();
         messages.HasIndex(item => new { item.ChannelId, item.CreatedSequence }).IsUnique();
-        // Per-member send limits look up a member's most recent messages.
+        // Per-member send limits and author search look up a member's messages by time.
         messages.HasIndex(item => new { item.AuthorMemberId, item.CreatedAt });
+        messages.HasIndex(item => new { item.ChannelId, item.CreatedAt });
+        messages.HasGeneratedTsVectorColumn(item => item.SearchVector, "simple", item => new { item.Content })
+            .HasIndex(item => item.SearchVector).HasMethod("GIN");
+
+        var mentions = model.Entity<MessageMention>();
+        mentions.HasKey(item => new { item.MessageId, item.MemberId });
+        mentions.HasIndex(item => new { item.MemberId, item.MessageId });
+        mentions.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
+        mentions.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
+
+        var attachments = model.Entity<Attachment>();
+        attachments.Property(item => item.Filename).HasMaxLength(255);
+        attachments.Property(item => item.ContentType).HasMaxLength(64);
+        attachments.HasIndex(item => item.MessageId);
+        attachments.HasIndex(item => new { item.UploaderMemberId, item.CreatedAt });
+        attachments.HasIndex(item => item.DeletedAt);
+        attachments.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Restrict);
+        attachments.HasOne<Member>().WithMany().HasForeignKey(item => item.UploaderMemberId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Channel>().WithMany().HasForeignKey(item => item.ChannelId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Member>().WithMany().HasForeignKey(item => item.AuthorMemberId).OnDelete(DeleteBehavior.Restrict);
 

@@ -5,19 +5,22 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Http;
 using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
+using Binguschat.Guild.Services.Attachments;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
 
 public sealed record SentMessage(MessageResponse Message, bool Created);
 
-public sealed class MessageService(GuildDbContext db, GuildAdministration administration, ChannelAccess access)
+public sealed partial class MessageService(
+    GuildDbContext db, GuildAdministration administration, ChannelAccess access, AttachmentService attachments)
 {
     public const int MaxPageSize = 100;
 
@@ -29,6 +32,11 @@ public sealed class MessageService(GuildDbContext db, GuildAdministration admini
     public static readonly ApiFailure Conflict = new(409, "message_conflict", "A different message was already sent with this client_message_id");
     public static readonly ApiFailure RevisionConflict = new(409, "revision_conflict", "The message changed since that revision; reload it and retry");
     public static readonly ApiFailure NotAuthor = new(403, "not_message_author", "Only the author can edit a message");
+
+    public const int MaxMentions = 50;
+
+    [GeneratedRegex("<@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>")]
+    private static partial Regex MentionPattern();
 
     /// <summary>History, newest first before a cursor (or from the latest), or oldest first after one.</summary>
     public async Task<Outcome<IReadOnlyList<MessageResponse>>> ListAsync(
@@ -60,12 +68,12 @@ public sealed class MessageService(GuildDbContext db, GuildAdministration admini
             : await messages.Where(message => before == null || message.CreatedSequence < before)
                 .OrderByDescending(message => message.CreatedSequence).Take(take).ToListAsync(cancellationToken);
 
-        return Outcome<IReadOnlyList<MessageResponse>>.Success(page.Select(Describe).ToList());
+        return Outcome<IReadOnlyList<MessageResponse>>.Success(await DescribeAsync(page, cancellationToken));
     }
 
     /// <summary>
-    /// Sends a message. A retry with the same client_message_id and content returns the original
-    /// (Created = false); different content is a conflict.
+    /// Sends a message. A retry with the same client_message_id, content and attachments returns the
+    /// original (Created = false); anything different is a conflict.
     /// </summary>
     public Task<Outcome<SentMessage>> SendAsync(
         Guid actorId, Guid channelId, SendMessageRequest request, CancellationToken cancellationToken) =>
@@ -82,11 +90,15 @@ public sealed class MessageService(GuildDbContext db, GuildAdministration admini
             var existing = await db.Messages.SingleOrDefaultAsync(message => message.AuthorMemberId == actor.MemberId &&
                 message.ChannelId == channelId && message.ClientMessageId == request.ClientMessageId, cancellationToken);
 
+            var attachmentIds = request.AttachmentIds ?? [];
+
             if (existing is not null)
             {
-                return existing.DeletedAt is null && existing.Content == request.Content
-                    ? Outcome<SentMessage>.Success(new SentMessage(Describe(existing), false))
-                    : Outcome<SentMessage>.Fail(Conflict);
+                var original = (await DescribeAsync([existing], cancellationToken))[0];
+                bool same = existing.DeletedAt is null && existing.Content == request.Content &&
+                    original.Attachments.Select(item => item.Id).SequenceEqual(attachmentIds);
+
+                return same ? Outcome<SentMessage>.Success(new SentMessage(original, false)) : Outcome<SentMessage>.Fail(Conflict);
             }
 
             if (await RateLimitAsync(actor, channel!, permissions!, now, cancellationToken) is { } limited)
@@ -108,7 +120,15 @@ public sealed class MessageService(GuildDbContext db, GuildAdministration admini
                 channelId: channelId, memberId: actor.MemberId, resourceId: message.Id, revision: message.Revision);
 
             db.Messages.Add(message);
-            return Outcome<SentMessage>.Success(new SentMessage(Describe(message), true));
+            await db.SaveChangesAsync(cancellationToken);
+
+            if (await attachments.AttachAsync(actor.MemberId, message.Id, channelId, attachmentIds, now, cancellationToken) is null)
+            {
+                return Outcome<SentMessage>.Fail(AttachmentService.Invalid);
+            }
+
+            await SetMentionsAsync(message, cancellationToken);
+            return Outcome<SentMessage>.Success(new SentMessage((await DescribeAsync([message], cancellationToken))[0], true));
         }, cancellationToken);
 
     /// <summary>Edits the author's own message, if it is still at the expected revision.</summary>
@@ -150,10 +170,11 @@ public sealed class MessageService(GuildDbContext db, GuildAdministration admini
                 .SetProperty(item => item.Revision, message.Revision)
                 .SetProperty(item => item.EditedAt, now), cancellationToken);
 
+            await SetMentionsAsync(message, cancellationToken);
             await administration.EmitAsync("message.updated", now, cancellationToken,
                 channelId: channelId, memberId: actor.MemberId, resourceId: message.Id, revision: message.Revision);
 
-            return Outcome<MessageResponse>.Success(Describe(message));
+            return Outcome<MessageResponse>.Success((await DescribeAsync([message], cancellationToken))[0]);
         }, cancellationToken);
 
     /// <summary>
@@ -189,6 +210,11 @@ public sealed class MessageService(GuildDbContext db, GuildAdministration admini
                 .SetProperty(item => item.Content, (string?)null)
                 .SetProperty(item => item.Revision, revision)
                 .SetProperty(item => item.DeletedAt, now), cancellationToken);
+
+            // Attachments stop being served now; the cleanup worker removes their files after commit.
+            await db.Attachments.Where(item => item.MessageId == message.Id && item.DeletedAt == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.DeletedAt, now), cancellationToken);
+            await db.MessageMentions.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
 
             if (message.AuthorMemberId != actor.MemberId)
             {
@@ -242,9 +268,40 @@ public sealed class MessageService(GuildDbContext db, GuildAdministration admini
             : null;
     }
 
-    public static MessageResponse Describe(Message message) => new(
-        message.Id, message.ChannelId, message.AuthorMemberId, message.ClientMessageId,
-        message.DeletedAt is null ? message.Content : null, message.Revision,
-        message.CreatedSequence.ToString(CultureInfo.InvariantCulture),
-        message.CreatedAt, message.EditedAt, message.DeletedAt is not null);
+    /// <summary>Builds responses with attachments and mentions, loaded in two queries for the whole list.</summary>
+    public async Task<IReadOnlyList<MessageResponse>> DescribeAsync(IReadOnlyList<Message> messages, CancellationToken cancellationToken)
+    {
+        var ids = messages.Where(message => message.DeletedAt is null).Select(message => message.Id).ToList();
+        var files = await attachments.ForMessagesAsync(ids, cancellationToken);
+
+        var mentions = (await db.MessageMentions.Where(item => ids.Contains(item.MessageId)).ToListAsync(cancellationToken))
+            .ToLookup(item => item.MessageId, item => item.MemberId);
+
+        return messages.Select(message => new MessageResponse(
+            message.Id, message.ChannelId, message.AuthorMemberId, message.ClientMessageId,
+            message.DeletedAt is null ? message.Content : null, message.Revision,
+            message.CreatedSequence.ToString(CultureInfo.InvariantCulture),
+            message.CreatedAt, message.EditedAt, message.DeletedAt is not null,
+            files[message.Id].ToList(), mentions[message.Id].ToList())).ToList();
+    }
+
+    // Replaces the message's mentions with the active members its content mentions, up to MaxMentions.
+    private async Task SetMentionsAsync(Message message, CancellationToken cancellationToken)
+    {
+        await db.MessageMentions.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
+
+        var candidates = MentionPattern().Matches(message.Content ?? "")
+            .Select(match => Guid.Parse(match.Groups[1].Value)).Distinct().Take(MaxMentions).ToList();
+
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        var members = await db.Members.Where(member => candidates.Contains(member.Id) && member.State == "active")
+            .Select(member => member.Id).ToListAsync(cancellationToken);
+
+        db.MessageMentions.AddRange(members.Select(member => new MessageMention { MessageId = message.Id, MemberId = member }));
+        await db.SaveChangesAsync(cancellationToken);
+    }
 }

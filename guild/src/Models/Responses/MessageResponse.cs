@@ -7,8 +7,9 @@
 namespace Binguschat.Guild.Models.Responses;
 
 /// <summary>
-/// A message or, once deleted, its tombstone (no content). `Cursor` is the creation event's sequence,
-/// as a string; history is ordered by it.
+/// A message or, once deleted, its tombstone (no content, attachments or mentions). `Cursor` is the
+/// creation event's sequence, as a string; history is ordered by it. `Mentions` lists the members
+/// mentioned as <c>&lt;@member-id&gt;</c>.
 /// </summary>
 public sealed record MessageResponse(
     Guid Id,
@@ -20,4 +21,6 @@ public sealed record MessageResponse(
     string Cursor,
     DateTimeOffset CreatedAt,
     DateTimeOffset? EditedAt,
-    bool Deleted);
+    bool Deleted,
+    IReadOnlyList<AttachmentResponse> Attachments,
+    IReadOnlyList<Guid> Mentions);

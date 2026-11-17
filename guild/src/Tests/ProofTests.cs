@@ -31,7 +31,7 @@ public sealed class ProofTests
             ["audience array"] = challenge => issuer.Proof(subject, challenge, edit: claims => claims["aud"] = new JsonArray(TestApplication.Origin)),
             ["expired"] = challenge => issuer.Proof(subject, challenge, issuedAt: now - 400),
             ["issued in the future"] = challenge => issuer.Proof(subject, challenge, issuedAt: now + 120),
-            ["lifetime over five minutes"] = challenge => issuer.Proof(subject, challenge, edit: claims => claims["exp"] = now + 301),
+            ["lifetime over five minutes"] = challenge => issuer.Proof(subject, challenge, issuedAt: now, edit: claims => claims["exp"] = now + 301),
             ["extra header parameter"] = challenge => issuer.Proof(subject, challenge, editHeader: header => header["jku"] = "https://evil.test/keys"),
             ["wrong type"] = challenge => issuer.Proof(subject, challenge, editHeader: header => header["typ"] = "JWT"),
             ["algorithm none"] = challenge => issuer.Proof(subject, challenge, editHeader: header => header["alg"] = "none"),

@@ -39,8 +39,8 @@ dotnet run -- --config /path/to/guild.toml
 The development launch profile sets `ASPNETCORE_ENVIRONMENT=Development`.
 Published executables use the normal Production default. HTTP request limits
 belong at the reverse proxy. Sign-in, sessions, membership, roles, invites and
-bans, channels, messages and live events are implemented; search, attachments
-and event replay are not yet.
+bans, channels, messages, attachments, search and live events are implemented;
+event replay is not yet.
 
 ## Configuration and database
 
@@ -208,7 +208,35 @@ granted by another. Examples:
 | `PATCH`/`DELETE /api/v1/channels/{id}/messages/{messageId}` | Edit (with `expected_revision`) or delete |
 
 Channels can set `slowmode_seconds`; members with `manage_messages` there are
-exempt. Everyone is limited to five messages per five seconds.
+exempt. Everyone is limited to five messages per five seconds. Mention members
+by writing `<@member-id>`; mentioned members are returned in `mentions`.
+
+## Attachments
+
+Files are never public. Upload first, then send the message with its ID:
+
+```sh
+curl -X POST "http://localhost:8081/api/v1/attachments?filename=photo.png" \
+    -H "Authorization: Bearer $TOKEN" --data-binary @photo.png
+```
+
+The response has `id`, `filename`, `size`, `url`, `width`/`height` (images only)
+and `content_type`. Send it with `"attachment_ids": ["<id>"]` (up to 10; content
+is optional then). Downloading `url` needs an active member's bearer session;
+uploads you have not sent yet are visible only to you and expire after an hour.
+
+The server decides the type from the file's bytes: only PNG, JPEG, GIF and WebP
+are images and are shown inline. Everything else (SVG and HTML included) is
+served as a download with a sandboxing Content-Security-Policy. Configure the
+storage directory and size limit in `[attachments]`; back the directory up with
+the database.
+
+## Search
+
+`GET /api/v1/search/messages` with any of: `q` (words; supports "phrases", `OR`
+and `-exclusions`), `author_id`, `channel_id`, `mentions` (repeat to match any),
+`has=attachment` or `has=image`, `from` and `until` (ISO 8601 times), `before`
+(cursor) and `limit` (up to 50). Only channels you can read are searched.
 
 ## Live events
 

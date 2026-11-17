@@ -43,6 +43,7 @@ public static class ConfigLoader
         }
 
         config.Administration.Directory = Path.GetFullPath(config.Administration.Directory, Path.GetDirectoryName(path)!);
+        config.Attachments.Directory = Path.GetFullPath(config.Attachments.Directory, Path.GetDirectoryName(path)!);
         return config;
     }
 }

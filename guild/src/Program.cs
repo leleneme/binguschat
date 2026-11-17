@@ -12,6 +12,7 @@ using Binguschat.Guild.Database;
 using Binguschat.Guild.Http;
 using Binguschat.Guild.Http.Authentication;
 using Binguschat.Guild.Models.Requests;
+using Binguschat.Guild.Services.Attachments;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Events;
 using Binguschat.Guild.Services.Domain;
@@ -125,6 +126,11 @@ public static class Program
         builder.Services.AddScoped<ChannelAccess>();
         builder.Services.AddScoped<ChannelService>();
         builder.Services.AddScoped<MessageService>();
+        builder.Services.AddScoped<SearchService>();
+        builder.Services.AddSingleton<AttachmentStorage>();
+        builder.Services.AddScoped<AttachmentService>();
+        builder.Services.AddSingleton<AttachmentCleanupWorker>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<AttachmentCleanupWorker>());
 
         builder.Services.AddAuthentication(GuildSessionHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, GuildSessionHandler>(GuildSessionHandler.SchemeName, _ => { });

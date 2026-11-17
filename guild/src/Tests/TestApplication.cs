@@ -43,6 +43,11 @@ public sealed class TestApplication : IAsyncDisposable
         this.server = server;
     }
 
+    public const long MaxUploadBytes = 64 * 1024;
+
+    // A private, throwaway directory for uploaded files, removed with the test database.
+    public string AttachmentDirectory { get; } = Path.Combine(Path.GetTempPath(), $"binguschat-guild-tests-{Guid.NewGuid():N}");
+
     public WebApplication Application { get; private set; } = null!;
     public FakeIssuers Issuers { get; } = new();
 
@@ -76,6 +81,7 @@ public sealed class TestApplication : IAsyncDisposable
             Origin = Origin,
             Guild = new GuildOptions { Name = "Test guild" },
             Database = new DatabaseOptions { ConnectionString = connection.ConnectionString },
+            Attachments = new AttachmentOptions { Directory = AttachmentDirectory, MaxUploadBytes = MaxUploadBytes },
             Administration = new AdministrationOptions { Enabled = false }
         };
 
@@ -231,11 +237,32 @@ public sealed class TestApplication : IAsyncDisposable
         await ExpectAsync(response, HttpStatusCode.OK);
     }
 
-    public async Task<HttpResponseMessage> SendAsync(string token, Guid channelId, string content, Guid? clientMessageId = null)
+    public async Task<HttpResponseMessage> SendAsync(
+        string token, Guid channelId, string? content, Guid? clientMessageId = null, Guid[]? attachments = null)
     {
         using var client = Client(token);
         return await client.PostAsJsonAsync($"/api/v1/channels/{channelId}/messages",
-            new { client_message_id = clientMessageId ?? Guid.NewGuid(), content });
+            new { client_message_id = clientMessageId ?? Guid.NewGuid(), content, attachment_ids = attachments });
+    }
+
+    public async Task<HttpResponseMessage> UploadAsync(string token, byte[] content, string filename, string contentType = "image/png")
+    {
+        using var client = Client(token);
+        using var body = new ByteArrayContent(content);
+        body.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+
+        return await client.PostAsync($"/api/v1/attachments?filename={Uri.EscapeDataString(filename)}", body);
+    }
+
+    /// <summary>A minimal PNG header: signature and IHDR with the given size. Enough for type detection.</summary>
+    public static byte[] Png(int width, int height)
+    {
+        var bytes = new List<byte> { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13 };
+        bytes.AddRange("IHDR"u8.ToArray());
+        bytes.AddRange(BitConverter.GetBytes(width).Reverse());
+        bytes.AddRange(BitConverter.GetBytes(height).Reverse());
+        bytes.AddRange(new byte[] { 8, 6, 0, 0, 0, 0, 0, 0, 0 });
+        return [.. bytes];
     }
 
     public async Task AssignAsync(Guid memberId, params Guid[] roleIds)
@@ -282,6 +309,12 @@ public sealed class TestApplication : IAsyncDisposable
         }
 
         NpgsqlConnection.ClearAllPools();
+
+        if (Directory.Exists(AttachmentDirectory))
+        {
+            Directory.Delete(AttachmentDirectory, recursive: true);
+        }
+
         await ExecuteOnServerAsync($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)");
     }
 }

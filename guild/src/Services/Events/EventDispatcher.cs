@@ -237,7 +237,9 @@ public sealed class EventDispatcher(
         var roleIds = Ids(item => item.Type is "role.created" or "role.updated");
         var memberIds = Ids(item => item.Type is "member.joined" or "member.updated");
 
-        var messages = await db.Messages.Where(item => messageIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, cancellationToken);
+        var messageRows = await db.Messages.Where(item => messageIds.Contains(item.Id)).ToListAsync(cancellationToken);
+        var messages = (await services.GetRequiredService<MessageService>().DescribeAsync(messageRows, cancellationToken))
+            .ToDictionary(item => item.Id);
         var channels = await db.Channels.Where(item => channelIds.Contains(item.Id) && item.DeletedAt == null)
             .ToDictionaryAsync(item => item.Id, cancellationToken);
         var roles = await db.Roles.Where(item => roleIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, cancellationToken);
@@ -259,7 +261,7 @@ public sealed class EventDispatcher(
             data[item.Sequence] = item.Type switch
             {
                 "message.created" or "message.updated" or "message.deleted" when messages.TryGetValue(id, out var message) =>
-                    MessageService.Describe(message),
+                    message,
                 "channel.created" or "channel.updated" when channels.TryGetValue(id, out var channel) =>
                     new ChannelEventData(channel.Id, channel.Name, channel.Topic, channel.Position, channel.SlowmodeSeconds),
                 "role.created" or "role.updated" when roles.TryGetValue(id, out var role) => RoleService.Describe(role),

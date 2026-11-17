@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 
 #nullable disable
 
@@ -57,6 +58,72 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasDatabaseName("ix_admission_challenges_secret_hash");
 
                     b.ToTable("admission_challenges", (string)null);
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.Attachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Filename")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("filename");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<Guid>("UploaderMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploader_member_id");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_attachments");
+
+                    b.HasIndex("DeletedAt")
+                        .HasDatabaseName("ix_attachments_deleted_at");
+
+                    b.HasIndex("MessageId")
+                        .HasDatabaseName("ix_attachments_message_id");
+
+                    b.HasIndex("UploaderMemberId", "CreatedAt")
+                        .HasDatabaseName("ix_attachments_uploader_member_id_created_at");
+
+                    b.ToTable("attachments", (string)null);
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.AuditEntry", b =>
@@ -589,11 +656,27 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("revision");
 
+                    b.Property<NpgsqlTsVector>("SearchVector")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasColumnName("search_vector")
+                        .HasAnnotation("Npgsql:TsVectorConfig", "simple")
+                        .HasAnnotation("Npgsql:TsVectorProperties", new[] { "Content" });
+
                     b.HasKey("Id")
                         .HasName("pk_messages");
 
+                    b.HasIndex("SearchVector")
+                        .HasDatabaseName("ix_messages_search_vector");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
+
                     b.HasIndex("AuthorMemberId", "CreatedAt")
                         .HasDatabaseName("ix_messages_author_member_id_created_at");
+
+                    b.HasIndex("ChannelId", "CreatedAt")
+                        .HasDatabaseName("ix_messages_channel_id_created_at");
 
                     b.HasIndex("ChannelId", "CreatedSequence")
                         .IsUnique()
@@ -604,6 +687,25 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasDatabaseName("ix_messages_author_member_id_channel_id_client_message_id");
 
                     b.ToTable("messages", (string)null);
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageMention", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.HasKey("MessageId", "MemberId")
+                        .HasName("pk_message_mentions");
+
+                    b.HasIndex("MemberId", "MessageId")
+                        .HasDatabaseName("ix_message_mentions_member_id_message_id");
+
+                    b.ToTable("message_mentions", (string)null);
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.Role", b =>
@@ -683,6 +785,22 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasDatabaseName("ix_roles_position");
 
                     b.ToTable("roles", (string)null);
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.Attachment", b =>
+                {
+                    b.HasOne("Binguschat.Guild.Database.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_attachments_messages_message_id");
+
+                    b.HasOne("Binguschat.Guild.Database.Models.Member", null)
+                        .WithMany()
+                        .HasForeignKey("UploaderMemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attachments_members_uploader_member_id");
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.AuditEntry", b =>
@@ -793,6 +911,23 @@ namespace Binguschat.Guild.Database.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_messages_channels_channel_id");
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageMention", b =>
+                {
+                    b.HasOne("Binguschat.Guild.Database.Models.Member", null)
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_mentions_members_member_id");
+
+                    b.HasOne("Binguschat.Guild.Database.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_mentions_messages_message_id");
                 });
 #pragma warning restore 612, 618
         }

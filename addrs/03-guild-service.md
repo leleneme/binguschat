@@ -313,7 +313,7 @@ PostgreSQL persistence and the initial EF migration. The initial schema includes
 guild settings, member identities, text channels, sessions, challenges, invites,
 bans, messages, the event head, events and audit entries. Roles, role assignments,
 channel permission grants and attachments are deliberately absent for now.
-Message search, attachments, event replay and snapshots are not yet implemented.
+Event replay, snapshots and event retention are not yet implemented.
 
 Startup applies migrations and initializes a single guild UUID and event head.
 The configured canonical origin must match the persisted origin after setup;
@@ -468,8 +468,8 @@ expiry. Discovery's address checks are unit-tested; real DNS and TLS are not exe
 
 ### Implemented channels, messages and live events
 
-Step 4 is implemented, with live delivery from step 5. Search, attachments,
-replay from a cursor, snapshots and event retention remain.
+Step 4 is implemented, including attachments and search, with live delivery from
+step 5. Replay from a cursor, snapshots and event retention remain.
 
 **Write path.** Every durable change runs in a read-committed transaction that
 first locks the single `event_heads` row, appends its events and commits them
@@ -522,6 +522,50 @@ closes the old with 4004); queues are capped at 256 frames or 1 MiB (4008), inbo
 frames at 64 KiB, and pings run every 20 seconds. Removal closes with 4003,
 logout immediately and other session invalidity within 30 seconds with 4001, and
 the identity hard deadline with 4009. Plain `System.Net.WebSockets`; no SignalR.
+
+**Attachments.** Nothing is public. `POST /api/v1/attachments` takes the raw file
+as the body and `filename` in the query, and returns `201` with `id`, `filename`,
+`size`, `url`, `width`, `height` and `content_type`. `GET /attachments/{id}` (the
+`url`) requires the bearer session of an active member; there are no signed or
+anonymous links, and leaving or being removed ends access with the session.
+Sent attachments are readable by every active member while their message and
+channel exist (membership, not channel permissions, governs downloads; IDs are
+random and unguessable). Pending uploads are visible only to their uploader.
+
+The content type comes from the file's bytes, never from the upload: only PNG,
+JPEG, GIF and WebP whose header dimensions parse (1–65535 px) are images, with
+`width` and `height`; images are not decoded. Everything else, including SVG and
+HTML, is `application/octet-stream`. Downloads carry `nosniff`,
+`Content-Security-Policy: default-src 'none'; sandbox`,
+`Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private`; images
+are `inline`, everything else `attachment`. Filenames lose directories, control,
+reserved and Unicode format characters (such as right-to-left overrides) and are
+limited to 200 characters; files on disk are named only by attachment ID, under
+an owner-only directory with symbolic links refused (adapted from the ID
+service's storage; the projects keep separate copies).
+
+Uploads stream to a temporary file and stop at `[attachments] max_upload_bytes`
+(default 25 MiB, `413 attachment_too_large`); empty files are refused. Each member
+may upload 10 files per minute (`429 upload_rate_limited`) and hold 10 pending
+uploads (`409 too_many_pending_attachments`). Sending a message attaches up to 10
+of the sender's own pending uploads by `attachment_ids`; each upload attaches
+once (`400 invalid_attachments`), and content is optional when attachments are
+present. Pending uploads expire after an hour. Deleting a message deletes its
+attachments at once; a worker removes their files after commit, with expired
+uploads and abandoned temporary files.
+
+**Mentions** are written `<@member-id>` in content. Up to 50 active members per
+message are recorded in `message_mentions` on send and edit, cleared on delete,
+and returned as `mentions`.
+
+**Search.** `GET /api/v1/search/messages` filters by `q` (words in any language:
+a generated `tsvector` with the `simple` configuration and a GIN index, queried
+with `websearch_to_tsquery`, so "phrases", `OR` and `-word` work), `author_id`,
+`channel_id`, `mentions` (each repeatable, up to 10), `has=attachment|image`,
+and `from`/`until` send times. Results are newest first, up to 50, paged with
+`before` = the last cursor. Only channels the searcher can view and read are
+searched, whatever the filters request; deleted messages never match. Invalid
+filters return `422 invalid_search`.
 
 The same binary supports `ctl status` and `ctl owner set <issuer> <subject>`.
 Owner setup creates a pending identity without a fabricated profile or session;

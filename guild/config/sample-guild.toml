@@ -36,3 +36,9 @@ private_networks = []
 [sessions]
 # Days after the 30-day identity freshness deadline before revalidation is required.
 identity_grace_days = 7
+
+[attachments]
+# Uploaded files, relative to this file. Keep it private and backed up; files are named only by attachment ID.
+directory = "../data/attachments"
+# Largest accepted upload, in bytes.
+max_upload_bytes = 26214400
