@@ -14,10 +14,12 @@ public sealed class AvatarImageProcessor : IDisposable
 {
     public const int MaxUploadBytes = 5 * 1024 * 1024;
     public const int Size = 500;
+
     private const long MaxPixels = 16_000_000;
     private const int BufferSlots = 8;
     private const int ProcessingSlots = 2;
     private static readonly TimeSpan QueueTimeout = TimeSpan.FromSeconds(4);
+
     // Uploads are buffered before taking a processing slot so slow clients cannot hold one.
     // Buffering has its own larger limit to bound the memory held by in-flight uploads.
     private readonly SemaphoreSlim bufferSlots = new(BufferSlots);
@@ -118,6 +120,7 @@ public sealed class AvatarImageProcessor : IDisposable
             using var oriented = image.Autorot();
             // Nearest-neighbour sampling discards pixels, so convert colour only after resizing.
             using var resized = oriented.Resize((double)Size / oriented.Width, kernel: Enums.Kernel.Nearest);
+
             using var colour = resized.GetTypeOf("icc-profile-data") != 0
                 ? resized.IccTransform("srgb", embedded: true)
                 : resized.Colourspace(Enums.Interpretation.Srgb);

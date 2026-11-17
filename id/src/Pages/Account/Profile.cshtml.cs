@@ -26,6 +26,7 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         {
             return false;
         }
+
         Me = result.Value!;
 
         if (!Request.HasFormContentType || !Request.Form.ContainsKey("Input.DisplayName"))
@@ -42,6 +43,7 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         {
             return await SignOutAsync();
         }
+
         Input = new UpdateProfileRequest(Me.DisplayName, Me.Bio);
         return Page();
     }
@@ -52,6 +54,7 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         {
             return await SignOutAsync();
         }
+
         Input = Input with { Bio = Input.Bio ?? "" };
 
         if (Input.DisplayName is null)
@@ -83,5 +86,4 @@ public sealed class ProfileModel(SessionService sessions, ProfileService profile
         var result = await profiles.ChangeUsernameAsync(UserId, SessionId, Rename.Username!, Rename.Password!, cancellationToken);
         return Succeeded(result) ? Done("notice.username_changed") : Page();
     }
-
 }

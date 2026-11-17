@@ -93,12 +93,14 @@ public sealed class PasswordService(
         {
             var users = db.Users.Where(user => user.State == "active" && user.EmailVerified &&
                 (byEmail ? user.Email == login : user.Username == login));
+
             if (await users.ExecuteUpdateAsync(setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken) == 0)
             {
                 return;
             }
 
             var user = await users.SingleAsync(cancellationToken);
+
             // Throttled requests keep the outstanding token, so repeated requests cannot keep invalidating it.
             if (!await EmailSendLimits.TryConsumeAsync(
                 db, user.Id, EmailPurpose.PasswordReset, DateTimeOffset.UtcNow, cancellationToken))
@@ -109,7 +111,9 @@ public sealed class PasswordService(
             token = Secrets.Generate();
             address = user.Email!;
             expiresAt = DateTimeOffset.UtcNow.AddHours(1);
+
             await db.AccountTokens.Where(item => item.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
+
             db.AccountTokens.Add(new AccountToken
             {
                 UserId = user.Id,
@@ -139,6 +143,7 @@ public sealed class PasswordService(
         var token = username is null
             ? await db.AccountTokens.SingleOrDefaultAsync(item => item.SecretHash.SequenceEqual(secretHash), cancellationToken)
             : null;
+
         var candidate = username is null
             ? token is null ? null : await db.Users.SingleOrDefaultAsync(user => user.Id == token.UserId, cancellationToken)
             : await db.Users.SingleOrDefaultAsync(user => user.Username == username.ToLowerInvariant(), cancellationToken);
@@ -161,15 +166,18 @@ public sealed class PasswordService(
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
             int active = await db.Users.Where(user => user.Id == candidate.Id && user.State == "active" &&
                 user.SecurityGeneration == candidate.SecurityGeneration && user.Version == candidate.Version)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
+
             if (active == 0)
             {
                 return Outcome<RecoveryCodeResponse>.Fail(ServiceError.InvalidRecoveryCredential);
             }
 
             var now = DateTimeOffset.UtcNow;
+
             if (username is null && await db.AccountTokens.Where(item => item.UserId == candidate.Id &&
                 item.SecretHash.SequenceEqual(secretHash) && item.ExpiresAt > now &&
                 item.SecurityGeneration == candidate.SecurityGeneration).ExecuteDeleteAsync(cancellationToken) == 0)
@@ -196,6 +204,7 @@ public sealed class PasswordService(
             .SetProperty(user => user.RecoveryCodeHash, Secrets.Hash(code))
             .SetProperty(user => user.SecurityGeneration, user => user.SecurityGeneration + 1)
             .SetProperty(user => user.UpdatedAt, now), cancellationToken);
+
         await db.IdSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.EmailChanges.Where(change => change.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.AccountTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);

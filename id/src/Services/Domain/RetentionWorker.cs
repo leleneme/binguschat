@@ -30,6 +30,7 @@ public sealed class RetentionWorker(
                 await RunAsync("invitations", (service, token) => service.InvitesAsync(token), stoppingToken);
                 await RunAsync("username reservations", (service, token) => service.UsernamesAsync(token), stoppingToken);
                 await RunAsync("abandoned accounts", (service, token) => service.AbandonedAccountsAsync(token), stoppingToken);
+
                 await Task.Delay(TimeSpan.FromSeconds(config.Retention.IntervalSeconds), stoppingToken);
             }
             while (!stoppingToken.IsCancellationRequested);

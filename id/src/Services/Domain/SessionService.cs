@@ -86,6 +86,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
             await db.EmailChanges.Where(change => change.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.AccountTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await db.IdSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
             return Outcome<bool>.Success(true);
         }, cancellationToken);
     }
@@ -101,6 +102,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
         {
             await using var transaction = await db.Database.BeginTransactionAsync(isolation, cancellationToken);
             var users = db.Users.Where(user => user.Id == userId && user.State == "active");
+
             int active = await users.ExecuteUpdateAsync(
                 setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
 

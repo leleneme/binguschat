@@ -28,8 +28,10 @@ public sealed class AccountTests
     {
         var account = await App.AccountAsync();
         using var client = App.Client(account.Token);
+
         using var response = await client.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(response, HttpStatusCode.OK);
+
         var me = (await response.Content.ReadFromJsonAsync<MeResponse>(TestApplication.JsonOptions))!;
         Assert.Equal(account.Id, me.Id);
         Assert.True(me.EmailVerified);
@@ -44,6 +46,7 @@ public sealed class AccountTests
     {
         using var client = App.Client();
         var username = "boundary_" + Guid.NewGuid().ToString("N")[..10];
+
         using var response = await client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             username,
@@ -58,8 +61,10 @@ public sealed class AccountTests
     {
         var account = await App.AccountAsync(verify: false);
         using var client = App.Client(account.Token);
+
         using var byEmail = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = account.Email, password = account.Password });
         await TestApplication.ExpectAsync(byEmail, HttpStatusCode.Unauthorized);
+
         using var admission = await client.PostAsJsonAsync("/api/v1/auth/guild-admission", new { guild = "https://guild.test", challenge = Secrets.Generate() });
         await TestApplication.ExpectAsync(admission, HttpStatusCode.Forbidden);
     }
@@ -69,18 +74,21 @@ public sealed class AccountTests
     {
         var account = await App.AccountAsync();
         using var client = App.Client();
+
         using var username = await client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             username = account.Username.ToUpperInvariant(),
             email = "other_" + account.Email,
             password = account.Password
         });
+
         using var email = await client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             username = "other_" + Guid.NewGuid().ToString("N")[..10],
             email = account.Email.ToUpperInvariant(),
             password = account.Password
         });
+
         await TestApplication.ExpectAsync(username, HttpStatusCode.Conflict);
         await TestApplication.ExpectAsync(email, HttpStatusCode.Conflict);
         Assert.Equal(await username.Content.ReadAsStringAsync(), await email.Content.ReadAsStringAsync());
@@ -91,8 +99,10 @@ public sealed class AccountTests
     {
         var account = await App.AccountAsync();
         using var client = App.Client();
+
         using var bad = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = account.Username, password = "wrong-password" });
         using var missing = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = "missing_" + Guid.NewGuid().ToString("N")[..10], password = "wrong-password" });
+
         await TestApplication.ExpectAsync(bad, HttpStatusCode.Unauthorized);
         await TestApplication.ExpectAsync(missing, HttpStatusCode.Unauthorized);
         Assert.Equal(await bad.Content.ReadAsStringAsync(), await missing.Content.ReadAsStringAsync());
@@ -103,14 +113,18 @@ public sealed class AccountTests
     {
         var account = await App.AccountAsync();
         using var client = App.Client(account.Token);
+
         using var first = await client.PatchAsJsonAsync("/api/v1/me", new { display_name = "Updated", bio = "Example" });
         await TestApplication.ExpectAsync(first, HttpStatusCode.OK);
         var changed = (await first.Content.ReadFromJsonAsync<ProfileResponse>(TestApplication.JsonOptions))!;
+
         using var second = await client.PatchAsJsonAsync("/api/v1/me", new { display_name = "Updated", bio = "Example" });
         await TestApplication.ExpectAsync(second, HttpStatusCode.OK);
         var unchanged = (await second.Content.ReadFromJsonAsync<ProfileResponse>(TestApplication.JsonOptions))!;
+
         Assert.Equal(2, changed.ProfileVersion);
         Assert.Equal(changed, unchanged);
+
         using var invalid = await client.PatchAsJsonAsync("/api/v1/me", new { display_name = " ", bio = new string('x', 301) });
         await TestApplication.ExpectAsync(invalid, HttpStatusCode.UnprocessableEntity);
     }
@@ -121,18 +135,23 @@ public sealed class AccountTests
         var account = await App.AccountAsync();
         using var client = App.Client(account.Token);
         string username = "renamed_" + Guid.NewGuid().ToString("N")[..12];
+
         using var rename = await client.PatchAsJsonAsync("/api/v1/me/username", new { username = username.ToUpperInvariant(), password = account.Password });
         await TestApplication.ExpectAsync(rename, HttpStatusCode.OK);
+
         var profile = (await rename.Content.ReadFromJsonAsync<ProfileResponse>(TestApplication.JsonOptions))!;
         Assert.Equal(username, profile.Username);
         Assert.Equal(account.Username, profile.DisplayName);
+
         using var noop = await client.PatchAsJsonAsync("/api/v1/me/username", new { username, password = account.Password });
         await TestApplication.ExpectAsync(noop, HttpStatusCode.OK);
+
         using var cooldown = await client.PatchAsJsonAsync("/api/v1/me/username", new { username = "another_name", password = account.Password });
         await TestApplication.ExpectAsync(cooldown, HttpStatusCode.Conflict);
         Assert.Contains("username_cooldown", await cooldown.Content.ReadAsStringAsync());
 
         using var anonymous = App.Client();
+
         using var reserved = await anonymous.PostAsJsonAsync("/api/v1/auth/register", new
         {
             username = account.Username,
@@ -140,8 +159,10 @@ public sealed class AccountTests
             password = account.Password
         });
         await TestApplication.ExpectAsync(reserved, HttpStatusCode.Conflict);
+
         await App.WithDbAsync(db => db.ReservedUsernames.Where(item => item.Username == account.Username)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReservedAt, DateTimeOffset.UtcNow.AddMonths(-3).AddDays(-1))));
+
         using var reclaimed = await anonymous.PostAsJsonAsync("/api/v1/auth/register", new
         {
             username = account.Username,
@@ -149,8 +170,10 @@ public sealed class AccountTests
             password = account.Password
         });
         await TestApplication.ExpectAsync(reclaimed, HttpStatusCode.Created);
+
         var replacement = (await reclaimed.Content.ReadFromJsonAsync<RegistrationResponse>(TestApplication.JsonOptions))!;
         Assert.NotEqual(account.Id, replacement.Account.Id);
+
         using var me = await client.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(me, HttpStatusCode.OK);
     }
@@ -162,19 +185,25 @@ public sealed class AccountTests
         var stranger = await App.AccountAsync();
         using var owner = App.Client(account.Token);
         using var other = App.Client(stranger.Token);
+
         using var list = await owner.GetAsync("/api/v1/me/sessions");
         await TestApplication.ExpectAsync(list, HttpStatusCode.OK);
+
         string json = await list.Content.ReadAsStringAsync();
         Assert.DoesNotContain(account.Token, json);
         Assert.DoesNotContain("secret", json);
         var sessions = JsonSerializer.Deserialize<List<SessionResponse>>(json, TestApplication.JsonOptions)!;
         Assert.True(Assert.Single(sessions).Current);
+
         using var foreign = await owner.DeleteAsync($"/api/v1/me/sessions/{stranger.SessionId}");
         await TestApplication.ExpectAsync(foreign, HttpStatusCode.NoContent);
+
         using var unaffected = await other.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(unaffected, HttpStatusCode.OK);
+
         using var logout = await owner.PostAsync("/api/v1/auth/logout", null);
         await TestApplication.ExpectAsync(logout, HttpStatusCode.NoContent);
+
         using var revoked = await owner.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(revoked, HttpStatusCode.Unauthorized);
     }
@@ -184,14 +213,19 @@ public sealed class AccountTests
     {
         var account = await App.AccountAsync();
         using var client = App.Client(account.Token);
+
         await App.WithDbAsync(db => db.IdSessions.Where(item => item.Id == account.SessionId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ExpiresAt, DateTimeOffset.UtcNow.AddHours(1))));
+
         using var active = await client.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(active, HttpStatusCode.OK);
+
         var me = (await active.Content.ReadFromJsonAsync<MeResponse>(TestApplication.JsonOptions))!;
         Assert.InRange(me.ExpiresAt, DateTimeOffset.UtcNow.AddDays(29), DateTimeOffset.UtcNow.AddDays(31));
+
         await App.WithDbAsync(db => db.IdSessions.Where(item => item.Id == account.SessionId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1))));
+
         using var expired = await client.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(expired, HttpStatusCode.Unauthorized);
     }
@@ -213,21 +247,27 @@ public sealed class AccountTests
     {
         var account = await App.AccountAsync();
         using var client = App.Client(account.Token);
+
         using var secondLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = account.Username, password = account.Password });
         await TestApplication.ExpectAsync(secondLogin, HttpStatusCode.OK);
+
         var session = (await secondLogin.Content.ReadFromJsonAsync<LoginResponse>(TestApplication.JsonOptions))!;
         using var second = App.Client(session.Token);
+
         using var rejected = await client.PostAsJsonAsync("/api/v1/auth/logout-all", new { password = "wrong-password" });
         await TestApplication.ExpectAsync(rejected, HttpStatusCode.Unauthorized);
+
         using var before = await second.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(before, HttpStatusCode.OK);
+
         using var logout = await client.PostAsJsonAsync("/api/v1/auth/logout-all", new { password = account.Password });
         await TestApplication.ExpectAsync(logout, HttpStatusCode.NoContent);
+
         using var revoked = await second.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(revoked, HttpStatusCode.Unauthorized);
         using var current = await client.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(current, HttpStatusCode.Unauthorized);
+
         await App.WithDbAsync(async db => Assert.Equal(2, (await db.Users.SingleAsync(user => user.Id == account.Id)).SecurityGeneration));
     }
-
 }

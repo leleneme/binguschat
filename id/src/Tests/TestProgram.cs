@@ -19,6 +19,7 @@ public static class TestProgram
     {
         await using var app = await TestApplication.StartAsync();
         App = app;
+
         using var runner = new ConsoleRunner(args);
         return await runner.EntryPoint();
     }

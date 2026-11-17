@@ -18,6 +18,7 @@ public sealed class BlobMaintenance(IdDbContext db, IBlobStorage blobs)
     {
         int locked = await db.BlobCleanup.Where(item => item.Reference == reference).ExecuteUpdateAsync(
             setters => setters.SetProperty(item => item.Version, Guid.NewGuid()), cancellationToken);
+
         if (locked == 0)
         {
             db.BlobCleanup.Add(new BlobCleanup { Reference = reference });
@@ -33,6 +34,7 @@ public sealed class BlobMaintenance(IdDbContext db, IBlobStorage blobs)
         }
 
         await LockAsync(reference, cancellationToken);
+
         await db.BlobCleanup.Where(item => item.Reference == reference).ExecuteUpdateAsync(
             setters => setters.SetProperty(item => item.DueAt, DateTimeOffset.UtcNow.AddHours(24)), cancellationToken);
     }
@@ -46,8 +48,10 @@ public sealed class BlobMaintenance(IdDbContext db, IBlobStorage blobs)
         foreach (var reference in pending)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
             int locked = await db.BlobCleanup.Where(item => item.Reference == reference && item.DueAt <= now)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Version, Guid.NewGuid()), cancellationToken);
+
             if (locked == 0)
             {
                 continue;

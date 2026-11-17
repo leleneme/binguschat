@@ -19,6 +19,7 @@ public sealed class SigningKeys : IDisposable
 {
     private readonly Key privateKey;
     private readonly JwtSettings jwtSettings = new JwtSettings().RegisterJws("Ed25519", new Ed25519Algorithm());
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
@@ -35,10 +36,12 @@ public sealed class SigningKeys : IDisposable
     internal SigningKeys(Key key, IEnumerable<PublicKey> additionalPublicKeys)
     {
         privateKey = key;
+
         try
         {
             ActiveKey = Describe(privateKey.PublicKey);
             var keys = new List<SigningKeyResponse> { ActiveKey };
+
             foreach (var publicKey in additionalPublicKeys)
             {
                 var description = Describe(publicKey);
@@ -60,6 +63,7 @@ public sealed class SigningKeys : IDisposable
     private static Key LoadPrivateKey(string path)
     {
         var bytes = ReadPem(path, "PRIVATE KEY");
+
         try
         {
             return Key.Import(SignatureAlgorithm.Ed25519, bytes, KeyBlobFormat.PkixPrivateKeyText);
@@ -90,6 +94,7 @@ public sealed class SigningKeys : IDisposable
         // RFC 7638/8037: required OKP members in lexicographic order, without whitespace.
         var canonical = Encoding.UTF8.GetBytes($"{{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"{x}\"}}");
         var kid = Base64Url(SHA256.HashData(canonical));
+
         return new SigningKeyResponse(kid, "OKP", "Ed25519", "Ed25519", "sig", x);
     }
 
@@ -102,11 +107,14 @@ public sealed class SigningKeys : IDisposable
         }
 
         var bytes = new byte[(int)file.Length];
+
         try
         {
             file.ReadExactly(bytes);
+
             // Inspect structure without creating a managed string containing the private key.
             var chars = new char[bytes.Length];
+
             try
             {
                 int length = Encoding.UTF8.GetChars(bytes, chars);

@@ -42,6 +42,7 @@ public sealed class PrivacyOptionsValidator : AbstractValidator<PrivacyOptions>
 
         RuleFor(options => options.OperatorUrl).Must(ValidUrl)
             .WithMessage("must be empty or an absolute HTTPS URL without credentials");
+
         RuleFor(options => options.PolicyUrl).Must(ValidUrl)
             .WithMessage("must be empty or an absolute HTTPS URL without credentials");
 

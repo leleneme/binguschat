@@ -16,17 +16,11 @@ public class IdDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<Invite> Invites => Set<Invite>();
     public DbSet<ReservedUsername> ReservedUsernames => Set<ReservedUsername>();
     public DbSet<EmailVerification> EmailVerifications => Set<EmailVerification>();
-
     public DbSet<EmailSendLimit> EmailSendLimits => Set<EmailSendLimit>();
-
     public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
-
     public DbSet<EmailChange> EmailChanges => Set<EmailChange>();
-
     public DbSet<BlobCleanup> BlobCleanup => Set<BlobCleanup>();
-
     public DbSet<DataExport> DataExports => Set<DataExport>();
-
     public DbSet<BlobScanProgress> BlobScanProgress => Set<BlobScanProgress>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -60,7 +54,6 @@ public class IdDbContext(DbContextOptions options) : DbContext(options)
         tokens.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
 
         var users = model.Entity<User>();
-
         users.HasIndex(user => new { user.State, user.ActivationPending, user.UpdatedAt });
         users.HasIndex(user => user.Username).IsUnique();
         users.HasIndex(user => user.Email).IsUnique();
@@ -70,7 +63,6 @@ public class IdDbContext(DbContextOptions options) : DbContext(options)
         users.Property(user => user.Version).IsConcurrencyToken();
 
         var sessions = model.Entity<IdSession>();
-
         sessions.HasIndex(session => session.SecretHash).IsUnique();
         sessions.HasIndex(session => session.ExpiresAt);
         sessions.HasOne<User>()
@@ -85,13 +77,11 @@ public class IdDbContext(DbContextOptions options) : DbContext(options)
         model.Entity<Invite>().HasIndex(invite => invite.ExpiresAt);
 
         var reservations = model.Entity<ReservedUsername>();
-
         reservations.HasKey(reservation => reservation.Username);
         reservations.HasIndex(reservation => reservation.ReservedAt);
         reservations.Property(reservation => reservation.Username).HasMaxLength(32);
 
         var verifications = model.Entity<EmailVerification>();
-
         verifications.HasKey(verification => verification.UserId);
         verifications.HasIndex(verification => verification.ExpiresAt);
         verifications.HasIndex(verification => verification.Id).IsUnique();

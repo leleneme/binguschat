@@ -18,6 +18,7 @@ public sealed class AdminService(IdDbContext db, ILogger<AdminService> logger)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var users = db.Users.Where(user => user.Id == id && user.State != "deleted");
+
             int locked = await users.ExecuteUpdateAsync(setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
             if (locked == 0)
             {
@@ -26,6 +27,7 @@ public sealed class AdminService(IdDbContext db, ILogger<AdminService> logger)
 
             var current = await users.Select(user => user.State).SingleAsync(cancellationToken);
             bool revoke = state is null || state == "suspended" && current != state;
+
             if (state is not null && current != state)
             {
                 await users.ExecuteUpdateAsync(setters => setters.SetProperty(user => user.State, state)
@@ -36,6 +38,7 @@ public sealed class AdminService(IdDbContext db, ILogger<AdminService> logger)
             {
                 await users.ExecuteUpdateAsync(setters => setters
                     .SetProperty(user => user.SecurityGeneration, user => user.SecurityGeneration + 1), cancellationToken);
+
                 await db.IdSessions.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
                 await db.AccountTokens.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
                 await db.EmailChanges.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
@@ -44,6 +47,7 @@ public sealed class AdminService(IdDbContext db, ILogger<AdminService> logger)
             }
 
             await transaction.CommitAsync(cancellationToken);
+
             logger.LogInformation("Local operator performed {Action} for subject {Subject}", state ?? "revoke-sessions", id);
             return Outcome<bool>.Success(true);
         }

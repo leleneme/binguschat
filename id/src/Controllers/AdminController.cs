@@ -63,8 +63,10 @@ public sealed class AdminController(AppConfig config, IdDbContext db, AdminServi
     {
         var code = Secrets.Generate();
         var invite = new Invite { SecretHash = Secrets.Hash(code), RemainingUses = request.Uses, ExpiresAt = DateTimeOffset.UtcNow.AddDays(request.ExpiresInDays) };
+
         db.Invites.Add(invite);
         await db.SaveChangesAsync(cancellationToken);
+
         logger.LogInformation("Local operator created invite {InviteId}", invite.Id);
         return StatusCode(201, new CreatedInviteResponse(invite.Id, code, invite.RemainingUses, invite.ExpiresAt));
     }
@@ -74,6 +76,7 @@ public sealed class AdminController(AppConfig config, IdDbContext db, AdminServi
     {
         await db.Invites.Where(invite => invite.Id == id).ExecuteUpdateAsync(
             setters => setters.SetProperty(invite => invite.RevokedAt, DateTimeOffset.UtcNow), cancellationToken);
+
         logger.LogInformation("Local operator revoked invite {InviteId}", id);
         return NoContent();
     }

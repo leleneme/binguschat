@@ -23,6 +23,7 @@ public static class ApiDocumentation
         {
             document.Components ??= new OpenApiComponents();
             document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+
             document.Components.SecuritySchemes.TryAdd(IdSessionHandler.SchemeName, new OpenApiSecurityScheme
             {
                 Type = SecuritySchemeType.Http,

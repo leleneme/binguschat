@@ -12,6 +12,7 @@ namespace Binguschat.Id.Tests;
 public sealed class MemoryBlobStorage : IBlobStorage
 {
     private readonly ConcurrentDictionary<(string Pool, string Id), byte[]> content = new();
+
     public bool FailReads { get; set; }
     public int Count => content.Count;
 
@@ -26,10 +27,12 @@ public sealed class MemoryBlobStorage : IBlobStorage
     public Task<Stream?> ReadAsync(string pool, string id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
         if (FailReads)
         {
             throw new IOException("Simulated storage outage");
         }
+
         return Task.FromResult(content.TryGetValue((pool, id), out var bytes) ? (Stream)new MemoryStream(bytes, writable: false) : null);
     }
 

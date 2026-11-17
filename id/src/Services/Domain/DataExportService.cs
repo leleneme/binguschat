@@ -24,6 +24,7 @@ public sealed class DataExportService(
     private const int MaxPendingJobs = 100;
     private const int MaxSessions = 10000;
     private const int MaxContentBytes = 8 * 1024 * 1024;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -57,6 +58,7 @@ public sealed class DataExportService(
                 .OrderByDescending(item => item.CreatedAt)
                 .Select(item => new DataExportResponse(item.Id, item.Status, item.CreatedAt, item.CompletedAt, item.ExpiresAt))
                 .FirstOrDefaultAsync(cancellationToken);
+
             if (existing is not null)
             {
                 return Outcome<DataExportResponse>.Success(existing);
@@ -64,6 +66,7 @@ public sealed class DataExportService(
 
             int pending = await db.DataExports.CountAsync(item => item.ExpiresAt > now &&
                 (item.Status == "queued" || item.Status == "processing"), cancellationToken);
+
             if (pending >= MaxPendingJobs)
             {
                 return Outcome<DataExportResponse>.Fail(ServiceError.Busy);
@@ -72,6 +75,7 @@ public sealed class DataExportService(
             var job = new DataExport { UserId = userId, CreatedAt = now, NextAttemptAt = now, ExpiresAt = now.AddHours(24) };
             db.DataExports.Add(job);
             await db.SaveChangesAsync(cancellationToken);
+
             return Outcome<DataExportResponse>.Success(Describe(job));
         }, cancellationToken, IsolationLevel.Serializable);
     }
@@ -90,6 +94,7 @@ public sealed class DataExportService(
                     ExpiresAt = item.ExpiresAt,
                     Content = download ? item.Content : null
                 }).SingleOrDefaultAsync(cancellationToken);
+
             if (job is null)
             {
                 return Outcome<DataExportResult>.Fail(ServiceError.ExportNotFound);
@@ -109,6 +114,7 @@ public sealed class DataExportService(
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
             var now = DateTimeOffset.UtcNow;
             int running = await db.DataExports.CountAsync(item => item.Status == "processing" && item.LeaseExpiresAt > now, cancellationToken);
             if (running >= MaxConcurrentJobs)
@@ -149,25 +155,31 @@ public sealed class DataExportService(
     public async Task GenerateAsync(DataExport job, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         // Same order as account deletion: user first, then export job.
         var users = db.Users.Where(user => user.Id == job.UserId && user.State == "active");
         int active = await users.ExecuteUpdateAsync(setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
+
         var now = DateTimeOffset.UtcNow;
         var owned = db.DataExports.Where(item => item.Id == job.Id && item.LeaseId == job.LeaseId &&
             item.Status == "processing" && item.LeaseExpiresAt > now && item.ExpiresAt > now);
         int locked = await owned.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.LeaseExpiresAt, now.AddMinutes(2)), cancellationToken);
+
         if (active == 0 || locked == 0)
         {
             return;
         }
 
         var user = await users.SingleAsync(cancellationToken);
+
         var pendingEmail = await db.EmailChanges.Where(item => item.UserId == user.Id && item.ExpiresAt > now)
             .Select(item => item.Email).SingleOrDefaultAsync(cancellationToken);
+
         var sessionData = await db.IdSessions.Where(item => item.UserId == user.Id)
             .OrderBy(item => item.CreatedAt).ThenBy(item => item.Id).Take(MaxSessions + 1)
             .Select(item => new SessionResponse(item.Id, item.CreatedAt, item.LastActivityAt, item.ExpiresAt, false))
             .ToListAsync(cancellationToken);
+
         if (sessionData.Count > MaxSessions)
         {
             throw new InvalidOperationException("Account export exceeds session limit");
@@ -184,9 +196,11 @@ public sealed class DataExportService(
 
             await using var input = await blobs.ReadAsync(pool, id, cancellationToken)
                 ?? throw new IOException("Avatar blob is missing");
+
             using var buffer = new MemoryStream();
             var chunk = new byte[8192];
             int count;
+
             while ((count = await input.ReadAsync(chunk, cancellationToken)) > 0)
             {
                 if (buffer.Length + count > AvatarImageProcessor.MaxUploadBytes)
@@ -212,6 +226,7 @@ public sealed class DataExportService(
         }
 
         var completedAt = DateTimeOffset.UtcNow;
+
         // The job row remains locked until commit, fencing stale workers and cleanup.
         await db.DataExports.Where(item => item.Id == job.Id && item.LeaseId == job.LeaseId).ExecuteUpdateAsync(setters => setters
             .SetProperty(item => item.Content, content)
@@ -236,8 +251,10 @@ public sealed class DataExportService(
     public async Task CleanupAsync(CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
+
         var expired = db.DataExports.Where(item => item.ExpiresAt <= now ||
             !db.Users.Any(user => user.Id == item.UserId && user.State == "active"));
+
         var expiredIds = await expired.OrderBy(item => item.ExpiresAt).ThenBy(item => item.Id)
             .Select(item => item.Id).Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
         await expired.Where(item => expiredIds.Contains(item.Id)).ExecuteDeleteAsync(cancellationToken);
@@ -245,6 +262,7 @@ public sealed class DataExportService(
         var exhausted = db.DataExports.Where(item => item.Status == "processing" && item.LeaseExpiresAt <= now && item.Attempts >= MaxAttempts);
         var exhaustedIds = await exhausted.OrderBy(item => item.LeaseExpiresAt).ThenBy(item => item.Id)
             .Select(item => item.Id).Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
+
         await exhausted.Where(item => exhaustedIds.Contains(item.Id))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Status, "failed")

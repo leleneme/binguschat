@@ -86,6 +86,7 @@ public static class Program
 
         var sourceRoot = Path.GetFullPath("../../..", AppContext.BaseDirectory);
         var contentRoot = File.Exists(Path.Combine(sourceRoot, "Binguschat.Id.csproj")) ? sourceRoot : AppContext.BaseDirectory;
+
         if (config.Web.Enabled)
         {
             BrowserSession.PrepareKeyDirectory(config);
@@ -118,6 +119,7 @@ public static class Program
         }
 
         LocalAdministration? administration;
+
         try
         {
             administration = await LocalAdministration.StartAsync(config);
@@ -142,6 +144,7 @@ public static class Program
 
         ConfigureServices(builder, config);
         ConfigureHttp(builder, config.Http);
+
         if (config.Web.Enabled)
         {
             BrowserSession.Configure(builder, config);
@@ -163,14 +166,17 @@ public static class Program
         }
 
         app.UseApiResponses();
+
         if (config.Web.Enabled)
         {
             app.UseRequestLocalization();
             app.UseStaticFiles();
         }
+
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
+
         if (config.Web.Enabled)
         {
             app.MapRazorPages();

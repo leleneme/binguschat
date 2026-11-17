@@ -15,6 +15,7 @@ namespace Binguschat.Id.Pages.Account;
 public sealed class SessionsModel(SessionService sessions) : UiPageModel
 {
     public List<SessionResponse> Sessions { get; private set; } = [];
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         var result = await sessions.ListAsync(UserId, SessionId, cancellationToken);
@@ -23,6 +24,7 @@ public sealed class SessionsModel(SessionService sessions) : UiPageModel
         {
             return await SignOutAsync();
         }
+
         Sessions = result.Value!;
         return Page();
     }

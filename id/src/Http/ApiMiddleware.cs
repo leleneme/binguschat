@@ -24,6 +24,7 @@ public static class ApiMiddleware
             {
                 context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+
                 if (!context.Response.Headers.ContainsKey("Cache-Control"))
                 {
                     context.Response.Headers.CacheControl = "no-store";
@@ -68,6 +69,7 @@ public static class ApiMiddleware
         {
             var context = status.HttpContext;
             var failure = FailureForStatus(context.Response.StatusCode);
+
             if (context.Items.ContainsKey("BrowserPage") && context.Request.Path != "/error")
             {
                 RedirectToBrowserError(context, failure.Status);

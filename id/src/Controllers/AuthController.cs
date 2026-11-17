@@ -48,6 +48,7 @@ public sealed class AuthController(
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var sessionId = Guid.Parse(User.FindFirstValue(IdSessionHandler.SessionIdClaim)!);
         var result = await admission.IssueAsync(userId, sessionId, request, cancellationToken);
+
         Response.Headers.CacheControl = "no-store";
         return result.Error is { } error ? ApiResults.Failure(HttpContext, error) : Ok(result.Value);
     }

@@ -61,6 +61,7 @@ public sealed class EmailVerificationService(IdDbContext db, PasswordHasher pass
 
         bool pending = await db.EmailVerifications.AnyAsync(item => item.UserId == verification.UserId &&
             item.Id == verification.Id && db.Users.Any(user => user.Id == item.UserId && user.State == "active"), cancellationToken);
+
         if (!pending)
         {
             return false;

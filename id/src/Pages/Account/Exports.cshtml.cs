@@ -48,6 +48,7 @@ public sealed class ExportsModel(DataExportService exports) : UiPageModel
         {
             return Page();
         }
+
         Export = result.Value!.Export;
 
         if (result.Value.Content is not { } content)

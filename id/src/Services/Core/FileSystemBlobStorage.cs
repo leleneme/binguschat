@@ -64,9 +64,11 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
     {
         ArgumentOutOfRangeException.ThrowIfNegative(shard);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(shard, 65535);
+
         var prefix = shard.ToString("x4");
         var path = GetPath("avatars", $"{prefix[..2]}/{prefix[2..]}/_scan");
         var directory = Path.GetDirectoryName(path)!;
+
         try
         {
             return Directory.EnumerateFiles(directory, "*", new EnumerationOptions
@@ -84,6 +86,7 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
     public AvatarBlobFile? DescribeAvatarFile(int shard, string path)
     {
         var name = Path.GetFileName(path);
+
         bool temporary = name.Length == 107 && name[0] == '.' && name[70] == '.' &&
             name.EndsWith(".tmp", StringComparison.Ordinal) && IsHex(name.AsSpan(71, 32));
         var target = temporary ? name.Substring(1, 69) : name;
@@ -129,7 +132,9 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
     public Task DeleteAsync(string pool, string id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
         var path = GetPath(pool, id);
+
         try
         {
             File.Delete(path);
@@ -145,6 +150,7 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
     public Task<Stream?> ReadAsync(string pool, string id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
         var path = GetPath(pool, id);
 
         try

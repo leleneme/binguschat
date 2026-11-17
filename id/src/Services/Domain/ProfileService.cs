@@ -35,6 +35,7 @@ public sealed class ProfileService(IdDbContext db, AppConfig config, SessionServ
         }
 
         username = username.ToLowerInvariant();
+
         return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
         {
             if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
@@ -59,6 +60,7 @@ public sealed class ProfileService(IdDbContext db, AppConfig config, SessionServ
             }
 
             await reservations.ReserveAsync(user.Username!, now, cancellationToken);
+
             await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
                 .SetProperty(account => account.Username, username)
                 .SetProperty(account => account.UsernameChangedAt, now)

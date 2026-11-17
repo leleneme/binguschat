@@ -32,7 +32,6 @@ public static class ConfigLoader
         }
 
         var validation = new ConfigValidator().Validate(config);
-
         if (!validation.IsValid)
         {
             var errors = validation.Errors.Select(error => $"{error.PropertyName}: {error.ErrorMessage}");

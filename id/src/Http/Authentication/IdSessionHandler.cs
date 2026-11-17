@@ -42,6 +42,7 @@ public sealed class IdSessionHandler(
 
         var hash = Secrets.Hash(token);
         var now = DateTimeOffset.UtcNow;
+
         var session = await db.IdSessions
             .Where(session => session.SecretHash.SequenceEqual(hash) && session.ExpiresAt > now)
             .Join(db.Users.Where(user => user.State == "active"),

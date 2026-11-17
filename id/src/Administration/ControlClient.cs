@@ -27,6 +27,7 @@ public static class ControlClient
         HttpMethod method;
         string route;
         object? body = null;
+
         switch (args)
         {
             case ["status"]:
@@ -112,13 +113,16 @@ public static class ControlClient
                     }
                 }
             };
+
             using var client = new HttpClient(handler)
             {
                 BaseAddress = new Uri(unix ? "http://localhost" : $"http://localhost:{options.FallbackPort}"),
                 Timeout = TimeSpan.FromSeconds(30)
             };
+
             using var request = new HttpRequestMessage(method, route);
             request.Headers.Add("X-Id-Control", token);
+
             if (body is not null)
             {
                 request.Content = JsonContent.Create(body, options: new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
@@ -150,6 +154,7 @@ public static class ControlClient
         int days = 7;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         request = new CreateInviteRequest();
+
         if (flags.Length > 4 || flags.Length % 2 != 0)
         {
             return false;
@@ -179,5 +184,4 @@ public static class ControlClient
         request = new CreateInviteRequest(uses, days);
         return true;
     }
-
 }

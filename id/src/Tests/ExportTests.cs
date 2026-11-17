@@ -31,6 +31,7 @@ public sealed class ExportTests
     }
 
     private static Task<DataExport?> ClaimAsync() => App.WithServiceAsync<DataExportService, DataExport?>(service => service.ClaimAsync(CancellationToken.None));
+
     private static Task GenerateAsync(DataExport job) => App.WithServiceAsync<DataExportService, bool>(async service => { await service.GenerateAsync(job, CancellationToken.None); return true; });
 
     [Fact]
@@ -38,22 +39,29 @@ public sealed class ExportTests
     {
         var owner = await App.AccountAsync();
         var other = await App.AccountAsync();
+
         var id = await RequestAsync(owner);
         Assert.Equal(id, await RequestAsync(owner));
+
         using var client = App.Client(owner.Token);
         using var stranger = App.Client(other.Token);
+
         using var denied = await stranger.GetAsync($"/api/v1/me/data-exports/{id}");
         await TestApplication.ExpectAsync(denied, HttpStatusCode.NotFound);
+
         using var queued = await client.GetAsync($"/api/v1/me/data-exports/{id}?download=true");
         await TestApplication.ExpectAsync(queued, HttpStatusCode.Conflict);
+
         var job = await ClaimAsync();
         Assert.NotNull(job);
         Assert.Equal(id, job.Id);
         await GenerateAsync(job);
+
         using var download = await client.GetAsync($"/api/v1/me/data-exports/{id}?download=true");
         await TestApplication.ExpectAsync(download, HttpStatusCode.OK);
         Assert.Equal("attachment", download.Content.Headers.ContentDisposition!.DispositionType);
         Assert.Contains("no-store", download.Headers.CacheControl!.ToString());
+
         string json = await download.Content.ReadAsStringAsync();
         using var document = JsonDocument.Parse(json);
         Assert.Equal(owner.Id.ToString(), document.RootElement.GetProperty("account").GetProperty("id").GetString());
@@ -69,25 +77,33 @@ public sealed class ExportTests
     {
         var account = await App.AccountAsync();
         var id = await RequestAsync(account);
+
         var oldJob = await ClaimAsync();
         Assert.NotNull(oldJob);
         Assert.Equal(id, oldJob.Id);
+
         await App.RestartAsync();
         Assert.Null(await ClaimAsync());
+
         await App.WithDbAsync(db => db.DataExports.Where(item => item.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.LeaseExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1))));
+
         var recovered = await ClaimAsync();
         Assert.NotNull(recovered);
         Assert.NotEqual(oldJob.LeaseId, recovered.LeaseId);
+
         await GenerateAsync(oldJob);
+
         await App.WithDbAsync(async db =>
         {
             var current = await db.DataExports.SingleAsync(item => item.Id == id);
             Assert.Equal("processing", current.Status);
             Assert.Null(current.Content);
         });
+
         await GenerateAsync(recovered);
         await App.RestartAsync();
+
         using var client = App.Client(account.Token);
         using var ready = await client.GetAsync($"/api/v1/me/data-exports/{id}?download=true");
         await TestApplication.ExpectAsync(ready, HttpStatusCode.OK);
@@ -98,15 +114,19 @@ public sealed class ExportTests
     {
         var account = await App.AccountAsync();
         var id = await RequestAsync(account);
+
         for (int attempt = 0; attempt < 3; attempt++)
         {
             var job = await ClaimAsync();
             Assert.NotNull(job);
             Assert.Equal(id, job.Id);
+
             await App.WithDbAsync(db => db.DataExports.Where(item => item.Id == id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.LeaseExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1))));
         }
+
         await App.WithServiceAsync<DataExportService>(service => service.CleanupAsync(CancellationToken.None));
+
         await App.WithDbAsync(async db =>
         {
             var job = await db.DataExports.SingleAsync(item => item.Id == id);
@@ -124,10 +144,12 @@ public sealed class ExportTests
         var id = await RequestAsync(account);
         var job = await ClaimAsync();
         Assert.NotNull(job);
+
         using var client = App.Client(account.Token);
         using var request = new HttpRequestMessage(HttpMethod.Delete, "/api/v1/me") { Content = JsonContent.Create(new { password = account.Password }) };
         using var deleted = await client.SendAsync(request);
         await TestApplication.ExpectAsync(deleted, HttpStatusCode.NoContent);
+
         await GenerateAsync(job);
         await App.WithDbAsync(async db => Assert.False(await db.DataExports.AnyAsync(item => item.Id == id)));
     }
@@ -140,11 +162,14 @@ public sealed class ExportTests
         var job = await ClaimAsync();
         Assert.NotNull(job);
         await GenerateAsync(job);
+
         await App.WithDbAsync(db => db.DataExports.Where(item => item.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1))));
+
         using var client = App.Client(account.Token);
         using var expired = await client.GetAsync($"/api/v1/me/data-exports/{id}?download=true");
         await TestApplication.ExpectAsync(expired, HttpStatusCode.Conflict);
+
         await App.WithServiceAsync<DataExportService>(service => service.CleanupAsync(CancellationToken.None));
         using var removed = await client.GetAsync($"/api/v1/me/data-exports/{id}");
         await TestApplication.ExpectAsync(removed, HttpStatusCode.NotFound);
@@ -155,13 +180,16 @@ public sealed class ExportTests
     {
         var account = await App.AccountAsync();
         using var client = App.Client(account.Token);
+
         using var image = new ByteArrayContent(AvatarTests.Png(4, 4));
         image.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
         using var uploaded = await client.PutAsync("/api/v1/me/avatar", image);
         await TestApplication.ExpectAsync(uploaded, HttpStatusCode.OK);
+
         var id = await RequestAsync(account);
         var job = await ClaimAsync();
         Assert.NotNull(job);
+
         App.Blobs.FailReads = true;
         try
         {
@@ -174,22 +202,25 @@ public sealed class ExportTests
 
         await App.WithServiceAsync<DataExportService>(service => service.RetryAsync(job, CancellationToken.None));
         Assert.Null(await ClaimAsync());
+
         await App.WithDbAsync(async db =>
         {
             var queued = await db.DataExports.SingleAsync(item => item.Id == id);
             Assert.Equal("queued", queued.Status);
             Assert.Null(queued.Content);
             Assert.True(queued.NextAttemptAt > DateTimeOffset.UtcNow);
+
             await db.DataExports.Where(item => item.Id == id).ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.NextAttemptAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
         });
+
         var retried = await ClaimAsync();
         Assert.NotNull(retried);
         await GenerateAsync(retried);
+
         using var download = await client.GetAsync($"/api/v1/me/data-exports/{id}?download=true");
         await TestApplication.ExpectAsync(download, HttpStatusCode.OK);
         using var document = JsonDocument.Parse(await download.Content.ReadAsStringAsync());
         Assert.True(document.RootElement.GetProperty("avatar_webp").GetBytesFromBase64().Length > 0);
     }
-
 }

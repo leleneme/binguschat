@@ -15,6 +15,7 @@ namespace Binguschat.Id.Pages.Account;
 public sealed class LogoutModel(SessionService sessions) : UiPageModel
 {
     public IActionResult OnGet() => RedirectToPage("/Account/Index");
+
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
         var result = await sessions.RevokeAsync(UserId, SessionId, SessionId, cancellationToken);

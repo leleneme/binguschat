@@ -43,6 +43,7 @@ public sealed class RetentionService(IdDbContext db, AppConfig config, IServiceS
     {
         var now = DateTimeOffset.UtcNow;
         var windowEnded = now - EmailSendLimits.Window;
+
         // A limit can go once its cooldown and hourly window have both passed; a later send starts afresh.
         var expired = db.EmailSendLimits.Where(item => item.NextSendAt <= now && item.WindowStartedAt <= windowEnded);
         var keys = await expired.OrderBy(item => item.WindowStartedAt)
@@ -68,8 +69,10 @@ public sealed class RetentionService(IdDbContext db, AppConfig config, IServiceS
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var now = DateTimeOffset.UtcNow;
+
         var oldest = await db.ReservedUsernames.OrderBy(item => item.ReservedAt).ThenBy(item => item.Username)
             .Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
+
         // Calendar-month arithmetic is shared with availability checks, evaluated in UTC.
         var expired = oldest.Where(item => item.ReservedAt.AddMonths(3) <= now).Select(item => item.Username).ToArray();
         if (expired.Length > 0)
@@ -84,6 +87,7 @@ public sealed class RetentionService(IdDbContext db, AppConfig config, IServiceS
     {
         var now = DateTimeOffset.UtcNow;
         var cutoff = now.AddDays(-config.Retention.AbandonedUnverifiedDays);
+
         var ids = await Abandoned(db, now, cutoff).OrderBy(user => user.CreatedAt).ThenBy(user => user.Id)
             .Select(user => user.Id).Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
 
@@ -96,6 +100,7 @@ public sealed class RetentionService(IdDbContext db, AppConfig config, IServiceS
                 var database = scope.ServiceProvider.GetRequiredService<IdDbContext>();
                 var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
                 await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
                 var currentTime = DateTimeOffset.UtcNow;
                 var eligible = Abandoned(database, currentTime, currentTime.AddDays(-config.Retention.AbandonedUnverifiedDays))
                     .Where(user => user.Id == id);
@@ -131,6 +136,7 @@ public sealed class RetentionService(IdDbContext db, AppConfig config, IServiceS
     {
         var ids = await eligible.Select(item => EF.Property<Guid>(item, key))
             .Take(config.Retention.BatchSize).ToListAsync(cancellationToken);
+
         if (ids.Count == 0)
         {
             return;

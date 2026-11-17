@@ -46,6 +46,7 @@ public static class UiMessages
         var assembly = typeof(UiMessages).Assembly;
         var prefix = $"{assembly.GetName().Name}.resources.i18n.";
         var translations = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(prefix) && name.EndsWith(".json")))
         {
             var language = name[prefix.Length..^5];

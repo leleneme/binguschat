@@ -26,6 +26,7 @@ public sealed class BrowserSession : CookieAuthenticationEvents
     public static void PrepareKeyDirectory(AppConfig config)
     {
         var directory = config.Web.KeyDirectory;
+
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(directory);
@@ -46,9 +47,12 @@ public sealed class BrowserSession : CookieAuthenticationEvents
 
         var suffix = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(config.Issuer)))[..16];
         var cookiePrefix = builder.Environment.IsDevelopment() ? "binguschat" : "__Host-binguschat";
+
         builder.Services.AddDataProtection().SetApplicationName($"Binguschat.Id.Web:{config.Issuer}")
             .PersistKeysToFileSystem(new DirectoryInfo(config.Web.KeyDirectory));
+
         builder.Services.AddScoped<BrowserSession>();
+
         builder.Services.AddAuthentication(options => options.DefaultScheme = "RequestSession")
             .AddPolicyScheme("RequestSession", null, options =>
             {
@@ -68,13 +72,16 @@ public sealed class BrowserSession : CookieAuthenticationEvents
                 options.SlidingExpiration = true;
                 options.EventsType = typeof(BrowserSession);
             });
+
         builder.Services.AddAuthorization(options => options.AddPolicy(Scheme,
             policy => policy.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser()));
+
         builder.Services.AddRazorPages(options =>
         {
             options.RootDirectory = "/src/Pages";
             options.Conventions.AuthorizeFolder("/Account", Scheme);
         }).AddMvcOptions(options => options.Filters.Add<BrowserPageFilter>());
+
         builder.Services.AddAntiforgery(options =>
         {
             options.Cookie.Name = $"{cookiePrefix}.antiforgery.{suffix}";
@@ -91,11 +98,13 @@ public sealed class BrowserSession : CookieAuthenticationEvents
         {
             return false;
         }
+
         var identity = new ClaimsIdentity(
         [
             new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString()),
             new Claim(IdSessionHandler.SessionIdClaim, session.SessionId.ToString())
         ], Scheme);
+
         await context.SignInAsync(Scheme, new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
         return true;
     }
@@ -112,6 +121,7 @@ public sealed class BrowserSession : CookieAuthenticationEvents
 
         var db = context.HttpContext.RequestServices.GetRequiredService<IdDbContext>();
         var now = DateTimeOffset.UtcNow;
+
         int active = await db.IdSessions.Where(session => session.Id == sessionId && session.UserId == userId &&
             session.ExpiresAt > now && db.Users.Any(user => user.Id == userId && user.State == "active"))
             .ExecuteUpdateAsync(setters => setters

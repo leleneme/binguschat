@@ -19,6 +19,7 @@ public sealed class ChangeEmailRequestValidator : AbstractValidator<ChangeEmailR
     public ChangeEmailRequestValidator()
     {
         RuleFor(request => request.Email).Mailbox();
+
         RuleFor(request => request.Password)
             .Cascade(CascadeMode.Stop)
             .NotNull()

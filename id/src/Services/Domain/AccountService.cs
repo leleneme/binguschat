@@ -62,6 +62,7 @@ public sealed class AccountService(
                 // Expired reservations may be reclaimed. Current verified email remains intact.
                 await db.EmailChanges.Where(change => change.UserId == userId || (change.Email == address && change.ExpiresAt <= now))
                     .ExecuteDeleteAsync(cancellationToken);
+
                 db.EmailChanges.Add(new EmailChange
                 {
                     UserId = userId,
@@ -71,6 +72,7 @@ public sealed class AccountService(
                     ExpiresAt = expiresAt
                 });
                 await db.SaveChangesAsync(cancellationToken);
+
                 previousAddress = user.EmailVerified ? user.Email : null;
                 return Outcome<bool>.Success(true);
             }, cancellationToken, IsolationLevel.Serializable);
@@ -88,12 +90,14 @@ public sealed class AccountService(
         bool pending = await db.EmailChanges.AnyAsync(change => change.UserId == userId &&
             change.SecretHash.SequenceEqual(Secrets.Hash(token)) && change.ExpiresAt > DateTimeOffset.UtcNow &&
             db.Users.Any(user => user.Id == userId && user.State == "active"), cancellationToken);
+
         if (!pending)
         {
             return Outcome<EmailChangeResponse>.Success(new EmailChangeResponse(false));
         }
 
         bool sent = await email.SendEmailChangeAsync(address, token, expiresAt, cancellationToken);
+
         if (previousAddress is not null && await db.Users.AnyAsync(user => user.Id == userId && user.State == "active", cancellationToken))
         {
             await email.SendEmailChangeNoticeAsync(previousAddress, cancellationToken);
@@ -114,6 +118,7 @@ public sealed class AccountService(
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
             var users = db.Users.Where(user => user.Id == candidate.UserId && user.State == "active" &&
                 user.SecurityGeneration == candidate.SecurityGeneration);
             int active = await users.ExecuteUpdateAsync(setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
@@ -135,8 +140,10 @@ public sealed class AccountService(
                 .SetProperty(user => user.EmailVerified, true)
                 .SetProperty(user => user.ActivationPending, false)
                 .SetProperty(user => user.UpdatedAt, now), cancellationToken);
+
             await db.EmailVerifications.Where(item => item.UserId == candidate.UserId).ExecuteDeleteAsync(cancellationToken);
             await db.AccountTokens.Where(item => item.UserId == candidate.UserId).ExecuteDeleteAsync(cancellationToken);
+
             await transaction.CommitAsync(cancellationToken);
             return Outcome<bool>.Success(true);
         }
@@ -181,14 +188,17 @@ public sealed class AccountService(
     internal async Task DeleteLockedAsync(User user, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var userId = user.Id;
+
         await maintenance.ScheduleAsync(user.AvatarBlob, cancellationToken);
         await reservations.ReserveAsync(user.Username!, now, cancellationToken);
+
         await db.DataExports.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.IdSessions.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.AccountTokens.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.EmailChanges.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.EmailVerifications.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.EmailSendLimits.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
         await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
             .SetProperty(account => account.State, "deleted")
             .SetProperty(account => account.Username, (string?)null)

@@ -64,6 +64,7 @@ public sealed class BlobOrphanScanner(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IdDbContext>();
+
         var progress = await db.BlobScanProgress.SingleOrDefaultAsync(item => item.Id == "avatars", cancellationToken);
         if (progress is null)
         {
@@ -78,6 +79,7 @@ public sealed class BlobOrphanScanner(
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.LeaseId, leaseId)
                 .SetProperty(item => item.LeaseExpiresAt, now.AddSeconds(config.BlobScan.IntervalSeconds + 120)), cancellationToken);
+
         if (claimed == 0)
         {
             return;
@@ -94,6 +96,7 @@ public sealed class BlobOrphanScanner(
         for (int inspected = 0; inspected < config.BlobScan.BatchSize; inspected++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             files ??= filesystem.EnumerateAvatarShard(shard);
             bool more;
             try
@@ -138,6 +141,7 @@ public sealed class BlobOrphanScanner(
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Shard, shard)
                 .SetProperty(item => item.Version, Guid.NewGuid()), cancellationToken);
+
         if (advanced == 0)
         {
             // Another instance advanced the shared checkpoint. Reopen at its position next pass.
@@ -159,6 +163,7 @@ public sealed class BlobOrphanScanner(
         var db = scope.ServiceProvider.GetRequiredService<IdDbContext>();
         var maintenance = scope.ServiceProvider.GetRequiredService<BlobMaintenance>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         var reference = $"fs:avatars:{candidate.TargetId}";
         await maintenance.LockAsync(reference, cancellationToken);
 

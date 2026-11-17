@@ -26,6 +26,7 @@ public abstract class UiPageModel : PageModel
     {
         var validator = HttpContext.RequestServices.GetRequiredService<IValidator<T>>();
         var result = await validator.ValidateAsync(input, HttpContext.RequestAborted);
+
         foreach (var error in result.Errors)
         {
             var property = input is RegistrationRequest && error.PropertyName == nameof(RegistrationRequest.Password)

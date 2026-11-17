@@ -16,7 +16,9 @@ public sealed class DataExportWorker(IServiceScopeFactory scopes, ILogger<DataEx
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var service = scope.ServiceProvider.GetRequiredService<DataExportService>();
+
                 await service.CleanupAsync(stoppingToken);
+
                 var job = await service.ClaimAsync(stoppingToken);
                 if (job is not null)
                 {
@@ -47,6 +49,7 @@ public sealed class DataExportWorker(IServiceScopeFactory scopes, ILogger<DataEx
             catch (Exception error)
             {
                 logger.LogWarning("Data export worker failed ({Type}); PostgreSQL retains pending work", error.GetType().Name);
+
                 try
                 {
                     await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);

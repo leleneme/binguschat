@@ -30,13 +30,16 @@ public sealed record TestAccount(Guid Id, string Username, string Email, string 
 public sealed class TestApplication : IAsyncDisposable
 {
     public static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+
     private readonly SqliteConnection keeper;
     private readonly string environment;
     private readonly byte[] signingSeed = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
     private readonly IDataProtectionProvider browserKeys = new EphemeralDataProtectionProvider();
+
     public WebApplication Application { get; private set; } = null!;
     public MemoryEmailService Mail { get; } = new();
     public MemoryBlobStorage Blobs { get; } = new();
+
     public AppConfig Config { get; } = new()
     {
         Issuer = "https://id.test",
@@ -54,6 +57,7 @@ public sealed class TestApplication : IAsyncDisposable
     public static async Task<TestApplication> StartAsync(string environment = "Development")
     {
         var fixture = new TestApplication(environment);
+
         try
         {
             await fixture.keeper.OpenAsync();
@@ -79,6 +83,7 @@ public sealed class TestApplication : IAsyncDisposable
         var fixture = this;
         var contentRoot = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(item => item.Key == "TestContentRoot").Value!;
+
         fixture.Application = Program.CreateApplication(new WebApplicationOptions
         {
             Args = [],
@@ -90,9 +95,11 @@ public sealed class TestApplication : IAsyncDisposable
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Logging.AddConsole().SetMinimumLevel(LogLevel.Error);
+
             builder.Services.RemoveAll<IdDbContext>();
             builder.Services.RemoveAll<DbContextOptions>();
             builder.Services.RemoveAll<DbContextOptions<IdDbContext>>();
+
             builder.Services.AddDbContext<SqliteIdDbContext>(options => options
                 .UseSqlite(fixture.keeper.ConnectionString)
                 .UseSnakeCaseNamingConvention()
@@ -101,7 +108,9 @@ public sealed class TestApplication : IAsyncDisposable
                 .AddInterceptors(new SqliteTransactions())
                 .EnableDetailedErrors());
             builder.Services.AddScoped<IdDbContext>(provider => provider.GetRequiredService<SqliteIdDbContext>());
+
             builder.Services.AddScoped<Binguschat.Id.Administration.AdminService>();
+
             builder.Services.RemoveAll<IEmailService>();
             builder.Services.AddSingleton<IEmailService>(fixture.Mail);
             builder.Services.RemoveAll<IBlobStorage>();
@@ -109,6 +118,7 @@ public sealed class TestApplication : IAsyncDisposable
             builder.Services.RemoveAll<SigningKeys>();
             builder.Services.AddSingleton(_ => new SigningKeys(Key.Import(SignatureAlgorithm.Ed25519, fixture.signingSeed, KeyBlobFormat.RawPrivateKey), []));
             builder.Services.AddSingleton<IDataProtectionProvider>(fixture.browserKeys);
+
             // Queue consumers remain real; scheduled maintenance is driven explicitly by tests.
             foreach (var descriptor in builder.Services.Where(item => item.ServiceType == typeof(IHostedService) &&
                 item.ImplementationType is not null && new[]
@@ -119,6 +129,7 @@ public sealed class TestApplication : IAsyncDisposable
                 builder.Services.Remove(descriptor);
             }
         });
+
         await fixture.WithDbAsync(db => db.Database.EnsureCreatedAsync());
         await fixture.Application.StartAsync();
     }
@@ -160,18 +171,22 @@ public sealed class TestApplication : IAsyncDisposable
         string email = username + "@example.test";
         const string password = "test-password";
         using var client = Client();
+
         using var response = await client.PostAsJsonAsync("/api/v1/auth/register", new { username, email, password });
         await ExpectAsync(response, HttpStatusCode.Created);
         var registered = (await response.Content.ReadFromJsonAsync<RegistrationResponse>(JsonOptions))!;
+
         if (verify)
         {
             var message = await Mail.WaitAsync("verification", email);
             using var confirm = await client.PostAsJsonAsync("/api/v1/auth/verify-email/confirm", new { email, code = message.Secret });
             await ExpectAsync(confirm, HttpStatusCode.NoContent);
         }
+
         using var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = username, password });
         await ExpectAsync(login, HttpStatusCode.OK);
         var session = (await login.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions))!;
+
         return new TestAccount(registered.Account.Id, username, email, password, registered.RecoveryCode, session.Token, session.SessionId);
     }
 

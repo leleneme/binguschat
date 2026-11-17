@@ -33,6 +33,7 @@ public sealed class GuildAdmissionService(AppConfig config, SessionService sessi
             var profile = new GuildProfileResponse(
                 user.Username!, user.DisplayName!, user.Bio,
                 user.AvatarBlob is null ? null : $"{config.Issuer}/avatars/{Path.GetFileName(user.AvatarBlob)}");
+
             long issuedAt = now.ToUnixTimeSeconds();
             var claims = new GuildAdmissionClaims(
                 config.Issuer, user.Id.ToString(), request.Guild!, request.Challenge!,

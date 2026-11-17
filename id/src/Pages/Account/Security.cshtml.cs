@@ -114,6 +114,7 @@ public sealed class SecurityModel(PasswordService passwords, AccountService acco
         {
             return Page();
         }
+
         await HttpContext.SignOutAsync(BrowserSession.Scheme);
         return Done("notice.account_deleted", "/Index");
     }

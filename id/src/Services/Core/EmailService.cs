@@ -14,6 +14,7 @@ namespace Binguschat.Id.Services.Core;
 public sealed class EmailService(AppConfig config, ILogger<EmailService> logger) : IEmailService, IDisposable
 {
     private static readonly TimeSpan QueueTimeout = TimeSpan.FromSeconds(5);
+
     private readonly SemaphoreSlim slots = new(config.Smtp.MaxConcurrentSends);
 
     private readonly string verificationSubject =
@@ -30,6 +31,7 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
         var link = config.Web.Enabled
             ? Resources.Read("resources/email/verification-link.txt").Replace("{{url}}", url)
             : "";
+
         var body = verificationBody
             .Replace("{{issuer}}", config.Issuer)
             .Replace("{{code}}", code)
@@ -46,6 +48,7 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
             .Replace("{{issuer}}", config.Issuer)
             .Replace("{{token}}", token)
             .Replace("{{expires_at}}", expiresAt.ToString("u"));
+
         var subject = Resources.Read("resources/email/password-reset.subject.txt").Trim();
         return SendAsync(address, subject, body, cancellationToken);
     }
@@ -57,6 +60,7 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
             .Replace("{{issuer}}", config.Issuer)
             .Replace("{{token}}", token)
             .Replace("{{expires_at}}", expiresAt.ToString("u"));
+
         return SendAsync(address, Resources.Read("resources/email/email-change.subject.txt").Trim(), body, cancellationToken);
     }
 

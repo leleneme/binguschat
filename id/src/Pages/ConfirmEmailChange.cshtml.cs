@@ -15,6 +15,7 @@ namespace Binguschat.Id.Pages;
 public sealed class ConfirmEmailChangeModel(AccountService accounts) : UiPageModel
 {
     [BindProperty] public ConfirmEmailChangeRequest Input { get; set; } = new(null);
+
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
         if (!await ValidateAsync(Input))
