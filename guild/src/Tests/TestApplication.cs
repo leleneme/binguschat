@@ -213,6 +213,31 @@ public sealed class TestApplication : IAsyncDisposable
         return (await response.Content.ReadFromJsonAsync<RoleResponse>(JsonOptions))!.Id;
     }
 
+    /// <summary>Creates a channel as the owner.</summary>
+    public async Task<Guid> ChannelAsync(string name, int slowmodeSeconds = 0)
+    {
+        using var owner = Client(await OwnerTokenAsync());
+        using var response = await owner.PostAsJsonAsync("/api/v1/channels", new { name, slowmode_seconds = slowmodeSeconds });
+        await ExpectAsync(response, HttpStatusCode.OK);
+
+        return (await response.Content.ReadFromJsonAsync<ChannelResponse>(JsonOptions))!.Id;
+    }
+
+    /// <summary>Sets a role's override in a channel as the owner.</summary>
+    public async Task OverrideAsync(Guid channelId, Guid roleId, object values)
+    {
+        using var owner = Client(await OwnerTokenAsync());
+        using var response = await owner.PutAsJsonAsync($"/api/v1/channels/{channelId}/overrides/{roleId}", values);
+        await ExpectAsync(response, HttpStatusCode.OK);
+    }
+
+    public async Task<HttpResponseMessage> SendAsync(string token, Guid channelId, string content, Guid? clientMessageId = null)
+    {
+        using var client = Client(token);
+        return await client.PostAsJsonAsync($"/api/v1/channels/{channelId}/messages",
+            new { client_message_id = clientMessageId ?? Guid.NewGuid(), content });
+    }
+
     public async Task AssignAsync(Guid memberId, params Guid[] roleIds)
     {
         using var owner = Client(await OwnerTokenAsync());

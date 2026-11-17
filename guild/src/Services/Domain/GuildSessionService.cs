@@ -4,17 +4,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-using System.Data;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Http;
+using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
-
-public sealed record SessionResult(GuildSessionResponse? Session, ApiFailure? Failure);
 
 public sealed class GuildSessionService(
     GuildDbContext db,
@@ -22,6 +21,7 @@ public sealed class GuildSessionService(
     ChallengeService challenges,
     InviteService invites,
     GuildAdministration administration,
+    EventLog events,
     SessionDeadlines deadlines)
 {
     public static readonly ApiFailure InvalidChallenge = new(400, "invalid_challenge", "Challenge is unknown, already used or expired");
@@ -30,13 +30,13 @@ public sealed class GuildSessionService(
     public static readonly ApiFailure StaleGeneration = new(403, "stale_security_generation", "This proof predates a newer sign-out on the ID server; get a new proof");
     public static readonly ApiFailure IdentityMismatch = new(403, "identity_mismatch", "The proof is for a different identity than this session");
     public static readonly ApiFailure InvalidSession = new(401, "invalid_session", "A valid guild session is required");
-    public static readonly ApiFailure Busy = new(503, "service_busy", "Concurrent update; try again shortly");
+    public static readonly ApiFailure Busy = EventLog.Busy;
 
     /// <summary>
     /// Redeems a challenge and admission proof for a new session. Identities that are not current members
     /// join first, under the guild's membership mode; <paramref name="invite"/> is needed in invite_only mode.
     /// </summary>
-    public async Task<SessionResult> CreateAsync(string proofText, string? invite, CancellationToken cancellationToken)
+    public async Task<Outcome<GuildSessionResponse>> CreateAsync(string proofText, string? invite, CancellationToken cancellationToken)
     {
         // Discovery and cryptography happen before the transaction opens.
         var verification = await verifier.VerifyAsync(proofText, cancellationToken);
@@ -62,7 +62,9 @@ public sealed class GuildSessionService(
                 return Fail(Banned);
             }
 
-            if (member is null || member.State == "left")
+            bool joining = member is null || member.State == "left";
+
+            if (joining)
             {
                 if (await JoinAsync(invite, now, cancellationToken) is { } refused)
                 {
@@ -72,12 +74,12 @@ public sealed class GuildSessionService(
                 member = await RecordJoinAsync(member, proof, now, cancellationToken);
             }
 
-            if (await AdmitAsync(member, proof, now, cancellationToken) is { } failure)
+            if (await AdmitAsync(member!, proof, now, cancellationToken, joining) is { } failure)
             {
                 return Fail(failure);
             }
 
-            var (session, token) = NewSession(member.Id, proof, now);
+            var (session, token) = NewSession(member!.Id, proof, now);
             db.GuildSessions.Add(session);
             await db.SaveChangesAsync(cancellationToken);
 
@@ -89,7 +91,7 @@ public sealed class GuildSessionService(
     /// Applies a fresh proof to an owned session, resetting identity freshness. A higher security generation
     /// revokes every session of the member, so a replacement session and secret are returned instead.
     /// </summary>
-    public async Task<SessionResult> RevalidateAsync(
+    public async Task<Outcome<GuildSessionResponse>> RevalidateAsync(
         Guid memberId, Guid sessionId, string proofText, CancellationToken cancellationToken)
     {
         var verification = await verifier.VerifyAsync(proofText, cancellationToken);
@@ -159,7 +161,7 @@ public sealed class GuildSessionService(
     }
 
     /// <summary>Extends inactivity. Identity freshness is unchanged; that needs revalidation.</summary>
-    public async Task<SessionResult> RenewAsync(Guid sessionId, CancellationToken cancellationToken)
+    public async Task<Outcome<GuildSessionResponse>> RenewAsync(Guid sessionId, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
         var idle = now + SessionDeadlines.Idle;
@@ -237,7 +239,8 @@ public sealed class GuildSessionService(
     }
 
     // Checks ban and generation, then records the proof's generation and (if newer) profile on the member.
-    private async Task<ApiFailure?> AdmitAsync(Member member, AdmissionProof proof, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<ApiFailure?> AdmitAsync(
+        Member member, AdmissionProof proof, DateTimeOffset now, CancellationToken cancellationToken, bool joining = false)
     {
         if (await db.Bans.AnyAsync(ban => ban.MemberId == member.Id, cancellationToken))
         {
@@ -257,6 +260,17 @@ public sealed class GuildSessionService(
 
         // A member provisioned locally has no profile yet; otherwise accept only newer profile versions.
         bool newer = proof.ProfileVersion > member.ProfileVersion || member.Username is null;
+
+        // New members, including a provisioned owner's first sign-in, are announced once as joined;
+        // existing members' profile changes as updated.
+        if (joining || member.State == "pending")
+        {
+            await administration.EmitAsync("member.joined", now, cancellationToken, memberId: member.Id, resourceId: member.Id);
+        }
+        else if (newer && member.State == "active")
+        {
+            await administration.EmitAsync("member.updated", now, cancellationToken, memberId: member.Id, resourceId: member.Id);
+        }
         var profile = newer ? proof.Profile : new ProofProfile(member.Username!, member.DisplayName!, member.Bio ?? "", member.Avatar);
         long version = Math.Max(proof.ProfileVersion, member.ProfileVersion);
         var joinedAt = member.JoinedAt ?? now;
@@ -296,28 +310,11 @@ public sealed class GuildSessionService(
     private static Task<int> LockAsync(IQueryable<Member> members, CancellationToken cancellationToken) =>
         members.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Version, Guid.NewGuid()), cancellationToken);
 
-    private async Task<SessionResult> InTransactionAsync(Func<DateTimeOffset, Task<SessionResult>> action, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-            var result = await action(DateTimeOffset.UtcNow);
+    private Task<Outcome<GuildSessionResponse>> InTransactionAsync(
+        Func<DateTimeOffset, Task<Outcome<GuildSessionResponse>>> action, CancellationToken cancellationToken) =>
+        events.RunAsync(action, cancellationToken);
 
-            // Failures roll back, so a rejected proof leaves its challenge unconsumed.
-            if (result.Failure is null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
+    private static Outcome<GuildSessionResponse> Success(GuildSessionResponse session) => Outcome<GuildSessionResponse>.Success(session);
 
-            return result;
-        }
-        catch (Exception error) when (DatabaseFailures.IsConcurrency(error))
-        {
-            return Fail(Busy);
-        }
-    }
-
-    private static SessionResult Success(GuildSessionResponse session) => new(session, null);
-
-    private static SessionResult Fail(ApiFailure failure) => new(null, failure);
+    private static Outcome<GuildSessionResponse> Fail(ApiFailure failure) => Outcome<GuildSessionResponse>.Fail(failure);
 }

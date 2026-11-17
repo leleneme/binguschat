@@ -137,13 +137,14 @@ public sealed class MemberService(GuildDbContext db, GuildAdministration adminis
             if (added.Count + removed.Count > 0)
             {
                 administration.Audit(actor.MemberId, "member.roles", now, targetMemberId: targetId);
+                await administration.EmitAsync("member.updated", now, cancellationToken, memberId: targetId, resourceId: targetId);
             }
 
             await db.SaveChangesAsync(cancellationToken);
             return Outcome<MemberResponse>.Success((await DescribeAsync([member], cancellationToken))[0]);
         }, cancellationToken);
 
-    private async Task<IReadOnlyList<MemberResponse>> DescribeAsync(IReadOnlyList<Member> members, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<MemberResponse>> DescribeAsync(IReadOnlyList<Member> members, CancellationToken cancellationToken)
     {
         var ids = members.Select(member => member.Id).ToList();
         var ownerId = await db.GuildSettings.Select(guild => guild.OwnerMemberId).SingleAsync(cancellationToken);

@@ -13,6 +13,12 @@ public sealed class Channel
     public string? Topic { get; set; }
     public string Type { get; set; } = "text";
     public int Position { get; set; }
+
+    // Minimum seconds between messages from one member; 0 disables. Members who can manage messages are exempt.
+    public int SlowmodeSeconds { get; set; }
+
+    // Deleted channels disappear immediately; their messages stay until an explicit purge.
+    public DateTimeOffset? DeletedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid Version { get; set; } = Guid.NewGuid();
 }

@@ -14,6 +14,7 @@ public sealed class AuditEntry
 
     // Roles can be deleted; the audit keeps their ID without a foreign key.
     public Guid? TargetRoleId { get; set; }
+    public Guid? TargetChannelId { get; set; }
     public string Action { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

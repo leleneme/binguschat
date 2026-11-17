@@ -80,6 +80,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("TargetChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_channel_id");
+
                     b.Property<Guid?>("TargetMemberId")
                         .HasColumnType("uuid")
                         .HasColumnName("target_member_id");
@@ -142,6 +146,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -151,6 +159,10 @@ namespace Binguschat.Guild.Database.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer")
                         .HasColumnName("position");
+
+                    b.Property<int>("SlowmodeSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("slowmode_seconds");
 
                     b.Property<string>("Topic")
                         .HasMaxLength(1000)
@@ -175,6 +187,41 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasDatabaseName("ix_channels_position_id");
 
                     b.ToTable("channels", (string)null);
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.ChannelRoleOverride", b =>
+                {
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_id");
+
+                    b.Property<bool?>("ManageMessages")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_messages");
+
+                    b.Property<bool?>("ReadHistory")
+                        .HasColumnType("boolean")
+                        .HasColumnName("read_history");
+
+                    b.Property<bool?>("SendMessages")
+                        .HasColumnType("boolean")
+                        .HasColumnName("send_messages");
+
+                    b.Property<bool?>("ViewChannel")
+                        .HasColumnType("boolean")
+                        .HasColumnName("view_channel");
+
+                    b.HasKey("ChannelId", "RoleId")
+                        .HasName("pk_channel_role_overrides");
+
+                    b.HasIndex("RoleId")
+                        .HasDatabaseName("ix_channel_role_overrides_role_id");
+
+                    b.ToTable("channel_role_overrides", (string)null);
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.EventHead", b =>
@@ -545,6 +592,9 @@ namespace Binguschat.Guild.Database.Migrations
                     b.HasKey("Id")
                         .HasName("pk_messages");
 
+                    b.HasIndex("AuthorMemberId", "CreatedAt")
+                        .HasDatabaseName("ix_messages_author_member_id_created_at");
+
                     b.HasIndex("ChannelId", "CreatedSequence")
                         .IsUnique()
                         .HasDatabaseName("ix_messages_channel_id_created_sequence");
@@ -579,6 +629,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("kick_members");
 
+                    b.Property<bool>("ManageChannels")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_channels");
+
                     b.Property<bool>("ManageGuild")
                         .HasColumnType("boolean")
                         .HasColumnName("manage_guild");
@@ -586,6 +640,10 @@ namespace Binguschat.Guild.Database.Migrations
                     b.Property<bool>("ManageInvites")
                         .HasColumnType("boolean")
                         .HasColumnName("manage_invites");
+
+                    b.Property<bool>("ManageMessages")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_messages");
 
                     b.Property<bool>("ManageRoles")
                         .HasColumnType("boolean")
@@ -601,9 +659,21 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("position");
 
+                    b.Property<bool>("ReadHistory")
+                        .HasColumnType("boolean")
+                        .HasColumnName("read_history");
+
+                    b.Property<bool>("SendMessages")
+                        .HasColumnType("boolean")
+                        .HasColumnName("send_messages");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<bool>("ViewChannel")
+                        .HasColumnType("boolean")
+                        .HasColumnName("view_channel");
 
                     b.HasKey("Id")
                         .HasName("pk_roles");
@@ -644,6 +714,23 @@ namespace Binguschat.Guild.Database.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_bans_members_member_id");
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.ChannelRoleOverride", b =>
+                {
+                    b.HasOne("Binguschat.Guild.Database.Models.Channel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_role_overrides_channels_channel_id");
+
+                    b.HasOne("Binguschat.Guild.Database.Models.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_role_overrides_roles_role_id");
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.GuildSession", b =>

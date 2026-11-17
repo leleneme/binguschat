@@ -26,8 +26,17 @@ public sealed class GuildSetupService(GuildDbContext db, AppConfig config, Guild
             db.GuildSettings.Add(guild);
             db.EventHeads.Add(new EventHead());
 
-            // The everyone role shares the guild's ID, sits at position 0 and starts with no permissions.
-            db.Roles.Add(new Role { Id = guild.GuildId, Name = "everyone", Position = 0 });
+            // The everyone role shares the guild's ID and sits at position 0. Members can see, read and
+            // send in every channel by default; nothing administrative.
+            db.Roles.Add(new Role
+            {
+                Id = guild.GuildId,
+                Name = "everyone",
+                Position = 0,
+                ViewChannel = true,
+                ReadHistory = true,
+                SendMessages = true
+            });
             await db.SaveChangesAsync(cancellationToken);
         }
         else if (guild.Origin != config.Origin)

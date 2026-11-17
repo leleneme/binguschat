@@ -23,6 +23,13 @@ public sealed class Role
     public bool ManageInvites { get; set; }
     public bool KickMembers { get; set; }
     public bool BanMembers { get; set; }
+    public bool ManageChannels { get; set; }
+
+    // Channel permissions: these guild-wide values are what channels inherit unless overridden.
+    public bool ViewChannel { get; set; }
+    public bool ReadHistory { get; set; }
+    public bool SendMessages { get; set; }
+    public bool ManageMessages { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

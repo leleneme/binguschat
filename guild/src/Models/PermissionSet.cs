@@ -9,23 +9,40 @@ using Binguschat.Guild.Database.Models;
 namespace Binguschat.Guild.Models;
 
 /// <summary>
-/// Guild permissions, one flag per role column. Adding a permission means a column on
-/// <see cref="Role"/> plus a line in each member below.
+/// Guild-wide permissions, one flag per role column. Adding a permission means a column on
+/// <see cref="Role"/> plus a line in each member below. The channel permissions here are the
+/// guild-wide values channels inherit unless a channel overrides them.
 /// </summary>
-public sealed record PermissionSet(bool ManageGuild, bool ManageRoles, bool ManageInvites, bool KickMembers, bool BanMembers)
+public sealed record PermissionSet(
+    bool ManageGuild,
+    bool ManageRoles,
+    bool ManageInvites,
+    bool KickMembers,
+    bool BanMembers,
+    bool ManageChannels,
+    bool ViewChannel,
+    bool ReadHistory,
+    bool SendMessages,
+    bool ManageMessages)
 {
-    public static readonly PermissionSet None = new(false, false, false, false, false);
-    public static readonly PermissionSet All = new(true, true, true, true, true);
+    public static readonly PermissionSet None = new(false, false, false, false, false, false, false, false, false, false);
+    public static readonly PermissionSet All = new(true, true, true, true, true, true, true, true, true, true);
 
-    public static PermissionSet Of(Role role) =>
-        new(role.ManageGuild, role.ManageRoles, role.ManageInvites, role.KickMembers, role.BanMembers);
+    public static PermissionSet Of(Role role) => new(
+        role.ManageGuild, role.ManageRoles, role.ManageInvites, role.KickMembers, role.BanMembers,
+        role.ManageChannels, role.ViewChannel, role.ReadHistory, role.SendMessages, role.ManageMessages);
 
     public PermissionSet Union(PermissionSet other) => new(
         ManageGuild || other.ManageGuild,
         ManageRoles || other.ManageRoles,
         ManageInvites || other.ManageInvites,
         KickMembers || other.KickMembers,
-        BanMembers || other.BanMembers);
+        BanMembers || other.BanMembers,
+        ManageChannels || other.ManageChannels,
+        ViewChannel || other.ViewChannel,
+        ReadHistory || other.ReadHistory,
+        SendMessages || other.SendMessages,
+        ManageMessages || other.ManageMessages);
 
     /// <summary>True when every permission <paramref name="granted"/> adds beyond <paramref name="current"/> is one this set has.</summary>
     public bool CanGrant(PermissionSet current, PermissionSet granted) =>
@@ -33,7 +50,12 @@ public sealed record PermissionSet(bool ManageGuild, bool ManageRoles, bool Mana
         (!granted.ManageRoles || current.ManageRoles || ManageRoles) &&
         (!granted.ManageInvites || current.ManageInvites || ManageInvites) &&
         (!granted.KickMembers || current.KickMembers || KickMembers) &&
-        (!granted.BanMembers || current.BanMembers || BanMembers);
+        (!granted.BanMembers || current.BanMembers || BanMembers) &&
+        (!granted.ManageChannels || current.ManageChannels || ManageChannels) &&
+        (!granted.ViewChannel || current.ViewChannel || ViewChannel) &&
+        (!granted.ReadHistory || current.ReadHistory || ReadHistory) &&
+        (!granted.SendMessages || current.SendMessages || SendMessages) &&
+        (!granted.ManageMessages || current.ManageMessages || ManageMessages);
 
     public void ApplyTo(Role role)
     {
@@ -42,16 +64,43 @@ public sealed record PermissionSet(bool ManageGuild, bool ManageRoles, bool Mana
         role.ManageInvites = ManageInvites;
         role.KickMembers = KickMembers;
         role.BanMembers = BanMembers;
+        role.ManageChannels = ManageChannels;
+        role.ViewChannel = ViewChannel;
+        role.ReadHistory = ReadHistory;
+        role.SendMessages = SendMessages;
+        role.ManageMessages = ManageMessages;
     }
 }
 
 /// <summary>A partial permission update: omitted (null) permissions keep their current value.</summary>
-public sealed record PermissionPatch(bool? ManageGuild, bool? ManageRoles, bool? ManageInvites, bool? KickMembers, bool? BanMembers)
+public sealed record PermissionPatch(
+    bool? ManageGuild = null,
+    bool? ManageRoles = null,
+    bool? ManageInvites = null,
+    bool? KickMembers = null,
+    bool? BanMembers = null,
+    bool? ManageChannels = null,
+    bool? ViewChannel = null,
+    bool? ReadHistory = null,
+    bool? SendMessages = null,
+    bool? ManageMessages = null)
 {
     public PermissionSet ApplyTo(PermissionSet current) => new(
         ManageGuild ?? current.ManageGuild,
         ManageRoles ?? current.ManageRoles,
         ManageInvites ?? current.ManageInvites,
         KickMembers ?? current.KickMembers,
-        BanMembers ?? current.BanMembers);
+        BanMembers ?? current.BanMembers,
+        ManageChannels ?? current.ManageChannels,
+        ViewChannel ?? current.ViewChannel,
+        ReadHistory ?? current.ReadHistory,
+        SendMessages ?? current.SendMessages,
+        ManageMessages ?? current.ManageMessages);
+}
+
+/// <summary>A member's effective permissions in one channel, after overrides.</summary>
+public sealed record ChannelPermissions(bool ViewChannel, bool ReadHistory, bool SendMessages, bool ManageMessages)
+{
+    public static readonly ChannelPermissions None = new(false, false, false, false);
+    public static readonly ChannelPermissions All = new(true, true, true, true);
 }

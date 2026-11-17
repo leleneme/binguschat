@@ -155,9 +155,14 @@ Permission names are explicit, for example `view_channel`, `read_history`,
 `manage_invites`, `manage_guild`, `kick_members` and `ban_members`. Unknown names
 are rejected. Channel grants affect channel permissions only, never guild administration.
 
-Guild role grants are combined by union. A channel can inherit those grants or
-replace them with its own role-grant set; replacement is complete, not a mixture
-of allow/deny precedence rules. The owner has all permissions. Normal roles do
+Guild role grants are combined by union. Channel permissions (`view_channel`,
+`read_history`, `send_messages`, `manage_messages`) on a role are its guild-wide
+defaults; a channel can override any of them per role with true or false, and an
+unset (null) override inherits the default. Each role is resolved on its own
+(override, else default) and the results are combined by union, so a false on one
+role never cancels a true from another: there are no allow/deny precedence rules.
+Without `view_channel`, no other channel permission applies. Channels without
+overrides need no configuration. The owner has all permissions. Normal roles do
 not have an implicit administrator bypass.
 
 Role assignment requires `manage_roles`. An operator cannot assign or modify a
@@ -308,7 +313,7 @@ PostgreSQL persistence and the initial EF migration. The initial schema includes
 guild settings, member identities, text channels, sessions, challenges, invites,
 bans, messages, the event head, events and audit entries. Roles, role assignments,
 channel permission grants and attachments are deliberately absent for now.
-Messaging and event delivery are not yet implemented.
+Message search, attachments, event replay and snapshots are not yet implemented.
 
 Startup applies migrations and initializes a single guild UUID and event head.
 The configured canonical origin must match the persisted origin after setup;
@@ -454,8 +459,69 @@ signs real Ed25519 proofs. They cover proof validation cases, replay and
 concurrent challenge redemption, issuer blocking and allowlisting, key rotation
 and rate-limited refresh, bad discovery documents, pinning, generations, bans,
 identity deadlines and recovery, session management, membership modes and
-invites, leaving and rejoining, rank and grant rules, role reordering, and bans. Discovery's address
-checks are unit-tested; real DNS and TLS are not exercised.
+invites, leaving and rejoining, rank and grant rules, role reordering, bans,
+default channel access, private and read-only channels, override rank and grant
+rules, channel ordering and deletion, idempotent sending, history cursors,
+revision-checked edits, tombstones, slowmode and burst limits, event visibility,
+deleted-message events, and socket closure on kick, logout, replacement and
+expiry. Discovery's address checks are unit-tested; real DNS and TLS are not exercised.
+
+### Implemented channels, messages and live events
+
+Step 4 is implemented, with live delivery from step 5. Search, attachments,
+replay from a cursor, snapshots and event retention remain.
+
+**Write path.** Every durable change runs in a read-committed transaction that
+first locks the single `event_heads` row, appends its events and commits them
+with the change. Writes are therefore serialized and sequences are gap-free and
+commit-ordered; checks made after the lock see every earlier commit. This applies
+to sign-in, administration, `ctl owner set` and messages alike.
+
+**Permissions.** Roles gain `manage_channels`, `view_channel`, `read_history`,
+`send_messages` and `manage_messages`. New guilds (and existing ones, by
+migration) give the everyone role `view_channel`, `read_history` and
+`send_messages`, so every channel is usable without configuration.
+`channel_role_overrides` holds nullable per-role values; a row with nothing set is
+deleted. Editing overrides needs `manage_channels`, a role strictly below the
+actor's highest, and the actor's own effective permission in that channel for any
+value newly set to true. Hidden and missing channels both return
+`404 channel_not_found`.
+
+**Channels.** `GET /api/v1/channels` lists visible channels in order with the
+caller's effective permissions (and overrides, for channel managers).
+`POST`, `PATCH /{id}` (`name`, `topic`, `position`, `slowmode_seconds` up to six
+hours) and `DELETE /{id}` need `manage_channels`; positions are dense from 0.
+Deleting hides the channel; its messages stay until an explicit purge.
+`PUT`/`DELETE /api/v1/channels/{id}/overrides/{roleId}` set or clear an override.
+
+**Messages** use HTTP; the socket only delivers events. `POST
+/api/v1/channels/{id}/messages` takes `client_message_id` and `content` (1–4000
+code points, not only whitespace) and needs `view_channel` and `send_messages`.
+It returns `201`, or `200` with the original for a retry with the same ID and
+content (`409 message_conflict` otherwise). The creation event's sequence is the
+message's `cursor`. Slowmode (`429 slowmode`, with `Retry-After`) applies per
+member and channel unless the member has `manage_messages` there; every member is
+also limited to five messages per five seconds (`429 rate_limited`). `PATCH
+/{messageId}` edits the author's own message with `expected_revision`
+(`409 revision_conflict`, `403 not_message_author`). `DELETE /{messageId}` leaves a
+tombstone (no content, `deleted: true`, revision incremented) and is allowed to
+the author or with `manage_messages`. `GET` returns history: the latest or
+`before` a cursor newest first, or `after` a cursor oldest first, up to 100.
+
+**Events.** `GET /api/v1/events` upgrades to a WebSocket after bearer
+authentication. The first frame is `{"v":1,"op":"ready","cursor":"…"}`; then
+`{"v":1,"op":"event","cursor","type","channel_id","resource_id","revision","data"}`.
+Types: `message.created|updated|deleted`, `channel.created|updated|deleted`,
+`channel.permissions_updated`, `role.created|updated|deleted`,
+`member.joined|updated|removed` and `guild.updated`. A dispatcher reads committed
+events from PostgreSQL in order (woken after commits, polling every second) and
+builds `data` from current state, so deleted content is never sent. Channel
+events reach only members who can see the channel; permission-related events go
+to everyone so clients refresh their lists. One socket per session (a new one
+closes the old with 4004); queues are capped at 256 frames or 1 MiB (4008), inbound
+frames at 64 KiB, and pings run every 20 seconds. Removal closes with 4003,
+logout immediately and other session invalidity within 30 seconds with 4001, and
+the identity hard deadline with 4009. Plain `System.Net.WebSockets`; no SignalR.
 
 The same binary supports `ctl status` and `ctl owner set <issuer> <subject>`.
 Owner setup creates a pending identity without a fabricated profile or session;
@@ -496,7 +562,9 @@ destruction policies need a separate explicit retention design.
 1. Project, configuration, PostgreSQL migrations, health checks and local owner setup.
 2. Issuer trust/discovery, challenge redemption, sessions and revalidation.
 3. Membership, invites, bans and the minimal role/channel permission model.
-4. Text message history, idempotent sending, editing and deletion.
+4. Text message history, idempotent sending, editing and deletion; then message
+   search (text, author, mentions, dates, attachments) and attachments uploaded
+   over HTTP and referenced by ID when sending.
 5. Transactional events, WebSocket delivery, snapshots and replay after restart.
 6. Retention, audit, resource limits and deployment/recovery procedures.
 7. Choose and specify the voice/media implementation, then integrate it.

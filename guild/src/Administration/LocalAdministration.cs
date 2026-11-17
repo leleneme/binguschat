@@ -13,6 +13,7 @@ using Binguschat.Guild.Models.Requests;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Events;
 using Serilog;
 
 namespace Binguschat.Guild.Administration;
@@ -97,6 +98,10 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddSingleton(config);
         builder.Services.AddDbContext<GuildDbContext>(options => DatabaseConfiguration.Configure(options, config.Database));
         builder.Services.AddScoped<OwnerService>();
+
+        // A separate signal: this host cannot wake the public dispatcher, which picks the event up by polling.
+        builder.Services.AddSingleton<EventSignal>();
+        builder.Services.AddScoped<EventLog>();
         builder.Services.AddScoped(typeof(ValidationFilter<>));
         builder.Services.AddSingleton<IValidator<SetOwnerRequest>, SetOwnerRequestValidator>();
 

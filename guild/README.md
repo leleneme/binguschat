@@ -39,7 +39,8 @@ dotnet run -- --config /path/to/guild.toml
 The development launch profile sets `ASPNETCORE_ENVIRONMENT=Development`.
 Published executables use the normal Production default. HTTP request limits
 belong at the reverse proxy. Sign-in, sessions, membership, roles, invites and
-bans are implemented; messaging is not yet.
+bans, channels, messages and live events are implemented; search, attachments
+and event replay are not yet.
 
 ## Configuration and database
 
@@ -79,8 +80,8 @@ Constraints preserve issuer/subject uniqueness, secret-hash uniqueness, message
 idempotency and channel ordering. Singleton checks prevent adding a second guild
 or event head. Member references preserve authorship and cannot cascade-delete
 messages or audit history. Event resource IDs can survive resource deletion.
-Authentication uses the member, session, challenge and ban tables; messaging and
-event APIs come in later steps.
+Every durable change is written together with an event in `guild_events`;
+sequence numbers come from the single `event_heads` row, which serializes writes.
 
 ## Health checks
 
@@ -183,6 +184,40 @@ have. Nobody can kick or ban the owner.
 
 Moderation and role changes are written to `audit_entries`. Full rules are in
 `addrs/03-guild-service.md`.
+
+## Channels and messages
+
+Roles also carry `manage_channels` and four channel permissions: `view_channel`,
+`read_history`, `send_messages` and `manage_messages`. The everyone role can view,
+read and send by default, so new channels work for everyone without setup.
+
+Per channel, any role can override those four with `true` or `false`; anything
+left unset inherits the role's guild-wide value. Each role is resolved on its own
+and the results are combined, so a `false` on one role never removes a `true`
+granted by another. Examples:
+
+- Private channel: everyone `view_channel = false`, Mods `view_channel = true`.
+- Read-only channel: everyone `send_messages = false`, Mods `send_messages = true`.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET`/`POST /api/v1/channels`, `PATCH`/`DELETE /api/v1/channels/{id}` | Channels you can see; manage with `manage_channels` |
+| `PUT`/`DELETE /api/v1/channels/{id}/overrides/{roleId}` | Set or clear a role's override |
+| `GET /api/v1/channels/{id}/messages?before=&after=&limit=` | History by cursor |
+| `POST /api/v1/channels/{id}/messages` | Send (`client_message_id` makes retries safe) |
+| `PATCH`/`DELETE /api/v1/channels/{id}/messages/{messageId}` | Edit (with `expected_revision`) or delete |
+
+Channels can set `slowmode_seconds`; members with `manage_messages` there are
+exempt. Everyone is limited to five messages per five seconds.
+
+## Live events
+
+Connect a WebSocket to `/api/v1/events` with `Authorization: Bearer <token>`. The
+first frame is `ready` with a `cursor`; after that, `event` frames arrive in
+order, each with its `cursor`, `type`, IDs, `revision` and current `data`. Clients
+only receive channel events for channels they can see. One socket per session;
+the server closes it when the session or membership ends (codes 4001, 4003, 4004,
+4008, 4009 are described in `addrs/03-guild-service.md`).
 
 ## Tests
 

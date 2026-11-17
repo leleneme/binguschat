@@ -43,7 +43,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
                 return Outcome<RoleResponse>.Fail(GuildAdministration.MissingPermission);
             }
 
-            var permissions = (request.Permissions ?? new PermissionPatch(null, null, null, null, null)).ApplyTo(PermissionSet.None);
+            var permissions = (request.Permissions ?? new PermissionPatch()).ApplyTo(PermissionSet.None);
 
             if (!actor.Permissions.CanGrant(PermissionSet.None, permissions))
             {
@@ -67,6 +67,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
             await RenumberAsync(ordered, cancellationToken);
 
             administration.Audit(actor.MemberId, "role.create", now, targetRoleId: role.Id);
+            await administration.EmitAsync("role.created", now, cancellationToken, resourceId: role.Id);
             return Outcome<RoleResponse>.Success(Describe(role));
         }, cancellationToken);
 
@@ -119,7 +120,12 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
                 .SetProperty(item => item.ManageRoles, role.ManageRoles)
                 .SetProperty(item => item.ManageInvites, role.ManageInvites)
                 .SetProperty(item => item.KickMembers, role.KickMembers)
-                .SetProperty(item => item.BanMembers, role.BanMembers), cancellationToken);
+                .SetProperty(item => item.BanMembers, role.BanMembers)
+                .SetProperty(item => item.ManageChannels, role.ManageChannels)
+                .SetProperty(item => item.ViewChannel, role.ViewChannel)
+                .SetProperty(item => item.ReadHistory, role.ReadHistory)
+                .SetProperty(item => item.SendMessages, role.SendMessages)
+                .SetProperty(item => item.ManageMessages, role.ManageMessages), cancellationToken);
 
             if (request.Position is { } position && position != role.Position)
             {
@@ -137,6 +143,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
             }
 
             administration.Audit(actor.MemberId, "role.update", now, targetRoleId: role.Id);
+            await administration.EmitAsync("role.updated", now, cancellationToken, resourceId: role.Id);
             return Outcome<RoleResponse>.Success(Describe(role));
         }, cancellationToken);
 
@@ -170,6 +177,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
             await RenumberAsync(await CustomRolesAsync(cancellationToken), cancellationToken);
 
             administration.Audit(actor.MemberId, "role.delete", now, targetRoleId: role.Id);
+            await administration.EmitAsync("role.deleted", now, cancellationToken, resourceId: role.Id);
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
@@ -195,6 +203,6 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
         }
     }
 
-    private static RoleResponse Describe(Role role) =>
+    public static RoleResponse Describe(Role role) =>
         new(role.Id, role.Name, role.Color, role.Position, role.Position == 0, PermissionSet.Of(role));
 }

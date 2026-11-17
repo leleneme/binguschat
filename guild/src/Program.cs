@@ -13,6 +13,7 @@ using Binguschat.Guild.Http;
 using Binguschat.Guild.Http.Authentication;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Events;
 using Binguschat.Guild.Services.Domain;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication;
@@ -111,11 +112,19 @@ public static class Program
         builder.Services.AddScoped<ChallengeService>();
         builder.Services.AddScoped<GuildSessionService>();
         builder.Services.AddScoped<GuildAdministration>();
+        builder.Services.AddSingleton<EventSignal>();
+        builder.Services.AddScoped<EventLog>();
+        builder.Services.AddSingleton<EventHub>();
+        builder.Services.AddSingleton<EventDispatcher>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<EventDispatcher>());
         builder.Services.AddScoped<GuildService>();
         builder.Services.AddScoped<MemberService>();
         builder.Services.AddScoped<RoleService>();
         builder.Services.AddScoped<BanService>();
         builder.Services.AddScoped<InviteService>();
+        builder.Services.AddScoped<ChannelAccess>();
+        builder.Services.AddScoped<ChannelService>();
+        builder.Services.AddScoped<MessageService>();
 
         builder.Services.AddAuthentication(GuildSessionHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, GuildSessionHandler>(GuildSessionHandler.SchemeName, _ => { });
@@ -130,6 +139,10 @@ public static class Program
         builder.Services.AddSingleton<IValidator<SetMemberRolesRequest>, SetMemberRolesRequestValidator>();
         builder.Services.AddSingleton<IValidator<BanRequest>, BanRequestValidator>();
         builder.Services.AddSingleton<IValidator<CreateInviteRequest>, CreateInviteRequestValidator>();
+        builder.Services.AddSingleton<IValidator<CreateChannelRequest>, CreateChannelRequestValidator>();
+        builder.Services.AddSingleton<IValidator<UpdateChannelRequest>, UpdateChannelRequestValidator>();
+        builder.Services.AddSingleton<IValidator<SendMessageRequest>, SendMessageRequestValidator>();
+        builder.Services.AddSingleton<IValidator<EditMessageRequest>, EditMessageRequestValidator>();
 
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(false)))
@@ -151,6 +164,7 @@ public static class Program
 
         var app = builder.Build();
         app.UseApiResponses();
+        app.UseWebSockets();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();

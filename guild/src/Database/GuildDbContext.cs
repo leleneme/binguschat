@@ -15,6 +15,7 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
     public DbSet<Member> Members => Set<Member>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<MemberRole> MemberRoles => Set<MemberRole>();
+    public DbSet<ChannelRoleOverride> ChannelRoleOverrides => Set<ChannelRoleOverride>();
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<GuildSession> GuildSessions => Set<GuildSession>();
     public DbSet<AdmissionChallenge> AdmissionChallenges => Set<AdmissionChallenge>();
@@ -66,6 +67,12 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         channels.Property(item => item.Version).IsConcurrencyToken();
         channels.HasIndex(item => new { item.Position, item.Id });
 
+        var overrides = model.Entity<ChannelRoleOverride>();
+        overrides.HasKey(item => new { item.ChannelId, item.RoleId });
+        overrides.HasIndex(item => item.RoleId);
+        overrides.HasOne<Channel>().WithMany().HasForeignKey(item => item.ChannelId).OnDelete(DeleteBehavior.Cascade);
+        overrides.HasOne<Role>().WithMany().HasForeignKey(item => item.RoleId).OnDelete(DeleteBehavior.Cascade);
+
         var sessions = model.Entity<GuildSession>();
         sessions.HasIndex(item => item.SecretHash).IsUnique();
         sessions.HasIndex(item => item.IdleExpiresAt);
@@ -91,6 +98,8 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         messages.Property(item => item.Content).HasMaxLength(4000);
         messages.HasIndex(item => new { item.AuthorMemberId, item.ChannelId, item.ClientMessageId }).IsUnique();
         messages.HasIndex(item => new { item.ChannelId, item.CreatedSequence }).IsUnique();
+        // Per-member send limits look up a member's most recent messages.
+        messages.HasIndex(item => new { item.AuthorMemberId, item.CreatedAt });
         messages.HasOne<Channel>().WithMany().HasForeignKey(item => item.ChannelId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Member>().WithMany().HasForeignKey(item => item.AuthorMemberId).OnDelete(DeleteBehavior.Restrict);
 

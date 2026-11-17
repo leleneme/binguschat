@@ -39,6 +39,7 @@ public sealed class GuildService(GuildDbContext db, GuildAdministration administ
                 .SetProperty(item => item.UpdatedAt, now), cancellationToken);
 
             administration.Audit(actor.MemberId, "guild.update", now);
+            await administration.EmitAsync("guild.updated", now, cancellationToken);
             return Outcome<GuildResponse>.Success(new GuildResponse(guild.GuildId, guild.Origin, name, mode, guild.OwnerMemberId));
         }, cancellationToken);
 

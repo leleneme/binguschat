@@ -1,0 +1,250 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Globalization;
+using Binguschat.Guild.Database;
+using Binguschat.Guild.Database.Models;
+using Binguschat.Guild.Http;
+using Binguschat.Guild.Models;
+using Binguschat.Guild.Models.Requests;
+using Binguschat.Guild.Models.Responses;
+using Microsoft.EntityFrameworkCore;
+
+namespace Binguschat.Guild.Services.Domain;
+
+public sealed record SentMessage(MessageResponse Message, bool Created);
+
+public sealed class MessageService(GuildDbContext db, GuildAdministration administration, ChannelAccess access)
+{
+    public const int MaxPageSize = 100;
+
+    // Every member, in every channel: at most BurstMessages within BurstWindow.
+    public const int BurstMessages = 5;
+    public static readonly TimeSpan BurstWindow = TimeSpan.FromSeconds(5);
+
+    public static readonly ApiFailure NotFound = new(404, "message_not_found", "Message not found");
+    public static readonly ApiFailure Conflict = new(409, "message_conflict", "A different message was already sent with this client_message_id");
+    public static readonly ApiFailure RevisionConflict = new(409, "revision_conflict", "The message changed since that revision; reload it and retry");
+    public static readonly ApiFailure NotAuthor = new(403, "not_message_author", "Only the author can edit a message");
+
+    /// <summary>History, newest first before a cursor (or from the latest), or oldest first after one.</summary>
+    public async Task<Outcome<IReadOnlyList<MessageResponse>>> ListAsync(
+        Guid memberId, Guid channelId, long? before, long? after, int limit, CancellationToken cancellationToken)
+    {
+        if (await administration.LoadActorAsync(memberId, cancellationToken) is not { } actor)
+        {
+            return Outcome<IReadOnlyList<MessageResponse>>.Fail(GuildSessionService.InvalidSession);
+        }
+
+        var permissions = await access.InChannelAsync(actor, channelId, cancellationToken);
+
+        if (permissions is not { ViewChannel: true })
+        {
+            return Outcome<IReadOnlyList<MessageResponse>>.Fail(ChannelService.NotFound);
+        }
+
+        if (!permissions.ReadHistory)
+        {
+            return Outcome<IReadOnlyList<MessageResponse>>.Fail(GuildAdministration.MissingPermission);
+        }
+
+        var messages = db.Messages.Where(message => message.ChannelId == channelId);
+        int take = Math.Clamp(limit, 1, MaxPageSize);
+
+        var page = after is { } start
+            ? await messages.Where(message => message.CreatedSequence > start).OrderBy(message => message.CreatedSequence)
+                .Take(take).ToListAsync(cancellationToken)
+            : await messages.Where(message => before == null || message.CreatedSequence < before)
+                .OrderByDescending(message => message.CreatedSequence).Take(take).ToListAsync(cancellationToken);
+
+        return Outcome<IReadOnlyList<MessageResponse>>.Success(page.Select(Describe).ToList());
+    }
+
+    /// <summary>
+    /// Sends a message. A retry with the same client_message_id and content returns the original
+    /// (Created = false); different content is a conflict.
+    /// </summary>
+    public Task<Outcome<SentMessage>> SendAsync(
+        Guid actorId, Guid channelId, SendMessageRequest request, CancellationToken cancellationToken) =>
+        administration.RunAsync<SentMessage>(actorId, async (actor, now) =>
+        {
+            var (channel, permissions, failure) = await UsableChannelAsync(actor, channelId, cancellationToken);
+
+            if (failure is not null)
+            {
+                return Outcome<SentMessage>.Fail(failure);
+            }
+
+            // Access was rechecked above, so a retry never returns a message the sender can no longer reach.
+            var existing = await db.Messages.SingleOrDefaultAsync(message => message.AuthorMemberId == actor.MemberId &&
+                message.ChannelId == channelId && message.ClientMessageId == request.ClientMessageId, cancellationToken);
+
+            if (existing is not null)
+            {
+                return existing.DeletedAt is null && existing.Content == request.Content
+                    ? Outcome<SentMessage>.Success(new SentMessage(Describe(existing), false))
+                    : Outcome<SentMessage>.Fail(Conflict);
+            }
+
+            if (await RateLimitAsync(actor, channel!, permissions!, now, cancellationToken) is { } limited)
+            {
+                return Outcome<SentMessage>.Fail(limited);
+            }
+
+            var message = new Message
+            {
+                ChannelId = channelId,
+                AuthorMemberId = actor.MemberId,
+                ClientMessageId = request.ClientMessageId,
+                Content = request.Content,
+                CreatedAt = now
+            };
+
+            // History is ordered by the creation event's sequence, never by clocks.
+            message.CreatedSequence = await administration.EmitAsync("message.created", now, cancellationToken,
+                channelId: channelId, memberId: actor.MemberId, resourceId: message.Id, revision: message.Revision);
+
+            db.Messages.Add(message);
+            return Outcome<SentMessage>.Success(new SentMessage(Describe(message), true));
+        }, cancellationToken);
+
+    /// <summary>Edits the author's own message, if it is still at the expected revision.</summary>
+    public Task<Outcome<MessageResponse>> EditAsync(
+        Guid actorId, Guid channelId, Guid messageId, EditMessageRequest request, CancellationToken cancellationToken) =>
+        administration.RunAsync<MessageResponse>(actorId, async (actor, now) =>
+        {
+            var (_, _, failure) = await UsableChannelAsync(actor, channelId, cancellationToken);
+
+            if (failure is not null)
+            {
+                return Outcome<MessageResponse>.Fail(failure);
+            }
+
+            var message = await db.Messages.SingleOrDefaultAsync(item =>
+                item.Id == messageId && item.ChannelId == channelId && item.DeletedAt == null, cancellationToken);
+
+            if (message is null)
+            {
+                return Outcome<MessageResponse>.Fail(NotFound);
+            }
+
+            if (message.AuthorMemberId != actor.MemberId)
+            {
+                return Outcome<MessageResponse>.Fail(NotAuthor);
+            }
+
+            if (message.Revision != request.ExpectedRevision)
+            {
+                return Outcome<MessageResponse>.Fail(RevisionConflict);
+            }
+
+            message.Content = request.Content;
+            message.Revision++;
+            message.EditedAt = now;
+
+            await db.Messages.Where(item => item.Id == message.Id).ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.Content, message.Content)
+                .SetProperty(item => item.Revision, message.Revision)
+                .SetProperty(item => item.EditedAt, now), cancellationToken);
+
+            await administration.EmitAsync("message.updated", now, cancellationToken,
+                channelId: channelId, memberId: actor.MemberId, resourceId: message.Id, revision: message.Revision);
+
+            return Outcome<MessageResponse>.Success(Describe(message));
+        }, cancellationToken);
+
+    /// <summary>
+    /// Deletes a message, leaving a tombstone. Authors can delete their own; manage_messages allows deleting
+    /// anyone's. Deleting an already deleted message succeeds.
+    /// </summary>
+    public Task<Outcome<bool>> DeleteAsync(Guid actorId, Guid channelId, Guid messageId, CancellationToken cancellationToken) =>
+        administration.RunAsync<bool>(actorId, async (actor, now) =>
+        {
+            var permissions = await access.InChannelAsync(actor, channelId, cancellationToken);
+            var message = permissions is { ViewChannel: true }
+                ? await db.Messages.SingleOrDefaultAsync(item => item.Id == messageId && item.ChannelId == channelId, cancellationToken)
+                : null;
+
+            if (message is null)
+            {
+                return Outcome<bool>.Fail(permissions is { ViewChannel: true } ? NotFound : ChannelService.NotFound);
+            }
+
+            if (message.AuthorMemberId != actor.MemberId && !permissions!.ManageMessages)
+            {
+                return Outcome<bool>.Fail(GuildAdministration.MissingPermission);
+            }
+
+            if (message.DeletedAt is not null)
+            {
+                return Outcome<bool>.Success(true);
+            }
+
+            int revision = message.Revision + 1;
+
+            await db.Messages.Where(item => item.Id == message.Id).ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.Content, (string?)null)
+                .SetProperty(item => item.Revision, revision)
+                .SetProperty(item => item.DeletedAt, now), cancellationToken);
+
+            if (message.AuthorMemberId != actor.MemberId)
+            {
+                administration.Audit(actor.MemberId, "message.delete", now, targetMemberId: message.AuthorMemberId, targetChannelId: channelId);
+            }
+
+            await administration.EmitAsync("message.deleted", now, cancellationToken,
+                channelId: channelId, memberId: message.AuthorMemberId, resourceId: message.Id, revision: revision);
+
+            return Outcome<bool>.Success(true);
+        }, cancellationToken);
+
+    // A live channel where the actor can see and send.
+    private async Task<(Channel? Channel, ChannelPermissions? Permissions, ApiFailure? Failure)> UsableChannelAsync(
+        Actor actor, Guid channelId, CancellationToken cancellationToken)
+    {
+        var channel = await db.Channels.SingleOrDefaultAsync(item => item.Id == channelId && item.DeletedAt == null, cancellationToken);
+        var permissions = channel is null ? null : await access.InChannelAsync(actor, channelId, cancellationToken);
+
+        if (channel is null || permissions is not { ViewChannel: true })
+        {
+            return (null, null, ChannelService.NotFound);
+        }
+
+        return permissions.SendMessages ? (channel, permissions, null) : (null, null, GuildAdministration.MissingPermission);
+    }
+
+    private async Task<ApiFailure?> RateLimitAsync(
+        Actor actor, Channel channel, ChannelPermissions permissions, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Moderators of the channel are exempt from its slowmode, not from the per-member burst limit.
+        if (channel.SlowmodeSeconds > 0 && !permissions.ManageMessages)
+        {
+            var last = await db.Messages.Where(message => message.AuthorMemberId == actor.MemberId && message.ChannelId == channel.Id)
+                .OrderByDescending(message => message.CreatedAt).Select(message => (DateTimeOffset?)message.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (last is { } previous && now - previous < TimeSpan.FromSeconds(channel.SlowmodeSeconds))
+            {
+                int wait = (int)Math.Ceiling((previous + TimeSpan.FromSeconds(channel.SlowmodeSeconds) - now).TotalSeconds);
+                return new ApiFailure(429, "slowmode", "This channel limits how often you can send messages", RetryAfter: Math.Max(wait, 1));
+            }
+        }
+
+        var windowStart = now - BurstWindow;
+        int recent = await db.Messages.CountAsync(message => message.AuthorMemberId == actor.MemberId && message.CreatedAt > windowStart,
+            cancellationToken);
+
+        return recent >= BurstMessages
+            ? new ApiFailure(429, "rate_limited", "You are sending messages too quickly", RetryAfter: (int)BurstWindow.TotalSeconds)
+            : null;
+    }
+
+    public static MessageResponse Describe(Message message) => new(
+        message.Id, message.ChannelId, message.AuthorMemberId, message.ClientMessageId,
+        message.DeletedAt is null ? message.Content : null, message.Revision,
+        message.CreatedSequence.ToString(CultureInfo.InvariantCulture),
+        message.CreatedAt, message.EditedAt, message.DeletedAt is not null);
+}

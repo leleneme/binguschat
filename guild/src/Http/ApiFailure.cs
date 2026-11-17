@@ -8,4 +8,5 @@ using Binguschat.Guild.Models.Responses;
 
 namespace Binguschat.Guild.Http;
 
-public sealed record ApiFailure(int Status, string Code, string Message, IReadOnlyList<ValidationIssue>? Details = null);
+public sealed record ApiFailure(
+    int Status, string Code, string Message, IReadOnlyList<ValidationIssue>? Details = null, int? RetryAfter = null);
