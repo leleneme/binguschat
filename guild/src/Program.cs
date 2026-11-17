@@ -11,6 +11,7 @@ using Binguschat.Guild.Configuration;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Http;
 using Binguschat.Guild.Models.Requests;
+using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
@@ -79,6 +80,7 @@ public static class Program
         builder.Services.AddSerilog();
         builder.Services.AddSingleton(config);
         builder.Services.AddDbContext<GuildDbContext>(options => DatabaseConfiguration.Configure(options, config.Database));
+        builder.Services.AddSingleton<GuildIdentity>();
         builder.Services.AddScoped<GuildSetupService>();
 
         builder.Services.AddControllers()

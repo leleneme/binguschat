@@ -317,6 +317,19 @@ with snake_case naming and a bounded Npgsql pool. Configuration rejects unknown
 settings. `/health/live` checks HTTP liveness; `/health/ready` checks the initialized
 guild record with a two-second database deadline and returns `503` on failure.
 
+`GET /.well-known/binguschat-guild` is public and returns:
+
+```json
+{"origin":"https://guild.example", "guild_id":"uuid", "protocol_version":1}
+```
+
+`origin` and `guild_id` come from the persisted guild record, loaded once at
+startup, never from the `Host` or forwarded headers. A request reaching the
+instance through another domain therefore still names the canonical origin,
+which is what lets an old domain point clients at the new one. Responses use
+`Cache-Control: public, max-age=300`. Admission and freshness settings join the
+document when membership and sessions are implemented.
+
 The same binary supports `ctl status` and `ctl owner set <issuer> <subject>`.
 Owner setup creates a pending identity without a fabricated profile or session;
 ID proof verification is still required once authentication is implemented.

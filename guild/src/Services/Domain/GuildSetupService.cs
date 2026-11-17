@@ -8,11 +8,12 @@ using System.Data;
 using Binguschat.Guild.Configuration;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
+using Binguschat.Guild.Services.Core;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
 
-public sealed class GuildSetupService(GuildDbContext db, AppConfig config)
+public sealed class GuildSetupService(GuildDbContext db, AppConfig config, GuildIdentity identity)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
@@ -21,7 +22,8 @@ public sealed class GuildSetupService(GuildDbContext db, AppConfig config)
 
         if (guild is null)
         {
-            db.GuildSettings.Add(new GuildSettings { Origin = config.Origin, Name = config.Guild.Name });
+            guild = new GuildSettings { Origin = config.Origin, Name = config.Guild.Name };
+            db.GuildSettings.Add(guild);
             db.EventHeads.Add(new EventHead());
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -31,5 +33,7 @@ public sealed class GuildSetupService(GuildDbContext db, AppConfig config)
         }
 
         await transaction.CommitAsync(cancellationToken);
+
+        identity.Initialize(guild.Origin, guild.GuildId);
     }
 }

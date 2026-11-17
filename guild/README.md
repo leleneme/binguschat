@@ -94,6 +94,20 @@ the initialized guild row with a two-second deadline and returns `503` if the
 database is unavailable or setup is incomplete. Responses expose only status,
 not database details. Owner provisioning is not required for health readiness.
 
+## Discovery
+
+`GET /.well-known/binguschat-guild` returns the canonical `origin`, permanent
+`guild_id` and `protocol_version` (currently `1`), with
+`Cache-Control: public, max-age=300`:
+
+```sh
+curl http://localhost:8081/.well-known/binguschat-guild
+```
+
+The values come from the database, not from the request's host, so the document
+always names the configured origin even when reached through another domain.
+Clients follow the canonical-origin rules in `addrs/03-guild-service.md`.
+
 ## Local owner setup
 
 Keep the server running, then use its same-binary local control client:
