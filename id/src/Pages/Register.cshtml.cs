@@ -4,11 +4,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-using Binguschat.Id.Web;
 using Binguschat.Id.Configuration;
 using Binguschat.Id.Models.Requests;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Domain;
+using Binguschat.Id.Web;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Binguschat.Id.Pages;

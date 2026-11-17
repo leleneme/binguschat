@@ -5,13 +5,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Security.Claims;
-using Binguschat.Id.Http.Authentication;
-using Microsoft.AspNetCore.Authorization;
 using Binguschat.Id.Http;
+using Binguschat.Id.Http.Authentication;
 using Binguschat.Id.Models;
 using Binguschat.Id.Models.Requests;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Domain;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Binguschat.Id.Controllers;

@@ -7,10 +7,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Jose;
-using Binguschat.Id.Models;
 using Binguschat.Id.Configuration;
+using Binguschat.Id.Models;
 using Binguschat.Id.Models.Responses;
+using Jose;
 using NSec.Cryptography;
 
 namespace Binguschat.Id.Services.Core;

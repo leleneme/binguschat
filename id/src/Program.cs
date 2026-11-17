@@ -4,10 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-using Binguschat.Id.Web;
-using Binguschat.Id.Administration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Binguschat.Id.Administration;
 using Binguschat.Id.Configuration;
 using Binguschat.Id.Database;
 using Binguschat.Id.Http;
@@ -15,6 +14,7 @@ using Binguschat.Id.Http.Authentication;
 using Binguschat.Id.Models.Requests;
 using Binguschat.Id.Services.Core;
 using Binguschat.Id.Services.Domain;
+using Binguschat.Id.Web;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;

@@ -10,9 +10,9 @@ using Binguschat.Id.Configuration;
 using Binguschat.Id.Database;
 using Binguschat.Id.Http;
 using Binguschat.Id.Models.Requests;
+using Binguschat.Id.Services.Core;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
-using Binguschat.Id.Services.Core;
 using Serilog;
 
 namespace Binguschat.Id.Administration;

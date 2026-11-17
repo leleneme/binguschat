@@ -5,13 +5,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Data;
-using Binguschat.Id.Services.Core;
 using Binguschat.Id.Configuration;
 using Binguschat.Id.Database;
 using Binguschat.Id.Database.Models;
 using Binguschat.Id.Models;
 using Binguschat.Id.Models.Requests;
 using Binguschat.Id.Models.Responses;
+using Binguschat.Id.Services.Core;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Id.Services.Domain;
