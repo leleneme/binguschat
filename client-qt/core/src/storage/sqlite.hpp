@@ -87,7 +87,7 @@ public:
             return std::unexpected { std::move(statement.error()) };
         }
 
-        int index = 0;
+        [[maybe_unused]] int index = 0;
         DbResult<void> bound { };
 
         static_cast<void>(((bound = statement->bind(++index, args), bound.has_value()) && ...));

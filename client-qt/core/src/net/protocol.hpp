@@ -80,6 +80,10 @@ struct CreateSessionBody {
     std::optional<std::string> invite;
 };
 
+struct ProofBody {
+    std::string proof;
+};
+
 struct Session {
     std::optional<std::string> token;
     std::string session_id;
@@ -94,5 +98,11 @@ struct Session {
 [[nodiscard]] HttpRequest discovery(const std::string& origin);
 [[nodiscard]] HttpRequest create_challenge(const std::string& origin);
 [[nodiscard]] HttpRequest create_session(const std::string& origin, const CreateSessionBody& body);
+
+// Extends the session's inactivity deadline.
+[[nodiscard]] HttpRequest renew_session(const std::string& origin, const std::string& token);
+
+// Resets identity freshness with a fresh proof; may return a replacement token.
+[[nodiscard]] HttpRequest revalidate_session(const std::string& origin, const std::string& token, const ProofBody& body);
 
 } // namespace binguschat::core::net::guild_api

@@ -209,8 +209,42 @@ retrying immediately.
 - **Flows** live in the coordinator, keyed by request ID; each step starts one
   HTTP request on the network thread, whose completion returns to the
   coordinator's inbox. A flow waiting for the user has no request in flight.
-- **Secrets** (ID and guild session tokens) are held in coordinator memory only
-  for now; keychain storage, session renewal and revalidation come later.
+- **Secrets** (ID and guild session tokens) are kept in the database for now
+  (section 8); keychain storage comes later.
+
+### Implemented: session upkeep
+
+The coordinator keeps sessions alive on its timers. Schedules use wall-clock
+time, because server deadlines are wall-clock times, and are re-planned at least
+hourly so a changed system clock is noticed. They are not persisted: at startup
+every restored guild session is renewed (or revalidated) and the ID session is
+refreshed right away, since how long the client was off is unknown.
+
+- **Renewal.** `POST /api/v1/auth/sessions/renew` about once a day while the
+  client runs, and never later than halfway through the remaining inactivity
+  window.
+- **Revalidation.** From ten days before `identity_revalidate_at` (around day 20
+  of 30), plus up to twelve hours of random delay so a guild's members spread
+  out; immediately when the guild reports `revalidation_due` or refuses a renewal
+  with `identity_revalidation_required`. It runs challenge, ID admission proof
+  (audience: the canonical origin) and `POST /api/v1/auth/sessions/revalidate`. A
+  returned `token` replaces the stored secret (a higher security generation
+  replaced the session). Without an ID session it waits; signing in resumes it.
+- **ID keep-alive.** `GET /api/v1/me` at startup and then daily (with up to an
+  hour of jitter), emitting `AccountUpdated` with the new expiry.
+- **Retries.** Failures back off from one minute, doubling up to an hour, each
+  shortened by up to a fifth.
+- **Lost sessions.** A guild answering `invalid_session`, `member_banned`,
+  `identity_mismatch`, `stale_security_generation` or `issuer_not_trusted`
+  removes that guild session (`GuildSessionLost`); so does reaching its idle
+  deadline, or its hard deadline plus the seven-day recovery window, locally. The
+  ID server answering `invalid_session`, or the ID session reaching its expiry,
+  signs out (`SignedOut`) but keeps guild sessions, which stay valid until their
+  own deadlines.
+- Every change is saved; `GuildUpdated` carries the new deadlines.
+- Not yet: reading `Binguschat-Revalidation-Due` from ordinary guild responses
+  (there are none before live events and messages), and re-joining a lost guild
+  automatically.
 
 ## 7. Libraries
 

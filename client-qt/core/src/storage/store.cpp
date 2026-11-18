@@ -194,6 +194,16 @@ DbResult<void> Store::save_guild(const GuildRecord& record)
         to_db(guild.identity_revalidate_at), to_db(guild.identity_hard_expires_at), guild.revalidation_due);
 }
 
+DbResult<void> Store::clear_id_session()
+{
+    return database_.run("DELETE FROM id_session");
+}
+
+DbResult<void> Store::remove_guild(std::string_view origin)
+{
+    return database_.run("DELETE FROM guilds WHERE origin = ?", origin);
+}
+
 DbResult<void> Store::save_setting(std::string_view key, std::string_view value)
 {
     return database_.run("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value);

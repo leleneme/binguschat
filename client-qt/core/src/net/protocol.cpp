@@ -70,6 +70,20 @@ namespace guild_api {
         return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions", body);
     }
 
+    HttpRequest renew_session(const std::string& origin, const std::string& token)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/renew");
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest revalidate_session(const std::string& origin, const std::string& token, const ProofBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/revalidate", body);
+        authorize(request, token);
+        return request;
+    }
+
 } // namespace guild_api
 
 } // namespace binguschat::core::net

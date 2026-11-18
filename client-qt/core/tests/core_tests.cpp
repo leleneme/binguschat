@@ -96,7 +96,7 @@ TEST_CASE("wakes are coalesced until the UI drains")
 
 TEST_CASE("an overflowing outbox drops events and says so")
 {
-    Core core { Config { .inbox_capacity = 64, .outbox_capacity = 2, .allow_loopback_http = false, .database_path = std::nullopt },
+    Core core { Config { .inbox_capacity = 64, .outbox_capacity = 2, .allow_loopback_http = false, .database_path = std::nullopt, .wall_clock = { } },
         [] { } };
 
     for (int index = 0; index < 5; ++index) {

@@ -28,45 +28,6 @@ namespace {
         return Failure { kind, std::move(code), std::move(message) };
     }
 
-    Failure failure_from(const net::HttpError& error)
-    {
-        FailureKind kind = FailureKind::NETWORK;
-
-        switch (error.kind) {
-        case net::HttpErrorKind::INVALID_REQUEST:
-        case net::HttpErrorKind::INSECURE_URL:
-            kind = FailureKind::INVALID_INPUT;
-            break;
-        case net::HttpErrorKind::TLS:
-            kind = FailureKind::TLS;
-            break;
-        case net::HttpErrorKind::TIMEOUT:
-            kind = FailureKind::TIMEOUT;
-            break;
-        case net::HttpErrorKind::TOO_LARGE:
-            kind = FailureKind::PROTOCOL;
-            break;
-        default:
-            break;
-        }
-
-        return failure(kind, std::string { net::to_string(error.kind) }, error.detail);
-    }
-
-    Failure failure_from(const net::ApiFailure& api_failure)
-    {
-        return std::visit(Overloaded {
-                              [](const net::HttpError& error) { return failure_from(error); },
-                              [](const net::ApiProblem& problem) {
-                                  return failure(FailureKind::SERVER, problem.error.code, problem.error.message);
-                              },
-                              [](const net::JsonError& error) {
-                                  return failure(FailureKind::PROTOCOL, "unexpected_response", error.message);
-                              },
-                          },
-            api_failure);
-    }
-
     std::optional<WallTime> timestamp(const std::string& text)
     {
         return net::parse_timestamp(text);
@@ -74,18 +35,64 @@ namespace {
 
 } // namespace
 
+Failure failure_from_http(const net::HttpError& error)
+{
+    FailureKind kind = FailureKind::NETWORK;
+
+    switch (error.kind) {
+    case net::HttpErrorKind::INVALID_REQUEST:
+    case net::HttpErrorKind::INSECURE_URL:
+        kind = FailureKind::INVALID_INPUT;
+        break;
+    case net::HttpErrorKind::TLS:
+        kind = FailureKind::TLS;
+        break;
+    case net::HttpErrorKind::TIMEOUT:
+        kind = FailureKind::TIMEOUT;
+        break;
+    case net::HttpErrorKind::TOO_LARGE:
+        kind = FailureKind::PROTOCOL;
+        break;
+    default:
+        break;
+    }
+
+    return failure(kind, std::string { net::to_string(error.kind) }, error.detail);
+}
+
+Failure failure_from(const net::ApiFailure& api_failure)
+{
+    return std::visit(Overloaded {
+                          [](const net::HttpError& error) { return failure_from_http(error); },
+                          [](const net::ApiProblem& problem) {
+                              return failure(FailureKind::SERVER, problem.error.code, problem.error.message);
+                          },
+                          [](const net::JsonError& error) {
+                              return failure(FailureKind::PROTOCOL, "unexpected_response", error.message);
+                          },
+                      },
+        api_failure);
+}
+
 Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
-    Address<storage::StorageMessage> storage, storage::StoredState restored)
+    Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock)
     : outbox_ { std::move(outbox) }
     , http_ { &http }
     , policy_ { policy }
     , storage_ { std::move(storage) }
     , id_session_ { std::move(restored.id_session) }
+    , wall_clock_ { std::move(wall_clock) }
+    , random_ { std::random_device { }() }
 {
+    // Restored sessions are renewed (or revalidated) right away: how long the client was off is
+    // unknown. The ID session is refreshed right away too.
     for (auto& record : restored.guilds) {
         std::string origin = record.guild.origin;
-        guilds_.emplace(std::move(origin), std::move(record));
+        guilds_.emplace(origin, std::move(record));
+        schedule(origin, true);
     }
+
+    keep_alive_.next_attempt = wall_now();
 }
 
 void Coordinator::on_start(Address<CoordinatorMessage> self)
@@ -238,11 +245,13 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
         // Another account's guild sessions are not this one's; storage drops them the same way.
         if (id_session_ && (id_session_->account.id != account.id || id_session_->account.issuer != account.issuer)) {
             guilds_.clear();
+            upkeep_.clear();
         }
 
         id_session_ = storage::IdSessionRecord { std::move(me->session_id), std::move(flow.token), *expires_at, account };
         save(storage::SaveIdSession { *id_session_ });
         flows_.erase(request.value);
+        signed_in();
         outbox_->push(SignedIn { request, std::move(account), *expires_at });
         return;
     }
@@ -330,6 +339,7 @@ void Coordinator::advance(RequestId request, JoinFlow& flow, net::HttpResult&& r
 
         guilds_[flow.canonical] = storage::GuildRecord { std::move(session->session_id), std::move(*session->token), guild };
         save(storage::SaveGuild { guilds_[flow.canonical] });
+        schedule(flow.canonical, false);
         flows_.erase(request.value);
         outbox_->push(GuildJoined { request, std::move(guild) });
         return;
@@ -413,14 +423,17 @@ void Coordinator::fail(RequestId request, Failure reason)
         return;
     }
 
-    bool sign_in = std::holds_alternative<SignInFlow>(found->second);
+    // Copied out: the handlers below may start new flows, which can rehash the map.
+    Flow flow = std::move(found->second);
     flows_.erase(found);
 
-    if (sign_in) {
-        outbox_->push(SignInFailed { request, std::move(reason) });
-    } else {
-        outbox_->push(GuildJoinFailed { request, std::move(reason) });
-    }
+    std::visit(Overloaded {
+                   [&](const SignInFlow&) { outbox_->push(SignInFailed { request, std::move(reason) }); },
+                   [&](const JoinFlow&) { outbox_->push(GuildJoinFailed { request, std::move(reason) }); },
+                   [&](const UpkeepFlow& upkeep) { upkeep_failed(upkeep, reason); },
+                   [&](const KeepAliveFlow&) { keep_alive_failed(reason); },
+               },
+        flow);
 }
 
 } // namespace binguschat::core::detail

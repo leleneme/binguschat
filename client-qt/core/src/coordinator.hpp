@@ -15,9 +15,12 @@
 #include "outbox.hpp"
 #include "storage/storage.hpp"
 
+#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <variant>
@@ -32,19 +35,32 @@ struct HttpDone {
 
 using CoordinatorMessage = std::variant<Command, HttpDone>;
 
+// How a failed API call is reported to the UI.
+[[nodiscard]] Failure failure_from_http(const net::HttpError& error);
+[[nodiscard]] Failure failure_from(const net::ApiFailure& failure);
+
 // The coordinator's behavior: it owns all client state and is only ever touched by its own thread.
 // It never performs I/O; the network thread does that and reports back through its inbox.
 //
-// Multi-step commands (sign-in, joining a guild) are flows keyed by their request ID. Each step
-// starts at most one HTTP request; its HttpDone advances the flow.
+// Multi-step work (sign-in, joining a guild, session upkeep) runs as flows keyed by a request ID:
+// the command's, or an internal one for background work. Each step starts at most one HTTP
+// request; its HttpDone advances the flow.
+//
+// Session upkeep (client spec §6) runs on the actor's timers: guild sessions are renewed daily and
+// revalidated from about day 20 of their 30-day freshness, the ID session is refreshed daily.
+// Schedules use wall-clock time, because server deadlines are wall-clock times.
 class Coordinator {
 public:
-    // Starts from what storage restored, and sends every change back to it.
+    // Starts from what storage restored, and sends every change back to it. An empty wall_clock
+    // means the system clock.
     Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
-        Address<storage::StorageMessage> storage, storage::StoredState restored);
+        Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock);
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
+
+    [[nodiscard]] std::optional<Deadline> next_deadline();
+    void on_deadline(Deadline now);
 
 private:
     struct SignInFlow {
@@ -80,7 +96,41 @@ private:
         net::guild_api::Discovery discovery;
     };
 
-    using Flow = std::variant<SignInFlow, JoinFlow>;
+    // Renewing or revalidating one guild session in the background.
+    struct UpkeepFlow {
+        enum class Step {
+            RENEW,
+            CHALLENGE,
+            PROOF,
+            REVALIDATE,
+        };
+
+        Step step = Step::RENEW;
+        std::string origin;
+    };
+
+    // Refreshing the ID session with GET /me.
+    struct KeepAliveFlow { };
+
+    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow>;
+
+    // The background schedule of one guild session. Not persisted: rebuilt at startup.
+    struct Upkeep {
+        // When revalidation starts: about day 20 of 30, with jitter so clients spread out.
+        WallTime revalidate_from;
+
+        // The earliest next renewal, revalidation or retry.
+        WallTime next_attempt;
+
+        int failures = 0;
+        bool in_flight = false;
+    };
+
+    struct KeepAlive {
+        WallTime next_attempt;
+        int failures = 0;
+        bool in_flight = false;
+    };
 
     void handle_ping(Ping&& ping);
     void handle_sign_in(SignIn&& command);
@@ -92,8 +142,28 @@ private:
     void advance(RequestId request, SignInFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, JoinFlow& flow, net::HttpResult&& result);
 
+    void advance(RequestId request, UpkeepFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, KeepAliveFlow& flow, net::HttpResult&& result);
+
     void discovered(RequestId request, JoinFlow& flow, net::guild_api::Discovery&& discovery);
     void request_challenge(RequestId request, JoinFlow& flow);
+
+    // Session upkeep, in coordinator_upkeep.cpp.
+    [[nodiscard]] WallTime wall_now() const;
+    void schedule(const std::string& origin, bool renew_now);
+    void run_upkeep();
+    void check_guild(const std::string& origin);
+    void check_keep_alive();
+    void start_upkeep(const std::string& origin, UpkeepFlow::Step step);
+    void apply_session(const UpkeepFlow& flow, net::guild_api::Session&& session);
+    void upkeep_failed(const UpkeepFlow& flow, const Failure& failure);
+    void keep_alive_failed(const Failure& failure);
+    void lose_guild(const std::string& origin, Failure reason);
+    void sign_out(Failure reason);
+    void signed_in();
+    [[nodiscard]] WallTime retry_at(int failures);
+    [[nodiscard]] std::chrono::milliseconds jitter(std::chrono::milliseconds limit);
+    [[nodiscard]] RequestId internal_request() noexcept;
 
     // Starts an HTTP request whose result comes back as HttpDone for this request. Returns false,
     // after failing the flow, if the network thread cannot take it.
@@ -114,6 +184,14 @@ private:
 
     // By canonical origin.
     std::unordered_map<std::string, storage::GuildRecord> guilds_;
+
+    std::unordered_map<std::string, Upkeep> upkeep_;
+    KeepAlive keep_alive_;
+    std::function<WallTime()> wall_clock_;
+    std::mt19937_64 random_;
+
+    // Internal request IDs have the top bit set, so they never collide with the UI's.
+    std::uint64_t next_internal_ = std::uint64_t { 1 } << 63;
 
     std::uint64_t handled_ = 0;
 };

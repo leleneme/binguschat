@@ -56,6 +56,11 @@ public:
     // Inserts or replaces the guild session for its canonical origin.
     DbResult<void> save_guild(const GuildRecord& record);
 
+    // Forgets the ID session but keeps guild sessions: they stay valid until their own deadlines.
+    DbResult<void> clear_id_session();
+
+    DbResult<void> remove_guild(std::string_view origin);
+
     DbResult<void> save_setting(std::string_view key, std::string_view value);
 
 private:

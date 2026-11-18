@@ -39,6 +39,8 @@ enum class FailureKind {
     PROTOCOL,
     // The user declined a prompt.
     DECLINED,
+    // A session passed a deadline while the client was not running or could not renew it.
+    EXPIRED,
 };
 
 struct Failure {
@@ -164,7 +166,32 @@ struct GuildJoinFailed {
     Failure failure;
 };
 
-using Event = std::variant<Pong, EventsDropped, Restored, StorageFailed, SignedIn, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
+// The ID session was refreshed (the daily keep-alive): new expiry, and the account as it is now.
+struct AccountUpdated {
+    Account account;
+    WallTime session_expires_at;
+};
+
+// The ID session ended: it expired, or the server no longer accepts it. Guild sessions are kept;
+// revalidating them needs signing in again.
+struct SignedOut {
+    Failure reason;
+};
+
+// A guild session was renewed or revalidated: new deadlines.
+struct GuildUpdated {
+    Guild guild;
+};
+
+// A guild session can no longer be used (revoked, banned, expired, untrusted issuer) and was
+// removed. Joining again needs JoinGuild.
+struct GuildSessionLost {
+    std::string origin;
+    Failure reason;
+};
+
+using Event = std::variant<Pong, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
+    GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;
@@ -177,6 +204,9 @@ struct Config {
     // The database file, usually database_path(user_directories()). Without one the core keeps
     // everything in memory, which suits tests.
     std::optional<std::filesystem::path> database_path;
+
+    // Replaces the system clock for session deadlines. For tests only.
+    std::function<WallTime()> wall_clock;
 };
 
 // The core's whole interface (client spec §5). The core runs its own threads; the UI only submits

@@ -9,18 +9,22 @@
 #include "binguschat/core/core.hpp"
 #include "net/json.hpp"
 #include "net/protocol.hpp"
+#include "net/timestamp.hpp"
 
 #include <doctest/doctest.h>
 
 #include <chrono>
 #include <condition_variable>
+#include <atomic>
 #include <deque>
+#include <functional>
 #include <filesystem>
 #include <format>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace binguschat::core;
@@ -37,7 +41,18 @@ struct Seen {
     std::vector<std::string> admission_guilds;
     std::vector<std::string> challenge_origins;
     std::vector<std::optional<std::string>> invites;
+    std::vector<std::string> renew_bearers;
+    std::atomic<int> me_calls = 0;
+
+    // Behavior switches for upkeep tests.
+    std::atomic<bool> reject_me = false;
+    std::atomic<bool> revoke_sessions = false;
+    std::atomic<int> busy_renewals = 0;
+    std::atomic<bool> replace_token = false;
 };
+
+constexpr std::string_view SESSION_BODY = R"({{"token":{},"session_id":"gs1","member_id":"m1","idle_expires_at":"{}",)"
+                                          R"("identity_revalidate_at":"{}","identity_hard_expires_at":"{}","revalidation_due":false}})";
 
 // An ID server accepting astra / "correct horse". Its /me names `issuer`, or itself by default.
 std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<std::string> issuer = std::nullopt)
@@ -56,9 +71,12 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
                 "application/json");
         });
 
-        server.Get("/api/v1/me", [origin, issuer](const httplib::Request& request, httplib::Response& response) {
-            if (request.get_header_value("Authorization") != "Bearer id-token") {
+        server.Get("/api/v1/me", [seen, origin, issuer](const httplib::Request& request, httplib::Response& response) {
+            ++seen->me_calls;
+
+            if (request.get_header_value("Authorization") != "Bearer id-token" || seen->reject_me) {
                 response.status = 401;
+                response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
                 return;
             }
 
@@ -124,22 +142,101 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             }
 
             response.status = 201;
-            response.set_content(R"({"token":"guild-token","session_id":"gs1","member_id":"m1",)"
-                                 R"("idle_expires_at":"2026-12-18T00:00:00Z","identity_revalidate_at":"2026-12-18T00:00:00Z",)"
-                                 R"("identity_hard_expires_at":"2026-12-25T00:00:00Z","revalidation_due":false})",
+            response.set_content(std::format(SESSION_BODY, R"("guild-token")", "2026-12-18T00:00:00Z", "2026-12-18T00:00:00Z",
+                                     "2026-12-25T00:00:00Z"),
+                "application/json");
+        });
+
+        // Accepts the original token and the replacement a revalidation may hand out.
+        auto authorized = [seen](const httplib::Request& request, httplib::Response& response) {
+            auto bearer = request.get_header_value("Authorization");
+
+            if (seen->revoke_sessions || (bearer != "Bearer guild-token" && bearer != "Bearer guild-token-2")) {
+                response.status = 401;
+                response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
+                return false;
+            }
+
+            return true;
+        };
+
+        server.Post("/api/v1/auth/sessions/renew", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            {
+                std::scoped_lock lock { seen->mutex };
+                seen->renew_bearers.push_back(request.get_header_value("Authorization"));
+            }
+
+            if (seen->busy_renewals > 0) {
+                --seen->busy_renewals;
+                response.status = 503;
+                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                return;
+            }
+
+            if (authorized(request, response)) {
+                response.set_content(std::format(SESSION_BODY, "null", "2026-12-20T00:00:00Z", "2026-12-18T00:00:00Z",
+                                         "2026-12-25T00:00:00Z"),
+                    "application/json");
+            }
+        });
+
+        server.Post("/api/v1/auth/sessions/revalidate", [seen, origin, authorized](const httplib::Request& request, httplib::Response& response) {
+            auto body = net::parse_json<net::guild_api::ProofBody>(request.body);
+
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            if (!body || body->proof != std::format("proof-for {} c1", origin)) {
+                response.status = 400;
+                response.set_content(std::format(ERROR_BODY, "invalid_proof", "Invalid proof"), "application/json");
+                return;
+            }
+
+            response.set_content(std::format(SESSION_BODY, seen->replace_token ? R"("guild-token-2")" : "null",
+                                     "2027-01-17T00:00:00Z", "2027-01-17T00:00:00Z", "2027-01-24T00:00:00Z"),
                 "application/json");
         });
     });
 }
 
+// A settable wall clock for the core's session deadlines.
+class FakeClock {
+public:
+    explicit FakeClock(std::string_view start)
+        : now_ { net::parse_timestamp(start).value().time_since_epoch().count() }
+    {
+    }
+
+    void set(std::string_view time)
+    {
+        now_ = net::parse_timestamp(time).value().time_since_epoch().count();
+    }
+
+    [[nodiscard]] std::function<WallTime()> function()
+    {
+        return [this] { return WallTime { std::chrono::milliseconds { now_.load() } }; };
+    }
+
+private:
+    std::atomic<std::int64_t> now_;
+};
+
+struct ClientOptions {
+    bool allow_loopback_http = true;
+    std::optional<std::filesystem::path> database;
+    std::function<WallTime()> clock;
+};
+
 // A core plus a blocking way to read its events in order.
 class Client {
 public:
-    explicit Client(bool allow_loopback_http = true, std::optional<std::filesystem::path> database = std::nullopt)
+    explicit Client(ClientOptions options = { })
         : core_ { Config { .inbox_capacity = 64,
                       .outbox_capacity = 64,
-                      .allow_loopback_http = allow_loopback_http,
-                      .database_path = std::move(database) },
+                      .allow_loopback_http = options.allow_loopback_http,
+                      .database_path = std::move(options.database),
+                      .wall_clock = std::move(options.clock) },
             [this] {
                 std::scoped_lock lock { mutex_ };
                 woken_ = true;
@@ -167,6 +264,13 @@ public:
     template <typename T>
     T expect()
     {
+        Event event = next();
+        REQUIRE(std::holds_alternative<T>(event));
+        return std::get<T>(std::move(event));
+    }
+
+    Event next()
+    {
         auto deadline = Clock::now() + 5s;
 
         while (pending_.empty()) {
@@ -182,9 +286,22 @@ public:
 
         Event event = std::move(pending_.front());
         pending_.pop_front();
+        return event;
+    }
 
-        REQUIRE(std::holds_alternative<T>(event));
-        return std::get<T>(std::move(event));
+    // Like expect, but skips events of the Skip types, which background upkeep may interleave.
+    template <typename T, typename... Skip>
+    T expect_skipping()
+    {
+        while (true) {
+            Event event = next();
+
+            if (std::holds_alternative<T>(event)) {
+                return std::get<T>(std::move(event));
+            }
+
+            REQUIRE((std::holds_alternative<Skip>(event) || ...));
+        }
     }
 
     void sign_in(const std::string& issuer)
@@ -254,7 +371,7 @@ TEST_CASE("sign-in rejects invalid and insecure origins without contacting anyth
     client.submit(SignIn { .request = { }, .issuer = "not a host!", .login = "a", .password = "b" });
     CHECK(client.expect<SignInFailed>().failure.kind == FailureKind::INVALID_INPUT);
 
-    Client strict { false };
+    Client strict { ClientOptions { .allow_loopback_http = false, .database = std::nullopt, .clock = { } } };
 
     strict.submit(SignIn { .request = { }, .issuer = "http://127.0.0.1:1", .login = "a", .password = "b" });
     CHECK(strict.expect<SignInFailed>().failure.kind == FailureKind::INVALID_INPUT);
@@ -403,7 +520,7 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
     TemporaryDatabase database;
 
     {
-        Client client { true, database.path() };
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
         CHECK_FALSE(client.restored.account);
 
         client.sign_in(id->origin());
@@ -412,7 +529,7 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
         client.submit(SetSetting { .request = { }, .setting = { "theme", "dark" } });
     }
 
-    Client restarted { true, database.path() };
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
 
     REQUIRE(restarted.restored.account);
     CHECK(restarted.restored.account->username == "astra");
@@ -424,7 +541,7 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
 
     // The restored ID session works without signing in again.
     restarted.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-    CHECK(restarted.expect<GuildJoined>().guild.origin == guild->origin());
+    CHECK(restarted.expect_skipping<GuildJoined, AccountUpdated, GuildUpdated>().guild.origin == guild->origin());
 }
 
 TEST_CASE("an unopenable database falls back to memory and says so")
@@ -433,8 +550,145 @@ TEST_CASE("an unopenable database falls back to memory and says so")
     std::filesystem::create_directories(database.path());
 
     // A directory where the file should be cannot be opened as a database.
-    Client client { true, database.path() };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
 
     CHECK_FALSE(client.restored.account);
     CHECK_FALSE(client.expect<StorageFailed>().message.empty());
+}
+
+namespace {
+
+constexpr std::string_view JOINED_AT = "2026-11-18T00:00:00Z";
+
+WallTime at(std::string_view time)
+{
+    return net::parse_timestamp(time).value();
+}
+
+// Signs in and joins one guild at JOINED_AT on the fake clock.
+struct Joined {
+    std::shared_ptr<Seen> seen = std::make_shared<Seen>();
+    std::unique_ptr<FakeServer> id = id_server(seen);
+    std::unique_ptr<FakeServer> guild = guild_server(seen);
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function() } };
+
+    Joined()
+    {
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.expect<GuildJoined>());
+    }
+};
+
+} // namespace
+
+TEST_CASE("guild sessions are renewed about once a day")
+{
+    Joined joined;
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+    auto updated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
+
+    CHECK(updated.guild.idle_expires_at == at("2026-12-20T00:00:00Z"));
+
+    std::scoped_lock lock { joined.seen->mutex };
+    CHECK(joined.seen->renew_bearers == std::vector<std::string> { "Bearer guild-token" });
+}
+
+TEST_CASE("revalidation starts around day 20 and adopts a replacement token")
+{
+    Joined joined;
+    joined.seen->replace_token = true;
+
+    // Ten days before the freshness deadline, past the twelve hours of jitter.
+    joined.clock.set("2026-12-08T13:00:00Z");
+    auto revalidated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
+
+    CHECK(revalidated.guild.identity_revalidate_at == at("2027-01-17T00:00:00Z"));
+    CHECK(revalidated.guild.identity_hard_expires_at == at("2027-01-24T00:00:00Z"));
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        CHECK(joined.seen->admission_guilds == std::vector { joined.guild->origin(), joined.guild->origin() });
+    }
+
+    // The next renewal uses the replacement secret.
+    joined.clock.set("2026-12-10T00:00:00Z");
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+
+    std::scoped_lock lock { joined.seen->mutex };
+    REQUIRE_FALSE(joined.seen->renew_bearers.empty());
+    CHECK(joined.seen->renew_bearers.back() == "Bearer guild-token-2");
+}
+
+TEST_CASE("a failed renewal is retried within minutes")
+{
+    Joined joined;
+    joined.seen->busy_renewals = 1;
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+
+    // The first attempt gets 503; the retry, a minute later at most, succeeds.
+    auto deadline = Clock::now() + 5s;
+
+    while (joined.seen->busy_renewals > 0 && Clock::now() < deadline) {
+        std::this_thread::sleep_for(10ms);
+    }
+
+    joined.clock.set("2026-11-19T01:01:00Z");
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+
+    std::scoped_lock lock { joined.seen->mutex };
+    CHECK(joined.seen->renew_bearers.size() == 2);
+}
+
+TEST_CASE("a guild session the server revoked is lost")
+{
+    Joined joined;
+    joined.seen->revoke_sessions = true;
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+    auto lost = joined.client.expect_skipping<GuildSessionLost, AccountUpdated>();
+
+    CHECK(lost.origin == joined.guild->origin());
+    CHECK(lost.reason.code == "invalid_session");
+}
+
+TEST_CASE("sessions past their deadlines are dropped without asking the servers")
+{
+    Joined joined;
+
+    joined.clock.set("2027-02-01T00:00:00Z");
+
+    CHECK(joined.client.expect<SignedOut>().reason.kind == FailureKind::EXPIRED);
+    auto lost = joined.client.expect<GuildSessionLost>();
+    CHECK(lost.reason.kind == FailureKind::EXPIRED);
+    CHECK(lost.reason.code == "session_expired");
+}
+
+TEST_CASE("the ID session is refreshed daily")
+{
+    Joined joined;
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+    auto updated = joined.client.expect_skipping<AccountUpdated, GuildUpdated>();
+
+    CHECK(updated.account.username == "astra");
+    CHECK(joined.seen->me_calls == 2);
+}
+
+TEST_CASE("a rejected ID session signs out but keeps guild sessions")
+{
+    Joined joined;
+    joined.seen->reject_me = true;
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+    auto signed_out = joined.client.expect_skipping<SignedOut, GuildUpdated>();
+
+    CHECK(signed_out.reason.code == "invalid_session");
+
+    // The guild session is still renewed afterwards.
+    joined.clock.set("2026-11-20T02:00:00Z");
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated>());
 }

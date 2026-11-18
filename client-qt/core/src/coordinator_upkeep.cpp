@@ -1,0 +1,473 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Session upkeep: the coordinator's timers for guild and ID sessions (client spec §6, ID spec §7).
+
+#include "coordinator.hpp"
+
+#include "net/timestamp.hpp"
+
+#include <algorithm>
+#include <array>
+#include <vector>
+
+namespace binguschat::core::detail {
+
+namespace {
+
+    using namespace std::chrono_literals;
+    using std::chrono::days;
+    using std::chrono::hours;
+    using std::chrono::milliseconds;
+    using std::chrono::minutes;
+
+    // Revalidate this long before the 30-day freshness deadline (so around day 20), spread over a
+    // window so a guild's members do not all revalidate at once.
+    constexpr days REVALIDATE_EARLY { 10 };
+    constexpr milliseconds REVALIDATE_JITTER = hours { 12 };
+
+    // Renew inactivity about once a day while the client runs.
+    constexpr milliseconds RENEW_INTERVAL = days { 1 };
+
+    // How long after its hard deadline a guild still accepts a session for recovery revalidation.
+    constexpr days RECOVERY_WINDOW { 7 };
+
+    // Refresh the ID session about once a day; the server keeps it alive for 30 days of inactivity.
+    constexpr milliseconds KEEP_ALIVE_INTERVAL = days { 1 };
+    constexpr milliseconds KEEP_ALIVE_JITTER = hours { 1 };
+
+    // Retries back off from one minute to one hour.
+    constexpr milliseconds RETRY_MIN = minutes { 1 };
+    constexpr milliseconds RETRY_MAX = hours { 1 };
+
+    // The coordinator re-plans at least this often, so a changed system clock is noticed.
+    constexpr milliseconds MAX_TIMER_WAIT = hours { 1 };
+
+    // Guild answers after which a session is gone for good: revoked or expired on the server,
+    // banned, a different identity, or an issuer the guild no longer trusts.
+    constexpr std::array LOST_SESSION_CODES = {
+        std::string_view { "invalid_session" },
+        std::string_view { "member_banned" },
+        std::string_view { "identity_mismatch" },
+        std::string_view { "stale_security_generation" },
+        std::string_view { "issuer_not_trusted" },
+    };
+
+    bool is_server_code(const Failure& failure, std::string_view code)
+    {
+        return failure.kind == FailureKind::SERVER && failure.code == code;
+    }
+
+    bool loses_session(const Failure& failure)
+    {
+        return failure.kind == FailureKind::SERVER && std::ranges::find(LOST_SESSION_CODES, failure.code) != LOST_SESSION_CODES.end();
+    }
+
+} // namespace
+
+WallTime Coordinator::wall_now() const
+{
+    if (wall_clock_) {
+        return wall_clock_();
+    }
+
+    return std::chrono::time_point_cast<milliseconds>(std::chrono::system_clock::now());
+}
+
+std::optional<Deadline> Coordinator::next_deadline()
+{
+    std::optional<WallTime> earliest;
+
+    auto consider = [&](WallTime time) {
+        if (!earliest || time < *earliest) {
+            earliest = time;
+        }
+    };
+
+    for (const auto& [origin, upkeep] : upkeep_) {
+        if (!upkeep.in_flight) {
+            consider(upkeep.next_attempt);
+        }
+    }
+
+    if (id_session_ && !keep_alive_.in_flight) {
+        consider(keep_alive_.next_attempt);
+        consider(id_session_->expires_at);
+    }
+
+    if (!earliest) {
+        return std::nullopt;
+    }
+
+    auto wait = std::min<milliseconds>(*earliest - wall_now(), MAX_TIMER_WAIT);
+
+    // Something is already due: answer with a time surely in the past, because the actor compares
+    // against a "now" it read before asking.
+    if (wait <= milliseconds { 0 }) {
+        return Deadline { };
+    }
+
+    return Clock::now() + wait;
+}
+
+void Coordinator::on_deadline(Deadline)
+{
+    run_upkeep();
+}
+
+void Coordinator::run_upkeep()
+{
+    check_keep_alive();
+
+    // Collected first: checking may remove guilds.
+    std::vector<std::string> origins;
+    origins.reserve(guilds_.size());
+
+    for (const auto& [origin, record] : guilds_) {
+        origins.push_back(origin);
+    }
+
+    for (const auto& origin : origins) {
+        check_guild(origin);
+    }
+}
+
+void Coordinator::schedule(const std::string& origin, bool renew_now)
+{
+    const Guild& guild = guilds_.at(origin).guild;
+    Upkeep& upkeep = upkeep_[origin];
+    WallTime now = wall_now();
+
+    upkeep.revalidate_from = guild.identity_revalidate_at - REVALIDATE_EARLY + jitter(REVALIDATE_JITTER);
+
+    // Renew daily, but never let more than half of the remaining inactivity window pass.
+    WallTime renew_at = renew_now ? now : std::min(now + RENEW_INTERVAL, now + (guild.idle_expires_at - now) / 2);
+    upkeep.next_attempt = guild.revalidation_due ? now : std::min(renew_at, upkeep.revalidate_from);
+}
+
+void Coordinator::check_guild(const std::string& origin)
+{
+    auto found = guilds_.find(origin);
+
+    if (found == guilds_.end()) {
+        return;
+    }
+
+    const Guild& guild = found->second.guild;
+    Upkeep& upkeep = upkeep_[origin];
+    WallTime now = wall_now();
+
+    if (upkeep.in_flight) {
+        return;
+    }
+
+    if (now >= guild.idle_expires_at) {
+        lose_guild(origin, Failure { FailureKind::EXPIRED, "session_expired", "the guild session expired from inactivity" });
+        return;
+    }
+
+    if (now >= guild.identity_hard_expires_at + RECOVERY_WINDOW) {
+        lose_guild(origin, Failure { FailureKind::EXPIRED, "identity_expired", "the guild session was not revalidated in time" });
+        return;
+    }
+
+    if (now < upkeep.next_attempt) {
+        return;
+    }
+
+    bool revalidate = guild.revalidation_due || now >= upkeep.revalidate_from || now >= guild.identity_revalidate_at;
+
+    if (!revalidate) {
+        start_upkeep(origin, UpkeepFlow::Step::RENEW);
+        return;
+    }
+
+    // Revalidation needs a proof from the ID server. Signing in again resumes it.
+    if (!id_session_) {
+        upkeep.next_attempt = now + RETRY_MAX;
+        return;
+    }
+
+    start_upkeep(origin, UpkeepFlow::Step::CHALLENGE);
+}
+
+void Coordinator::start_upkeep(const std::string& origin, UpkeepFlow::Step step)
+{
+    const storage::GuildRecord& record = guilds_.at(origin);
+    RequestId request = internal_request();
+
+    upkeep_[origin].in_flight = true;
+    flows_[request.value] = UpkeepFlow { .step = step, .origin = origin };
+
+    if (step == UpkeepFlow::Step::RENEW) {
+        send(request, net::guild_api::renew_session(origin, record.token));
+    } else {
+        send(request, net::guild_api::create_challenge(origin));
+    }
+}
+
+void Coordinator::advance(RequestId request, UpkeepFlow& flow, net::HttpResult&& result)
+{
+    switch (flow.step) {
+    case UpkeepFlow::Step::RENEW:
+    case UpkeepFlow::Step::REVALIDATE: {
+        auto session = net::decode_response<net::guild_api::Session>(std::move(result));
+
+        if (!session) {
+            fail(request, failure_from(session.error()));
+            return;
+        }
+
+        UpkeepFlow done = std::move(flow);
+        flows_.erase(request.value);
+        apply_session(done, std::move(*session));
+        return;
+    }
+
+    case UpkeepFlow::Step::CHALLENGE: {
+        auto challenge = net::decode_response<net::guild_api::Challenge>(std::move(result));
+
+        if (!challenge) {
+            fail(request, failure_from(challenge.error()));
+            return;
+        }
+
+        if (!id_session_) {
+            fail(request, Failure { FailureKind::NOT_SIGNED_IN, "not_signed_in", "revalidation needs an ID session" });
+            return;
+        }
+
+        // As when joining: the proof's audience is the canonical origin we talk to.
+        flow.step = UpkeepFlow::Step::PROOF;
+        send(request, net::id_api::guild_admission(id_session_->account.issuer, id_session_->token, { .guild = flow.origin, .challenge = std::move(challenge->challenge) }));
+        return;
+    }
+
+    case UpkeepFlow::Step::PROOF: {
+        auto admission = net::decode_response<net::id_api::AdmissionResponse>(std::move(result));
+
+        if (!admission) {
+            fail(request, failure_from(admission.error()));
+            return;
+        }
+
+        auto found = guilds_.find(flow.origin);
+
+        if (found == guilds_.end()) {
+            flows_.erase(request.value);
+            return;
+        }
+
+        flow.step = UpkeepFlow::Step::REVALIDATE;
+        send(request, net::guild_api::revalidate_session(flow.origin, found->second.token, { .proof = std::move(admission->proof) }));
+        return;
+    }
+    }
+}
+
+void Coordinator::apply_session(const UpkeepFlow& flow, net::guild_api::Session&& session)
+{
+    auto found = guilds_.find(flow.origin);
+
+    // Lost or replaced while the request was in flight.
+    if (found == guilds_.end()) {
+        return;
+    }
+
+    auto idle = net::parse_timestamp(session.idle_expires_at);
+    auto revalidate = net::parse_timestamp(session.identity_revalidate_at);
+    auto hard = net::parse_timestamp(session.identity_hard_expires_at);
+
+    if (!idle || !revalidate || !hard) {
+        upkeep_failed(flow, Failure { FailureKind::PROTOCOL, "unexpected_response", "invalid session deadlines" });
+        return;
+    }
+
+    storage::GuildRecord& record = found->second;
+
+    // A higher security generation replaced the session: the old secret no longer works.
+    if (session.token) {
+        record.token = std::move(*session.token);
+    }
+
+    record.session_id = std::move(session.session_id);
+    record.guild.idle_expires_at = *idle;
+    record.guild.identity_revalidate_at = *revalidate;
+    record.guild.identity_hard_expires_at = *hard;
+    record.guild.revalidation_due = session.revalidation_due;
+
+    save(storage::SaveGuild { record });
+    outbox_->push(GuildUpdated { record.guild });
+
+    Upkeep& upkeep = upkeep_[flow.origin];
+    upkeep.in_flight = false;
+    upkeep.failures = 0;
+    schedule(flow.origin, false);
+}
+
+void Coordinator::upkeep_failed(const UpkeepFlow& flow, const Failure& failure)
+{
+    auto found = upkeep_.find(flow.origin);
+
+    if (found == upkeep_.end()) {
+        return;
+    }
+
+    Upkeep& upkeep = found->second;
+    upkeep.in_flight = false;
+
+    // The ID server rejected the ID session while getting a proof: that session is gone, the guild
+    // session is not.
+    if (flow.step == UpkeepFlow::Step::PROOF) {
+        if (is_server_code(failure, "invalid_session")) {
+            sign_out(failure);
+        }
+
+        upkeep.next_attempt = retry_at(++upkeep.failures);
+        return;
+    }
+
+    if (loses_session(failure)) {
+        lose_guild(flow.origin, failure);
+        return;
+    }
+
+    // Renewal is refused past the freshness deadline: revalidate instead, now.
+    if (is_server_code(failure, "identity_revalidation_required")) {
+        guilds_.at(flow.origin).guild.revalidation_due = true;
+        upkeep.next_attempt = wall_now();
+        return;
+    }
+
+    upkeep.next_attempt = retry_at(++upkeep.failures);
+}
+
+void Coordinator::check_keep_alive()
+{
+    if (!id_session_ || keep_alive_.in_flight) {
+        return;
+    }
+
+    WallTime now = wall_now();
+
+    if (now >= id_session_->expires_at) {
+        sign_out(Failure { FailureKind::EXPIRED, "session_expired", "the ID session expired" });
+        return;
+    }
+
+    if (now < keep_alive_.next_attempt) {
+        return;
+    }
+
+    RequestId request = internal_request();
+    keep_alive_.in_flight = true;
+    flows_[request.value] = KeepAliveFlow { };
+    send(request, net::id_api::me(id_session_->account.issuer, id_session_->token));
+}
+
+void Coordinator::advance(RequestId request, KeepAliveFlow&, net::HttpResult&& result)
+{
+    auto me = net::decode_response<net::id_api::MeResponse>(std::move(result));
+
+    if (!me) {
+        fail(request, failure_from(me.error()));
+        return;
+    }
+
+    flows_.erase(request.value);
+    keep_alive_.in_flight = false;
+
+    auto expires_at = net::parse_timestamp(me->expires_at);
+
+    // Signed out or into another account meanwhile: this answer is about a session we no longer hold.
+    if (!id_session_ || me->id != id_session_->account.id || !expires_at) {
+        keep_alive_.next_attempt = retry_at(++keep_alive_.failures);
+        return;
+    }
+
+    id_session_->expires_at = *expires_at;
+    id_session_->account.username = std::move(me->username);
+    id_session_->account.display_name = std::move(me->display_name);
+    id_session_->account.email_verified = me->email_verified;
+
+    save(storage::SaveIdSession { *id_session_ });
+    outbox_->push(AccountUpdated { id_session_->account, *expires_at });
+
+    keep_alive_.failures = 0;
+    keep_alive_.next_attempt = wall_now() + KEEP_ALIVE_INTERVAL + jitter(KEEP_ALIVE_JITTER);
+}
+
+void Coordinator::keep_alive_failed(const Failure& failure)
+{
+    keep_alive_.in_flight = false;
+
+    if (is_server_code(failure, "invalid_session")) {
+        sign_out(failure);
+        return;
+    }
+
+    keep_alive_.next_attempt = retry_at(++keep_alive_.failures);
+}
+
+void Coordinator::lose_guild(const std::string& origin, Failure reason)
+{
+    guilds_.erase(origin);
+    upkeep_.erase(origin);
+    save(storage::RemoveGuild { origin });
+    outbox_->push(GuildSessionLost { origin, std::move(reason) });
+}
+
+void Coordinator::sign_out(Failure reason)
+{
+    if (!id_session_) {
+        return;
+    }
+
+    id_session_.reset();
+    keep_alive_ = { };
+    save(storage::ClearIdSession { });
+    outbox_->push(SignedOut { std::move(reason) });
+}
+
+void Coordinator::signed_in()
+{
+    WallTime now = wall_now();
+
+    // Sign-in just proved the session; refresh it a day from now.
+    keep_alive_ = KeepAlive { .next_attempt = now + KEEP_ALIVE_INTERVAL, .failures = 0, .in_flight = false };
+
+    // Revalidations that were waiting for an ID session can go now.
+    for (auto& [origin, upkeep] : upkeep_) {
+        if (!upkeep.in_flight) {
+            upkeep.next_attempt = std::min(upkeep.next_attempt, now);
+        }
+    }
+}
+
+WallTime Coordinator::retry_at(int failures)
+{
+    // 1, 2, 4 ... minutes up to an hour, each shortened by up to a fifth so retries spread out.
+    int doublings = std::clamp(failures - 1, 0, 6);
+    milliseconds delay = std::min<milliseconds>(RETRY_MIN * (1 << doublings), RETRY_MAX);
+    return wall_now() + delay - jitter(delay / 5);
+}
+
+std::chrono::milliseconds Coordinator::jitter(milliseconds limit)
+{
+    if (limit <= milliseconds { 0 }) {
+        return milliseconds { 0 };
+    }
+
+    std::uniform_int_distribution<milliseconds::rep> distribution { 0, limit.count() - 1 };
+    return milliseconds { distribution(random_) };
+}
+
+RequestId Coordinator::internal_request() noexcept
+{
+    return RequestId { next_internal_++ };
+}
+
+} // namespace binguschat::core::detail
