@@ -53,8 +53,30 @@ struct Seen {
     std::atomic<bool> require_revalidation = false;
     std::atomic<bool> busy_sessions = false;
     std::atomic<bool> short_freshness = false;
+    std::atomic<int> snapshot_calls = 0;
+    std::atomic<bool> snapshot_names_other_origin = false;
+    std::atomic<bool> snapshot_revoked = false;
     std::atomic<bool> replace_token = false;
 };
+
+constexpr int FAKE_MEMBER_COUNT = 250;
+
+constexpr std::string_view PERMISSIONS_ALL = R"({"manage_guild":true,"manage_roles":true,"manage_invites":true,"kick_members":true,)"
+                                             R"("ban_members":true,"manage_channels":true,"view_channel":true,"read_history":true,)"
+                                             R"("send_messages":true,"manage_messages":true})";
+
+std::string fake_member_id(int index)
+{
+    return std::format("00000000-0000-4000-8000-{:012}", index);
+}
+
+std::string fake_member(int index)
+{
+    return std::format(R"({{"id":"{}","issuer":"https://id.example","subject":"10000000-0000-4000-8000-{:012}",)"
+                       R"("username":"user{}","display_name":null,"bio":null,"avatar":null,"profile_version":1,)"
+                       R"("joined_at":"2026-11-01T00:00:00Z","is_owner":{},"role_ids":[]}})",
+        fake_member_id(index), index, index, index == 0 ? "true" : "false");
+}
 
 constexpr std::string_view SESSION_BODY = R"({{"token":{},"session_id":"gs1","member_id":"m1","idle_expires_at":"{}",)"
                                           R"("identity_revalidate_at":"{}","identity_hard_expires_at":"{}","revalidation_due":false}})";
@@ -157,6 +179,58 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             response.set_content(std::format(SESSION_BODY, R"("guild-token")", "2026-12-18T00:00:00Z", "2026-12-18T00:00:00Z",
                                      "2026-12-25T00:00:00Z"),
                 "application/json");
+        });
+
+        server.Get("/api/v1/snapshot", [seen, origin](const httplib::Request& request, httplib::Response& response) {
+            ++seen->snapshot_calls;
+
+            if (seen->snapshot_revoked) {
+                response.status = 401;
+                response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
+                return;
+            }
+
+            if (request.get_header_value("Authorization") != "Bearer guild-token"
+                && request.get_header_value("Authorization") != "Bearer guild-token-2") {
+                response.status = 401;
+                return;
+            }
+
+            std::string named = seen->snapshot_names_other_origin ? "https://elsewhere.example" : origin;
+            response.set_content(
+                std::format(R"({{"cursor":"{}","guild":{{"guild_id":"g1","origin":"{}","name":"Fake guild",)"
+                            R"("membership_mode":"invite_only","owner_member_id":"{}"}},)"
+                            R"("self":{{"member":{},"permissions":{},"top_role_position":1}},)"
+                            R"("channels":[)"
+                            R"({{"id":"20000000-0000-4000-8000-000000000002","name":"random","topic":null,"position":2,)"
+                            R"("slowmode_seconds":0,"permissions":{{"view_channel":true,"read_history":true,"send_messages":true,"manage_messages":false}},"overrides":null}},)"
+                            R"({{"id":"20000000-0000-4000-8000-000000000001","name":"general","topic":"Hi","position":1,)"
+                            R"("slowmode_seconds":5,"permissions":{{"view_channel":true,"read_history":true,"send_messages":false,"manage_messages":false}},)"
+                            R"("overrides":[{{"role_id":"30000000-0000-4000-8000-000000000001","view_channel":null,"read_history":null,"send_messages":false,"manage_messages":null}}]}}],)"
+                            R"("roles":[)"
+                            R"({{"id":"30000000-0000-4000-8000-000000000000","name":"@everyone","color":0,"position":0,"is_everyone":true,"permissions":{}}},)"
+                            R"({{"id":"30000000-0000-4000-8000-000000000001","name":"Mods","color":255,"position":1,"is_everyone":false,"permissions":{}}}]}})",
+                    seen->snapshot_calls.load(), named, fake_member_id(0), fake_member(0), PERMISSIONS_ALL, PERMISSIONS_ALL,
+                    PERMISSIONS_ALL),
+                "application/json");
+        });
+
+        server.Get("/api/v1/members", [](const httplib::Request& request, httplib::Response& response) {
+            int limit = std::stoi(request.get_param_value("limit"));
+            int start = 0;
+
+            if (request.has_param("after")) {
+                std::string after = request.get_param_value("after");
+                start = std::stoi(after.substr(after.size() - 12)) + 1;
+            }
+
+            std::string body = "[";
+
+            for (int index = start; index < std::min(start + limit, FAKE_MEMBER_COUNT); ++index) {
+                body += (index == start ? "" : ",") + fake_member(index);
+            }
+
+            response.set_content(body + "]", "application/json");
         });
 
         // Accepts the original token and the replacement a revalidation may hand out.
@@ -574,7 +648,7 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
 
     // The restored ID session works without signing in again.
     restarted.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-    CHECK(restarted.expect_skipping<GuildJoined, AccountUpdated, GuildUpdated>().guild.origin == guild->origin());
+    CHECK(restarted.expect_skipping<GuildJoined, AccountUpdated, GuildUpdated, GuildStateChanged>().guild.origin == guild->origin());
 }
 
 TEST_CASE("an unopenable database falls back to memory and says so")
@@ -611,7 +685,10 @@ struct Joined {
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
         static_cast<void>(client.expect<GuildJoined>());
+        state = client.expect<GuildStateChanged>().state;
     }
+
+    std::shared_ptr<const GuildState> state;
 };
 
 } // namespace
@@ -818,4 +895,105 @@ TEST_CASE("a revalidation that leaves the next one already due does not repeat a
 
     std::scoped_lock lock { joined.seen->mutex };
     CHECK(joined.seen->admission_guilds.size() >= 3);
+}
+
+TEST_CASE("joining a guild loads its state: snapshot, then every member page")
+{
+    Joined joined;
+    const GuildState& state = *joined.state;
+
+    CHECK(state.origin == joined.guild->origin());
+    CHECK(state.name == "Fake guild");
+    CHECK(state.cursor == "1");
+    CHECK(state.self.is_owner);
+    CHECK(state.permissions.manage_channels);
+
+    // Channels by position; roles from highest to lowest.
+    REQUIRE(state.channels.size() == 2);
+    CHECK(state.channels[0].name == "general");
+    CHECK(state.channels[0].slowmode_seconds == 5);
+    CHECK_FALSE(state.channels[0].permissions.send_messages);
+    REQUIRE(state.channels[0].overrides.size() == 1);
+    CHECK(state.channels[0].overrides[0].send_messages == false);
+    CHECK_FALSE(state.channels[0].overrides[0].view_channel);
+    CHECK(state.channels[1].overrides.empty());
+
+    REQUIRE(state.roles.size() == 2);
+    CHECK(state.roles[0].name == "Mods");
+    CHECK(state.roles[1].is_everyone);
+
+    // 250 members over two pages of 200.
+    CHECK(state.members.size() == 250);
+    CHECK(state.members_complete);
+    CHECK(state.members.back().username == "user249");
+}
+
+TEST_CASE("refreshing publishes a new state; the old one is left as it was")
+{
+    Joined joined;
+    auto first = joined.state;
+
+    joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
+    auto second = joined.client.expect<GuildStateChanged>().state;
+
+    CHECK(second != first);
+    CHECK(first->cursor == "1");
+    CHECK(second->cursor == "2");
+}
+
+TEST_CASE("refreshing a guild without a session fails")
+{
+    Client client;
+
+    client.submit(RefreshGuild { .request = { }, .origin = "https://guild.example" });
+    CHECK(client.expect<GuildLoadFailed>().failure.code == "no_guild_session");
+}
+
+TEST_CASE("a snapshot describing another guild is rejected")
+{
+    auto seen = std::make_shared<Seen>();
+    seen->snapshot_names_other_origin = true;
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    Client client;
+    client.sign_in(id->origin());
+
+    client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+    static_cast<void>(client.expect<GuildJoined>());
+    auto failed = client.expect<GuildLoadFailed>();
+
+    CHECK(failed.failure.kind == FailureKind::PROTOCOL);
+    CHECK(failed.failure.code == "guild_mismatch");
+}
+
+TEST_CASE("a load answered with invalid_session ends the guild session")
+{
+    Joined joined;
+    joined.seen->snapshot_revoked = true;
+
+    joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
+
+    CHECK(joined.client.expect<GuildSessionLost>().reason.code == "invalid_session");
+}
+
+TEST_CASE("restored guilds load at startup")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    TemporaryDatabase database;
+
+    {
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.expect<GuildJoined>());
+        static_cast<void>(client.expect<GuildStateChanged>());
+    }
+
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    auto loaded = restarted.expect_skipping<GuildStateChanged, AccountUpdated, GuildUpdated>();
+
+    CHECK(loaded.origin == guild->origin());
+    CHECK(loaded.state->members.size() == 250);
 }

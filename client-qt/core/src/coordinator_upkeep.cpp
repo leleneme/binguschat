@@ -429,6 +429,8 @@ void Coordinator::lose_guild(const std::string& origin, Failure reason)
 
     guilds_.erase(origin);
     upkeep_.erase(origin);
+    states_.erase(origin);
+    reload_.erase(origin);
     save(storage::RemoveGuild { origin });
     outbox_->push(GuildSessionLost { origin, std::move(reason) });
 }

@@ -1,0 +1,299 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Guild state: loading the snapshot and member list, and publishing them to the UI.
+
+#include "coordinator.hpp"
+
+#include "net/timestamp.hpp"
+
+#include <algorithm>
+#include <format>
+#include <ranges>
+
+namespace binguschat::core::detail {
+
+namespace {
+
+    // At most this many member pages per load (MEMBER_PAGE_SIZE each). Larger guilds load partly
+    // until members are paged on demand.
+    constexpr int MAX_MEMBER_PAGES = 25;
+
+    // IDs from the guild end up in URLs and as map keys, so they must look like UUIDs.
+    bool is_uuid(std::string_view text)
+    {
+        if (text.size() != 36) {
+            return false;
+        }
+
+        for (std::size_t index = 0; index < text.size(); ++index) {
+            char c = text[index];
+            bool dash = index == 8 || index == 13 || index == 18 || index == 23;
+
+            if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    Failure protocol_failure(std::string message)
+    {
+        return Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = std::move(message) };
+    }
+
+    GuildPermissions to_permissions(const net::guild_api::PermissionSet& set)
+    {
+        return GuildPermissions {
+            .manage_guild = set.manage_guild,
+            .manage_roles = set.manage_roles,
+            .manage_invites = set.manage_invites,
+            .kick_members = set.kick_members,
+            .ban_members = set.ban_members,
+            .manage_channels = set.manage_channels,
+            .view_channel = set.view_channel,
+            .read_history = set.read_history,
+            .send_messages = set.send_messages,
+            .manage_messages = set.manage_messages,
+        };
+    }
+
+    std::expected<Member, Failure> to_member(net::guild_api::Member&& member)
+    {
+        if (!is_uuid(member.id) || !std::ranges::all_of(member.role_ids, is_uuid)) {
+            return std::unexpected { protocol_failure("a member has a malformed ID") };
+        }
+
+        std::optional<WallTime> joined_at;
+
+        if (member.joined_at) {
+            joined_at = net::parse_timestamp(*member.joined_at);
+
+            if (!joined_at) {
+                return std::unexpected { protocol_failure("a member has a malformed join time") };
+            }
+        }
+
+        return Member {
+            .id = std::move(member.id),
+            .issuer = std::move(member.issuer),
+            .subject = std::move(member.subject),
+            .username = std::move(member.username),
+            .display_name = std::move(member.display_name),
+            .bio = std::move(member.bio),
+            .avatar = std::move(member.avatar),
+            .profile_version = member.profile_version,
+            .joined_at = joined_at,
+            .is_owner = member.is_owner,
+            .role_ids = std::move(member.role_ids),
+        };
+    }
+
+    // The snapshot as client state, after checking it belongs to the guild we hold a session with.
+    std::expected<GuildState, Failure> to_state(net::guild_api::Snapshot&& snapshot, const std::string& origin,
+        const std::string& guild_id)
+    {
+        if (snapshot.guild.origin != origin || snapshot.guild.guild_id != guild_id) {
+            return std::unexpected { Failure { .kind = FailureKind::PROTOCOL,
+                .code = "guild_mismatch",
+                .message = std::format("the snapshot describes {} ({}), not this guild", snapshot.guild.origin,
+                    snapshot.guild.guild_id) } };
+        }
+
+        auto self = to_member(std::move(snapshot.self.member));
+
+        if (!self) {
+            return std::unexpected { std::move(self.error()) };
+        }
+
+        GuildState state {
+            .origin = origin,
+            .guild_id = std::move(snapshot.guild.guild_id),
+            .name = std::move(snapshot.guild.name),
+            .membership_mode = std::move(snapshot.guild.membership_mode),
+            .owner_member_id = std::move(snapshot.guild.owner_member_id),
+            .self = std::move(*self),
+            .permissions = to_permissions(snapshot.self.permissions),
+            .top_role_position = snapshot.self.top_role_position,
+            .channels = { },
+            .roles = { },
+            .members = { },
+            .members_complete = true,
+            .cursor = std::move(snapshot.cursor),
+        };
+
+        for (auto& channel : snapshot.channels) {
+            if (!is_uuid(channel.id)) {
+                return std::unexpected { protocol_failure("a channel has a malformed ID") };
+            }
+
+            Channel converted {
+                .id = std::move(channel.id),
+                .name = std::move(channel.name),
+                .topic = std::move(channel.topic),
+                .position = channel.position,
+                .slowmode_seconds = channel.slowmode_seconds,
+                .permissions = ChannelPermissions {
+                    .view_channel = channel.permissions.view_channel,
+                    .read_history = channel.permissions.read_history,
+                    .send_messages = channel.permissions.send_messages,
+                    .manage_messages = channel.permissions.manage_messages,
+                },
+                .overrides = { },
+            };
+
+            for (auto& override : channel.overrides.value_or(std::vector<net::guild_api::ChannelOverride> { })) {
+                converted.overrides.push_back(ChannelOverride {
+                    .role_id = std::move(override.role_id),
+                    .view_channel = override.view_channel,
+                    .read_history = override.read_history,
+                    .send_messages = override.send_messages,
+                    .manage_messages = override.manage_messages,
+                });
+            }
+
+            state.channels.push_back(std::move(converted));
+        }
+
+        for (auto& role : snapshot.roles) {
+            if (!is_uuid(role.id)) {
+                return std::unexpected { protocol_failure("a role has a malformed ID") };
+            }
+
+            state.roles.push_back(Role {
+                .id = std::move(role.id),
+                .name = std::move(role.name),
+                .color = role.color,
+                .position = role.position,
+                .is_everyone = role.is_everyone,
+                .permissions = to_permissions(role.permissions),
+            });
+        }
+
+        std::ranges::sort(state.channels, { }, [](const Channel& channel) { return std::tie(channel.position, channel.id); });
+        std::ranges::sort(state.roles, std::greater { }, [](const Role& role) { return std::tie(role.position, role.id); });
+        return state;
+    }
+
+} // namespace
+
+void Coordinator::handle_refresh(RefreshGuild&& command)
+{
+    if (!guilds_.contains(command.origin)) {
+        outbox_->push(GuildLoadFailed { command.origin,
+            Failure { .kind = FailureKind::NOT_SIGNED_IN, .code = "no_guild_session", .message = "no session with this guild" } });
+        return;
+    }
+
+    load_guild(command.origin);
+}
+
+void Coordinator::load_guild(const std::string& origin)
+{
+    if (loading_.contains(origin)) {
+        reload_.insert(origin);
+        return;
+    }
+
+    RequestId request = internal_request();
+    loading_.insert(origin);
+    flows_[request.value] = LoadFlow { .step = LoadFlow::Step::SNAPSHOT, .origin = origin, .state = nullptr, .pages = 0 };
+    send_guild(request, origin, net::guild_api::snapshot(origin));
+}
+
+void Coordinator::advance(RequestId request, LoadFlow& flow, net::HttpResult&& result)
+{
+    auto session = guilds_.find(flow.origin);
+
+    // The session ended while loading; GuildSessionLost already told the UI.
+    if (session == guilds_.end()) {
+        std::string origin = flow.origin;
+        flows_.erase(request.value);
+        load_finished(origin);
+        return;
+    }
+
+    if (flow.step == LoadFlow::Step::SNAPSHOT) {
+        auto snapshot = net::decode_response<net::guild_api::Snapshot>(std::move(result));
+
+        if (!snapshot) {
+            fail(request, failure_from(snapshot.error()));
+            return;
+        }
+
+        auto state = to_state(std::move(*snapshot), flow.origin, session->second.guild.id);
+
+        if (!state) {
+            fail(request, std::move(state.error()));
+            return;
+        }
+
+        flow.state = std::make_shared<GuildState>(std::move(*state));
+        flow.step = LoadFlow::Step::MEMBERS;
+        send_guild(request, flow.origin, net::guild_api::members(flow.origin, std::nullopt));
+        return;
+    }
+
+    auto page = net::decode_response<std::vector<net::guild_api::Member>>(std::move(result));
+
+    if (!page) {
+        fail(request, failure_from(page.error()));
+        return;
+    }
+
+    std::size_t received = page->size();
+
+    for (auto& member : *page) {
+        auto converted = to_member(std::move(member));
+
+        if (!converted) {
+            fail(request, std::move(converted.error()));
+            return;
+        }
+
+        flow.state->members.push_back(std::move(*converted));
+    }
+
+    ++flow.pages;
+
+    // A full page means there may be more.
+    if (received == static_cast<std::size_t>(net::guild_api::MEMBER_PAGE_SIZE)) {
+        if (flow.pages < MAX_MEMBER_PAGES) {
+            send_guild(request, flow.origin, net::guild_api::members(flow.origin, flow.state->members.back().id));
+            return;
+        }
+
+        flow.state->members_complete = false;
+    }
+
+    std::string origin = flow.origin;
+    std::shared_ptr<const GuildState> state = std::move(flow.state);
+    flows_.erase(request.value);
+
+    states_[origin] = state;
+    outbox_->push(GuildStateChanged { origin, std::move(state) });
+    load_finished(origin);
+}
+
+void Coordinator::load_failed(const LoadFlow& flow, Failure failure)
+{
+    outbox_->push(GuildLoadFailed { flow.origin, std::move(failure) });
+
+    // A failed load is not retried on its own; asking again while it ran still counts.
+    load_finished(flow.origin);
+}
+
+void Coordinator::load_finished(const std::string& origin)
+{
+    loading_.erase(origin);
+
+    if (reload_.erase(origin) > 0 && guilds_.contains(origin)) {
+        load_guild(origin);
+    }
+}
+
+} // namespace binguschat::core::detail

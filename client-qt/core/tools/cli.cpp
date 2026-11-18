@@ -28,6 +28,7 @@
 #include <mutex>
 #include <optional>
 #include <print>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -163,6 +164,44 @@ std::string describe(const Failure& failure)
     return std::format("{} failure ({}): {}", kind_name(failure.kind), failure.code, failure.message);
 }
 
+std::string flags(const ChannelPermissions& permissions)
+{
+    return std::format("{}{}{}{}", permissions.view_channel ? 'v' : '-', permissions.read_history ? 'r' : '-',
+        permissions.send_messages ? 's' : '-', permissions.manage_messages ? 'm' : '-');
+}
+
+std::string member_name(const Member& member)
+{
+    return member.display_name.value_or(member.username.value_or(member.id));
+}
+
+void print_state(const GuildState& state)
+{
+    std::println("guild {} ({}), {} membership, cursor {}", state.name, state.origin, state.membership_mode, state.cursor);
+    std::println("  you: {}{}, top role position {}, manage channels: {}", member_name(state.self),
+        state.self.is_owner ? " (owner)" : "", state.top_role_position, state.permissions.manage_channels ? "yes" : "no");
+
+    std::println("  channels (view/read/send/manage):");
+
+    for (const auto& channel : state.channels) {
+        std::println("    #{} [{}]{}{}", channel.name, flags(channel.permissions),
+            channel.slowmode_seconds > 0 ? std::format(" slowmode {}s", channel.slowmode_seconds) : "",
+            channel.topic ? " - " + *channel.topic : "");
+    }
+
+    std::println("  roles:");
+
+    for (const auto& role : state.roles) {
+        std::println("    {} (position {})", role.name, role.position);
+    }
+
+    std::println("  members: {}{}", state.members.size(), state.members_complete ? "" : " (partial)");
+
+    for (const auto& member : state.members | std::views::take(10)) {
+        std::println("    {}{}", member_name(member), member.is_owner ? " (owner)" : "");
+    }
+}
+
 std::string describe(const Guild& guild)
 {
     return std::format("{} (guild {}, member {}), idle until {:%F %R}, revalidate at {:%F %R}, hard deadline {:%F %R}",
@@ -286,6 +325,14 @@ private:
                               },
                               [](AccountUpdated& updated) -> std::optional<bool> {
                                   std::println("ID session refreshed, until {:%F %R}", updated.session_expires_at);
+                                  return std::nullopt;
+                              },
+                              [](GuildStateChanged& changed) -> std::optional<bool> {
+                                  print_state(*changed.state);
+                                  return std::nullopt;
+                              },
+                              [](GuildLoadFailed& failed) -> std::optional<bool> {
+                                  std::println("loading {} failed: {}", failed.origin, describe(failed.failure));
                                   return std::nullopt;
                               },
                               [](SignedOut& signed_out) -> std::optional<bool> {

@@ -23,6 +23,7 @@
 #include <random>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <variant>
 
 namespace binguschat::core::detail {
@@ -58,6 +59,10 @@ public:
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
+
+    // Commands still queued at shutdown: settings are saved anyway (storage stops after the
+    // coordinator); everything else needs the network or the UI and is dropped.
+    void on_unhandled(CoordinatorMessage&& message);
 
     [[nodiscard]] std::optional<Deadline> next_deadline();
     void on_deadline(Deadline now);
@@ -112,7 +117,20 @@ private:
     // Refreshing the ID session with GET /me.
     struct KeepAliveFlow { };
 
-    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow>;
+    // Loading one guild's state: the snapshot, then the member list page by page.
+    struct LoadFlow {
+        enum class Step {
+            SNAPSHOT,
+            MEMBERS,
+        };
+
+        Step step = Step::SNAPSHOT;
+        std::string origin;
+        std::shared_ptr<GuildState> state;
+        int pages = 0;
+    };
+
+    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -140,6 +158,7 @@ private:
     void handle_join(JoinGuild&& command);
     void handle_answer(AnswerOriginChange&& answer);
     void handle_setting(SetSetting&& command);
+    void handle_refresh(RefreshGuild&& command);
     void handle_http(HttpDone&& done);
 
     void advance(RequestId request, SignInFlow& flow, net::HttpResult&& result);
@@ -147,9 +166,16 @@ private:
 
     void advance(RequestId request, UpkeepFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, KeepAliveFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, LoadFlow& flow, net::HttpResult&& result);
 
     void discovered(RequestId request, JoinFlow& flow, net::guild_api::Discovery&& discovery);
     void request_challenge(RequestId request, JoinFlow& flow);
+
+    // Guild state, in coordinator_guilds.cpp. A load runs at most once per guild at a time; asking
+    // again while one runs loads once more when it ends.
+    void load_guild(const std::string& origin);
+    void load_failed(const LoadFlow& flow, Failure failure);
+    void load_finished(const std::string& origin);
 
     // Session upkeep, in coordinator_upkeep.cpp.
     [[nodiscard]] WallTime wall_now() const;
@@ -203,6 +229,11 @@ private:
     std::unordered_map<std::string, storage::GuildRecord> guilds_;
 
     std::unordered_map<std::string, Upkeep> upkeep_;
+
+    // Published guild state by origin; never modified once published.
+    std::unordered_map<std::string, std::shared_ptr<const GuildState>> states_;
+    std::unordered_set<std::string> loading_;
+    std::unordered_set<std::string> reload_;
     KeepAlive keep_alive_;
     std::function<WallTime()> wall_clock_;
     std::mt19937_64 random_;

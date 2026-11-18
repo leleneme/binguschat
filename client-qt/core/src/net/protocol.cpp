@@ -65,6 +65,23 @@ namespace guild_api {
         return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions", body);
     }
 
+    HttpRequest snapshot(const std::string& origin)
+    {
+        return api_request(HttpMethod::GET, origin + "/api/v1/snapshot");
+    }
+
+    HttpRequest members(const std::string& origin, const std::optional<std::string>& after)
+    {
+        // Member IDs are UUIDs, so they need no escaping in the query.
+        std::string url = std::format("{}/api/v1/members?limit={}", origin, MEMBER_PAGE_SIZE);
+
+        if (after) {
+            url += "&after=" + *after;
+        }
+
+        return api_request(HttpMethod::GET, std::move(url));
+    }
+
     HttpRequest renew_session(const std::string& origin)
     {
         return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/renew");

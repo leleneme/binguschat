@@ -264,6 +264,30 @@ Session renewal and revalidation already use it; snapshots, events and messages
 will. Failures carry the server's `Retry-After` (`Failure::retry_after`), and
 background retries never come sooner than it.
 
+### Implemented: guild state
+
+- **Loading.** A guild's state is its snapshot (`GET /api/v1/snapshot`: guild
+  info, the caller as a member with guild-wide permissions and top role position,
+  visible channels with the caller's effective permissions, roles, and the event
+  cursor) followed by the member list (`GET /api/v1/members`, 200 per page, up
+  to 25 pages; larger guilds are marked partial until members load on demand).
+  Both go through the guild-call path.
+- **When.** After joining, for every restored guild at startup, and on
+  `RefreshGuild`. One load per guild runs at a time; asking again meanwhile loads
+  once more afterwards. A failed load is reported (`GuildLoadFailed`) and not
+  retried on its own.
+- **Checks.** The snapshot must name the same canonical origin and guild ID as
+  the session; IDs that end up in URLs or keys must be UUIDs. Anything else fails
+  the load as a protocol error.
+- **Publishing.** `GuildStateChanged` carries a `std::shared_ptr<const
+  GuildState>`: immutable, safe to keep on the UI thread; a change publishes a new
+  one. Channels are ordered by position, roles from highest to lowest.
+- **Permissions** come from the guild, already resolved per channel (roles and
+  per-channel overrides). The client does not recompute them; it reloads when
+  permission-related events arrive (with live events). Overrides are only present
+  for members who may manage channels.
+- Not cached in SQLite yet (step 6), so state reloads at every start.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |

@@ -100,6 +100,11 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
 void Coordinator::on_start(Address<CoordinatorMessage> self)
 {
     self_ = std::move(self);
+
+    // Requests need the coordinator's own address, so restored guilds start loading only now.
+    for (const auto& [origin, record] : guilds_) {
+        load_guild(origin);
+    }
 }
 
 void Coordinator::handle(CoordinatorMessage&& message)
@@ -112,12 +117,22 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](JoinGuild& join) { handle_join(std::move(join)); },
                                       [this](AnswerOriginChange& answer) { handle_answer(std::move(answer)); },
                                       [this](SetSetting& setting) { handle_setting(std::move(setting)); },
+                                      [this](RefreshGuild& refresh) { handle_refresh(std::move(refresh)); },
                                   },
                            command);
                    },
                    [this](HttpDone& done) { handle_http(std::move(done)); },
                },
         message);
+}
+
+void Coordinator::on_unhandled(CoordinatorMessage&& message)
+{
+    if (auto* command = std::get_if<Command>(&message)) {
+        if (auto* setting = std::get_if<SetSetting>(command)) {
+            handle_setting(std::move(*setting));
+        }
+    }
 }
 
 void Coordinator::handle_ping(Ping&& ping)
@@ -347,8 +362,10 @@ void Coordinator::advance(RequestId request, JoinFlow& flow, net::HttpResult&& r
         guilds_[flow.canonical] = storage::GuildRecord { std::move(session->session_id), std::move(*session->token), guild };
         save(storage::SaveGuild { guilds_[flow.canonical] });
         schedule(flow.canonical, false);
+        std::string origin = flow.canonical;
         flows_.erase(request.value);
         outbox_->push(GuildJoined { request, std::move(guild) });
+        load_guild(origin);
         return;
     }
     }
@@ -483,6 +500,7 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const JoinFlow&) { outbox_->push(GuildJoinFailed { request, std::move(reason) }); },
                    [&](const UpkeepFlow& upkeep) { upkeep_failed(upkeep, reason); },
                    [&](const KeepAliveFlow&) { keep_alive_failed(reason); },
+                   [&](const LoadFlow& load) { load_failed(load, reason); },
                },
         flow);
 }

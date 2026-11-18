@@ -1,0 +1,114 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "binguschat/core/time.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+// What the client knows about one guild, as loaded from its snapshot and member list. Published to
+// the UI as immutable values (std::shared_ptr<const GuildState>); a change publishes a new one.
+namespace binguschat::core {
+
+// Guild-wide permissions, from the caller's roles. The server enforces them; the client uses them
+// only to decide what to offer.
+struct GuildPermissions {
+    bool manage_guild = false;
+    bool manage_roles = false;
+    bool manage_invites = false;
+    bool kick_members = false;
+    bool ban_members = false;
+    bool manage_channels = false;
+    bool view_channel = false;
+    bool read_history = false;
+    bool send_messages = false;
+    bool manage_messages = false;
+};
+
+// The caller's effective permissions in one channel, as computed by the guild.
+struct ChannelPermissions {
+    bool view_channel = false;
+    bool read_history = false;
+    bool send_messages = false;
+    bool manage_messages = false;
+};
+
+// A role's per-channel override; an empty value inherits the role's guild-wide setting.
+struct ChannelOverride {
+    std::string role_id;
+    std::optional<bool> view_channel;
+    std::optional<bool> read_history;
+    std::optional<bool> send_messages;
+    std::optional<bool> manage_messages;
+};
+
+struct Channel {
+    std::string id;
+    std::string name;
+    std::optional<std::string> topic;
+    int position = 0;
+    int slowmode_seconds = 0;
+    ChannelPermissions permissions;
+
+    // Only present for members who may manage channels.
+    std::vector<ChannelOverride> overrides;
+};
+
+struct Role {
+    std::string id;
+    std::string name;
+    int color = 0;
+    int position = 0;
+    bool is_everyone = false;
+    GuildPermissions permissions;
+};
+
+struct Member {
+    std::string id;
+    std::string issuer;
+    std::string subject;
+
+    // Empty until the member's identity has been proven at least once (a provisioned owner).
+    std::optional<std::string> username;
+    std::optional<std::string> display_name;
+    std::optional<std::string> bio;
+    std::optional<std::string> avatar;
+
+    std::int64_t profile_version = 0;
+    std::optional<WallTime> joined_at;
+    bool is_owner = false;
+    std::vector<std::string> role_ids;
+};
+
+struct GuildState {
+    std::string origin;
+    std::string guild_id;
+    std::string name;
+    std::string membership_mode;
+    std::optional<std::string> owner_member_id;
+
+    // The signed-in member, with guild-wide permissions and the position of their highest role.
+    Member self;
+    GuildPermissions permissions;
+    int top_role_position = 0;
+
+    // Visible channels by position; roles from highest to lowest.
+    std::vector<Channel> channels;
+    std::vector<Role> roles;
+
+    // Active members by ID. False when the guild had more than the client loads at once.
+    std::vector<Member> members;
+    bool members_complete = true;
+
+    // The event cursor this state reflects; live events resume after it.
+    std::string cursor;
+};
+
+} // namespace binguschat::core

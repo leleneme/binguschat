@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "binguschat/core/guild_state.hpp"
 #include "binguschat/core/ids.hpp"
 #include "binguschat/core/queue.hpp"
 #include "binguschat/core/time.hpp"
@@ -108,13 +109,20 @@ struct AnswerOriginChange {
     bool accept = false;
 };
 
+// Loads the guild's state again (snapshot and members). Guilds also load on their own after
+// joining and at startup. Answered by GuildStateChanged or GuildLoadFailed.
+struct RefreshGuild {
+    RequestId request;
+    std::string origin;
+};
+
 // Stores a setting, replacing any earlier value. No reply.
 struct SetSetting {
     RequestId request;
     Setting setting;
 };
 
-using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, SetSetting>;
+using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -194,7 +202,19 @@ struct GuildSessionLost {
     Failure reason;
 };
 
-using Event = std::variant<Pong, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
+// A guild's state was loaded. The state is immutable and safe to keep; later changes arrive as new
+// GuildStateChanged events.
+struct GuildStateChanged {
+    std::string origin;
+    std::shared_ptr<const GuildState> state;
+};
+
+struct GuildLoadFailed {
+    std::string origin;
+    Failure failure;
+};
+
+using Event = std::variant<Pong, GuildStateChanged, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
 
 struct Config {

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 // The ID and guild endpoints the client uses, as request builders and JSON shapes. Field names match
 // the servers' snake_case JSON; timestamps stay strings here and are parsed by the caller.
@@ -99,7 +100,99 @@ struct Session {
 [[nodiscard]] HttpRequest create_challenge(const std::string& origin);
 [[nodiscard]] HttpRequest create_session(const std::string& origin, const CreateSessionBody& body);
 
+struct PermissionSet {
+    bool manage_guild = false;
+    bool manage_roles = false;
+    bool manage_invites = false;
+    bool kick_members = false;
+    bool ban_members = false;
+    bool manage_channels = false;
+    bool view_channel = false;
+    bool read_history = false;
+    bool send_messages = false;
+    bool manage_messages = false;
+};
+
+struct ChannelPermissions {
+    bool view_channel = false;
+    bool read_history = false;
+    bool send_messages = false;
+    bool manage_messages = false;
+};
+
+struct ChannelOverride {
+    std::string role_id;
+    std::optional<bool> view_channel;
+    std::optional<bool> read_history;
+    std::optional<bool> send_messages;
+    std::optional<bool> manage_messages;
+};
+
+struct Channel {
+    std::string id;
+    std::string name;
+    std::optional<std::string> topic;
+    int position = 0;
+    int slowmode_seconds = 0;
+    ChannelPermissions permissions;
+    std::optional<std::vector<ChannelOverride>> overrides;
+};
+
+struct Role {
+    std::string id;
+    std::string name;
+    int color = 0;
+    int position = 0;
+    bool is_everyone = false;
+    PermissionSet permissions;
+};
+
+struct Member {
+    std::string id;
+    std::string issuer;
+    std::string subject;
+    std::optional<std::string> username;
+    std::optional<std::string> display_name;
+    std::optional<std::string> bio;
+    std::optional<std::string> avatar;
+    std::int64_t profile_version = 0;
+    std::optional<std::string> joined_at;
+    bool is_owner = false;
+    std::vector<std::string> role_ids;
+};
+
+struct GuildInfo {
+    std::string guild_id;
+    std::string origin;
+    std::string name;
+    std::string membership_mode;
+    std::optional<std::string> owner_member_id;
+};
+
+struct Self {
+    Member member;
+    PermissionSet permissions;
+    int top_role_position = 0;
+};
+
+struct Snapshot {
+    std::string cursor;
+    GuildInfo guild;
+    Self self;
+    std::vector<Channel> channels;
+    std::vector<Role> roles;
+};
+
+// The members endpoint's largest page.
+inline constexpr int MEMBER_PAGE_SIZE = 200;
+
 // The requests below need the guild session; the coordinator's guild-call path adds it.
+
+// The guild as of one event cursor: guild info, self, visible channels and roles.
+[[nodiscard]] HttpRequest snapshot(const std::string& origin);
+
+// Active members ordered by ID, starting after `after` (a member ID) when given.
+[[nodiscard]] HttpRequest members(const std::string& origin, const std::optional<std::string>& after);
 
 // Extends the session's inactivity deadline.
 [[nodiscard]] HttpRequest renew_session(const std::string& origin);
