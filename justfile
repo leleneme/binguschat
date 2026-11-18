@@ -63,3 +63,17 @@ client-run preset="gcc-debug": (client-build preset)
 [working-directory: "client-qt"]
 client-preview preset="gcc-debug": (client-build preset)
     ./build/{{preset}}/ui/binguschat_style_preview
+
+# Local HTTPS development (dev/README.md). Run dev-proxy, id-run and guild-run in separate terminals.
+dev-proxy:
+    caddy run --config dev/Caddyfile --adapter caddyfile
+
+# Adds Caddy's local root CA to the system trust store (asks for sudo). Once, while dev-proxy runs.
+dev-trust:
+    caddy trust --config dev/Caddyfile --adapter caddyfile
+
+# Signs in (and joins a guild) through the client core, e.g.
+#   just dev-cli --issuer id.binguschat.localhost:8443 --login astra --guild guild.binguschat.localhost:8443
+[working-directory: "client-qt"]
+dev-cli *args: (client-build "gcc-debug")
+    ./build/gcc-debug/core/binguschat-cli {{args}}

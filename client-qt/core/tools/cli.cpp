@@ -1,0 +1,361 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// binguschat-cli: drives the core from a terminal, for trying it against real servers.
+//
+//   binguschat-cli [--issuer ORIGIN --login NAME] [--guild ORIGIN] [--invite CODE] [--database PATH]
+//                  [--watch SECONDS] [--clock-offset-days DAYS]
+//
+// With --login it signs in; the password comes from BINGUSCHAT_PASSWORD, or is read from the
+// terminal without echo. Without it, it resumes whatever --database holds. Without --database,
+// everything stays in memory. --watch keeps printing background events (renewals, revalidations,
+// lost sessions) for that long. --clock-offset-days runs the core's session clock that many days
+// ahead, to reach deadlines such as the day-20 revalidation now; for development only.
+
+#include <binguschat/core/core.hpp>
+#include <binguschat/core/overloaded.hpp>
+
+#include <charconv>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <format>
+#include <iostream>
+#include <mutex>
+#include <optional>
+#include <print>
+#include <span>
+#include <string>
+#include <string_view>
+#include <variant>
+
+#if !defined(_WIN32)
+    #include <termios.h>
+    #include <unistd.h>
+#endif
+
+namespace {
+
+using namespace binguschat::core;
+using namespace std::chrono_literals;
+
+struct Options {
+    std::string issuer;
+    std::string login;
+    std::optional<std::string> guild;
+    std::optional<std::string> invite;
+    std::optional<std::string> database;
+    std::optional<int> watch_seconds;
+    int clock_offset_days = 0;
+};
+
+std::optional<Options> parse(std::span<char*> arguments)
+{
+    Options options;
+
+    for (std::size_t index = 1; index + 1 < arguments.size(); index += 2) {
+        std::string_view name = arguments[index];
+        std::string value = arguments[index + 1];
+
+        if (name == "--issuer") {
+            options.issuer = value;
+        } else if (name == "--login") {
+            options.login = value;
+        } else if (name == "--guild") {
+            options.guild = value;
+        } else if (name == "--invite") {
+            options.invite = value;
+        } else if (name == "--database") {
+            options.database = value;
+        } else if (name == "--watch" || name == "--clock-offset-days") {
+            int number = 0;
+            auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
+
+            if (error != std::errc { } || end != value.data() + value.size() || number < 0) {
+                return std::nullopt;
+            }
+
+            if (name == "--watch") {
+                options.watch_seconds = number;
+            } else {
+                options.clock_offset_days = number;
+            }
+        } else {
+            return std::nullopt;
+        }
+    }
+
+    // Signing in needs both; doing nothing at all is a usage error.
+    bool signs_in = !options.issuer.empty() || !options.login.empty();
+
+    if (arguments.size() % 2 == 0 || (signs_in && (options.issuer.empty() || options.login.empty()))
+        || (!signs_in && !options.guild && !options.watch_seconds)) {
+        return std::nullopt;
+    }
+
+    return options;
+}
+
+std::string read_password()
+{
+    if (const char* from_environment = std::getenv("BINGUSCHAT_PASSWORD")) { // NOLINT(concurrency-mt-unsafe)
+        return from_environment;
+    }
+
+    std::print(stderr, "Password: ");
+    std::string password;
+
+#if !defined(_WIN32)
+    termios saved { };
+    bool terminal = tcgetattr(STDIN_FILENO, &saved) == 0;
+
+    if (terminal) {
+        termios hidden = saved;
+        hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+        tcsetattr(STDIN_FILENO, TCSANOW, &hidden);
+    }
+
+    std::getline(std::cin, password);
+
+    if (terminal) {
+        tcsetattr(STDIN_FILENO, TCSANOW, &saved);
+    }
+#else
+    std::getline(std::cin, password);
+#endif
+
+    std::println(stderr, "");
+    return password;
+}
+
+std::string_view kind_name(FailureKind kind)
+{
+    switch (kind) {
+    case FailureKind::INVALID_INPUT:
+        return "invalid input";
+    case FailureKind::NOT_SIGNED_IN:
+        return "not signed in";
+    case FailureKind::NETWORK:
+        return "network";
+    case FailureKind::TLS:
+        return "TLS";
+    case FailureKind::TIMEOUT:
+        return "timeout";
+    case FailureKind::SERVER:
+        return "server";
+    case FailureKind::PROTOCOL:
+        return "protocol";
+    case FailureKind::DECLINED:
+        return "declined";
+    case FailureKind::EXPIRED:
+        return "expired";
+    }
+
+    return "unknown";
+}
+
+std::string describe(const Failure& failure)
+{
+    return std::format("{} failure ({}): {}", kind_name(failure.kind), failure.code, failure.message);
+}
+
+std::string describe(const Guild& guild)
+{
+    return std::format("{} (guild {}, member {}), idle until {:%F %R}, revalidate at {:%F %R}, hard deadline {:%F %R}",
+        guild.origin, guild.id, guild.member_id, guild.idle_expires_at, guild.identity_revalidate_at,
+        guild.identity_hard_expires_at);
+}
+
+class Terminal {
+public:
+    explicit Terminal(Config config)
+        : core_ { std::move(config), [this] {
+                     std::scoped_lock lock { mutex_ };
+                     woken_ = true;
+                     changed_.notify_one();
+                 } }
+    {
+    }
+
+    Core& core()
+    {
+        return core_;
+    }
+
+    // Prints events until `done` says the awaited one arrived. Answers origin-change prompts on stdin.
+    // Prints every event for this long, whatever happens.
+    void watch(std::chrono::seconds duration)
+    {
+        auto deadline = std::chrono::steady_clock::now() + duration;
+
+        while (true) {
+            {
+                std::unique_lock lock { mutex_ };
+
+                if (!changed_.wait_until(lock, deadline, [this] { return woken_; })) {
+                    return;
+                }
+
+                woken_ = false;
+            }
+
+            for (auto& event : core_.drain()) {
+                static_cast<void>(show(event));
+            }
+        }
+    }
+
+    template <typename Done>
+    bool run_until(Done done)
+    {
+        while (true) {
+            {
+                std::unique_lock lock { mutex_ };
+
+                if (!changed_.wait_for(lock, 60s, [this] { return woken_; })) {
+                    std::println(stderr, "no answer within a minute");
+                    return false;
+                }
+
+                woken_ = false;
+            }
+
+            for (auto& event : core_.drain()) {
+                if (auto result = show(event); result.has_value()) {
+                    return *result;
+                }
+
+                if (done(event)) {
+                    return true;
+                }
+            }
+        }
+    }
+
+private:
+    // Prints the event; returns false for failures that end the run.
+    std::optional<bool> show(Event& event)
+    {
+        return std::visit(Overloaded {
+                              [](Restored& restored) -> std::optional<bool> {
+                                  std::println("restored: {} account, {} guild(s), {} setting(s)",
+                                      restored.account ? restored.account->username : "no", restored.guilds.size(),
+                                      restored.settings.size());
+                                  return std::nullopt;
+                              },
+                              [](StorageFailed& failed) -> std::optional<bool> {
+                                  std::println("storage failed: {}", failed.message);
+                                  return std::nullopt;
+                              },
+                              [](SignedIn& signed_in) -> std::optional<bool> {
+                                  std::println("signed in as {} ({}) at {}, session until {:%F %R}", signed_in.account.username,
+                                      signed_in.account.display_name, signed_in.account.issuer, signed_in.session_expires_at);
+                                  return std::nullopt;
+                              },
+                              [](SignInFailed& failed) -> std::optional<bool> {
+                                  std::println("sign-in failed: {}", describe(failed.failure));
+                                  return false;
+                              },
+                              [this](ConfirmOriginChange& prompt) -> std::optional<bool> {
+                                  std::print("{} says its canonical origin is {}. Continue there? [y/N] ", prompt.from, prompt.to);
+                                  std::string answer;
+                                  std::getline(std::cin, answer);
+
+                                  static_cast<void>(core_.submit(AnswerOriginChange { prompt.request, answer == "y" || answer == "Y" }));
+                                  return std::nullopt;
+                              },
+                              [](GuildJoined& joined) -> std::optional<bool> {
+                                  std::println("joined {}", describe(joined.guild));
+                                  return std::nullopt;
+                              },
+                              [](GuildJoinFailed& failed) -> std::optional<bool> {
+                                  std::println("join failed: {}", describe(failed.failure));
+                                  return false;
+                              },
+                              [](GuildUpdated& updated) -> std::optional<bool> {
+                                  std::println("guild updated: {}", describe(updated.guild));
+                                  return std::nullopt;
+                              },
+                              [](GuildSessionLost& lost) -> std::optional<bool> {
+                                  std::println("guild session lost at {}: {}", lost.origin, describe(lost.reason));
+                                  return std::nullopt;
+                              },
+                              [](AccountUpdated& updated) -> std::optional<bool> {
+                                  std::println("ID session refreshed, until {:%F %R}", updated.session_expires_at);
+                                  return std::nullopt;
+                              },
+                              [](SignedOut& signed_out) -> std::optional<bool> {
+                                  std::println("signed out: {}", describe(signed_out.reason));
+                                  return std::nullopt;
+                              },
+                              [](auto&) -> std::optional<bool> { return std::nullopt; },
+                          },
+            event);
+    }
+
+    std::mutex mutex_;
+    std::condition_variable changed_;
+    bool woken_ = false;
+
+    // Last: its threads stop before the members its wake callback uses.
+    Core core_;
+};
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    auto options = parse(std::span { argv, static_cast<std::size_t>(argc) });
+
+    if (!options) {
+        std::println(stderr,
+            "usage: binguschat-cli [--issuer ORIGIN --login NAME] [--guild ORIGIN] [--invite CODE] [--database PATH]\n"
+            "                      [--watch SECONDS] [--clock-offset-days DAYS]");
+        return 2;
+    }
+
+    Config config;
+
+    if (options->database) {
+        config.database_path = *options->database;
+    }
+
+    if (options->clock_offset_days > 0) {
+        std::chrono::days offset { options->clock_offset_days };
+        std::println(stderr, "session clock runs {} days ahead", options->clock_offset_days);
+
+        config.wall_clock = [offset] {
+            return std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()) + offset;
+        };
+    }
+
+    Terminal terminal { std::move(config) };
+
+    if (!options->login.empty()) {
+        std::string password = read_password();
+        auto request = terminal.core().next_request_id();
+        static_cast<void>(terminal.core().submit(SignIn { request, options->issuer, options->login, std::move(password) }));
+
+        if (!terminal.run_until([](const Event& event) { return std::holds_alternative<SignedIn>(event); })) {
+            return 1;
+        }
+    }
+
+    if (options->guild) {
+        static_cast<void>(terminal.core().submit(JoinGuild { terminal.core().next_request_id(), *options->guild, options->invite }));
+
+        if (!terminal.run_until([](const Event& event) { return std::holds_alternative<GuildJoined>(event); })) {
+            return 1;
+        }
+    }
+
+    if (options->watch_seconds) {
+        terminal.watch(std::chrono::seconds { *options->watch_seconds });
+    }
+
+    return 0;
+}

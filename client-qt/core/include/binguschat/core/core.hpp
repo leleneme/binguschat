@@ -10,6 +10,7 @@
 #include "binguschat/core/queue.hpp"
 #include "binguschat/core/time.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -47,6 +48,9 @@ struct Failure {
     FailureKind kind = FailureKind::NETWORK;
     std::string code;
     std::string message;
+
+    // How long the server asked to wait before trying again (slowmode, rate limits, busy).
+    std::optional<std::chrono::seconds> retry_after = std::nullopt;
 };
 
 struct Account {

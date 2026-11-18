@@ -48,6 +48,11 @@ struct Seen {
     std::atomic<bool> reject_me = false;
     std::atomic<bool> revoke_sessions = false;
     std::atomic<int> busy_renewals = 0;
+    std::atomic<int> busy_retry_after = 0;
+    std::atomic<bool> revalidation_due_header = false;
+    std::atomic<bool> require_revalidation = false;
+    std::atomic<bool> busy_sessions = false;
+    std::atomic<bool> short_freshness = false;
     std::atomic<bool> replace_token = false;
 };
 
@@ -130,6 +135,13 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
         server.Post("/api/v1/auth/sessions", [seen, origin](const httplib::Request& request, httplib::Response& response) {
             auto body = net::parse_json<net::guild_api::CreateSessionBody>(request.body);
 
+            if (seen->busy_sessions) {
+                response.status = 503;
+                response.set_header("Retry-After", "7");
+                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                return;
+            }
+
             if (!body || body->proof != std::format("proof-for {} c1", origin)) {
                 response.status = 401;
                 response.set_content(std::format(ERROR_BODY, "invalid_proof", "Invalid proof"), "application/json");
@@ -166,8 +178,23 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                 seen->renew_bearers.push_back(request.get_header_value("Authorization"));
             }
 
+            if (seen->revalidation_due_header) {
+                response.set_header("Binguschat-Revalidation-Due", "true");
+            }
+
+            if (seen->require_revalidation) {
+                response.status = 401;
+                response.set_content(std::format(ERROR_BODY, "identity_revalidation_required", "Revalidate"), "application/json");
+                return;
+            }
+
             if (seen->busy_renewals > 0) {
                 --seen->busy_renewals;
+
+                if (seen->busy_retry_after > 0) {
+                    response.set_header("Retry-After", std::to_string(seen->busy_retry_after.load()));
+                }
+
                 response.status = 503;
                 response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
                 return;
@@ -193,8 +220,14 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                 return;
             }
 
+            seen->require_revalidation = false;
+            seen->revalidation_due_header = false;
+
+            // A short freshness window puts the next deadline less than ten days out.
+            std::string_view fresh_until = seen->short_freshness ? "2026-12-12T00:00:00Z" : "2027-01-17T00:00:00Z";
+
             response.set_content(std::format(SESSION_BODY, seen->replace_token ? R"("guild-token-2")" : "null",
-                                     "2027-01-17T00:00:00Z", "2027-01-17T00:00:00Z", "2027-01-24T00:00:00Z"),
+                                     "2027-01-17T00:00:00Z", fresh_until, "2027-01-24T00:00:00Z"),
                 "application/json");
         });
     });
@@ -691,4 +724,98 @@ TEST_CASE("a rejected ID session signs out but keeps guild sessions")
     // The guild session is still renewed afterwards.
     joined.clock.set("2026-11-20T02:00:00Z");
     static_cast<void>(joined.client.expect_skipping<GuildUpdated>());
+}
+
+TEST_CASE("a Binguschat-Revalidation-Due header on any guild response starts revalidation")
+{
+    Joined joined;
+    joined.seen->revalidation_due_header = true;
+
+    // The renewal succeeds but says revalidation is due; the revalidation follows right away.
+    joined.clock.set("2026-11-19T01:00:00Z");
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+    auto revalidated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
+
+    CHECK(revalidated.guild.identity_revalidate_at == at("2027-01-17T00:00:00Z"));
+
+    std::scoped_lock lock { joined.seen->mutex };
+    CHECK(joined.seen->admission_guilds.size() == 2);
+}
+
+TEST_CASE("a renewal refused for identity revalidation turns into a revalidation")
+{
+    Joined joined;
+    joined.seen->require_revalidation = true;
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+    auto revalidated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
+
+    CHECK(revalidated.guild.identity_revalidate_at == at("2027-01-17T00:00:00Z"));
+}
+
+TEST_CASE("failures carry the server's Retry-After")
+{
+    auto seen = std::make_shared<Seen>();
+    seen->busy_sessions = true;
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    Client client;
+    client.sign_in(id->origin());
+
+    client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+    auto failed = client.expect<GuildJoinFailed>();
+
+    CHECK(failed.failure.code == "service_busy");
+    CHECK(failed.failure.retry_after == std::chrono::seconds { 7 });
+}
+
+TEST_CASE("upkeep retries wait at least as long as Retry-After")
+{
+    Joined joined;
+    joined.seen->busy_renewals = 1;
+    joined.seen->busy_retry_after = 600;
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+
+    auto deadline = Clock::now() + 5s;
+
+    while (joined.seen->busy_renewals > 0 && Clock::now() < deadline) {
+        std::this_thread::sleep_for(10ms);
+    }
+
+    // Past the ordinary one-minute backoff, but not past the ten minutes the server asked for.
+    joined.clock.set("2026-11-19T01:05:00Z");
+    std::this_thread::sleep_for(1500ms);
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        CHECK(joined.seen->renew_bearers.size() == 1);
+    }
+
+    joined.clock.set("2026-11-19T01:11:00Z");
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+}
+
+TEST_CASE("a revalidation that leaves the next one already due does not repeat at once")
+{
+    Joined joined;
+    joined.seen->short_freshness = true;
+
+    joined.clock.set("2026-12-08T13:00:00Z");
+    auto revalidated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
+    CHECK(revalidated.guild.identity_revalidate_at == at("2026-12-12T00:00:00Z"));
+
+    std::this_thread::sleep_for(1500ms);
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        CHECK(joined.seen->admission_guilds.size() == 2);
+    }
+
+    // A day later it may revalidate again.
+    joined.clock.set("2026-12-09T14:00:00Z");
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+
+    std::scoped_lock lock { joined.seen->mutex };
+    CHECK(joined.seen->admission_guilds.size() >= 3);
 }

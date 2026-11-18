@@ -13,6 +13,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -53,6 +54,9 @@ using ApiResult = std::expected<T, ApiFailure>;
 struct NoContent { };
 
 [[nodiscard]] ApiProblem problem_from(const HttpResponse& response);
+
+// Adds Authorization: Bearer <token>.
+void authorize(HttpRequest& request, std::string_view token);
 
 // Adds Accept: application/json.
 [[nodiscard]] HttpRequest api_request(HttpMethod method, std::string url);

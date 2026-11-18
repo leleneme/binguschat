@@ -29,6 +29,11 @@ namespace {
     constexpr days REVALIDATE_EARLY { 10 };
     constexpr milliseconds REVALIDATE_JITTER = hours { 12 };
 
+    // Never revalidate twice within this, unless the guild says it is due. Guards against a short
+    // freshness window or a client clock running far ahead, which would otherwise make revalidation
+    // look due again right after it succeeded.
+    constexpr milliseconds MIN_REVALIDATE_INTERVAL = days { 1 };
+
     // Renew inactivity about once a day while the client runs.
     constexpr milliseconds RENEW_INTERVAL = days { 1 };
 
@@ -143,6 +148,10 @@ void Coordinator::schedule(const std::string& origin, bool renew_now)
 
     upkeep.revalidate_from = guild.identity_revalidate_at - REVALIDATE_EARLY + jitter(REVALIDATE_JITTER);
 
+    if (upkeep.revalidated_at) {
+        upkeep.revalidate_from = std::max(upkeep.revalidate_from, *upkeep.revalidated_at + MIN_REVALIDATE_INTERVAL);
+    }
+
     // Renew daily, but never let more than half of the remaining inactivity window pass.
     WallTime renew_at = renew_now ? now : std::min(now + RENEW_INTERVAL, now + (guild.idle_expires_at - now) / 2);
     upkeep.next_attempt = guild.revalidation_due ? now : std::min(renew_at, upkeep.revalidate_from);
@@ -178,7 +187,7 @@ void Coordinator::check_guild(const std::string& origin)
         return;
     }
 
-    bool revalidate = guild.revalidation_due || now >= upkeep.revalidate_from || now >= guild.identity_revalidate_at;
+    bool revalidate = guild.revalidation_due || now >= upkeep.revalidate_from;
 
     if (!revalidate) {
         start_upkeep(origin, UpkeepFlow::Step::RENEW);
@@ -196,14 +205,13 @@ void Coordinator::check_guild(const std::string& origin)
 
 void Coordinator::start_upkeep(const std::string& origin, UpkeepFlow::Step step)
 {
-    const storage::GuildRecord& record = guilds_.at(origin);
     RequestId request = internal_request();
 
     upkeep_[origin].in_flight = true;
     flows_[request.value] = UpkeepFlow { .step = step, .origin = origin };
 
     if (step == UpkeepFlow::Step::RENEW) {
-        send(request, net::guild_api::renew_session(origin, record.token));
+        send_guild(request, origin, net::guild_api::renew_session(origin));
     } else {
         send(request, net::guild_api::create_challenge(origin));
     }
@@ -254,15 +262,8 @@ void Coordinator::advance(RequestId request, UpkeepFlow& flow, net::HttpResult&&
             return;
         }
 
-        auto found = guilds_.find(flow.origin);
-
-        if (found == guilds_.end()) {
-            flows_.erase(request.value);
-            return;
-        }
-
         flow.step = UpkeepFlow::Step::REVALIDATE;
-        send(request, net::guild_api::revalidate_session(flow.origin, found->second.token, { .proof = std::move(admission->proof) }));
+        send_guild(request, flow.origin, net::guild_api::revalidate_session(flow.origin, { .proof = std::move(admission->proof) }));
         return;
     }
     }
@@ -297,7 +298,10 @@ void Coordinator::apply_session(const UpkeepFlow& flow, net::guild_api::Session&
     record.guild.idle_expires_at = *idle;
     record.guild.identity_revalidate_at = *revalidate;
     record.guild.identity_hard_expires_at = *hard;
-    record.guild.revalidation_due = session.revalidation_due;
+    // A renewal does not settle revalidation: keep a due flag the response header already set.
+    // A revalidation's own answer is authoritative.
+    bool still_due = flow.step == UpkeepFlow::Step::RENEW && record.guild.revalidation_due;
+    record.guild.revalidation_due = session.revalidation_due || still_due;
 
     save(storage::SaveGuild { record });
     outbox_->push(GuildUpdated { record.guild });
@@ -305,6 +309,11 @@ void Coordinator::apply_session(const UpkeepFlow& flow, net::guild_api::Session&
     Upkeep& upkeep = upkeep_[flow.origin];
     upkeep.in_flight = false;
     upkeep.failures = 0;
+
+    if (flow.step == UpkeepFlow::Step::REVALIDATE) {
+        upkeep.revalidated_at = wall_now();
+    }
+
     schedule(flow.origin, false);
 }
 
@@ -326,7 +335,7 @@ void Coordinator::upkeep_failed(const UpkeepFlow& flow, const Failure& failure)
             sign_out(failure);
         }
 
-        upkeep.next_attempt = retry_at(++upkeep.failures);
+        upkeep.next_attempt = retry_at(++upkeep.failures, failure);
         return;
     }
 
@@ -335,14 +344,13 @@ void Coordinator::upkeep_failed(const UpkeepFlow& flow, const Failure& failure)
         return;
     }
 
-    // Renewal is refused past the freshness deadline: revalidate instead, now.
+    // Renewal refused past the freshness deadline: the guild-call path already asked for a
+    // revalidation, which goes next.
     if (is_server_code(failure, "identity_revalidation_required")) {
-        guilds_.at(flow.origin).guild.revalidation_due = true;
-        upkeep.next_attempt = wall_now();
         return;
     }
 
-    upkeep.next_attempt = retry_at(++upkeep.failures);
+    upkeep.next_attempt = retry_at(++upkeep.failures, failure);
 }
 
 void Coordinator::check_keep_alive()
@@ -384,7 +392,7 @@ void Coordinator::advance(RequestId request, KeepAliveFlow&, net::HttpResult&& r
 
     // Signed out or into another account meanwhile: this answer is about a session we no longer hold.
     if (!id_session_ || me->id != id_session_->account.id || !expires_at) {
-        keep_alive_.next_attempt = retry_at(++keep_alive_.failures);
+        keep_alive_.next_attempt = wall_now() + RETRY_MAX;
         return;
     }
 
@@ -409,15 +417,36 @@ void Coordinator::keep_alive_failed(const Failure& failure)
         return;
     }
 
-    keep_alive_.next_attempt = retry_at(++keep_alive_.failures);
+    keep_alive_.next_attempt = retry_at(++keep_alive_.failures, failure);
 }
 
 void Coordinator::lose_guild(const std::string& origin, Failure reason)
 {
+    // The guild-call path and an upkeep flow may both report the same loss.
+    if (!guilds_.contains(origin)) {
+        return;
+    }
+
     guilds_.erase(origin);
     upkeep_.erase(origin);
     save(storage::RemoveGuild { origin });
     outbox_->push(GuildSessionLost { origin, std::move(reason) });
+}
+
+void Coordinator::revalidate_soon(const std::string& origin)
+{
+    auto found = guilds_.find(origin);
+
+    if (found == guilds_.end() || found->second.guild.revalidation_due) {
+        return;
+    }
+
+    found->second.guild.revalidation_due = true;
+    save(storage::SaveGuild { found->second });
+
+    if (auto upkeep = upkeep_.find(origin); upkeep != upkeep_.end() && !upkeep->second.in_flight) {
+        upkeep->second.next_attempt = wall_now();
+    }
 }
 
 void Coordinator::sign_out(Failure reason)
@@ -439,20 +468,30 @@ void Coordinator::signed_in()
     // Sign-in just proved the session; refresh it a day from now.
     keep_alive_ = KeepAlive { .next_attempt = now + KEEP_ALIVE_INTERVAL, .failures = 0, .in_flight = false };
 
-    // Revalidations that were waiting for an ID session can go now.
+    // Revalidations that were waiting for an ID session can go now. Renewals keep their schedule.
     for (auto& [origin, upkeep] : upkeep_) {
-        if (!upkeep.in_flight) {
+        const Guild& guild = guilds_.at(origin).guild;
+        bool revalidate = guild.revalidation_due || now >= upkeep.revalidate_from;
+
+        if (revalidate && !upkeep.in_flight) {
             upkeep.next_attempt = std::min(upkeep.next_attempt, now);
         }
     }
 }
 
-WallTime Coordinator::retry_at(int failures)
+WallTime Coordinator::retry_at(int failures, const Failure& failure)
 {
-    // 1, 2, 4 ... minutes up to an hour, each shortened by up to a fifth so retries spread out.
+    // 1, 2, 4 ... minutes up to an hour, each shortened by up to a fifth so retries spread out, but
+    // never sooner than the server's Retry-After.
     int doublings = std::clamp(failures - 1, 0, 6);
     milliseconds delay = std::min<milliseconds>(RETRY_MIN * (1 << doublings), RETRY_MAX);
-    return wall_now() + delay - jitter(delay / 5);
+    milliseconds wait = delay - jitter(delay / 5);
+
+    if (failure.retry_after) {
+        wait = std::max<milliseconds>(wait, *failure.retry_after);
+    }
+
+    return wall_now() + wait;
 }
 
 std::chrono::milliseconds Coordinator::jitter(milliseconds limit)

@@ -57,6 +57,11 @@ ApiProblem problem_from(const HttpResponse& response)
     return problem;
 }
 
+void authorize(HttpRequest& request, std::string_view token)
+{
+    request.headers.push_back({ "Authorization", std::format("Bearer {}", token) });
+}
+
 HttpRequest api_request(HttpMethod method, std::string url)
 {
     HttpRequest request;

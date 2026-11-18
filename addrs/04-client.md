@@ -230,6 +230,9 @@ refreshed right away, since how long the client was off is unknown.
   (audience: the canonical origin) and `POST /api/v1/auth/sessions/revalidate`. A
   returned `token` replaces the stored secret (a higher security generation
   replaced the session). Without an ID session it waits; signing in resumes it.
+  After a success it waits at least a day before revalidating again unless the
+  guild says it is due, so a short freshness window or a clock running far ahead
+  cannot turn it into a loop.
 - **ID keep-alive.** `GET /api/v1/me` at startup and then daily (with up to an
   hour of jitter), emitting `AccountUpdated` with the new expiry.
 - **Retries.** Failures back off from one minute, doubling up to an hour, each
@@ -242,9 +245,24 @@ refreshed right away, since how long the client was off is unknown.
   signs out (`SignedOut`) but keeps guild sessions, which stay valid until their
   own deadlines.
 - Every change is saved; `GuildUpdated` carries the new deadlines.
-- Not yet: reading `Binguschat-Revalidation-Due` from ordinary guild responses
-  (there are none before live events and messages), and re-joining a lost guild
-  automatically.
+- Not yet: re-joining a lost guild automatically.
+
+### Implemented: the guild-call path
+
+Every request made with a guild session goes through one coordinator path,
+`send_guild`. It adds the session's bearer token and, when the answer arrives and
+before the requesting flow sees it, applies what any guild response says about
+the session:
+
+- `Binguschat-Revalidation-Due: true` (any status) starts revalidation now.
+- `401 identity_revalidation_required` starts revalidation now; the guild accepts
+  it for seven more days (recovery).
+- `401 invalid_session` and `403 member_banned` remove the guild session
+  (`GuildSessionLost`).
+
+Session renewal and revalidation already use it; snapshots, events and messages
+will. Failures carry the server's `Retry-After` (`Failure::retry_after`), and
+background retries never come sooner than it.
 
 ## 7. Libraries
 

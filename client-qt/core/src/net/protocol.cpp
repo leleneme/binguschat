@@ -20,11 +20,6 @@ namespace {
     constexpr std::size_t MAX_DISCOVERY_BYTES = 64 * 1024;
     constexpr std::chrono::milliseconds DISCOVERY_TIMEOUT = 10s;
 
-    void authorize(HttpRequest& request, const std::string& token)
-    {
-        request.headers.push_back({ "Authorization", std::format("Bearer {}", token) });
-    }
-
 } // namespace
 
 namespace id_api {
@@ -70,18 +65,14 @@ namespace guild_api {
         return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions", body);
     }
 
-    HttpRequest renew_session(const std::string& origin, const std::string& token)
+    HttpRequest renew_session(const std::string& origin)
     {
-        HttpRequest request = api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/renew");
-        authorize(request, token);
-        return request;
+        return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/renew");
     }
 
-    HttpRequest revalidate_session(const std::string& origin, const std::string& token, const ProofBody& body)
+    HttpRequest revalidate_session(const std::string& origin, const ProofBody& body)
     {
-        HttpRequest request = api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/revalidate", body);
-        authorize(request, token);
-        return request;
+        return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/revalidate", body);
     }
 
 } // namespace guild_api

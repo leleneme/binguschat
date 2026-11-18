@@ -99,10 +99,12 @@ struct Session {
 [[nodiscard]] HttpRequest create_challenge(const std::string& origin);
 [[nodiscard]] HttpRequest create_session(const std::string& origin, const CreateSessionBody& body);
 
+// The requests below need the guild session; the coordinator's guild-call path adds it.
+
 // Extends the session's inactivity deadline.
-[[nodiscard]] HttpRequest renew_session(const std::string& origin, const std::string& token);
+[[nodiscard]] HttpRequest renew_session(const std::string& origin);
 
 // Resets identity freshness with a fresh proof; may return a replacement token.
-[[nodiscard]] HttpRequest revalidate_session(const std::string& origin, const std::string& token, const ProofBody& body);
+[[nodiscard]] HttpRequest revalidate_session(const std::string& origin, const ProofBody& body);
 
 } // namespace binguschat::core::net::guild_api

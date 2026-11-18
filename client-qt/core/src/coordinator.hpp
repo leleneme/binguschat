@@ -122,6 +122,9 @@ private:
         // The earliest next renewal, revalidation or retry.
         WallTime next_attempt;
 
+        // The last successful revalidation, if any since startup.
+        std::optional<WallTime> revalidated_at;
+
         int failures = 0;
         bool in_flight = false;
     };
@@ -159,15 +162,26 @@ private:
     void upkeep_failed(const UpkeepFlow& flow, const Failure& failure);
     void keep_alive_failed(const Failure& failure);
     void lose_guild(const std::string& origin, Failure reason);
+    void revalidate_soon(const std::string& origin);
     void sign_out(Failure reason);
     void signed_in();
-    [[nodiscard]] WallTime retry_at(int failures);
+    [[nodiscard]] WallTime retry_at(int failures, const Failure& failure);
     [[nodiscard]] std::chrono::milliseconds jitter(std::chrono::milliseconds limit);
     [[nodiscard]] RequestId internal_request() noexcept;
 
     // Starts an HTTP request whose result comes back as HttpDone for this request. Returns false,
     // after failing the flow, if the network thread cannot take it.
     bool send(RequestId request, net::HttpRequest http_request);
+
+    // The guild-call path: every request made with a guild session goes through here. It adds the
+    // session's bearer token, and when the answer arrives, before the flow sees it, applies what any
+    // guild response says about the session (observe_guild_response). Returns false, after failing
+    // the flow, if there is no such session or the network thread cannot take the request.
+    bool send_guild(RequestId request, const std::string& origin, net::HttpRequest http_request);
+
+    // Binguschat-Revalidation-Due starts revalidation; identity_revalidation_required starts it at
+    // once (recovery); invalid_session and member_banned end the session.
+    void observe_guild_response(const std::string& origin, const net::HttpResult& result);
 
     // Ends the flow with its failure event.
     void fail(RequestId request, Failure failure);
@@ -180,6 +194,9 @@ private:
     Address<storage::StorageMessage> storage_;
     std::optional<Address<CoordinatorMessage>> self_;
     std::unordered_map<std::uint64_t, Flow> flows_;
+
+    // Requests in flight on the guild-call path, with the origin whose session they use.
+    std::unordered_map<std::uint64_t, std::string> guild_requests_;
     std::optional<storage::IdSessionRecord> id_session_;
 
     // By canonical origin.

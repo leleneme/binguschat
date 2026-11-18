@@ -65,7 +65,9 @@ Failure failure_from(const net::ApiFailure& api_failure)
     return std::visit(Overloaded {
                           [](const net::HttpError& error) { return failure_from_http(error); },
                           [](const net::ApiProblem& problem) {
-                              return failure(FailureKind::SERVER, problem.error.code, problem.error.message);
+                              Failure reason = failure(FailureKind::SERVER, problem.error.code, problem.error.message);
+                              reason.retry_after = problem.retry_after;
+                              return reason;
                           },
                           [](const net::JsonError& error) {
                               return failure(FailureKind::PROTOCOL, "unexpected_response", error.message);
@@ -186,6 +188,11 @@ void Coordinator::handle_setting(SetSetting&& command)
 
 void Coordinator::handle_http(HttpDone&& done)
 {
+    // Session signals first, so the flow below already sees the updated session state.
+    if (auto guild_call = guild_requests_.extract(done.request.value)) {
+        observe_guild_response(guild_call.mapped(), done.result);
+    }
+
     auto found = flows_.find(done.request.value);
 
     if (found == flows_.end()) {
@@ -405,6 +412,50 @@ bool Coordinator::send(RequestId request, net::HttpRequest http_request)
     }
 
     return true;
+}
+
+bool Coordinator::send_guild(RequestId request, const std::string& origin, net::HttpRequest http_request)
+{
+    auto found = guilds_.find(origin);
+
+    if (found == guilds_.end()) {
+        fail(request, failure(FailureKind::NOT_SIGNED_IN, "no_guild_session", std::format("no session with {}", origin)));
+        return false;
+    }
+
+    net::authorize(http_request, found->second.token);
+    guild_requests_[request.value] = origin;
+
+    if (!send(request, std::move(http_request))) {
+        guild_requests_.erase(request.value);
+        return false;
+    }
+
+    return true;
+}
+
+void Coordinator::observe_guild_response(const std::string& origin, const net::HttpResult& result)
+{
+    if (!result) {
+        return;
+    }
+
+    if (result->header("Binguschat-Revalidation-Due") == "true") {
+        revalidate_soon(origin);
+    }
+
+    if (result->status != 401 && result->status != 403) {
+        return;
+    }
+
+    net::ApiProblem problem = net::problem_from(*result);
+    Failure reason = failure_from(net::ApiFailure { problem });
+
+    if (problem.error.code == "identity_revalidation_required") {
+        revalidate_soon(origin);
+    } else if (problem.error.code == "invalid_session" || problem.error.code == "member_banned") {
+        lose_guild(origin, std::move(reason));
+    }
 }
 
 void Coordinator::save(storage::StorageMessage message)
