@@ -1,0 +1,41 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "storage/storage.hpp"
+
+#include "binguschat/core/overloaded.hpp"
+
+#include <format>
+#include <utility>
+
+namespace binguschat::core::storage {
+
+Storage::Storage(Store store, std::shared_ptr<detail::Outbox> outbox)
+    : store_ { std::move(store) }
+    , outbox_ { std::move(outbox) }
+{
+}
+
+void Storage::handle(StorageMessage&& message)
+{
+    auto saved = std::visit(Overloaded {
+                                [this](SaveIdSession& save) { return store_.save_id_session(save.session); },
+                                [this](SaveGuild& save) { return store_.save_guild(save.guild); },
+                                [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },
+                            },
+        message);
+
+    if (!saved) {
+        outbox_->push(StorageFailed { std::format("could not save: {}", saved.error().message) });
+    }
+}
+
+void Storage::on_unhandled(StorageMessage&& message)
+{
+    handle(std::move(message));
+}
+
+} // namespace binguschat::core::storage

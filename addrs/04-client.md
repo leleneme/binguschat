@@ -1,8 +1,8 @@
 # Desktop Client and Shared Core
 
 **Project:** BingusChat
-**Status:** Draft, version 0.2 — not implemented
-**Stack:** C++23 · Qt 6 Widgets (desktop UI only) · libcurl · Boost.JSON · SQLite · CMake / vcpkg
+**Status:** Draft, version 0.3 — foundation implemented (build, actor primitives, core facade, Qt bridge)
+**Stack:** C++26 · Qt 6 Widgets (desktop UI only) · libcurl · Glaze · SQLite · CMake with FetchContent
 **Scope:** The desktop client, and the native core it shares with future mobile apps.
 
 This draft proposes how clients are built. Protocol rules stay in
@@ -36,8 +36,8 @@ Non-goals for now:
 | Area | Decision | Rejected and why |
 | --- | --- | --- |
 | Desktop UI | Qt 6 Widgets | GTK: GNOME-centric elsewhere. FLTK: dated. wxWidgets: inconsistent across platforms. QML: more memory and a JavaScript engine for no gain. Web stacks: excluded by goal. |
-| Language | C++23 for core and UI | Rust core: safer by construction, but adds a second language and an encoded FFI boundary on desktop. D: thin ecosystem, no maintained Qt binding, experimental iOS. |
-| Core dependencies | Standard library, our own types, Boost where it helps, and focused libraries for I/O | Qt in the core: would tie the core's types and threading to Qt and pull Qt into every future platform. |
+| Language | C++26 for core and UI, built with GCC or Clang | Rust core: safer by construction, but adds a second language and an encoded FFI boundary on desktop. D: thin ecosystem, no maintained Qt binding, experimental iOS. |
+| Core dependencies | Standard library, our own types, and focused libraries for I/O and JSON | Qt in the core: would tie the core's types and threading to Qt and pull Qt into every future platform. |
 | Concurrency | `std::jthread` threads exchanging moved messages; no shared mutable state | Async runtimes and callback frameworks: harder to follow and to cancel, unnecessary for a few sockets and occasional requests. |
 
 Both parts have precedent: Telegram Desktop is a Qt Widgets client with custom
@@ -49,7 +49,7 @@ platforms.
 ```mermaid
 flowchart LR
     UI[Qt Widgets UI\nmain thread] -- submit command --> IN[(coordinator inbox)]
-    HW[HTTP workers\nfixed pool] -- results --> IN
+    HW[Network thread\ncurl multi] -- results --> IN
     GS[Guild socket threads\none per guild] -- frames --> IN
     ST[Storage thread\nSQLite] -- results --> IN
     IN --> CO[Coordinator thread\nowns all state]
@@ -92,9 +92,13 @@ it never touches core state.
 - **`Queue<T>`**: bounded multi-producer queue built on `std::mutex` and
   `std::condition_variable`, with `push`, `try_push`, `pop_until(deadline)` and
   `close()`. Closing wakes all waiters and makes further pushes fail.
-- **`Worker`**: owns a `std::jthread` and its inbox. Stopping requests
-  cancellation through the thread's `std::stop_token`, closes the inbox and joins
-  within a deadline.
+- **`Actor<Message, Behavior>`**: owns a `std::jthread`, its inbox and a behavior
+  (any type with `handle(Message&&)`; no base class). Stopping closes the inbox,
+  requests the stop and joins within a deadline. Optional behavior hooks:
+  timers (`next_deadline`/`on_deadline`), `on_stop`, `on_unhandled` for messages
+  still queued at stop, and a custom wait (`wait_until`/`wake`) for actors that
+  sleep on something other than their inbox, such as curl's poll. With a custom
+  wait, the inbox calls `wake()` on every push.
 - **Message types**: each thread's inbox carries one `std::variant` of message
   structs, handled with `std::visit`. Adding a message is a compile error until
   every handler covers it.
@@ -106,9 +110,9 @@ it never touches core state.
 | Thread | Owns | Behavior |
 | --- | --- | --- |
 | Coordinator | All client state | Waits on its inbox with `pop_until(next timer deadline)`. Every source (UI, workers, sockets, storage) posts to this one inbox, so no multi-queue `select` is needed. Never performs I/O. |
-| HTTP workers (pool of ~4) | One reusable curl handle each | Take jobs from a shared job queue, run one blocking request with timeouts, post status, headers (including `Retry-After`) and body back. |
+| Network | The curl multi handle and every transfer | One thread runs all HTTP exchanges concurrently: it sleeps in `curl_multi_poll` (bounded by the nearest deadline) and is woken by `curl_multi_wakeup` when a request or cancel arrives. Each request's completion runs exactly once, on this thread, and only forwards the result: response, transport error, cancelled or shut down. |
 | Guild socket (one per connected guild) | One WebSocket | Polls its socket with a short timeout, checks its stop token between polls, and forwards received frames as messages. Never interprets them. |
-| Storage | SQLite connection | Serves cache reads and batches writes in transactions. |
+| Storage | The SQLite connection | Applies writes in arrival order and applies any still queued at shutdown. Startup state is read before the threads start; cache reads come later. |
 
 Timers (revalidation, reconnect backoff, rate-limit waits) are deadlines kept by
 the coordinator; the earliest one bounds its next `pop_until`. No timer threads.
@@ -184,42 +188,95 @@ same ID after network failures; edit with `expected_revision`; delete; page
 history by cursor. Honor `Retry-After` for slowmode and rate limits instead of
 retrying immediately.
 
+### Implemented: sign-in and guild admission
+
+- **Commands and events.** `SignIn` → `SignedIn` or `SignInFailed`; `JoinGuild`
+  → optional `ConfirmOriginChange` (answered with `AnswerOriginChange`) →
+  `GuildJoined` or `GuildJoinFailed`. Failures carry a kind (invalid input, not
+  signed in, network, TLS, timeout, server, protocol, declined), the server's
+  stable error code when there is one, and a message.
+- **Origins.** Typed origins are normalized to the servers' canonical spelling
+  (`https://` + lowercase ASCII host + non-default port; a missing scheme means
+  https). Documents and claims must already be canonical. Plain `http://` to
+  loopback is accepted only with `Config::allow_loopback_http`, for tests.
+- **Sign-in** posts the login, then calls `GET /api/v1/me`. If the server's
+  configured issuer differs from the origin the user signed in at, sign-in fails
+  (`issuer_mismatch`), so proofs never name an issuer the user did not choose.
+- **Joining** follows guild spec §3: discovery from the typed origin, at most one
+  confirmed hop whose document must name itself, then the challenge, the ID
+  admission proof (with `guild` set to the canonical origin the client talks to)
+  and the session, all at that canonical origin. Protocol version 1 only.
+- **Flows** live in the coordinator, keyed by request ID; each step starts one
+  HTTP request on the network thread, whose completion returns to the
+  coordinator's inbox. A flow waiting for the user has no request in flight.
+- **Secrets** (ID and guild session tokens) are held in coordinator memory only
+  for now; keychain storage, session renewal and revalidation come later.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |
 | --- | --- | --- |
-| HTTP | libcurl (easy interface) | Blocking requests with timeouts fit worker threads; HTTP/2, proxies and TLS are handled. |
+| HTTP | libcurl (multi interface) on the network thread | Many concurrent requests on one thread, with per-request timeouts and size limits; proxies and TLS are handled. Built from source, static, with only HTTP(S) and WebSockets enabled. HTTP/2 (nghttp2) and compression are not enabled yet. |
 | WebSockets | libcurl WebSocket API | Same library and TLS stack; `curl_ws_recv` with socket polling gives blocking reads with deadlines. Boost.Beast is the alternative. |
-| TLS | libcurl's backend | Certificate and hostname verification always on. |
-| JSON | Boost.JSON | Fast, strict parsing into our own structs; one Boost component. |
-| SQLite | SQLite C API behind our own RAII wrapper | Small wrapper for connections, statements and transactions. |
+| TLS | libcurl's backend: the system OpenSSL on Linux, Schannel on Windows | Certificate and hostname verification always on, TLS 1.2 minimum, the platform's certificate store. Redirects are never followed, so tokens only go to the host named. Plain `http://` is refused except to loopback hosts, for local development. |
+| JSON | Glaze | Maps plain structs to JSON with no per-type code (member names match the servers' snake_case); errors are values, which fit `std::expected`. Unknown keys are ignored; missing keys are errors unless the member is optional. Header-only. |
+| SQLite | SQLite 3.54 amalgamation, built from source, behind our own RAII wrapper | Small wrapper for connections, statements and transactions; one connection, owned by the storage thread. |
 | Keychain | `hrantzsch/keychain`, or thin wrappers over libsecret, macOS Keychain and Windows Credential Manager | Secrets only. |
 | Tests | doctest or Catch2 | Plus sanitizers (section 11). |
+| Widget style | Phantom (LGPL-2.1), vendored with a Qt 6 port | Draws every widget the same on every platform, with our own light and dark palettes, so the desktop's Qt style and color theme don't change the look. Upstream is Qt 5 only, hence vendoring (`ui/third_party/phantomstyle`). |
 
-Dependencies are pinned through a vcpkg manifest so every platform builds the
-same versions.
+Dependencies other than Qt come through CMake's FetchContent, pinned by archive
+URL and SHA-256, so every platform builds the same versions. Qt comes from the
+system or the Qt installer.
 
 ## 8. Local storage
 
-- One SQLite database per ID account, in the platform's application data
-  directory.
-- It is a cache: deleting it loses nothing that the servers do not have, except
-  unsent messages.
-- Contents: guilds and their canonical origins, channels, members, recent message
-  windows, event cursors and the outgoing message queue.
-- No secrets. Tokens and invites stay in the keychain or in memory.
-- Schema migrations run on startup in the storage thread.
+- **Directories.** Linux and other Unix systems follow the XDG Base Directory
+  specification: `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_CACHE_HOME` when
+  set to absolute paths (relative values are ignored), otherwise `~/.config`,
+  `~/.local/share` and `~/.cache`, each with a `binguschat` folder. Windows uses
+  the known folders: `%APPDATA%\BingusChat` for configuration (it roams) and
+  `%LOCALAPPDATA%\BingusChat` for data and cache, because device sessions must
+  not roam to other machines. macOS uses `~/Library/Application Support` and
+  `~/Library/Caches`.
+- **One SQLite database** for now, `binguschat.sqlite3` in the data directory,
+  holding settings, the signed-in ID account and its session, and guild sessions.
+  Splitting per account waits on open question 5 (multiple ID accounts).
+- **Owner only.** The app's data folder is created `0700` and the database
+  `0600` before SQLite opens it; SQLite gives its WAL files the same mode.
+- **Secrets in plain text, for now.** ID and guild session tokens sit in the
+  database until keychain storage arrives (section 6). Startup events never carry
+  them.
+- **Startup.** The core opens, migrates and reads the database before its threads
+  start, so the first command already sees restored state, and emits `Restored`
+  (account, guilds, settings) as its first event. A database that cannot be opened
+  or read is replaced by an empty in-memory one and reported with `StorageFailed`.
+- **Writes** go to the storage thread, which owns the connection and applies them
+  in order. Writes still queued at shutdown are applied, not dropped. Signing in
+  as a different account removes the previous account's guild sessions in the
+  same transaction.
+- **Schema.** Append-only migrations tracked in `PRAGMA user_version`, one
+  transaction each; a database from a newer client is refused. STRICT tables,
+  times as Unix milliseconds. SQLite itself is the official amalgamation, built
+  with the recommended application options (no extension loading, no
+  double-quoted string literals).
+- Later: the message cache (guilds, channels, members, message windows, event
+  cursors) and the outgoing message queue; deleting the cache must lose nothing
+  the servers have, except unsent messages.
 
 ## 9. Desktop UI
 
-- Qt 6 (current LTS), Widgets, C++23. The UI holds view state only: what is
+- Qt 6 (6.8 LTS or newer), Widgets, C++26. The UI holds view state only: what is
   selected, scrolled, being typed.
 - **Message view.** A custom virtualized view: lay out and paint only the visible
   messages, cache measured heights, and load history as the user scrolls. One
   widget per message does not scale to large channels.
 - Member and channel lists use item models over core snapshots.
-- Platform integration: native notifications, tray icon, single instance, and
-  light/dark following the system.
+- **Look.** The Phantom style is set in code at startup (not loaded as a style
+  plugin), with our own palettes. Only the light/dark choice follows the system
+  color scheme, including changes while the app runs; the user can also pick
+  one. The font is still the system's.
+- Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
 - Qt is used under the LGPL with dynamic linking.
 
@@ -237,19 +294,30 @@ open choice is the UI:
 ## 11. Repository, build and quality
 
 ```text
-client/
-  core/      C++ library: protocol, state, threads, storage; no Qt
-  desktop/   Qt 6 Widgets application
-  tests/     core tests and fake servers
+client-qt/
+  CMakeLists.txt     top level: options, warnings, sanitizers
+  CMakePresets.json  gcc/clang debug and release, asan (with UBSan), tsan
+  cmake/             shared compiler settings
+  core/              project binguschat_core: protocol, state, threads, storage; no Qt
+    tests/           doctest suites and fake servers
+  ui/                project binguschat_ui: Qt 6 Widgets application
+    tests/           QtTest suites, run headless
 ```
 
-- One CMake build with a vcpkg manifest. The core builds and tests on its own,
-  without Qt installed.
-- Warnings as errors on GCC, Clang and MSVC; `clang-tidy` and `clang-format`
-  in CI.
-- CI runs the core tests under AddressSanitizer, UndefinedBehaviorSanitizer and
-  ThreadSanitizer. With ownership-only threading these should never fire; they
-  verify that the rules hold.
+- One CMake build with two projects. The core also builds and tests on its own
+  (`cmake -S core`), without Qt installed.
+- GCC and Clang only. Warnings are errors (`BINGUSCHAT_WARNINGS_AS_ERRORS`);
+  standard library assertions and stack protection are on by default
+  (`BINGUSCHAT_HARDENING`). `clang-format` uses the repository's `.clang-format`.
+- Sanitizers are opt-in: `BINGUSCHAT_ASAN` (with LeakSanitizer),
+  `BINGUSCHAT_UBSAN` and `BINGUSCHAT_TSAN`. CI runs the core tests under all of
+  them. With ownership-only threading these should never fire; they verify that
+  the rules hold. The Qt suites run under ASan and UBSan but not TSan: an
+  uninstrumented Qt hides its own locking from ThreadSanitizer.
+- Naming: `PascalCase` types, `snake_case` functions and members (private data
+  members end in `_`), `SCREAMING_SNAKE_CASE` constants, enumerators and macros.
+  Overrides of Qt virtual functions keep Qt's names. Expected failures return
+  `std::expected`; exceptions are for fatal errors only.
 - Parsers of server data (JSON responses, event frames) are fuzzed.
 
 ## 12. Testing
@@ -268,13 +336,14 @@ client/
 ## 13. Open questions
 
 1. **Mobile UI**: native (Kotlin/Swift, with a binding layer) or Qt.
-2. **WebSocket library**: libcurl's API (proposed) or Boost.Beast.
+2. **WebSocket threading**: one thread per guild socket (section 4), or guild
+   sockets on the network thread's curl multi handle.
 3. **Offline sending**: whether unsent messages persist across restarts and are
    retried, or are dropped with a visible error.
 4. **Cache encryption at rest**, and how its key would be protected.
 5. **Multiple ID accounts** in one client, or one per profile.
 6. **Invite links**: a `binguschat:` URL scheme handled by the desktop app.
-7. **Minimum platforms and compilers** for C++23 (`std::expected`), Qt 6 and the
+7. **Minimum platforms and compilers** for C++26, Qt 6 and the
    TLS backend on each operating system.
 
 ## 14. References
@@ -282,9 +351,9 @@ client/
 - [ID Service and Guild Authentication](01-id-service.md): identity protocol, freshness and outage policy.
 - [Guild Service](03-guild-service.md): canonical origins, admission, messages and live events.
 - [Qt Widgets](https://doc.qt.io/qt-6/qtwidgets-index.html).
+- [Phantom](https://github.com/randrew/phantomstyle): the widget style.
 - [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) and [TDLib](https://github.com/tdlib/td): a Qt Widgets client and a shared C++ core.
 - [libcurl WebSocket API](https://curl.se/libcurl/c/libcurl-ws.html).
-- [Boost.JSON](https://www.boost.org/doc/libs/release/libs/json/).
+- [Glaze](https://github.com/stephenberry/glaze).
 - [SQLite C interface](https://www.sqlite.org/cintro.html).
 - [keychain](https://github.com/hrantzsch/keychain): cross-platform secret storage.
-- [vcpkg](https://vcpkg.io).

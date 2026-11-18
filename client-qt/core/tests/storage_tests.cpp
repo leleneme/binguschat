@@ -1,0 +1,197 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "binguschat/core/paths.hpp"
+#include "storage/schema.hpp"
+#include "storage/store.hpp"
+
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <map>
+#include <optional>
+#include <string>
+
+using namespace binguschat::core;
+using namespace binguschat::core::storage;
+using namespace std::chrono_literals;
+
+namespace {
+
+namespace fs = std::filesystem;
+
+struct TemporaryDirectory {
+    fs::path path = fs::temp_directory_path()
+        / std::format("binguschat-store-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+
+    TemporaryDirectory() = default;
+    TemporaryDirectory(const TemporaryDirectory&) = delete;
+    TemporaryDirectory& operator=(const TemporaryDirectory&) = delete;
+
+    ~TemporaryDirectory()
+    {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+    }
+};
+
+IdSessionRecord session_for(std::string account_id)
+{
+    return IdSessionRecord {
+        .session_id = "s-" + account_id,
+        .token = "token-" + account_id,
+        .expires_at = WallTime { 1'800'000'000'123ms },
+        .account = Account {
+            .id = std::move(account_id),
+            .issuer = "https://id.example",
+            .username = "astra",
+            .display_name = "Astra",
+            .email_verified = true,
+        },
+    };
+}
+
+GuildRecord guild_at(std::string origin)
+{
+    return GuildRecord {
+        .session_id = "gs",
+        .token = "guild-token",
+        .guild = Guild {
+            .id = "g1",
+            .origin = std::move(origin),
+            .member_id = "m1",
+            .idle_expires_at = WallTime { 1'800'000'000'000ms },
+            .identity_revalidate_at = WallTime { 1'800'000'001'000ms },
+            .identity_hard_expires_at = WallTime { 1'800'000'002'000ms },
+            .revalidation_due = true,
+        },
+    };
+}
+
+EnvironmentLookup environment(std::map<std::string, std::string> variables)
+{
+    return [variables = std::move(variables)](std::string_view name) -> std::optional<std::string> {
+        auto found = variables.find(std::string { name });
+        return found == variables.end() ? std::nullopt : std::optional { found->second };
+    };
+}
+
+} // namespace
+
+TEST_CASE("a new store is migrated and empty")
+{
+    auto store = Store::open_in_memory();
+    REQUIRE(store);
+
+    auto state = store->load();
+    REQUIRE(state);
+    CHECK_FALSE(state->id_session);
+    CHECK(state->guilds.empty());
+    CHECK(state->settings.empty());
+}
+
+TEST_CASE("the store saves and loads sessions, guilds and settings")
+{
+    auto store = Store::open_in_memory();
+    REQUIRE(store);
+
+    REQUIRE(store->save_id_session(session_for("u1")));
+    REQUIRE(store->save_guild(guild_at("https://guild.example")));
+    REQUIRE(store->save_setting("theme", "light"));
+    REQUIRE(store->save_setting("theme", "dark"));
+
+    auto state = store->load();
+    REQUIRE(state);
+    REQUIRE(state->id_session);
+    CHECK(state->id_session->token == "token-u1");
+    CHECK(state->id_session->expires_at == WallTime { 1'800'000'000'123ms });
+    CHECK(state->id_session->account.email_verified);
+
+    REQUIRE(state->guilds.size() == 1);
+    CHECK(state->guilds[0].token == "guild-token");
+    CHECK(state->guilds[0].guild.identity_hard_expires_at == WallTime { 1'800'000'002'000ms });
+    CHECK(state->guilds[0].guild.revalidation_due);
+
+    REQUIRE(state->settings.size() == 1);
+    CHECK(state->settings[0].value == "dark");
+}
+
+TEST_CASE("signing in as another account drops the previous account's guild sessions")
+{
+    auto store = Store::open_in_memory();
+    REQUIRE(store);
+
+    REQUIRE(store->save_id_session(session_for("u1")));
+    REQUIRE(store->save_guild(guild_at("https://guild.example")));
+
+    // The same account again keeps them.
+    REQUIRE(store->save_id_session(session_for("u1")));
+    CHECK(store->load()->guilds.size() == 1);
+
+    REQUIRE(store->save_id_session(session_for("u2")));
+    CHECK(store->load()->guilds.empty());
+}
+
+TEST_CASE("a database file persists, is owner-only and refuses newer schemas")
+{
+    TemporaryDirectory directory;
+    fs::path path = directory.path / "nested" / "binguschat.sqlite3";
+
+    {
+        auto store = Store::open(path);
+        REQUIRE(store);
+        REQUIRE(store->save_setting("a", "b"));
+    }
+
+    auto reopened = Store::open(path);
+    REQUIRE(reopened);
+    CHECK(reopened->load()->settings.size() == 1);
+
+#if !defined(_WIN32)
+    CHECK(fs::status(path).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+    CHECK(fs::status(path.parent_path()).permissions() == fs::perms::owner_all);
+#endif
+
+    {
+        auto database = Database::open(path);
+        REQUIRE(database);
+        REQUIRE(database->execute(std::format("PRAGMA user_version = {}", schema_version() + 1)));
+    }
+
+    CHECK_FALSE(Store::open(path));
+}
+
+TEST_CASE("XDG directories come from absolute XDG variables, else from HOME")
+{
+    auto defaults = xdg_user_directories(environment({ { "HOME", "/home/astra" } }));
+    REQUIRE(defaults);
+    CHECK(defaults->config == fs::path { "/home/astra/.config/binguschat" });
+    CHECK(defaults->data == fs::path { "/home/astra/.local/share/binguschat" });
+    CHECK(defaults->cache == fs::path { "/home/astra/.cache/binguschat" });
+    CHECK(database_path(*defaults) == fs::path { "/home/astra/.local/share/binguschat/binguschat.sqlite3" });
+
+    auto custom = xdg_user_directories(environment({
+        { "HOME", "/home/astra" },
+        { "XDG_CONFIG_HOME", "/cfg" },
+        { "XDG_DATA_HOME", "/data" },
+        { "XDG_CACHE_HOME", "relative/cache" },
+    }));
+    REQUIRE(custom);
+    CHECK(custom->config == fs::path { "/cfg/binguschat" });
+    CHECK(custom->data == fs::path { "/data/binguschat" });
+
+    // Relative values are ignored, as the XDG specification requires.
+    CHECK(custom->cache == fs::path { "/home/astra/.cache/binguschat" });
+}
+
+TEST_CASE("XDG directories need an absolute HOME when a variable is missing")
+{
+    CHECK_FALSE(xdg_user_directories(environment({ })));
+    CHECK_FALSE(xdg_user_directories(environment({ { "HOME", "relative" } })));
+    CHECK(xdg_user_directories(environment({ { "XDG_CONFIG_HOME", "/c" }, { "XDG_DATA_HOME", "/d" }, { "XDG_CACHE_HOME", "/e" } })));
+}

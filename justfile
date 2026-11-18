@@ -45,3 +45,21 @@ id-test *args:
 [working-directory: "guild"]
 guild-test *args:
     dotnet run -p:IntegrationTests=true --no-launch-profile -- {{args}}
+
+# Client: presets are gcc-debug, gcc-release, clang-debug, clang-release, asan (ASan+UBSan), tsan.
+[working-directory: "client-qt"]
+client-build preset="gcc-debug":
+    cmake --preset {{preset}}
+    cmake --build --preset {{preset}}
+
+[working-directory: "client-qt"]
+client-test preset="gcc-debug": (client-build preset)
+    ctest --preset {{preset}}
+
+[working-directory: "client-qt"]
+client-run preset="gcc-debug": (client-build preset)
+    ./build/{{preset}}/ui/binguschat
+
+[working-directory: "client-qt"]
+client-preview preset="gcc-debug": (client-build preset)
+    ./build/{{preset}}/ui/binguschat_style_preview

@@ -1,0 +1,113 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "storage/schema.hpp"
+
+#include <array>
+#include <format>
+#include <string_view>
+
+namespace binguschat::core::storage {
+
+namespace {
+
+    // Append only: a released migration never changes. Times are Unix milliseconds (UTC).
+    constexpr std::array MIGRATIONS = {
+        std::string_view { R"sql(
+            CREATE TABLE settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            ) STRICT;
+
+            -- The signed-in ID account and its session; at most one row.
+            CREATE TABLE id_session (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                issuer TEXT NOT NULL,
+                account_id TEXT NOT NULL,
+                username TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                email_verified INTEGER NOT NULL,
+                session_id TEXT NOT NULL,
+                token TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            ) STRICT;
+
+            -- Guild sessions, by canonical origin. They belong to the account in id_session.
+            CREATE TABLE guilds (
+                origin TEXT PRIMARY KEY,
+                guild_id TEXT NOT NULL,
+                member_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                token TEXT NOT NULL,
+                idle_expires_at INTEGER NOT NULL,
+                identity_revalidate_at INTEGER NOT NULL,
+                identity_hard_expires_at INTEGER NOT NULL,
+                revalidation_due INTEGER NOT NULL
+            ) STRICT;
+        )sql" },
+    };
+
+    DbResult<int> user_version(Database& database)
+    {
+        auto statement = database.prepare("PRAGMA user_version");
+
+        if (!statement) {
+            return std::unexpected { std::move(statement.error()) };
+        }
+
+        if (auto row = statement->step(); !row || !*row) {
+            return std::unexpected { row ? DbError { 0, "PRAGMA user_version returned no row" } : std::move(row.error()) };
+        }
+
+        return static_cast<int>(statement->column_int(0));
+    }
+
+} // namespace
+
+int schema_version() noexcept
+{
+    return static_cast<int>(MIGRATIONS.size());
+}
+
+DbResult<void> migrate(Database& database)
+{
+    auto version = user_version(database);
+
+    if (!version) {
+        return std::unexpected { std::move(version.error()) };
+    }
+
+    if (*version > schema_version()) {
+        return std::unexpected { DbError { 0,
+            std::format("the database has schema version {}, newer than this client's {}", *version, schema_version()) } };
+    }
+
+    for (int next = *version; next < schema_version(); ++next) {
+        auto transaction = Transaction::begin(database);
+
+        if (!transaction) {
+            return std::unexpected { std::move(transaction.error()) };
+        }
+
+        auto migrated = database.execute(MIGRATIONS[static_cast<std::size_t>(next)]);
+
+        if (migrated) {
+            migrated = database.execute(std::format("PRAGMA user_version = {}", next + 1));
+        }
+
+        if (migrated) {
+            migrated = transaction->commit();
+        }
+
+        if (!migrated) {
+            return migrated;
+        }
+    }
+
+    return { };
+}
+
+} // namespace binguschat::core::storage

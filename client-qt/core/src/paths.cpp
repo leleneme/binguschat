@@ -1,0 +1,170 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "binguschat/core/paths.hpp"
+
+#include <cstdlib>
+#include <utility>
+
+#if defined(_WIN32)
+    #include <shlobj.h>
+    #include <windows.h>
+#elif !defined(__APPLE__)
+    #include <pwd.h>
+    #include <unistd.h>
+
+    #include <vector>
+#endif
+
+namespace binguschat::core {
+
+namespace {
+
+    namespace fs = std::filesystem;
+
+    // Lowercase on XDG systems, where directory names conventionally are.
+    constexpr std::string_view XDG_APP_FOLDER = "binguschat";
+
+    std::optional<std::string> read_environment(std::string_view name)
+    {
+        std::string key { name };
+
+        // getenv is only unsafe alongside setenv on other threads, which the client never calls.
+        const char* value = std::getenv(key.c_str()); // NOLINT(concurrency-mt-unsafe)
+
+        if (value == nullptr) {
+            return std::nullopt;
+        }
+
+        return std::string { value };
+    }
+
+    // An absolute path from the variable, or nullopt if it is unset, empty or relative.
+    std::optional<fs::path> absolute_from(const EnvironmentLookup& environment, std::string_view name)
+    {
+        auto value = environment(name);
+
+        if (!value || value->empty()) {
+            return std::nullopt;
+        }
+
+        fs::path path { *value };
+        return path.is_absolute() ? std::optional { path } : std::nullopt;
+    }
+
+#if defined(_WIN32)
+    std::expected<fs::path, std::string> known_folder(const KNOWNFOLDERID& id)
+    {
+        PWSTR raw = nullptr;
+        HRESULT result = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &raw);
+
+        if (FAILED(result) || raw == nullptr) {
+            CoTaskMemFree(raw);
+            return std::unexpected { std::string { "cannot locate the user's application data folder" } };
+        }
+
+        fs::path path { raw };
+        CoTaskMemFree(raw);
+        return path;
+    }
+#elif !defined(__APPLE__)
+    // Used only when $HOME is unset: the account's home directory from the password database.
+    std::optional<std::string> home_from_passwd()
+    {
+        passwd entry { };
+        passwd* found = nullptr;
+        long suggested = sysconf(_SC_GETPW_R_SIZE_MAX);
+        std::vector<char> buffer(suggested > 0 ? static_cast<std::size_t>(suggested) : 16384);
+
+        if (getpwuid_r(getuid(), &entry, buffer.data(), buffer.size(), &found) != 0 || found == nullptr || found->pw_dir == nullptr) {
+            return std::nullopt;
+        }
+
+        return std::string { found->pw_dir };
+    }
+#endif
+
+} // namespace
+
+std::expected<UserDirectories, std::string> xdg_user_directories(const EnvironmentLookup& environment)
+{
+    auto home = absolute_from(environment, "HOME");
+
+    auto pick = [&](std::string_view variable, std::string_view fallback) -> std::optional<fs::path> {
+        if (auto value = absolute_from(environment, variable)) {
+            return *value / XDG_APP_FOLDER;
+        }
+
+        if (home) {
+            return *home / fallback / XDG_APP_FOLDER;
+        }
+
+        return std::nullopt;
+    };
+
+    auto config = pick("XDG_CONFIG_HOME", ".config");
+    auto data = pick("XDG_DATA_HOME", ".local/share");
+    auto cache = pick("XDG_CACHE_HOME", ".cache");
+
+    if (!config || !data || !cache) {
+        return std::unexpected { std::string { "cannot locate the home directory: HOME is unset or not absolute" } };
+    }
+
+    return UserDirectories { .config = std::move(*config), .data = std::move(*data), .cache = std::move(*cache) };
+}
+
+std::expected<UserDirectories, std::string> user_directories()
+{
+#if defined(_WIN32)
+    auto roaming = known_folder(FOLDERID_RoamingAppData);
+    auto local = known_folder(FOLDERID_LocalAppData);
+
+    if (!roaming) {
+        return std::unexpected { roaming.error() };
+    }
+
+    if (!local) {
+        return std::unexpected { local.error() };
+    }
+
+    return UserDirectories {
+        .config = *roaming / "BingusChat",
+        .data = *local / "BingusChat",
+        .cache = *local / "BingusChat" / "Cache",
+    };
+#elif defined(__APPLE__)
+    auto home = read_environment("HOME");
+
+    if (!home || home->empty()) {
+        return std::unexpected { std::string { "cannot locate the home directory: HOME is unset" } };
+    }
+
+    fs::path library = fs::path { *home } / "Library";
+
+    return UserDirectories {
+        .config = library / "Application Support" / "BingusChat",
+        .data = library / "Application Support" / "BingusChat",
+        .cache = library / "Caches" / "BingusChat",
+    };
+#else
+    return xdg_user_directories([](std::string_view name) -> std::optional<std::string> {
+        auto value = read_environment(name);
+
+        if (name == "HOME" && (!value || value->empty())) {
+            return home_from_passwd();
+        }
+
+        return value;
+    });
+#endif
+}
+
+std::filesystem::path database_path(const UserDirectories& directories)
+{
+    return directories.data / "binguschat.sqlite3";
+}
+
+} // namespace binguschat::core

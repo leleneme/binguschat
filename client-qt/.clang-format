@@ -1,0 +1,18 @@
+﻿---
+BasedOnStyle: WebKit
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterClass: false
+  AfterStruct: false
+  AfterUnion: false
+  AfterEnum: false
+  AfterNamespace: false
+  AfterControlStatement: Never
+  BeforeCatch: false
+  BeforeElse: false
+SortIncludes: 'false'
+IndentWidth: 4
+IndentPPDirectives: BeforeHash
+InsertBraces: true
+...

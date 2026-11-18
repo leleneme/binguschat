@@ -1,0 +1,60 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include <curl/curl.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+
+// Ownership wrappers for libcurl handles. Internal to the network layer.
+namespace binguschat::core::net::curl {
+
+struct EasyDeleter {
+    void operator()(CURL* handle) const noexcept
+    {
+        curl_easy_cleanup(handle);
+    }
+};
+
+struct MultiDeleter {
+    void operator()(CURLM* handle) const noexcept
+    {
+        curl_multi_cleanup(handle);
+    }
+};
+
+struct ListDeleter {
+    void operator()(curl_slist* list) const noexcept
+    {
+        curl_slist_free_all(list);
+    }
+};
+
+struct UrlDeleter {
+    void operator()(CURLU* handle) const noexcept
+    {
+        curl_url_cleanup(handle);
+    }
+};
+
+using Easy = std::unique_ptr<CURL, EasyDeleter>;
+using Multi = std::unique_ptr<CURLM, MultiDeleter>;
+using List = std::unique_ptr<curl_slist, ListDeleter>;
+using Url = std::unique_ptr<CURLU, UrlDeleter>;
+
+// Initializes libcurl once per process; fatal if it cannot.
+void ensure_initialized();
+
+// Appends a line to a header list; fatal if out of memory.
+void append(List& list, const std::string& line);
+
+// One part of a parsed URL, or nullopt if the URL has no such part.
+[[nodiscard]] std::optional<std::string> url_part(CURLU* url, CURLUPart part);
+
+} // namespace binguschat::core::net::curl

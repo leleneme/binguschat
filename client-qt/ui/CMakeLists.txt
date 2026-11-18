@@ -1,0 +1,51 @@
+# Copyright (c) 2026 leleneme
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+cmake_minimum_required(VERSION 3.31)
+
+project(binguschat_ui
+    VERSION 0.1.0
+    DESCRIPTION "BingusChat Qt Widgets desktop application"
+    LANGUAGES CXX)
+
+# Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
+qt_standard_project_setup(REQUIRES 6.8)
+
+# Phantom draws every widget the same way on every platform, like Fusion but with many fixes.
+# Upstream is Qt 5 only, so it is vendored with a Qt 6 port (third_party/phantomstyle/README.md).
+# Our own palettes go with it, so the desktop's Qt style and color theme don't change the look.
+add_subdirectory(third_party/phantomstyle)
+
+# Everything except main(), so the tests use the same code as the application.
+add_library(binguschat_ui STATIC
+    src/bridge.cpp
+    src/bridge.hpp
+    src/main_window.cpp
+    src/main_window.hpp
+    src/style.cpp
+    src/style.hpp)
+
+target_include_directories(binguschat_ui PUBLIC src)
+
+target_link_libraries(binguschat_ui
+    PUBLIC binguschat::core Qt6::Widgets
+    PRIVATE phantomstyle::phantomstyle binguschat::options)
+
+qt_add_executable(binguschat src/main.cpp)
+target_link_libraries(binguschat PRIVATE binguschat_ui binguschat::options)
+
+# Development aid: a gallery of widgets with a light/dark switcher, for checking the style.
+option(BINGUSCHAT_BUILD_STYLE_PREVIEW "Build the widget style preview tool" ON)
+
+if(BINGUSCHAT_BUILD_STYLE_PREVIEW)
+    qt_add_executable(binguschat_style_preview tools/style_preview.cpp)
+    target_link_libraries(binguschat_style_preview PRIVATE binguschat_ui binguschat::options)
+endif()
+
+if(BINGUSCHAT_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()

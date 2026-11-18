@@ -1,0 +1,426 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "coordinator.hpp"
+
+#include "binguschat/core/overloaded.hpp"
+#include "net/timestamp.hpp"
+
+#include <chrono>
+#include <format>
+#include <utility>
+
+namespace binguschat::core::detail {
+
+namespace {
+
+    using namespace std::chrono_literals;
+    using net::guild_api::Discovery;
+
+    // How long the network thread may wait to hand a result to a full coordinator inbox.
+    constexpr std::chrono::milliseconds RESULT_SEND_WAIT = 1s;
+
+    Failure failure(FailureKind kind, std::string code, std::string message)
+    {
+        return Failure { kind, std::move(code), std::move(message) };
+    }
+
+    Failure failure_from(const net::HttpError& error)
+    {
+        FailureKind kind = FailureKind::NETWORK;
+
+        switch (error.kind) {
+        case net::HttpErrorKind::INVALID_REQUEST:
+        case net::HttpErrorKind::INSECURE_URL:
+            kind = FailureKind::INVALID_INPUT;
+            break;
+        case net::HttpErrorKind::TLS:
+            kind = FailureKind::TLS;
+            break;
+        case net::HttpErrorKind::TIMEOUT:
+            kind = FailureKind::TIMEOUT;
+            break;
+        case net::HttpErrorKind::TOO_LARGE:
+            kind = FailureKind::PROTOCOL;
+            break;
+        default:
+            break;
+        }
+
+        return failure(kind, std::string { net::to_string(error.kind) }, error.detail);
+    }
+
+    Failure failure_from(const net::ApiFailure& api_failure)
+    {
+        return std::visit(Overloaded {
+                              [](const net::HttpError& error) { return failure_from(error); },
+                              [](const net::ApiProblem& problem) {
+                                  return failure(FailureKind::SERVER, problem.error.code, problem.error.message);
+                              },
+                              [](const net::JsonError& error) {
+                                  return failure(FailureKind::PROTOCOL, "unexpected_response", error.message);
+                              },
+                          },
+            api_failure);
+    }
+
+    std::optional<WallTime> timestamp(const std::string& text)
+    {
+        return net::parse_timestamp(text);
+    }
+
+} // namespace
+
+Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
+    Address<storage::StorageMessage> storage, storage::StoredState restored)
+    : outbox_ { std::move(outbox) }
+    , http_ { &http }
+    , policy_ { policy }
+    , storage_ { std::move(storage) }
+    , id_session_ { std::move(restored.id_session) }
+{
+    for (auto& record : restored.guilds) {
+        std::string origin = record.guild.origin;
+        guilds_.emplace(std::move(origin), std::move(record));
+    }
+}
+
+void Coordinator::on_start(Address<CoordinatorMessage> self)
+{
+    self_ = std::move(self);
+}
+
+void Coordinator::handle(CoordinatorMessage&& message)
+{
+    std::visit(Overloaded {
+                   [this](Command& command) {
+                       std::visit(Overloaded {
+                                      [this](Ping& ping) { handle_ping(std::move(ping)); },
+                                      [this](SignIn& sign_in) { handle_sign_in(std::move(sign_in)); },
+                                      [this](JoinGuild& join) { handle_join(std::move(join)); },
+                                      [this](AnswerOriginChange& answer) { handle_answer(std::move(answer)); },
+                                      [this](SetSetting& setting) { handle_setting(std::move(setting)); },
+                                  },
+                           command);
+                   },
+                   [this](HttpDone& done) { handle_http(std::move(done)); },
+               },
+        message);
+}
+
+void Coordinator::handle_ping(Ping&& ping)
+{
+    ++handled_;
+    outbox_->push(Pong { ping.request, std::move(ping.text), handled_ });
+}
+
+void Coordinator::handle_sign_in(SignIn&& command)
+{
+    auto issuer = net::canonical_origin(command.issuer, policy_);
+
+    if (!issuer) {
+        outbox_->push(SignInFailed { command.request, failure(FailureKind::INVALID_INPUT, "invalid_origin", issuer.error()) });
+        return;
+    }
+
+    flows_[command.request.value] = SignInFlow { .step = SignInFlow::Step::LOGIN, .issuer = *issuer, .token = { } };
+    send(command.request, net::id_api::login(*issuer, { std::move(command.login), std::move(command.password) }));
+}
+
+void Coordinator::handle_join(JoinGuild&& command)
+{
+    if (!id_session_) {
+        outbox_->push(GuildJoinFailed { command.request,
+            failure(FailureKind::NOT_SIGNED_IN, "not_signed_in", "sign in to an ID server first") });
+        return;
+    }
+
+    auto origin = net::canonical_origin(command.origin, policy_);
+
+    if (!origin) {
+        outbox_->push(GuildJoinFailed { command.request, failure(FailureKind::INVALID_INPUT, "invalid_origin", origin.error()) });
+        return;
+    }
+
+    JoinFlow flow;
+    flow.requested = *origin;
+    flow.invite = std::move(command.invite);
+
+    flows_[command.request.value] = std::move(flow);
+    send(command.request, net::guild_api::discovery(*origin));
+}
+
+void Coordinator::handle_answer(AnswerOriginChange&& answer)
+{
+    auto found = flows_.find(answer.request.value);
+    auto* flow = found == flows_.end() ? nullptr : std::get_if<JoinFlow>(&found->second);
+
+    // Stale or duplicate answers are ignored.
+    if (flow == nullptr || flow->step != JoinFlow::Step::AWAIT_CONFIRM) {
+        return;
+    }
+
+    if (!answer.accept) {
+        fail(answer.request, failure(FailureKind::DECLINED, "declined", "the origin change was declined"));
+        return;
+    }
+
+    flow->step = JoinFlow::Step::DISCOVER_HOP;
+    send(answer.request, net::guild_api::discovery(flow->canonical));
+}
+
+void Coordinator::handle_setting(SetSetting&& command)
+{
+    save(storage::SaveSetting { std::move(command.setting.key), std::move(command.setting.value) });
+}
+
+void Coordinator::handle_http(HttpDone&& done)
+{
+    auto found = flows_.find(done.request.value);
+
+    if (found == flows_.end()) {
+        return;
+    }
+
+    std::visit([&](auto& flow) { advance(done.request, flow, std::move(done.result)); }, found->second);
+}
+
+void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&& result)
+{
+    switch (flow.step) {
+    case SignInFlow::Step::LOGIN: {
+        auto login = net::decode_response<net::id_api::LoginResponse>(std::move(result));
+
+        if (!login) {
+            fail(request, failure_from(login.error()));
+            return;
+        }
+
+        flow.step = SignInFlow::Step::ME;
+        flow.token = std::move(login->token);
+        send(request, net::id_api::me(flow.issuer, flow.token));
+        return;
+    }
+
+    case SignInFlow::Step::ME: {
+        auto me = net::decode_response<net::id_api::MeResponse>(std::move(result));
+
+        if (!me) {
+            fail(request, failure_from(me.error()));
+            return;
+        }
+
+        // The ID server's identity is its configured issuer. Talking to it under another origin
+        // would make every proof name a different issuer than the one the user chose.
+        if (me->issuer != flow.issuer) {
+            fail(request, failure(FailureKind::PROTOCOL, "issuer_mismatch", std::format("this ID server's issuer is {}; sign in there instead", me->issuer)));
+            return;
+        }
+
+        auto expires_at = timestamp(me->expires_at);
+
+        if (!expires_at) {
+            fail(request, failure(FailureKind::PROTOCOL, "unexpected_response", "invalid session expiry"));
+            return;
+        }
+
+        Account account {
+            .id = std::move(me->id),
+            .issuer = std::move(me->issuer),
+            .username = std::move(me->username),
+            .display_name = std::move(me->display_name),
+            .email_verified = me->email_verified,
+        };
+
+        // Another account's guild sessions are not this one's; storage drops them the same way.
+        if (id_session_ && (id_session_->account.id != account.id || id_session_->account.issuer != account.issuer)) {
+            guilds_.clear();
+        }
+
+        id_session_ = storage::IdSessionRecord { std::move(me->session_id), std::move(flow.token), *expires_at, account };
+        save(storage::SaveIdSession { *id_session_ });
+        flows_.erase(request.value);
+        outbox_->push(SignedIn { request, std::move(account), *expires_at });
+        return;
+    }
+    }
+}
+
+void Coordinator::advance(RequestId request, JoinFlow& flow, net::HttpResult&& result)
+{
+    switch (flow.step) {
+    case JoinFlow::Step::DISCOVER:
+    case JoinFlow::Step::DISCOVER_HOP: {
+        auto discovery = net::decode_response<Discovery>(std::move(result));
+
+        if (!discovery) {
+            fail(request, failure_from(discovery.error()));
+            return;
+        }
+
+        discovered(request, flow, std::move(*discovery));
+        return;
+    }
+
+    case JoinFlow::Step::AWAIT_CONFIRM:
+        // No request is in flight while waiting for the user.
+        return;
+
+    case JoinFlow::Step::CHALLENGE: {
+        auto challenge = net::decode_response<net::guild_api::Challenge>(std::move(result));
+
+        if (!challenge) {
+            fail(request, failure_from(challenge.error()));
+            return;
+        }
+
+        if (!id_session_) {
+            fail(request, failure(FailureKind::NOT_SIGNED_IN, "not_signed_in", "the ID session ended"));
+            return;
+        }
+
+        // The proof's audience is the canonical origin we talk to, never a value the guild sent.
+        flow.step = JoinFlow::Step::PROOF;
+        send(request, net::id_api::guild_admission(id_session_->account.issuer, id_session_->token, { .guild = flow.canonical, .challenge = std::move(challenge->challenge) }));
+        return;
+    }
+
+    case JoinFlow::Step::PROOF: {
+        auto admission = net::decode_response<net::id_api::AdmissionResponse>(std::move(result));
+
+        if (!admission) {
+            fail(request, failure_from(admission.error()));
+            return;
+        }
+
+        flow.step = JoinFlow::Step::SESSION;
+        send(request, net::guild_api::create_session(flow.canonical, { .proof = std::move(admission->proof), .invite = flow.invite }));
+        return;
+    }
+
+    case JoinFlow::Step::SESSION: {
+        auto session = net::decode_response<net::guild_api::Session>(std::move(result));
+
+        if (!session) {
+            fail(request, failure_from(session.error()));
+            return;
+        }
+
+        auto idle = timestamp(session->idle_expires_at);
+        auto revalidate = timestamp(session->identity_revalidate_at);
+        auto hard = timestamp(session->identity_hard_expires_at);
+
+        if (!session->token || !idle || !revalidate || !hard) {
+            fail(request, failure(FailureKind::PROTOCOL, "unexpected_response", "incomplete guild session"));
+            return;
+        }
+
+        Guild guild {
+            .id = flow.discovery.guild_id,
+            .origin = flow.canonical,
+            .member_id = std::move(session->member_id),
+            .idle_expires_at = *idle,
+            .identity_revalidate_at = *revalidate,
+            .identity_hard_expires_at = *hard,
+            .revalidation_due = session->revalidation_due,
+        };
+
+        guilds_[flow.canonical] = storage::GuildRecord { std::move(session->session_id), std::move(*session->token), guild };
+        save(storage::SaveGuild { guilds_[flow.canonical] });
+        flows_.erase(request.value);
+        outbox_->push(GuildJoined { request, std::move(guild) });
+        return;
+    }
+    }
+}
+
+void Coordinator::discovered(RequestId request, JoinFlow& flow, Discovery&& discovery)
+{
+    if (discovery.protocol_version != net::guild_api::PROTOCOL_VERSION) {
+        fail(request, failure(FailureKind::PROTOCOL, "unsupported_protocol", std::format("the guild speaks protocol version {}", discovery.protocol_version)));
+        return;
+    }
+
+    if (!net::is_canonical_origin(discovery.origin, policy_)) {
+        fail(request, failure(FailureKind::PROTOCOL, "invalid_origin", "the guild named an invalid canonical origin"));
+        return;
+    }
+
+    if (flow.step == JoinFlow::Step::DISCOVER_HOP) {
+        // The one allowed hop must name itself; anything else is a chain or a loop.
+        if (discovery.origin != flow.canonical) {
+            fail(request, failure(FailureKind::PROTOCOL, "discovery_chain", std::format("{} points on to {}; only one hop is allowed", flow.canonical, discovery.origin)));
+            return;
+        }
+
+        flow.discovery = std::move(discovery);
+        request_challenge(request, flow);
+        return;
+    }
+
+    if (discovery.origin == flow.requested) {
+        flow.canonical = flow.requested;
+        flow.discovery = std::move(discovery);
+        request_challenge(request, flow);
+        return;
+    }
+
+    // Nothing from this first document carries over; only the origin it names, if confirmed.
+    flow.canonical = discovery.origin;
+    flow.step = JoinFlow::Step::AWAIT_CONFIRM;
+    outbox_->push(ConfirmOriginChange { request, flow.requested, flow.canonical });
+}
+
+void Coordinator::request_challenge(RequestId request, JoinFlow& flow)
+{
+    flow.step = JoinFlow::Step::CHALLENGE;
+    send(request, net::guild_api::create_challenge(flow.canonical));
+}
+
+bool Coordinator::send(RequestId request, net::HttpRequest http_request)
+{
+    auto self = *self_;
+
+    auto started = http_->start(std::move(http_request), [self, request](net::HttpResult result) {
+        // Dropped only if the coordinator has stopped, or its inbox stays full past the wait.
+        static_cast<void>(self.send_until(HttpDone { request, std::move(result) }, Clock::now() + RESULT_SEND_WAIT));
+    });
+
+    if (!started) {
+        fail(request, failure(FailureKind::NETWORK, "busy", "too many requests in progress"));
+        return false;
+    }
+
+    return true;
+}
+
+void Coordinator::save(storage::StorageMessage message)
+{
+    // A full storage inbox means the disk is far behind; the change still holds in memory.
+    if (!storage_.send(std::move(message))) {
+        outbox_->push(StorageFailed { "too many unsaved changes; some were not saved" });
+    }
+}
+
+void Coordinator::fail(RequestId request, Failure reason)
+{
+    auto found = flows_.find(request.value);
+
+    if (found == flows_.end()) {
+        return;
+    }
+
+    bool sign_in = std::holds_alternative<SignInFlow>(found->second);
+    flows_.erase(found);
+
+    if (sign_in) {
+        outbox_->push(SignInFailed { request, std::move(reason) });
+    } else {
+        outbox_->push(GuildJoinFailed { request, std::move(reason) });
+    }
+}
+
+} // namespace binguschat::core::detail

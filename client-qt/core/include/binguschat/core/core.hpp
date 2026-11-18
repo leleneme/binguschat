@@ -1,0 +1,210 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "binguschat/core/ids.hpp"
+#include "binguschat/core/queue.hpp"
+#include "binguschat/core/time.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace binguschat::core {
+
+// Why a command failed. `code` is the server's stable error code for SERVER failures (for example
+// "invalid_credentials"), and a short fixed word otherwise; `message` is for people.
+enum class FailureKind {
+    // The command's input was rejected before contacting anything.
+    INVALID_INPUT,
+    NOT_SIGNED_IN,
+    // The server could not be reached, or the connection broke.
+    NETWORK,
+    TLS,
+    TIMEOUT,
+    // The server answered with an error.
+    SERVER,
+    // The server's answer broke the protocol: unexpected shape, wrong origin, a discovery chain.
+    PROTOCOL,
+    // The user declined a prompt.
+    DECLINED,
+};
+
+struct Failure {
+    FailureKind kind = FailureKind::NETWORK;
+    std::string code;
+    std::string message;
+};
+
+struct Account {
+    std::string id;
+    std::string issuer;
+    std::string username;
+    std::string display_name;
+    bool email_verified = false;
+};
+
+// A guild this client holds a session with, under its canonical origin.
+struct Guild {
+    std::string id;
+    std::string origin;
+    std::string member_id;
+    WallTime idle_expires_at;
+    WallTime identity_revalidate_at;
+    WallTime identity_hard_expires_at;
+    bool revalidation_due = false;
+};
+
+// One app setting. Keys and values are the UI's to define; the core only stores them.
+struct Setting {
+    std::string key;
+    std::string value;
+};
+
+// Commands: what a UI asks the core to do. Plain values, moved into the core.
+struct Ping {
+    RequestId request;
+    std::string text;
+};
+
+// Signs in to an ID server with a username or verified email. `issuer` is what the user typed;
+// the core normalizes it to a canonical origin. Answered by SignedIn or SignInFailed.
+struct SignIn {
+    RequestId request;
+    std::string issuer;
+    std::string login;
+    std::string password;
+};
+
+// Connects to a guild for the first time, joining it if needed (with an invite when the guild
+// requires one). Needs a signed-in ID account. May ask ConfirmOriginChange first; answered by
+// GuildJoined or GuildJoinFailed.
+struct JoinGuild {
+    RequestId request;
+    std::string origin;
+    std::optional<std::string> invite;
+};
+
+// The user's answer to ConfirmOriginChange for the same request.
+struct AnswerOriginChange {
+    RequestId request;
+    bool accept = false;
+};
+
+// Stores a setting, replacing any earlier value. No reply.
+struct SetSetting {
+    RequestId request;
+    Setting setting;
+};
+
+using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, SetSetting>;
+
+// Events: what the core tells the UI. Plain values, drained on the UI thread.
+struct Pong {
+    RequestId request;
+    std::string text;
+    std::uint64_t handled = 0;
+};
+
+// The outbox was full and this many events were dropped: the UI must reload its state.
+struct EventsDropped {
+    std::size_t count = 0;
+};
+
+// Always the first event: what the database had at startup. Secrets are never included.
+struct Restored {
+    std::optional<Account> account;
+    std::vector<Guild> guilds;
+    std::vector<Setting> settings;
+};
+
+// The database could not be opened or written. The core keeps working from memory; changes since
+// the failure may not survive a restart.
+struct StorageFailed {
+    std::string message;
+};
+
+struct SignedIn {
+    RequestId request;
+    Account account;
+    WallTime session_expires_at;
+};
+
+struct SignInFailed {
+    RequestId request;
+    Failure failure;
+};
+
+// The guild at `from` says its canonical origin is `to`. The core waits for AnswerOriginChange;
+// the UI should show both origins and ask whether to continue to `to`.
+struct ConfirmOriginChange {
+    RequestId request;
+    std::string from;
+    std::string to;
+};
+
+struct GuildJoined {
+    RequestId request;
+    Guild guild;
+};
+
+struct GuildJoinFailed {
+    RequestId request;
+    Failure failure;
+};
+
+using Event = std::variant<Pong, EventsDropped, Restored, StorageFailed, SignedIn, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
+
+struct Config {
+    std::size_t inbox_capacity = 1024;
+    std::size_t outbox_capacity = 4096;
+
+    // Accept http:// origins on loopback hosts. For tests against local fake servers only: real
+    // servers require HTTPS origins.
+    bool allow_loopback_http = false;
+
+    // The database file, usually database_path(user_directories()). Without one the core keeps
+    // everything in memory, which suits tests.
+    std::optional<std::filesystem::path> database_path;
+};
+
+// The core's whole interface (client spec §5). The core runs its own threads; the UI only submits
+// commands and drains events, and never sees core state.
+class Core {
+public:
+    // wake is called from a core thread when events become available, at most once per drain().
+    // It must be thread-safe, must not block and must not call into the core.
+    Core(Config config, std::function<void()> wake);
+    ~Core();
+
+    Core(const Core&) = delete;
+    Core& operator=(const Core&) = delete;
+    Core(Core&&) = delete;
+    Core& operator=(Core&&) = delete;
+
+    // Never blocks: fails with FULL when the core is overloaded, or CLOSED while it shuts down.
+    [[nodiscard]] std::expected<void, QueueError> submit(Command command);
+
+    // Returns every event since the last call. Call it on the UI thread after a wake.
+    [[nodiscard]] std::vector<Event> drain();
+
+    // A fresh request ID for a command. Thread-safe.
+    [[nodiscard]] RequestId next_request_id() noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace binguschat::core

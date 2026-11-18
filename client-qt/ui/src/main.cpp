@@ -1,0 +1,36 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "bridge.hpp"
+#include "main_window.hpp"
+#include "style.hpp"
+
+#include <binguschat/core/paths.hpp>
+
+#include <QApplication>
+
+int main(int argc, char* argv[])
+{
+    QApplication application { argc, argv };
+    QApplication::setApplicationName("BingusChat");
+    QApplication::setOrganizationName("BingusChat");
+
+    binguschat::ui::install_style(application);
+
+    // The bridge outlives the window that refers to it.
+    // Without user directories the core still runs, keeping everything in memory.
+    binguschat::core::Config config;
+
+    if (auto directories = binguschat::core::user_directories()) {
+        config.database_path = binguschat::core::database_path(*directories);
+    }
+
+    binguschat::ui::Bridge bridge { config };
+    binguschat::ui::MainWindow window { bridge };
+    window.show();
+
+    return QApplication::exec();
+}
