@@ -245,6 +245,61 @@ whichever comes first. Disconnect slow consumers; they reconnect and replay.
 Never block a database transaction on socket writes. Serialize sends per socket,
 use ping/pong deadlines, and cancel pending work on disconnect.
 
+### Background polling
+
+Clients keep a live socket only to the guilds a user is actively in (client spec
+§6, guild connections). For every other joined guild they poll, to learn about
+mentions and activity without a socket or the full event content:
+
+```
+GET /api/v1/events/poll?after=<cursor>&wait=<seconds>
+```
+
+- **Authentication and checks** are those of any bearer request (session, trust,
+  membership, ban, identity deadlines, `Binguschat-Revalidation-Due`).
+- **Starting.** Without `after`, the answer comes at once with the current event
+  head as its cursor and nothing else; a snapshot's cursor works as well.
+- **Long polling.** If no event visible to the caller exists after `after`, the
+  server holds the request up to `wait` seconds (clamped to 0–30, default 0),
+  woken by the dispatcher, then answers with nothing new. At most one held poll
+  per session; a new one releases the previous, which answers with what it has.
+  Logging out, being removed, a control-plane revocation and shutdown release a
+  held poll the same way. Held polls count toward the same capacity as event
+  sockets (`503 service_busy`, `Retry-After: 5`).
+- **Answer:**
+
+  ```json
+  {"v":1,"cursor":"…","more":false,"retention_seconds":86400,
+   "relevant":[{"v":1,"op":"event","cursor":"…","type":"message.created", "…":"…"}],
+   "activity":{"events":42,"channels":[{"channel_id":"…","messages":17}]}}
+  ```
+
+  `cursor` is the last event the answer covers; the client polls next after it.
+  `relevant` holds, in full and in order, the events that concern the caller:
+  `message.created` and `message.updated` in a channel the caller can see whose
+  message currently mentions the caller's member ID, and `member.updated` /
+  `member.removed` for the caller's own member. They are the same frames the
+  socket would send, built from current state and current permissions, so deleted
+  or no-longer-visible content is never returned, and a mention removed by an edit
+  or a delete no longer counts. `activity.events` counts every event the caller
+  may see in the covered range (by the socket's rules), and `activity.channels`
+  the `message.created` events per visible channel; no other content is included.
+- **Bounds.** One answer covers at most 10,000 events and returns at most 200
+  relevant ones; when either limit is hit, the answer ends early (at the last
+  relevant event returned) with `more: true`, and the client polls again at once.
+  `retention_seconds` is the configured event retention, so clients keep their
+  polling pauses well inside it.
+- **Errors.** `400 invalid_cursor` for a negative cursor or one beyond the event
+  head; `409 resync_required` when events after `after` are no longer retained.
+  Unlike the socket's resume, the 200-event replay cap does not apply, since only
+  relevant events are returned in full.
+- The list of events that concern the caller grows with features (replies,
+  keyword alerts, role mentions); client and guild change it together, under the
+  frame version `v`.
+- Implemented by `EventPolls` (reads the durable log directly, so it works from
+  any retained cursor) and `EventsController`; `EventHub` tracks held polls and
+  the dispatcher wakes them after each delivered batch.
+
 ## 7. Proposed HTTP endpoints
 
 Use `/api/v1`, explicit JSON models, bearer authentication, bounded bodies and
@@ -275,6 +330,7 @@ are `no-store`; authenticated resources are not publicly cacheable.
 | `PATCH /api/v1/channels/:id/messages/:messageId` / `DELETE /api/v1/channels/:id/messages/:messageId` | Edit/delete |
 | `GET /api/v1/invites` / `POST /api/v1/invites` / `DELETE /api/v1/invites/:id` | Manage invites |
 | `GET /api/v1/events` | WebSocket upgrade and resumable subscription |
+| `GET /api/v1/events/poll` | Background polling: relevant events and activity counts (§6) |
 
 Routes are a starting contract; exact request/response fields should be specified
 alongside each implementation step. Ownership transfer is local administration

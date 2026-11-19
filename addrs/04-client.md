@@ -50,7 +50,7 @@ platforms.
 flowchart LR
     UI[Qt Widgets UI\nmain thread] -- submit command --> IN[(coordinator inbox)]
     HW[Network thread\ncurl multi] -- results --> IN
-    GS[Guild socket threads\none per guild] -- frames --> IN
+    GS[Guild socket threads\none per active guild] -- frames --> IN
     ST[Storage thread\nSQLite] -- results --> IN
     IN --> CO[Coordinator thread\nowns all state]
     CO -- jobs --> HW
@@ -111,7 +111,7 @@ it never touches core state.
 | --- | --- | --- |
 | Coordinator | All client state | Waits on its inbox with `pop_until(next timer deadline)`. Every source (UI, workers, sockets, storage) posts to this one inbox, so no multi-queue `select` is needed. Never performs I/O. |
 | Network | The curl multi handle and every transfer | One thread runs all HTTP exchanges concurrently: it sleeps in `curl_multi_poll` (bounded by the nearest deadline) and is woken by `curl_multi_wakeup` when a request or cancel arrives. Each request's completion runs exactly once, on this thread, and only forwards the result: response, transport error, cancelled or shut down. |
-| Guild socket (one per connected guild) | One WebSocket | Polls its socket with a short timeout, checks its stop token between polls, and forwards received frames as messages. Never interprets them. |
+| Guild socket (one per active guild, default at most 3) | One WebSocket in its own curl multi handle | Sleeps in `curl_multi_poll`; assembles frames and forwards them as messages, never interpreting them; reconnects are decided by the coordinator. Background guilds have no socket: their polls run on the network thread. |
 | Storage | The SQLite connection | Applies writes in arrival order and applies any still queued at shutdown. Startup state is read before the threads start; cache reads come later. |
 
 Timers (revalidation, reconnect backoff, rate-limit waits) are deadlines kept by
@@ -177,11 +177,107 @@ revalidate from about day 20 with jitter and retries, before the day-30 freshnes
 deadline. Handle `revalidation_due`, the hard deadline, recovery revalidation and
 replacement tokens after a security-generation change.
 
-**Live events.** One socket per connected guild. Deduplicate by cursor and ignore
-revisions older than the cached one. On permission-related events, refresh the
-channel list and permissions. On close codes, act as the guild spec defines: sign
-in again, revalidate, back off, or stop (removed or banned). Resume from the last
-cursor once the guild supports it; otherwise resynchronize over HTTP.
+**Live events.** Active guilds receive events over their own WebSocket; the
+rest are polled in the background (see "Guild connections" below). Deduplicate
+by cursor and ignore revisions older than the cached one. On permission-related
+events, refresh the channel list and permissions. On close codes, act as the
+guild spec defines: sign in again, revalidate, back off, or stop (removed or
+banned). Resume from the last cursor; on `resync_required`, load a snapshot.
+
+### Guild connections: active and background
+
+Most of the time a user is actively in one or two guilds, but wants to hear about
+mentions in all of them. Keeping a live socket open to every joined guild costs a
+thread, a connection and server capacity per guild for events nobody is looking
+at. So every joined guild is in one of two modes.
+
+**Active.** The guild has a live event WebSocket on its own thread.
+
+- A guild becomes active when the UI opens it (it is the guild on screen), and
+  stays active until it has been out of view for `active_timeout` (default 10
+  minutes). At most `max_active` guilds (default 3) are active; activating one
+  more deactivates the least recently viewed.
+- Each active connection is an actor with its own thread. It owns a curl multi
+  handle that holds only its WebSocket (libcurl's write-callback model) and
+  sleeps in `curl_multi_poll`, so the coordinator can wake and stop it like any
+  other actor. It assembles frames (bounded by the guild's 64 KiB frame limit)
+  and forwards them as messages; it never interprets them. The guild pings every
+  20 seconds and libcurl answers, so no frame for 60 seconds means the
+  connection is dead: close it and reconnect.
+- On activation, the guild resumes from its state cursor (the last event applied
+  to local state). If that is refused with `resync_required`, or the guild was
+  polled past events whose content was never fetched (below), the client loads a
+  snapshot and connects after its cursor.
+- On deactivation the socket is closed normally (1000) and the guild moves to
+  background polling, from its current cursor.
+
+**Background.** No socket. The coordinator schedules a poll per guild (guild spec
+§6, background polling). Polls are ordinary HTTP requests on the network thread,
+which already multiplexes all HTTP, so every background guild shares that one
+thread however many there are.
+
+- A poll asks for a summary of what happened after the guild's poll cursor: the
+  events that concern the user, in full, and only counts for everything else
+  (events, and new messages per channel). It advances the poll cursor without
+  fetching other content, which keeps background polling cheap in busy guilds.
+- The poll cursor and the state cursor are separate: polling never pretends to
+  have applied events it did not receive. A guild without a poll cursor starts
+  from its state cursor, or polls once without `after` to get the current head.
+- An answer with `more: true` stopped early (at most 10,000 events covered and
+  200 concerning events returned per answer); the client polls again at once,
+  without waiting out the tier's pause.
+- **Events that concern the user:** `message.created` and `message.updated` whose
+  `mentions` include the user's member ID; `member.updated` and
+  `member.removed` for the user's own member. Later additions (replies, keyword
+  alerts, role mentions) extend this list on both sides.
+- Concerning events are reported to the UI (for notifications and badges), and
+  per-channel message counts feed unread indicators.
+- Failures back off like session upkeep (one minute, doubling to an hour, never
+  sooner than `Retry-After`); `resync_required` resets the poll cursor from a
+  snapshot.
+
+**Poll ranking.** Background guilds are not polled equally: guilds where things
+concern the user, or that the user visits, are polled often; quiet guilds where
+nothing concerns the user, rarely. Each guild keeps three statistics:
+
+- *activity*: a decayed count of all visible events, half-life 24 hours;
+- *relevance*: a decayed count of events that concern the user, half-life 3 days;
+- *last viewed*: when the guild was last active.
+
+A decayed count `c` last updated at `t` becomes `c · 2^(−Δt / half-life) + n`
+when `n` new events are observed `Δt` later; its rate is about
+`c · ln 2 / half-life` events per unit of time. Both are updated from every poll
+(the summary's counts) and from every event received while active.
+
+After every poll, and whenever activity or viewing changes, the guild's tier is
+re-evaluated from the first matching row:
+
+| Tier | Condition | Pause between polls | Long-poll wait |
+| --- | --- | --- | --- |
+| Warm | something concerned the user in the last 24 hours, or the guild was viewed in the last 24 hours | 5 s | 25 s |
+| Normal | relevance of at least 1 per day, or viewed in the last 7 days, or activity of at least 20 per hour | 2 min | none |
+| Quiet | activity of at least 1 per hour | 10 min | none |
+| Cold | otherwise | 60 min | none |
+
+- *Pause* is the time from one poll's answer to the next poll; *wait* is how long
+  the guild may hold a poll open when nothing has happened (long polling). A warm
+  guild is therefore close to live at about one request per 30 idle seconds.
+- A poll that finds an event concerning the user moves the guild to warm at once.
+  Otherwise a guild moves down at most one tier per evaluation, so one quiet hour
+  does not drop a busy guild to cold.
+- Pauses get ±10% jitter so guilds spread out. They are capped at half the
+  guild's event retention (reported by every poll), so a background cursor never
+  outlives the guild's history.
+- A newly joined guild starts warm.
+
+**Persisted per guild** (with the guild's row, so ranking survives restarts):
+state cursor, poll cursor, activity and relevance counts with the time each was
+last updated, last viewed time, time something last concerned the user, and the
+current tier. Mode (active or background) is not persisted: at startup every
+guild is in the background until the UI opens one.
+
+**Settings, later.** `active_timeout`, `max_active` and a time scale for the
+tier pauses are meant to become user settings; the values above are defaults.
 
 **Messages.** Send with a client-generated `client_message_id` and retry with the
 same ID after network failures; edit with `expected_revision`; delete; page
@@ -412,8 +508,8 @@ client-qt/
 ## 13. Open questions
 
 1. **Mobile UI**: native (Kotlin/Swift, with a binding layer) or Qt.
-2. **WebSocket threading**: one thread per guild socket (section 4), or guild
-   sockets on the network thread's curl multi handle.
+2. ~~**WebSocket threading**~~: decided. One thread per active guild; background
+   guilds are polled from the network thread (section 6, guild connections).
 3. **Offline sending**: whether unsent messages persist across restarts and are
    retried, or are dropped with a visible error.
 4. **Cache encryption at rest**, and how its key would be protected.

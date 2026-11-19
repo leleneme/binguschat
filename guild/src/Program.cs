@@ -115,6 +115,7 @@ public static class Program
         builder.Services.AddScoped<GuildAdministration>();
         builder.Services.AddSingleton<EventSignal>();
         builder.Services.AddScoped<EventLog>();
+        builder.Services.AddScoped<EventPolls>();
         builder.Services.AddSingleton<EventHub>();
         builder.Services.AddSingleton<EventDispatcher>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<EventDispatcher>());

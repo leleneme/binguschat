@@ -10,16 +10,19 @@ using System.Security.Claims;
 using System.Text.Json;
 using Binguschat.Guild.Http;
 using Binguschat.Guild.Http.Authentication;
+using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Events;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Binguschat.Guild.Controllers;
 
 [Route("api/v1/events")]
-public sealed class EventsController(EventHub hub, EventDispatcher dispatcher, IHostApplicationLifetime lifetime) : MemberControllerBase
+public sealed class EventsController(EventHub hub, EventDispatcher dispatcher, EventPolls polls, IHostApplicationLifetime lifetime)
+    : MemberControllerBase
 {
     private static readonly ApiFailure WebSocketRequired = new(400, "websocket_required", "This endpoint only accepts WebSocket upgrades");
-    private static readonly ApiFailure Full = new(503, "service_busy", "Too many open event connections; try again shortly");
+    private static readonly ApiFailure Full = new(503, "service_busy", "Too many open event connections; try again shortly",
+        RetryAfter: 5);
 
     /// <summary>
     /// The event socket. Authenticate with the bearer header in the upgrade request. Pass <c>after</c> (a
@@ -97,5 +100,30 @@ public sealed class EventsController(EventHub hub, EventDispatcher dispatcher, I
         }
 
         return new EmptyResult();
+    }
+
+    /// <summary>
+    /// Background polling for guilds the client is not actively in. Returns the events after <c>after</c>
+    /// that concern the caller in full, and counts for the rest. With <c>wait</c> (0–30 seconds), an answer
+    /// with nothing visible is held until something happens or the wait ends. Without <c>after</c>, answers
+    /// at once with the current head as the cursor. One held poll per session; a newer one releases it.
+    /// </summary>
+    [HttpGet("poll")]
+    [ProducesResponseType<PollResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PollAsync([FromQuery] long? after, [FromQuery] int wait = 0)
+    {
+        if (wait > 0 && !hub.HasCapacity)
+        {
+            return ApiResults.Failure(HttpContext, Full);
+        }
+
+        var sessionId = Guid.Parse(User.FindFirstValue(GuildSessionHandler.SessionIdClaim)!);
+        var seconds = Math.Clamp(wait, 0, EventPolls.MaxWaitSeconds);
+
+        // Shutting down releases a held poll with what it has, rather than failing it.
+        var result = await polls.PollAsync(sessionId, MemberId, after, TimeSpan.FromSeconds(seconds), lifetime.ApplicationStopping,
+            HttpContext.RequestAborted);
+
+        return Respond(result);
     }
 }

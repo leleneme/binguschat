@@ -114,6 +114,7 @@ public sealed class EventDispatcher(
 
                 await DeliverAsync(scope.ServiceProvider, events, cancellationToken);
                 Volatile.Write(ref cursor, events[^1].Sequence);
+                hub.Delivered();
 
                 if (events.Count < BatchSize)
                 {
@@ -270,9 +271,12 @@ public sealed class EventDispatcher(
     }
 
     private static byte[] Frame(GuildEvent item, Dictionary<long, object?> data) =>
-        JsonSerializer.SerializeToUtf8Bytes(new EventFrames.Event(
-            EventFrames.Version, "event", item.Sequence.ToString(CultureInfo.InvariantCulture), item.Type,
-            item.ChannelId, item.ResourceId, item.Revision, data.GetValueOrDefault(item.Sequence)), Json);
+        JsonSerializer.SerializeToUtf8Bytes(Describe(item, data), Json);
+
+    /// <summary>The frame for <paramref name="item"/>, with data from <see cref="HydrateAsync"/>.</summary>
+    public static EventFrames.Event Describe(GuildEvent item, Dictionary<long, object?> data) =>
+        new(EventFrames.Version, "event", item.Sequence.ToString(CultureInfo.InvariantCulture), item.Type,
+            item.ChannelId, item.ResourceId, item.Revision, data.GetValueOrDefault(item.Sequence));
 
     // Channel content goes only to members who can see the channel now; everything else goes to all members.
     private async Task<bool> CanReceiveAsync(IServiceProvider services, Guid memberId, GuildEvent item, CancellationToken cancellationToken)
@@ -296,8 +300,8 @@ public sealed class EventDispatcher(
         return channels.Contains(channelId);
     }
 
-    // Builds each event's data from current state, so deleted or changed content is never replayed.
-    private static async Task<Dictionary<long, object?>> HydrateAsync(
+    /// <summary>Builds each event's data from current state, so deleted or changed content is never replayed.</summary>
+    public static async Task<Dictionary<long, object?>> HydrateAsync(
         IServiceProvider services, GuildDbContext db, List<GuildEvent> events, CancellationToken cancellationToken)
     {
         List<Guid> Ids(Func<GuildEvent, bool> select) =>
