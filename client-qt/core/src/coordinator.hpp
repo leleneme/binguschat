@@ -9,10 +9,12 @@
 #include "binguschat/core/actor.hpp"
 #include "binguschat/core/core.hpp"
 #include "net/api.hpp"
+#include "net/guild_socket.hpp"
 #include "net/http_client.hpp"
 #include "net/origin.hpp"
 #include "net/protocol.hpp"
 #include "outbox.hpp"
+#include "poll_ranking.hpp"
 #include "storage/storage.hpp"
 
 #include <chrono>
@@ -34,7 +36,15 @@ struct HttpDone {
     net::HttpResult result;
 };
 
-using CoordinatorMessage = std::variant<Command, HttpDone>;
+// Something happened on an active guild's event socket. `generation` tells reports of a replaced
+// socket from the current one's.
+struct SocketReport {
+    std::string origin;
+    std::uint64_t generation = 0;
+    net::SocketEvent event;
+};
+
+using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport>;
 
 // How a failed API call is reported to the UI.
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
@@ -50,6 +60,10 @@ using CoordinatorMessage = std::variant<Command, HttpDone>;
 // Session upkeep (client spec §6) runs on the actor's timers: guild sessions are renewed daily and
 // revalidated from about day 20 of their 30-day freshness, the ID session is refreshed daily.
 // Schedules use wall-clock time, because server deadlines are wall-clock times.
+//
+// Guilds the user is viewing are active (client spec §6, guild connections): each has a live event
+// socket on its own thread, and its events are applied to the published state. Every other guild
+// is polled in the background, at a pace set by its ranking tier.
 class Coordinator {
 public:
     // Starts from what storage restored, and sends every change back to it. An empty wall_clock
@@ -59,6 +73,9 @@ public:
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
+
+    // Closes every event socket while the rest of the coordinator still exists.
+    void on_stop();
 
     // Commands still queued at shutdown: settings are saved anyway (storage stops after the
     // coordinator); everything else needs the network or the UI and is dropped.
@@ -130,7 +147,12 @@ private:
         int pages = 0;
     };
 
-    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow>;
+    // One background poll of one guild.
+    struct PollFlow {
+        std::string origin;
+    };
+
+    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -153,13 +175,48 @@ private:
         bool in_flight = false;
     };
 
+    // The polling schedule of one guild. Its statistics are persisted with the guild record; this is
+    // rebuilt at startup.
+    struct Polling {
+        WallTime next_attempt;
+        int failures = 0;
+        bool in_flight = false;
+
+        // The guild no longer has the events after our cursors: start again from its head.
+        bool from_head = false;
+
+        // Half the guild's event retention, from its last answer: no pause may be longer.
+        std::optional<std::chrono::milliseconds> max_pause;
+    };
+
+    // An active guild: its event socket, or what it waits for before opening one.
+    struct Live {
+        std::unique_ptr<net::GuildSocket> socket;
+        std::uint64_t generation = 0;
+
+        // The guild's ready frame arrived on the current socket.
+        bool ready = false;
+
+        // The socket opens once the guild's state has loaded.
+        bool awaiting_state = false;
+
+        // Without a socket and not awaiting state: when to connect again.
+        WallTime reconnect_at { };
+        int failures = 0;
+
+        // The applied cursor was last saved then.
+        WallTime saved_at { };
+    };
+
     void handle_ping(Ping&& ping);
     void handle_sign_in(SignIn&& command);
     void handle_join(JoinGuild&& command);
     void handle_answer(AnswerOriginChange&& answer);
     void handle_setting(SetSetting&& command);
     void handle_refresh(RefreshGuild&& command);
+    void handle_view(ViewGuild&& command);
     void handle_http(HttpDone&& done);
+    void handle_socket(SocketReport&& report);
 
     void advance(RequestId request, SignInFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, JoinFlow& flow, net::HttpResult&& result);
@@ -167,6 +224,7 @@ private:
     void advance(RequestId request, UpkeepFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, KeepAliveFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, LoadFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, PollFlow& flow, net::HttpResult&& result);
 
     void discovered(RequestId request, JoinFlow& flow, net::guild_api::Discovery&& discovery);
     void request_challenge(RequestId request, JoinFlow& flow);
@@ -175,7 +233,32 @@ private:
     // again while one runs loads once more when it ends.
     void load_guild(const std::string& origin);
     void load_failed(const LoadFlow& flow, Failure failure);
-    void load_finished(const std::string& origin);
+    void load_finished(const std::string& origin, bool loaded);
+
+    // Applies a member.* event from the socket to the published state.
+    void apply_member_event(const std::string& origin, const net::guild_api::EventFrame& frame);
+
+    // Background polling, in coordinator_polls.cpp.
+    void run_polls();
+    void start_poll(const std::string& origin);
+    void polled(const std::string& origin, net::guild_api::PollResponse&& answer);
+    void poll_failed(const PollFlow& flow, const Failure& failure);
+    void schedule_poll(const std::string& origin, bool now);
+    void save_poll_stats(const std::string& origin);
+
+    // Active guilds, in coordinator_live.cpp.
+    void activate(const std::string& origin);
+    void deactivate(const std::string& origin);
+    void run_live();
+    void connect_live(const std::string& origin);
+    void open_socket(const std::string& origin);
+    void socket_frame(const std::string& origin, std::string&& text);
+    void socket_closed(const std::string& origin, net::SocketClosed&& closed);
+    void reconnect_later(const std::string& origin, std::optional<std::chrono::seconds> retry_after);
+    void apply_event(const std::string& origin, net::guild_api::EventFrame&& frame);
+    void apply_buffered(const std::string& origin);
+    void live_state_loaded(const std::string& origin, bool loaded);
+    [[nodiscard]] std::optional<WallTime> next_live_deadline() const;
 
     // Session upkeep, in coordinator_upkeep.cpp.
     [[nodiscard]] WallTime wall_now() const;
@@ -229,6 +312,12 @@ private:
     std::unordered_map<std::string, storage::GuildRecord> guilds_;
 
     std::unordered_map<std::string, Upkeep> upkeep_;
+    std::unordered_map<std::string, Polling> polls_;
+    std::unordered_map<std::string, Live> live_;
+
+    // Events that arrived on a socket while its guild's state was loading; applied after the load.
+    std::unordered_map<std::string, std::vector<net::guild_api::EventFrame>> buffered_;
+    std::uint64_t next_generation_ = 1;
 
     // Published guild state by origin; never modified once published.
     std::unordered_map<std::string, std::shared_ptr<const GuildState>> states_;

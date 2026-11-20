@@ -41,6 +41,7 @@ add_executable(binguschat_core_tests
     auth_tests.cpp
     origin_tests.cpp
     storage_tests.cpp
+    poll_tests.cpp
     test_server.cpp
     test_server.hpp)
 

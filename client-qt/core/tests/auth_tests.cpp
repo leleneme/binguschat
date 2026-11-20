@@ -10,6 +10,7 @@
 #include "net/json.hpp"
 #include "net/protocol.hpp"
 #include "net/timestamp.hpp"
+#include "storage/store.hpp"
 
 #include <doctest/doctest.h>
 
@@ -57,7 +58,66 @@ struct Seen {
     std::atomic<bool> snapshot_names_other_origin = false;
     std::atomic<bool> snapshot_revoked = false;
     std::atomic<bool> replace_token = false;
+
+    // Background polls: queued answers (served in order, then an empty answer at the same cursor),
+    // the query of every poll ("after=…&wait=…", after "-" when absent), and how many polls to
+    // refuse with resync_required first.
+    std::deque<std::string> poll_answers;
+    std::vector<std::string> poll_queries;
+    std::atomic<int> resync_polls = 0;
+
+    [[nodiscard]] std::vector<std::string> polls()
+    {
+        std::scoped_lock lock { mutex };
+        return poll_queries;
+    }
+
+    // The event socket: frames to send after ready on the next connection, a close code to end it
+    // with right after, upgrades to refuse (with the 409 resync_required answer), the query of
+    // every upgrade ("after=…", "-" when absent), and how many connections ended.
+    std::deque<std::string> ws_frames;
+    std::atomic<int> ws_close_code = 0;
+    std::atomic<int> ws_refusals = 0;
+    std::vector<std::string> ws_queries;
+    std::atomic<int> ws_ended = 0;
+
+    [[nodiscard]] std::vector<std::string> sockets()
+    {
+        std::scoped_lock lock { mutex };
+        return ws_queries;
+    }
+
+    // Waits up to five seconds for the condition.
+    static bool await(const std::function<bool()>& condition)
+    {
+        auto deadline = std::chrono::steady_clock::now() + 5s;
+
+        while (!condition()) {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return false;
+            }
+
+            std::this_thread::sleep_for(10ms);
+        }
+
+        return true;
+    }
+
+    // Waits up to five seconds for at least `count` polls.
+    std::vector<std::string> await_polls(std::size_t count)
+    {
+        auto deadline = std::chrono::steady_clock::now() + 5s;
+
+        while (polls().size() < count && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(10ms);
+        }
+
+        return polls();
+    }
 };
+
+constexpr std::string_view POLL_BODY = R"({{"v":1,"cursor":"{}","more":{},"retention_seconds":86400,"relevant":[{}],)"
+                                       R"("activity":{{"events":{},"channels":[{}]}}}})";
 
 constexpr int FAKE_MEMBER_COUNT = 250;
 
@@ -303,6 +363,99 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             response.set_content(std::format(SESSION_BODY, seen->replace_token ? R"("guild-token-2")" : "null",
                                      "2027-01-17T00:00:00Z", fresh_until, "2027-01-24T00:00:00Z"),
                 "application/json");
+        });
+
+        // The upgrade is checked before it happens, as the guild does.
+        server.set_pre_routing_handler([seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (request.path != "/api/v1/events") {
+                return httplib::Server::HandlerResponse::Unhandled;
+            }
+
+            if (!authorized(request, response)) {
+                return httplib::Server::HandlerResponse::Handled;
+            }
+
+            if (seen->ws_refusals > 0) {
+                --seen->ws_refusals;
+
+                {
+                    std::scoped_lock lock { seen->mutex };
+                    seen->ws_queries.push_back("after=" + (request.has_param("after") ? request.get_param_value("after") : "-"));
+                }
+
+                response.status = 409;
+                response.set_content(std::format(ERROR_BODY, "resync_required", "Too old"), "application/json");
+                return httplib::Server::HandlerResponse::Handled;
+            }
+
+            return httplib::Server::HandlerResponse::Unhandled;
+        });
+
+        server.WebSocket("/api/v1/events", [seen](const httplib::Request& request, httplib::ws::WebSocket& socket) {
+            std::string after = request.has_param("after") ? request.get_param_value("after") : "-";
+            std::deque<std::string> frames;
+
+            {
+                std::scoped_lock lock { seen->mutex };
+                seen->ws_queries.push_back("after=" + after);
+                frames = std::move(seen->ws_frames);
+                seen->ws_frames.clear();
+            }
+
+            socket.send(std::format(R"({{"v":1,"op":"ready","cursor":"{}","resumed":{},"member_id":"m1","session_id":"gs1"}})",
+                after == "-" ? "0" : after, after == "-" ? "false" : "true"));
+
+            for (const auto& frame : frames) {
+                socket.send(frame);
+            }
+
+            if (int code = seen->ws_close_code.exchange(0); code != 0) {
+                socket.close(static_cast<httplib::ws::CloseStatus>(code), "closing");
+                ++seen->ws_ended;
+                return;
+            }
+
+            // Until the client goes away.
+            socket.set_read_timeout(100ms);
+            std::string message;
+
+            while (socket.read(message) != httplib::ws::ReadResult::Fail) {
+            }
+
+            ++seen->ws_ended;
+        });
+
+        server.Get("/api/v1/events/poll", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            std::string after = request.has_param("after") ? request.get_param_value("after") : "-";
+            std::string answer;
+
+            {
+                std::scoped_lock lock { seen->mutex };
+                seen->poll_queries.push_back(std::format("after={}&wait={}", after, request.get_param_value("wait")));
+
+                if (!seen->poll_answers.empty()) {
+                    answer = std::move(seen->poll_answers.front());
+                    seen->poll_answers.pop_front();
+                }
+            }
+
+            if (seen->resync_polls > 0) {
+                --seen->resync_polls;
+                response.status = 409;
+                response.set_content(std::format(ERROR_BODY, "resync_required", "Too old"), "application/json");
+                return;
+            }
+
+            // Without a cursor, the head is about where the latest snapshot was.
+            if (answer.empty()) {
+                answer = std::format(POLL_BODY, after == "-" ? std::to_string(seen->snapshot_calls.load()) : after, "false", "", 0, "");
+            }
+
+            response.set_content(answer, "application/json");
         });
     });
 }
@@ -996,4 +1149,282 @@ TEST_CASE("restored guilds load at startup")
 
     CHECK(loaded.origin == guild->origin());
     CHECK(loaded.state->members.size() == 250);
+}
+
+namespace {
+
+constexpr std::string_view MENTION_FRAME = R"({"v":1,"op":"event","cursor":"11","type":"message.created",)"
+                                           R"("channel_id":"20000000-0000-4000-8000-000000000002",)"
+                                           R"("resource_id":"40000000-0000-4000-8000-000000000001","revision":1,)"
+                                           R"("data":{"id":"40000000-0000-4000-8000-000000000001","content":"hey <@m1>"}})";
+
+constexpr std::string_view CHANNEL_COUNT = R"({"channel_id":"20000000-0000-4000-8000-000000000002","messages":3})";
+
+// Reads events until one of type T, allowing any of the Skip types before it, and returns it.
+template <typename T, typename... Skip>
+T expect_among(Client& client)
+{
+    return client.expect_skipping<T, Skip...>();
+}
+
+} // namespace
+
+TEST_CASE("background polls report mentions and activity, and keep their ranking across restarts")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    TemporaryDatabase database;
+    FakeClock clock { JOINED_AT };
+
+    // The first answer is cut short, so the client asks again at once from its cursor.
+    seen->poll_answers.push_back(std::format(POLL_BODY, "12", "true", MENTION_FRAME, 5, CHANNEL_COUNT));
+    seen->poll_answers.push_back(std::format(POLL_BODY, "15", "false", "", 3, ""));
+
+    {
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.expect<GuildJoined>());
+
+        // Both polls report, and the state loads alongside them, in any order.
+        std::vector<GuildActivity> reports;
+        bool loaded_state = false;
+
+        while (reports.size() < 2 || !loaded_state) {
+            Event event = client.next();
+
+            if (auto* report = std::get_if<GuildActivity>(&event)) {
+                reports.push_back(std::move(*report));
+            } else {
+                REQUIRE(std::holds_alternative<GuildStateChanged>(event));
+                loaded_state = true;
+            }
+        }
+
+        const GuildActivity& activity = reports[0];
+        CHECK(activity.origin == guild->origin());
+        CHECK(activity.events == 5);
+        REQUIRE(activity.channels.size() == 1);
+        CHECK(activity.channels[0].messages == 3);
+        REQUIRE(activity.notices.size() == 1);
+        CHECK(activity.notices[0].type == "message.created");
+        CHECK(activity.notices[0].cursor == "11");
+        CHECK(activity.notices[0].resource_id == "40000000-0000-4000-8000-000000000001");
+        CHECK(activity.notices[0].data.find("hey <@m1>") != std::string::npos);
+
+        CHECK(reports[1].events == 3);
+        CHECK(reports[1].notices.empty());
+
+        // A warm guild is long-polled; the second poll continued from the first answer's cursor.
+        auto polls = seen->await_polls(2);
+        REQUIRE(polls.size() >= 2);
+        CHECK(polls[0].ends_with("&wait=25"));
+        CHECK(polls[1] == "after=12&wait=25");
+
+        clock.set("2026-11-20T00:00:00Z");
+        client.submit(ViewGuild { .request = { }, .origin = guild->origin() });
+    }
+
+    auto store = storage::Store::open(database.path());
+    REQUIRE(store);
+    auto loaded = store->load();
+    REQUIRE(loaded);
+    REQUIRE(loaded->guilds.size() == 1);
+
+    const detail::PollStats& stats = loaded->guilds[0].poll;
+    CHECK(stats.poll_cursor == "15");
+    CHECK(stats.state_cursor == "1");
+    CHECK(stats.last_concerning == at(JOINED_AT));
+    CHECK(stats.last_viewed == at("2026-11-20T00:00:00Z"));
+    CHECK(stats.activity.value == doctest::Approx(8));
+    CHECK(stats.relevance.value == doctest::Approx(1));
+    CHECK(stats.tier == detail::PollTier::WARM);
+
+    // After a restart, polling resumes from the stored cursor.
+    {
+        Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+        auto polls = seen->await_polls(3);
+        REQUIRE(polls.size() >= 3);
+        CHECK(polls[2].starts_with("after=15&"));
+    }
+}
+
+TEST_CASE("a guild that dropped the poll cursor's events is polled from its head and loaded again")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    TemporaryDatabase database;
+
+    seen->poll_answers.push_back(std::format(POLL_BODY, "12", "false", "", 1, ""));
+
+    {
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.expect<GuildJoined>());
+        static_cast<void>(expect_among<GuildActivity, GuildStateChanged>(client));
+    }
+
+    int snapshots = seen->snapshot_calls;
+    std::size_t before = seen->polls().size();
+    seen->resync_polls = 1;
+
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    auto polls = seen->await_polls(before + 2);
+    REQUIRE(polls.size() >= before + 2);
+
+    // Refused from the stored cursor, then asked again from the head.
+    CHECK(polls[before].starts_with("after=12&"));
+    CHECK(polls[before + 1].starts_with("after=-&"));
+
+    // Loaded at startup, and once more after the resync.
+    auto deadline = std::chrono::steady_clock::now() + 5s;
+
+    while (seen->snapshot_calls < snapshots + 2 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(10ms);
+    }
+
+    CHECK(seen->snapshot_calls >= snapshots + 2);
+}
+
+TEST_CASE("a poll answered with invalid_session ends the guild session")
+{
+    Joined joined;
+    joined.seen->revoke_sessions = true;
+
+    // A warm guild is polled again within seconds.
+    joined.clock.set("2026-11-18T00:01:00Z");
+
+    CHECK(joined.client.expect<GuildSessionLost>().reason.code == "invalid_session");
+}
+
+namespace {
+
+std::string event_frame(int cursor, std::string_view type, std::string_view resource, std::string_view data)
+{
+    return std::format(R"({{"v":1,"op":"event","cursor":"{}","type":"{}","channel_id":null,"resource_id":"{}","revision":null,"data":{}}})",
+        cursor, type, resource, data);
+}
+
+constexpr std::string_view MESSAGE_DATA = R"({"id":"40000000-0000-4000-8000-000000000002","content":"hi <@m1>","mentions":["m1"]})";
+
+} // namespace
+
+TEST_CASE("viewing a guild opens its socket after the state's cursor and applies its events")
+{
+    Joined joined;
+
+    // A member joins, a message mentions us (sent twice: delivery is at least once), a member leaves.
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->ws_frames = {
+            event_frame(2, "member.joined", fake_member_id(300), fake_member(300)),
+            std::format(R"({{"v":1,"op":"event","cursor":"3","type":"message.created","channel_id":"20000000-0000-4000-8000-000000000002",)"
+                        R"("resource_id":"40000000-0000-4000-8000-000000000002","revision":1,"data":{}}})",
+                MESSAGE_DATA),
+            event_frame(3, "member.removed", fake_member_id(5), "null"),
+            event_frame(4, "member.removed", fake_member_id(5), "null"),
+        };
+    }
+
+    joined.client.submit(ViewGuild { .request = { }, .origin = joined.guild->origin() });
+
+    auto grown = joined.client.expect_skipping<GuildStateChanged, GuildActivity>().state;
+    CHECK(grown->members.size() == 251);
+    CHECK(grown->members.back().id == fake_member_id(300));
+    CHECK(grown->cursor == "2");
+
+    auto message = joined.client.expect_skipping<GuildLiveEvent, GuildActivity>();
+    CHECK(message.origin == joined.guild->origin());
+    CHECK(message.event.type == "message.created");
+    CHECK(message.event.cursor == "3");
+    CHECK(message.event.data.find("hi <@m1>") != std::string::npos);
+
+    // The repeated cursor 3 was skipped; cursor 4 removed member 5.
+    auto shrunk = joined.client.expect_skipping<GuildStateChanged, GuildActivity>().state;
+    CHECK(shrunk->members.size() == 250);
+    CHECK(shrunk->cursor == "4");
+    CHECK(std::ranges::find(shrunk->members, fake_member_id(5), &Member::id) == shrunk->members.end());
+
+    // The first state is untouched.
+    CHECK(joined.state->members.size() == 250);
+    CHECK(joined.seen->sockets() == std::vector<std::string> { "after=1" });
+}
+
+TEST_CASE("a refused resume loads the state again and connects after its cursor")
+{
+    Joined joined;
+    joined.seen->ws_refusals = 1;
+
+    joined.client.submit(ViewGuild { .request = { }, .origin = joined.guild->origin() });
+
+    auto reloaded = joined.client.expect_skipping<GuildStateChanged, GuildActivity>().state;
+    CHECK(reloaded->cursor == "2");
+
+    REQUIRE(Seen::await([&] { return joined.seen->sockets().size() >= 2; }));
+    CHECK(joined.seen->sockets() == std::vector<std::string> { "after=1", "after=2" });
+}
+
+TEST_CASE("a dropped socket reconnects and resumes from the last event applied")
+{
+    Joined joined;
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->ws_frames = { event_frame(2, "member.updated", fake_member_id(3), fake_member(3)) };
+    }
+
+    // Going away is not a reason to stop: reconnect after a short backoff.
+    joined.seen->ws_close_code = 1001;
+    joined.client.submit(ViewGuild { .request = { }, .origin = joined.guild->origin() });
+
+    CHECK(joined.client.expect_skipping<GuildStateChanged, GuildActivity>().state->cursor == "2");
+    REQUIRE(Seen::await([&] { return joined.seen->ws_ended >= 1; }));
+
+    // The close may be handled after any given clock change, so move the clock on a second at a time
+    // until the reconnect happens (well within the ten minutes the guild stays active).
+    int seconds = 0;
+
+    REQUIRE(Seen::await([&] {
+        joined.clock.set(std::format("2026-11-18T00:{:02}:{:02}Z", seconds / 60, seconds % 60));
+        ++seconds;
+        return joined.seen->sockets().size() >= 2;
+    }));
+
+    CHECK(joined.seen->sockets()[1] == "after=2");
+}
+
+TEST_CASE("a socket closed for removal ends the guild session")
+{
+    Joined joined;
+    joined.seen->ws_close_code = 4003;
+
+    joined.client.submit(ViewGuild { .request = { }, .origin = joined.guild->origin() });
+
+    CHECK(joined.client.expect_skipping<GuildSessionLost, GuildActivity>().reason.code == "membership_ended");
+}
+
+TEST_CASE("a guild out of view for ten minutes closes its socket and goes back to polling")
+{
+    Joined joined;
+
+    joined.client.submit(ViewGuild { .request = { }, .origin = joined.guild->origin() });
+    REQUIRE(Seen::await([&] { return joined.seen->sockets().size() == 1; }));
+    std::size_t polls = joined.seen->polls().size();
+
+    // Still viewed recently: nothing changes.
+    joined.clock.set("2026-11-18T00:09:00Z");
+    std::this_thread::sleep_for(200ms);
+    CHECK(joined.seen->ws_ended == 0);
+    CHECK(joined.seen->polls().size() == polls);
+
+    joined.clock.set("2026-11-18T00:10:01Z");
+    REQUIRE(Seen::await([&] { return joined.seen->ws_ended == 1; }));
+
+    // Polling resumes from the last event applied, after a warm pause.
+    joined.clock.set("2026-11-18T00:10:30Z");
+    REQUIRE(Seen::await([&] { return joined.seen->polls().size() > polls; }));
+    CHECK(joined.seen->polls().back().starts_with("after=1&"));
 }

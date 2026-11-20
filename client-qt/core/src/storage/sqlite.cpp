@@ -106,6 +106,12 @@ DbResult<void> Statement::bind(int index, std::int64_t value)
     return checked(sqlite3_db_handle(handle), sqlite3_bind_int64(handle, index, value));
 }
 
+DbResult<void> Statement::bind(int index, double value)
+{
+    sqlite3_stmt* handle = handle_.get();
+    return checked(sqlite3_db_handle(handle), sqlite3_bind_double(handle, index, value));
+}
+
 DbResult<void> Statement::bind(int index, bool value)
 {
     return bind(index, std::int64_t { value ? 1 : 0 });
@@ -136,6 +142,11 @@ DbResult<bool> Statement::step()
 std::int64_t Statement::column_int(int index) const
 {
     return sqlite3_column_int64(handle_.get(), index);
+}
+
+double Statement::column_double(int index) const
+{
+    return sqlite3_column_double(handle_.get(), index);
 }
 
 std::string Statement::column_text(int index) const

@@ -126,12 +126,6 @@ namespace {
         return { };
     }
 
-    // curl takes long milliseconds; the duration's own count type differs between platforms.
-    long curl_milliseconds(std::chrono::milliseconds value)
-    {
-        return std::chrono::duration_cast<std::chrono::duration<long, std::milli>>(value).count();
-    }
-
     std::string_view method_name(HttpMethod method)
     {
         switch (method) {
@@ -152,38 +146,6 @@ namespace {
         return "GET";
     }
 
-    HttpErrorKind kind_for(CURLcode code, bool too_large)
-    {
-        switch (code) {
-        case CURLE_COULDNT_RESOLVE_HOST:
-        case CURLE_COULDNT_RESOLVE_PROXY:
-            return HttpErrorKind::RESOLVE;
-        case CURLE_COULDNT_CONNECT:
-            return HttpErrorKind::CONNECT;
-        case CURLE_OPERATION_TIMEDOUT:
-            return HttpErrorKind::TIMEOUT;
-        case CURLE_SSL_CONNECT_ERROR:
-        case CURLE_PEER_FAILED_VERIFICATION:
-        case CURLE_SSL_CERTPROBLEM:
-        case CURLE_SSL_CIPHER:
-        case CURLE_SSL_CACERT_BADFILE:
-        case CURLE_SSL_ISSUER_ERROR:
-        case CURLE_SSL_PINNEDPUBKEYNOTMATCH:
-        case CURLE_SSL_INVALIDCERTSTATUS:
-        case CURLE_SSL_CRL_BADFILE:
-            return HttpErrorKind::TLS;
-        case CURLE_FILESIZE_EXCEEDED:
-            return HttpErrorKind::TOO_LARGE;
-        case CURLE_WRITE_ERROR:
-            return too_large ? HttpErrorKind::TOO_LARGE : HttpErrorKind::NETWORK;
-        case CURLE_URL_MALFORMAT:
-        case CURLE_UNSUPPORTED_PROTOCOL:
-            return HttpErrorKind::INVALID_REQUEST;
-        default:
-            return HttpErrorKind::NETWORK;
-        }
-    }
-
     // Called by curl on the network thread; exceptions must not cross back into C.
     std::size_t write_body(char* data, std::size_t size, std::size_t count, void* user) noexcept
     {
@@ -202,20 +164,6 @@ namespace {
         }
 
         return bytes;
-    }
-
-    std::vector<HttpHeader> response_headers(CURL* easy)
-    {
-        std::vector<HttpHeader> headers;
-        curl_header* previous = nullptr;
-
-        // Request -1: only the final response's headers, not those of interim (1xx) responses.
-        while (curl_header* header = curl_easy_nextheader(easy, CURLH_HEADER, -1, previous)) {
-            headers.push_back({ header->name, header->value });
-            previous = header;
-        }
-
-        return headers;
     }
 
     // The network actor's behavior: owns the curl multi handle and every transfer.
@@ -334,8 +282,8 @@ namespace {
             set(CURLOPT_NOSIGNAL, 1L);
             set(CURLOPT_TCP_KEEPALIVE, 1L);
             set(CURLOPT_USERAGENT, user_agent_.c_str());
-            set(CURLOPT_TIMEOUT_MS, curl_milliseconds(request.timeout));
-            set(CURLOPT_CONNECTTIMEOUT_MS, curl_milliseconds(connect_timeout));
+            set(CURLOPT_TIMEOUT_MS, curl::milliseconds(request.timeout));
+            set(CURLOPT_CONNECTTIMEOUT_MS, curl::milliseconds(connect_timeout));
             set(CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(request.max_response_bytes));
             set(CURLOPT_ERRORBUFFER, transfer.error.data());
             set(CURLOPT_WRITEFUNCTION, &write_body);
@@ -403,14 +351,14 @@ namespace {
         {
             if (code != CURLE_OK) {
                 std::string detail = transfer.error[0] != '\0' ? transfer.error.data() : curl_easy_strerror(code);
-                return failure(kind_for(code, transfer.too_large), std::move(detail));
+                return failure(curl::error_kind(code, transfer.too_large), std::move(detail));
             }
 
             long status = 0;
             curl_easy_getinfo(transfer.easy.get(), CURLINFO_RESPONSE_CODE, &status);
 
             transfer.response.status = static_cast<int>(status);
-            transfer.response.headers = response_headers(transfer.easy.get());
+            transfer.response.headers = curl::response_headers(transfer.easy.get());
             return std::move(transfer.response);
         }
 

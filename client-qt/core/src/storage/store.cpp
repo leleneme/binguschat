@@ -26,6 +26,21 @@ namespace {
         return WallTime { std::chrono::milliseconds { milliseconds } };
     }
 
+    std::optional<std::int64_t> to_db(const std::optional<WallTime>& time)
+    {
+        return time ? std::optional { to_db(*time) } : std::nullopt;
+    }
+
+    std::optional<std::string> optional_text(const Statement& statement, int index)
+    {
+        return statement.column_is_null(index) ? std::nullopt : std::optional { statement.column_text(index) };
+    }
+
+    std::optional<WallTime> optional_time(const Statement& statement, int index)
+    {
+        return statement.column_is_null(index) ? std::nullopt : std::optional { from_db(statement.column_int(index)) };
+    }
+
     template <typename T>
     std::unexpected<DbError> failed(DbResult<T>& result)
     {
@@ -113,7 +128,8 @@ DbResult<StoredState> Store::load()
 
     auto guilds = database_.prepare(R"sql(
         SELECT origin, guild_id, member_id, session_id, token, idle_expires_at, identity_revalidate_at,
-               identity_hard_expires_at, revalidation_due
+               identity_hard_expires_at, revalidation_due, state_cursor, poll_cursor, activity, activity_at,
+               relevance, relevance_at, last_viewed_at, last_concerning_at, poll_tier
         FROM guilds ORDER BY origin)sql");
 
     if (!guilds) {
@@ -142,6 +158,15 @@ DbResult<StoredState> Store::load()
                 .identity_revalidate_at = from_db(guilds->column_int(6)),
                 .identity_hard_expires_at = from_db(guilds->column_int(7)),
                 .revalidation_due = guilds->column_bool(8),
+            },
+            .poll = detail::PollStats {
+                .state_cursor = optional_text(*guilds, 9),
+                .poll_cursor = optional_text(*guilds, 10),
+                .activity = { .value = guilds->column_double(11), .updated_at = from_db(guilds->column_int(12)) },
+                .relevance = { .value = guilds->column_double(13), .updated_at = from_db(guilds->column_int(14)) },
+                .last_viewed = optional_time(*guilds, 15),
+                .last_concerning = optional_time(*guilds, 16),
+                .tier = detail::poll_tier_from(guilds->column_text(17)).value_or(detail::PollTier::WARM),
             },
         });
     }
@@ -184,14 +209,52 @@ DbResult<void> Store::save_id_session(const IdSessionRecord& session)
 DbResult<void> Store::save_guild(const GuildRecord& record)
 {
     const Guild& guild = record.guild;
+    const detail::PollStats& poll = record.poll;
+    auto transaction = Transaction::begin(database_);
 
-    return database_.run(R"sql(
-        INSERT OR REPLACE INTO guilds
+    if (!transaction) {
+        return failed(transaction);
+    }
+
+    // A different guild under the same origin is a new guild: its predecessor's statistics do not apply.
+    auto replaced = database_.run("DELETE FROM guilds WHERE origin = ? AND guild_id <> ?", guild.origin, guild.id);
+
+    if (!replaced) {
+        return replaced;
+    }
+
+    auto saved = database_.run(R"sql(
+        INSERT INTO guilds
             (origin, guild_id, member_id, session_id, token, idle_expires_at, identity_revalidate_at,
-             identity_hard_expires_at, revalidation_due)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?))sql",
+             identity_hard_expires_at, revalidation_due, state_cursor, poll_cursor, activity, activity_at,
+             relevance, relevance_at, last_viewed_at, last_concerning_at, poll_tier)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (origin) DO UPDATE SET
+            member_id = excluded.member_id, session_id = excluded.session_id, token = excluded.token,
+            idle_expires_at = excluded.idle_expires_at, identity_revalidate_at = excluded.identity_revalidate_at,
+            identity_hard_expires_at = excluded.identity_hard_expires_at, revalidation_due = excluded.revalidation_due)sql",
         guild.origin, guild.id, guild.member_id, record.session_id, record.token, to_db(guild.idle_expires_at),
-        to_db(guild.identity_revalidate_at), to_db(guild.identity_hard_expires_at), guild.revalidation_due);
+        to_db(guild.identity_revalidate_at), to_db(guild.identity_hard_expires_at), guild.revalidation_due,
+        poll.state_cursor, poll.poll_cursor, poll.activity.value, to_db(poll.activity.updated_at), poll.relevance.value,
+        to_db(poll.relevance.updated_at), to_db(poll.last_viewed), to_db(poll.last_concerning),
+        std::string_view { to_string(poll.tier) });
+
+    if (!saved) {
+        return saved;
+    }
+
+    return transaction->commit();
+}
+
+DbResult<void> Store::save_poll_stats(std::string_view origin, const detail::PollStats& stats)
+{
+    return database_.run(R"sql(
+        UPDATE guilds SET state_cursor = ?, poll_cursor = ?, activity = ?, activity_at = ?, relevance = ?,
+            relevance_at = ?, last_viewed_at = ?, last_concerning_at = ?, poll_tier = ?
+        WHERE origin = ?)sql",
+        stats.state_cursor, stats.poll_cursor, stats.activity.value, to_db(stats.activity.updated_at), stats.relevance.value,
+        to_db(stats.relevance.updated_at), to_db(stats.last_viewed), to_db(stats.last_concerning),
+        std::string_view { to_string(stats.tier) }, origin);
 }
 
 DbResult<void> Store::clear_id_session()

@@ -48,6 +48,21 @@ namespace {
                 revalidation_due INTEGER NOT NULL
             ) STRICT;
         )sql" },
+
+        // Background polling (client spec §6): cursors, ranking statistics and tier per guild.
+        // Decayed counts are stored with the time they were last updated.
+        std::string_view { R"sql(
+            ALTER TABLE guilds ADD COLUMN state_cursor TEXT;
+            ALTER TABLE guilds ADD COLUMN poll_cursor TEXT;
+            ALTER TABLE guilds ADD COLUMN activity REAL NOT NULL DEFAULT 0;
+            ALTER TABLE guilds ADD COLUMN activity_at INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE guilds ADD COLUMN relevance REAL NOT NULL DEFAULT 0;
+            ALTER TABLE guilds ADD COLUMN relevance_at INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE guilds ADD COLUMN last_viewed_at INTEGER;
+            ALTER TABLE guilds ADD COLUMN last_concerning_at INTEGER;
+            ALTER TABLE guilds ADD COLUMN poll_tier TEXT NOT NULL DEFAULT 'warm'
+                CHECK (poll_tier IN ('warm', 'normal', 'quiet', 'cold'));
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

@@ -50,4 +50,55 @@ std::optional<std::string> url_part(CURLU* url, CURLUPart part)
     return copy;
 }
 
+HttpErrorKind error_kind(CURLcode code, bool too_large)
+{
+    switch (code) {
+    case CURLE_COULDNT_RESOLVE_HOST:
+    case CURLE_COULDNT_RESOLVE_PROXY:
+        return HttpErrorKind::RESOLVE;
+    case CURLE_COULDNT_CONNECT:
+        return HttpErrorKind::CONNECT;
+    case CURLE_OPERATION_TIMEDOUT:
+        return HttpErrorKind::TIMEOUT;
+    case CURLE_SSL_CONNECT_ERROR:
+    case CURLE_PEER_FAILED_VERIFICATION:
+    case CURLE_SSL_CERTPROBLEM:
+    case CURLE_SSL_CIPHER:
+    case CURLE_SSL_CACERT_BADFILE:
+    case CURLE_SSL_ISSUER_ERROR:
+    case CURLE_SSL_PINNEDPUBKEYNOTMATCH:
+    case CURLE_SSL_INVALIDCERTSTATUS:
+    case CURLE_SSL_CRL_BADFILE:
+        return HttpErrorKind::TLS;
+    case CURLE_FILESIZE_EXCEEDED:
+        return HttpErrorKind::TOO_LARGE;
+    case CURLE_WRITE_ERROR:
+        return too_large ? HttpErrorKind::TOO_LARGE : HttpErrorKind::NETWORK;
+    case CURLE_URL_MALFORMAT:
+    case CURLE_UNSUPPORTED_PROTOCOL:
+        return HttpErrorKind::INVALID_REQUEST;
+    default:
+        return HttpErrorKind::NETWORK;
+    }
+}
+
+std::vector<HttpHeader> response_headers(CURL* easy)
+{
+    std::vector<HttpHeader> headers;
+    curl_header* previous = nullptr;
+
+    // Request -1: only the final response's headers, not those of interim (1xx) responses.
+    while (curl_header* header = curl_easy_nextheader(easy, CURLH_HEADER, -1, previous)) {
+        headers.push_back({ header->name, header->value });
+        previous = header;
+    }
+
+    return headers;
+}
+
+long milliseconds(std::chrono::milliseconds value)
+{
+    return std::chrono::duration_cast<std::chrono::duration<long, std::milli>>(value).count();
+}
+
 } // namespace binguschat::core::net::curl

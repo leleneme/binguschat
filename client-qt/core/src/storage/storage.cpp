@@ -24,6 +24,7 @@ void Storage::handle(StorageMessage&& message)
     auto saved = std::visit(Overloaded {
                                 [this](SaveIdSession& save) { return store_.save_id_session(save.session); },
                                 [this](SaveGuild& save) { return store_.save_guild(save.guild); },
+                                [this](SavePollStats& save) { return store_.save_poll_stats(save.origin, save.stats); },
                                 [this](ClearIdSession&) { return store_.clear_id_session(); },
                                 [this](RemoveGuild& remove) { return store_.remove_guild(remove.origin); },
                                 [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },

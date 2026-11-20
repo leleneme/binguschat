@@ -20,6 +20,9 @@ namespace {
     constexpr std::size_t MAX_DISCOVERY_BYTES = 64 * 1024;
     constexpr std::chrono::milliseconds DISCOVERY_TIMEOUT = 10s;
 
+    // A held poll answers by the end of its wait; this covers the exchange around it.
+    constexpr std::chrono::milliseconds POLL_TIMEOUT_MARGIN = 20s;
+
 } // namespace
 
 namespace id_api {
@@ -90,6 +93,20 @@ namespace guild_api {
     HttpRequest revalidate_session(const std::string& origin, const ProofBody& body)
     {
         return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/revalidate", body);
+    }
+
+    HttpRequest poll(const std::string& origin, const std::optional<std::string>& after, std::chrono::seconds wait)
+    {
+        // Cursors are checked to be decimal digits before they are stored, so they need no escaping.
+        std::string url = std::format("{}/api/v1/events/poll?wait={}", origin, wait.count());
+
+        if (after) {
+            url += "&after=" + *after;
+        }
+
+        HttpRequest request = api_request(HttpMethod::GET, std::move(url));
+        request.timeout = wait + POLL_TIMEOUT_MARGIN;
+        return request;
     }
 
 } // namespace guild_api

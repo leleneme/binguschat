@@ -1,0 +1,453 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Active guilds (client spec §6, guild connections): a live event socket per guild the user is
+// viewing, and its events applied to the published state.
+
+#include "coordinator.hpp"
+
+#include "net/json.hpp"
+
+#include <algorithm>
+#include <format>
+#include <ranges>
+
+namespace binguschat::core::detail {
+
+namespace {
+
+    using namespace std::chrono_literals;
+    using std::chrono::milliseconds;
+
+    // A guild stays active this long after the last ViewGuild.
+    constexpr milliseconds ACTIVE_TIMEOUT = std::chrono::minutes { 10 };
+
+    // At most this many guilds have sockets at once.
+    constexpr std::size_t MAX_ACTIVE = 3;
+
+    // Reconnects back off from one second to one minute.
+    constexpr milliseconds RECONNECT_MIN = 1s;
+    constexpr milliseconds RECONNECT_MAX = 1min;
+
+    // The applied cursor is saved at most this often while events stream in, and when the socket ends.
+    constexpr milliseconds SAVE_INTERVAL = 30s;
+
+    // How long the socket's thread may wait to hand a report to a full coordinator inbox.
+    constexpr milliseconds REPORT_SEND_WAIT = 1s;
+
+    // Close codes the guild sends (guild spec §6, events).
+    constexpr int CLOSE_INVALID_SESSION = 4001;
+    constexpr int CLOSE_REMOVED = 4003;
+    constexpr int CLOSE_REPLACED = 4004;
+    constexpr int CLOSE_REVALIDATION_REQUIRED = 4009;
+
+    bool is_cursor(std::string_view text)
+    {
+        return !text.empty() && text.size() <= 19 && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; });
+    }
+
+    // Whether cursor `a` comes after `b`. Both are decimal digits without leading zeros.
+    bool cursor_after(std::string_view a, std::string_view b)
+    {
+        return a.size() != b.size() ? a.size() > b.size() : a > b;
+    }
+
+    bool mentions(const std::string& data, const std::string& member_id)
+    {
+        auto message = net::parse_json<net::guild_api::MessageMentions>(data);
+        return message && std::ranges::contains(message->mentions, member_id);
+    }
+
+    // Events whose meaning for this client cannot be applied in place: the guild's state loads again.
+    bool reloads_state(std::string_view type)
+    {
+        return type == "guild.updated" || type.starts_with("channel.") || type.starts_with("role.");
+    }
+
+} // namespace
+
+void Coordinator::activate(const std::string& origin)
+{
+    if (live_.contains(origin) || !guilds_.contains(origin)) {
+        return;
+    }
+
+    // Room for one more: the least recently viewed active guild goes back to polling.
+    while (live_.size() >= MAX_ACTIVE) {
+        auto oldest = std::ranges::min_element(live_, { }, [this](const auto& entry) {
+            return guilds_.at(entry.first).poll.last_viewed.value_or(WallTime { });
+        });
+
+        deactivate(oldest->first);
+    }
+
+    live_.emplace(origin, Live { });
+    connect_live(origin);
+}
+
+void Coordinator::deactivate(const std::string& origin)
+{
+    auto found = live_.find(origin);
+
+    if (found == live_.end()) {
+        return;
+    }
+
+    // Closes the socket normally.
+    live_.erase(found);
+    buffered_.erase(origin);
+
+    // Background polling continues from the last event applied.
+    if (auto guild = guilds_.find(origin); guild != guilds_.end()) {
+        PollStats& stats = guild->second.poll;
+
+        if (stats.state_cursor) {
+            stats.poll_cursor = stats.state_cursor;
+        }
+
+        save_poll_stats(origin);
+        schedule_poll(origin, false);
+    }
+}
+
+void Coordinator::run_live()
+{
+    WallTime now = wall_now();
+    std::vector<std::string> expired;
+    std::vector<std::string> reconnect;
+
+    for (const auto& [origin, live] : live_) {
+        const PollStats& stats = guilds_.at(origin).poll;
+
+        if (now >= stats.last_viewed.value_or(WallTime { }) + ACTIVE_TIMEOUT) {
+            expired.push_back(origin);
+        } else if (!live.socket && !live.awaiting_state && now >= live.reconnect_at) {
+            reconnect.push_back(origin);
+        }
+    }
+
+    for (const auto& origin : expired) {
+        deactivate(origin);
+    }
+
+    for (const auto& origin : reconnect) {
+        connect_live(origin);
+    }
+}
+
+std::optional<WallTime> Coordinator::next_live_deadline() const
+{
+    std::optional<WallTime> earliest;
+
+    for (const auto& [origin, live] : live_) {
+        WallTime expires = guilds_.at(origin).poll.last_viewed.value_or(WallTime { }) + ACTIVE_TIMEOUT;
+        WallTime next = !live.socket && !live.awaiting_state ? std::min(expires, live.reconnect_at) : expires;
+
+        if (!earliest || next < *earliest) {
+            earliest = next;
+        }
+    }
+
+    return earliest;
+}
+
+void Coordinator::connect_live(const std::string& origin)
+{
+    auto found = live_.find(origin);
+
+    if (found == live_.end()) {
+        return;
+    }
+
+    const PollStats& stats = guilds_.at(origin).poll;
+    bool has_state = states_.contains(origin) && stats.state_cursor && is_cursor(*stats.state_cursor);
+
+    // Background polling saw events whose content was never fetched: the state must load again,
+    // and the socket starts after the new state's cursor.
+    bool polled_past = has_state && stats.poll_cursor && is_cursor(*stats.poll_cursor)
+        && cursor_after(*stats.poll_cursor, *stats.state_cursor);
+
+    // A load already running is as fresh as a new one would be.
+    if (loading_.contains(origin)) {
+        found->second.awaiting_state = true;
+        return;
+    }
+
+    if (!has_state || polled_past) {
+        found->second.awaiting_state = true;
+        load_guild(origin);
+        return;
+    }
+
+    open_socket(origin);
+}
+
+void Coordinator::open_socket(const std::string& origin)
+{
+    Live& live = live_.at(origin);
+    const storage::GuildRecord& record = guilds_.at(origin);
+    auto url = net::event_socket_url(origin, record.poll.state_cursor);
+
+    live.awaiting_state = false;
+    live.ready = false;
+    live.generation = next_generation_++;
+
+    if (!url) {
+        reconnect_later(origin, std::nullopt);
+        return;
+    }
+
+    auto self = *self_;
+    std::uint64_t generation = live.generation;
+
+    net::SocketSink sink = [self, origin, generation](net::SocketEvent& event) {
+        SocketReport report { origin, generation, std::move(event) };
+
+        if (self.send_until(std::move(report), Clock::now() + REPORT_SEND_WAIT)) {
+            return true;
+        }
+
+        // Not taken: the socket keeps the event and decides what to do with it.
+        event = std::move(report.event);
+        return false;
+    };
+
+    live.socket = std::make_unique<net::GuildSocket>(std::format("socket {}", origin),
+        net::GuildSocketConfig { .url = std::move(*url), .token = record.token }, std::move(sink));
+}
+
+void Coordinator::handle_socket(SocketReport&& report)
+{
+    auto found = live_.find(report.origin);
+
+    // From a socket that was since closed or replaced.
+    if (found == live_.end() || found->second.generation != report.generation || !found->second.socket) {
+        return;
+    }
+
+    if (auto* frame = std::get_if<net::SocketFrame>(&report.event)) {
+        socket_frame(report.origin, std::move(frame->text));
+    } else {
+        socket_closed(report.origin, std::get<net::SocketClosed>(std::move(report.event)));
+    }
+}
+
+void Coordinator::socket_frame(const std::string& origin, std::string&& text)
+{
+    Live& live = live_.at(origin);
+    auto head = net::parse_json<net::guild_api::FrameHead>(text);
+
+    if (head && head->v == 1 && head->op == "ready") {
+        if (net::parse_json<net::guild_api::ReadyFrame>(text)) {
+            live.ready = true;
+            live.failures = 0;
+            return;
+        }
+    } else if (head && head->v == 1 && head->op == "event") {
+        auto frame = net::parse_json<net::guild_api::EventFrame>(text);
+
+        if (frame && is_cursor(frame->cursor)) {
+            apply_event(origin, std::move(*frame));
+            return;
+        }
+    } else if (head && head->v == 1) {
+        // An operation this client does not know yet.
+        return;
+    }
+
+    // Broken frames end the connection; resuming from the last applied event loses nothing.
+    live.socket.reset();
+    reconnect_later(origin, std::nullopt);
+}
+
+void Coordinator::socket_closed(const std::string& origin, net::SocketClosed&& closed)
+{
+    Live& live = live_.at(origin);
+    live.socket.reset();
+    live.ready = false;
+    save_poll_stats(origin);
+
+    if (closed.code == CLOSE_INVALID_SESSION) {
+        lose_guild(origin, Failure { .kind = FailureKind::SERVER, .code = "invalid_session", .message = "the guild ended the session" });
+        return;
+    }
+
+    if (closed.code == CLOSE_REMOVED) {
+        lose_guild(origin, Failure { .kind = FailureKind::SERVER, .code = "membership_ended", .message = "removed from the guild" });
+        return;
+    }
+
+    // Another connection with this session took over; it is not ours to fight. Poll instead.
+    if (closed.code == CLOSE_REPLACED) {
+        deactivate(origin);
+        return;
+    }
+
+    if (closed.code == CLOSE_REVALIDATION_REQUIRED) {
+        revalidate_soon(origin);
+        reconnect_later(origin, std::nullopt);
+        return;
+    }
+
+    if (closed.refused) {
+        net::HttpResult result { std::move(*closed.refused) };
+
+        // The same session signals as any guild answer: lost sessions, revalidation.
+        observe_guild_response(origin, result);
+
+        if (!live_.contains(origin)) {
+            return;
+        }
+
+        net::ApiProblem problem = net::problem_from(*result);
+        int status = result->status;
+
+        // The guild cannot resume from our cursor: load the state again and start after it. libcurl
+        // may drop a refused upgrade's body, so the status alone decides (409 and 400 mean only this).
+        if (status == 409 || status == 400) {
+            guilds_.at(origin).poll.state_cursor.reset();
+            live_.at(origin).awaiting_state = true;
+            load_guild(origin);
+            return;
+        }
+
+        // Without the body, a refusal of the session does not say why. An ordinary guild request
+        // does, and the guild-call path then acts on it (lost session, revalidation).
+        if ((status == 401 || status == 403) && problem.error.code == "unexpected_response" && !polls_[origin].in_flight) {
+            start_poll(origin);
+        }
+
+        if (!live_.contains(origin)) {
+            return;
+        }
+
+        reconnect_later(origin, problem.retry_after);
+        return;
+    }
+
+    reconnect_later(origin, std::nullopt);
+}
+
+void Coordinator::reconnect_later(const std::string& origin, std::optional<std::chrono::seconds> retry_after)
+{
+    Live& live = live_.at(origin);
+
+    // 1, 2, 4 ... seconds up to a minute, each shortened by up to a fifth, never sooner than asked.
+    int doublings = std::clamp(live.failures, 0, 6);
+    milliseconds delay = std::min<milliseconds>(RECONNECT_MIN * (1 << doublings), RECONNECT_MAX);
+    milliseconds wait = delay - jitter(delay / 5);
+
+    if (retry_after) {
+        wait = std::max<milliseconds>(wait, *retry_after);
+    }
+
+    ++live.failures;
+    live.reconnect_at = wall_now() + wait;
+}
+
+void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFrame&& frame)
+{
+    // The state is being replaced; apply what arrives on top of the new one.
+    if (loading_.contains(origin)) {
+        buffered_[origin].push_back(std::move(frame));
+        return;
+    }
+
+    storage::GuildRecord& record = guilds_.at(origin);
+    PollStats& stats = record.poll;
+
+    // Delivery is at least once, and a new state may already include the event.
+    if (stats.state_cursor && is_cursor(*stats.state_cursor) && !cursor_after(frame.cursor, *stats.state_cursor)) {
+        return;
+    }
+
+    WallTime now = wall_now();
+    const std::string& self = record.guild.member_id;
+    bool concerning = ((frame.type == "message.created" || frame.type == "message.updated") && mentions(frame.data.str, self))
+        || ((frame.type == "member.updated" || frame.type == "member.removed") && frame.resource_id == self);
+
+    observe(stats.activity, 1, now, ACTIVITY_HALF_LIFE);
+
+    if (concerning) {
+        observe(stats.relevance, 1, now, RELEVANCE_HALF_LIFE);
+        stats.last_concerning = now;
+    }
+
+    stats.state_cursor = frame.cursor;
+
+    if (Live& live = live_.at(origin); now - live.saved_at >= SAVE_INTERVAL) {
+        live.saved_at = now;
+        save_poll_stats(origin);
+    }
+
+    if (reloads_state(frame.type)) {
+        load_guild(origin);
+        return;
+    }
+
+    if (frame.type.starts_with("member.")) {
+        apply_member_event(origin, frame);
+        return;
+    }
+
+    if (frame.type.starts_with("message.")) {
+        outbox_->push(GuildLiveEvent { origin,
+            GuildNotice {
+                .cursor = std::move(frame.cursor),
+                .type = std::move(frame.type),
+                .channel_id = std::move(frame.channel_id),
+                .resource_id = std::move(frame.resource_id),
+                .revision = frame.revision,
+                .data = std::move(frame.data.str),
+            } });
+    }
+}
+
+void Coordinator::apply_buffered(const std::string& origin)
+{
+    auto found = buffered_.find(origin);
+
+    if (found == buffered_.end()) {
+        return;
+    }
+
+    auto frames = std::move(found->second);
+    buffered_.erase(found);
+
+    for (auto& frame : frames) {
+        // Applying can start another load, which buffers the rest again.
+        if (!guilds_.contains(origin)) {
+            return;
+        }
+
+        apply_event(origin, std::move(frame));
+    }
+}
+
+void Coordinator::live_state_loaded(const std::string& origin, bool loaded)
+{
+    auto found = live_.find(origin);
+
+    if (found == live_.end() || !found->second.awaiting_state || loading_.contains(origin)) {
+        return;
+    }
+
+    if (!loaded) {
+        found->second.awaiting_state = false;
+        reconnect_later(origin, std::nullopt);
+        return;
+    }
+
+    open_socket(origin);
+}
+
+void Coordinator::on_stop()
+{
+    // Each socket's thread is joined here, while what its sink uses still exists.
+    live_.clear();
+}
+
+} // namespace binguschat::core::detail

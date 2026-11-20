@@ -123,6 +123,9 @@ add_library(binguschat_core
     src/core.cpp
     src/coordinator.cpp
     src/coordinator_guilds.cpp
+    src/coordinator_polls.cpp
+    src/coordinator_live.cpp
+    src/poll_ranking.cpp
     src/coordinator_upkeep.cpp
     src/fatal.cpp
     src/paths.cpp
@@ -130,6 +133,7 @@ add_library(binguschat_core
     src/net/curl.cpp
     src/net/http.cpp
     src/net/http_client.cpp
+    src/net/guild_socket.cpp
     src/net/origin.cpp
     src/net/protocol.cpp
     src/net/timestamp.cpp

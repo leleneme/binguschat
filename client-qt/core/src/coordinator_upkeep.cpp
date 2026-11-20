@@ -98,6 +98,16 @@ std::optional<Deadline> Coordinator::next_deadline()
         }
     }
 
+    for (const auto& [origin, poll] : polls_) {
+        if (!poll.in_flight && !live_.contains(origin)) {
+            consider(poll.next_attempt);
+        }
+    }
+
+    if (auto live = next_live_deadline()) {
+        consider(*live);
+    }
+
     if (id_session_ && !keep_alive_.in_flight) {
         consider(keep_alive_.next_attempt);
         consider(id_session_->expires_at);
@@ -121,6 +131,8 @@ std::optional<Deadline> Coordinator::next_deadline()
 void Coordinator::on_deadline(Deadline)
 {
     run_upkeep();
+    run_live();
+    run_polls();
 }
 
 void Coordinator::run_upkeep()
@@ -429,6 +441,9 @@ void Coordinator::lose_guild(const std::string& origin, Failure reason)
 
     guilds_.erase(origin);
     upkeep_.erase(origin);
+    polls_.erase(origin);
+    live_.erase(origin);
+    buffered_.erase(origin);
     states_.erase(origin);
     reload_.erase(origin);
     save(storage::RemoveGuild { origin });

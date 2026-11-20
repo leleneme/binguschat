@@ -6,8 +6,11 @@
 
 #pragma once
 
+#include "net/http.hpp"
+
 #include <curl/curl.h>
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -56,5 +59,15 @@ void append(List& list, const std::string& line);
 
 // One part of a parsed URL, or nullopt if the URL has no such part.
 [[nodiscard]] std::optional<std::string> url_part(CURLU* url, CURLUPart part);
+
+// What a failed transfer's code means to callers; `too_large` when our write callback refused data
+// because of a size limit.
+[[nodiscard]] HttpErrorKind error_kind(CURLcode code, bool too_large);
+
+// The final response's headers (not those of interim 1xx responses).
+[[nodiscard]] std::vector<HttpHeader> response_headers(CURL* easy);
+
+// curl takes long milliseconds; the duration's own count type differs between platforms.
+[[nodiscard]] long milliseconds(std::chrono::milliseconds value);
 
 } // namespace binguschat::core::net::curl

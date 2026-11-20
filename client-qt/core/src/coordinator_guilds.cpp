@@ -8,6 +8,7 @@
 
 #include "coordinator.hpp"
 
+#include "net/json.hpp"
 #include "net/timestamp.hpp"
 
 #include <algorithm>
@@ -213,7 +214,7 @@ void Coordinator::advance(RequestId request, LoadFlow& flow, net::HttpResult&& r
     if (session == guilds_.end()) {
         std::string origin = flow.origin;
         flows_.erase(request.value);
-        load_finished(origin);
+        load_finished(origin, false);
         return;
     }
 
@@ -274,9 +275,13 @@ void Coordinator::advance(RequestId request, LoadFlow& flow, net::HttpResult&& r
     std::shared_ptr<const GuildState> state = std::move(flow.state);
     flows_.erase(request.value);
 
+    // Polling resumes from here when it has no cursor of its own.
+    session->second.poll.state_cursor = state->cursor;
+    save_poll_stats(origin);
+
     states_[origin] = state;
     outbox_->push(GuildStateChanged { origin, std::move(state) });
-    load_finished(origin);
+    load_finished(origin, true);
 }
 
 void Coordinator::load_failed(const LoadFlow& flow, Failure failure)
@@ -284,16 +289,70 @@ void Coordinator::load_failed(const LoadFlow& flow, Failure failure)
     outbox_->push(GuildLoadFailed { flow.origin, std::move(failure) });
 
     // A failed load is not retried on its own; asking again while it ran still counts.
-    load_finished(flow.origin);
+    load_finished(flow.origin, false);
 }
 
-void Coordinator::load_finished(const std::string& origin)
+void Coordinator::load_finished(const std::string& origin, bool loaded)
 {
     loading_.erase(origin);
 
     if (reload_.erase(origin) > 0 && guilds_.contains(origin)) {
         load_guild(origin);
+        return;
     }
+
+    // Events that arrived on the socket meanwhile go on top of whatever state there is now.
+    apply_buffered(origin);
+    live_state_loaded(origin, loaded);
+}
+
+void Coordinator::apply_member_event(const std::string& origin, const net::guild_api::EventFrame& frame)
+{
+    auto found = states_.find(origin);
+
+    if (found == states_.end() || !frame.resource_id) {
+        return;
+    }
+
+    auto state = std::make_shared<GuildState>(*found->second);
+    auto& members = state->members;
+    auto existing = std::ranges::find(members, *frame.resource_id, &Member::id);
+
+    if (frame.type == "member.removed") {
+        if (existing == members.end()) {
+            return;
+        }
+
+        members.erase(existing);
+    } else if (frame.type == "member.joined" || frame.type == "member.updated") {
+        // Null data: the member left again before the event was sent; member.removed follows.
+        auto parsed = net::parse_json<net::guild_api::Member>(frame.data.str);
+
+        if (!parsed) {
+            return;
+        }
+
+        auto member = to_member(std::move(*parsed));
+
+        if (!member || member->id != *frame.resource_id) {
+            return;
+        }
+
+        if (existing != members.end()) {
+            *existing = std::move(*member);
+        } else {
+            // Members are ordered by ID, as the guild pages them.
+            auto position = std::ranges::upper_bound(members, member->id, { }, &Member::id);
+            members.insert(position, std::move(*member));
+        }
+    } else {
+        return;
+    }
+
+    state->cursor = frame.cursor;
+    std::shared_ptr<const GuildState> published = std::move(state);
+    found->second = published;
+    outbox_->push(GuildStateChanged { origin, std::move(published) });
 }
 
 } // namespace binguschat::core::detail

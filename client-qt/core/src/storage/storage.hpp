@@ -23,6 +23,12 @@ struct SaveGuild {
     GuildRecord guild;
 };
 
+// Only the polling statistics of a guild already saved.
+struct SavePollStats {
+    std::string origin;
+    detail::PollStats stats;
+};
+
 struct ClearIdSession { };
 
 struct RemoveGuild {
@@ -34,7 +40,7 @@ struct SaveSetting {
     std::string value;
 };
 
-using StorageMessage = std::variant<SaveIdSession, SaveGuild, ClearIdSession, RemoveGuild, SaveSetting>;
+using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, ClearIdSession, RemoveGuild, SaveSetting>;
 
 // The storage thread's behavior: it owns the store and applies writes in the order they arrive.
 // Writes still queued when it stops are applied rather than dropped. A failed write is reported to

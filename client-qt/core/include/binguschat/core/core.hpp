@@ -122,7 +122,17 @@ struct SetSetting {
     Setting setting;
 };
 
-using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting>;
+// The user is looking at this guild. Send it when the guild is opened and again every few minutes
+// while it stays on screen. The guild becomes active: it gets a live event socket, which closes
+// once no ViewGuild arrived for 10 minutes; at most 3 guilds are active, and activating another
+// deactivates the least recently viewed. Viewing also ranks the guild for background polling
+// (client spec §6). No reply.
+struct ViewGuild {
+    RequestId request;
+    std::string origin;
+};
+
+using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting, ViewGuild>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -214,7 +224,44 @@ struct GuildLoadFailed {
     Failure failure;
 };
 
-using Event = std::variant<Pong, GuildStateChanged, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
+// An event that concerns the user, found by background polling: a mention of the user, or a change
+// to the user's own membership. `data` is the guild's JSON for the resource as it is now ("null"
+// when it no longer exists), for example the mentioning message.
+struct GuildNotice {
+    std::string cursor;
+    std::string type;
+    std::optional<std::string> channel_id;
+    std::optional<std::string> resource_id;
+    std::optional<int> revision;
+    std::string data;
+};
+
+struct ChannelActivity {
+    std::string channel_id;
+    std::uint64_t messages = 0;
+};
+
+// What background polling found in a guild since its previous poll: events that concern the user,
+// in full, and only counts for everything else. Sent only when something happened. The guild's
+// loaded state does not include these events; RefreshGuild loads it again.
+struct GuildActivity {
+    std::string origin;
+    std::vector<GuildNotice> notices;
+
+    // Every event the user may see, and new messages per channel the user may see.
+    std::uint64_t events = 0;
+    std::vector<ChannelActivity> channels;
+};
+
+// A live event from an active guild that its loaded state does not hold (for now, message events),
+// in the order the guild sent it. Events the state does hold (members) arrive as GuildStateChanged;
+// structural ones (channels, roles, guild settings) make the guild load its state again.
+struct GuildLiveEvent {
+    std::string origin;
+    GuildNotice event;
+};
+
+using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
 
 struct Config {

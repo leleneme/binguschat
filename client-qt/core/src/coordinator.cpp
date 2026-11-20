@@ -92,6 +92,9 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
         std::string origin = record.guild.origin;
         guilds_.emplace(origin, std::move(record));
         schedule(origin, true);
+
+        // How long the client was off is unknown too: poll at once, from the stored cursors.
+        polls_[origin].next_attempt = wall_now();
     }
 
     keep_alive_.next_attempt = wall_now();
@@ -118,10 +121,12 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](AnswerOriginChange& answer) { handle_answer(std::move(answer)); },
                                       [this](SetSetting& setting) { handle_setting(std::move(setting)); },
                                       [this](RefreshGuild& refresh) { handle_refresh(std::move(refresh)); },
+                                      [this](ViewGuild& view) { handle_view(std::move(view)); },
                                   },
                            command);
                    },
                    [this](HttpDone& done) { handle_http(std::move(done)); },
+                   [this](SocketReport& report) { handle_socket(std::move(report)); },
                },
         message);
 }
@@ -359,9 +364,21 @@ void Coordinator::advance(RequestId request, JoinFlow& flow, net::HttpResult&& r
             .revalidation_due = session->revalidation_due,
         };
 
-        guilds_[flow.canonical] = storage::GuildRecord { std::move(session->session_id), std::move(*session->token), guild };
+        // A newly joined guild starts warm: joining counts as viewing it. Joining a guild again
+        // keeps its ranking.
+        PollStats poll { };
+
+        if (auto existing = guilds_.find(flow.canonical); existing != guilds_.end() && existing->second.guild.id == guild.id) {
+            poll = std::move(existing->second.poll);
+        }
+
+        poll.last_viewed = wall_now();
+        poll.tier = PollTier::WARM;
+
+        guilds_[flow.canonical] = storage::GuildRecord { std::move(session->session_id), std::move(*session->token), guild, std::move(poll) };
         save(storage::SaveGuild { guilds_[flow.canonical] });
         schedule(flow.canonical, false);
+        schedule_poll(flow.canonical, true);
         std::string origin = flow.canonical;
         flows_.erase(request.value);
         outbox_->push(GuildJoined { request, std::move(guild) });
@@ -501,6 +518,7 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const UpkeepFlow& upkeep) { upkeep_failed(upkeep, reason); },
                    [&](const KeepAliveFlow&) { keep_alive_failed(reason); },
                    [&](const LoadFlow& load) { load_failed(load, reason); },
+                   [&](const PollFlow& poll) { poll_failed(poll, reason); },
                },
         flow);
 }

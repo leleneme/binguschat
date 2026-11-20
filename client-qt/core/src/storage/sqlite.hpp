@@ -44,13 +44,22 @@ public:
     }
 
     DbResult<void> bind(int index, std::int64_t value);
+    DbResult<void> bind(int index, double value);
     DbResult<void> bind(int index, bool value);
     DbResult<void> bind(int index, std::nullptr_t);
+
+    // NULL when empty.
+    template <typename T>
+    DbResult<void> bind(int index, const std::optional<T>& value)
+    {
+        return value ? bind(index, *value) : bind(index, nullptr);
+    }
 
     // True when a row is available, false when the statement is done.
     DbResult<bool> step();
 
     [[nodiscard]] std::int64_t column_int(int index) const;
+    [[nodiscard]] double column_double(int index) const;
     [[nodiscard]] std::string column_text(int index) const;
     [[nodiscard]] bool column_bool(int index) const;
     [[nodiscard]] bool column_is_null(int index) const;

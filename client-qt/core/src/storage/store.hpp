@@ -8,6 +8,7 @@
 
 #include "binguschat/core/core.hpp"
 #include "binguschat/core/time.hpp"
+#include "poll_ranking.hpp"
 #include "storage/sqlite.hpp"
 
 #include <filesystem>
@@ -26,11 +27,12 @@ struct IdSessionRecord {
     Account account;
 };
 
-// A guild session with its secret.
+// A guild session with its secret, and how it is polled in the background.
 struct GuildRecord {
     std::string session_id;
     std::string token;
     Guild guild;
+    detail::PollStats poll { };
 };
 
 // Everything restored at startup.
@@ -53,8 +55,13 @@ public:
     // belonged to the previous one, in the same transaction.
     DbResult<void> save_id_session(const IdSessionRecord& session);
 
-    // Inserts or replaces the guild session for its canonical origin.
+    // Inserts the guild, or replaces the session of the same guild already stored under its canonical
+    // origin. Polling statistics are written only for a new guild (or a different guild at that
+    // origin); save_poll_stats updates them.
     DbResult<void> save_guild(const GuildRecord& record);
+
+    // Updates the polling statistics of a stored guild; nothing happens if it was removed.
+    DbResult<void> save_poll_stats(std::string_view origin, const detail::PollStats& stats);
 
     // Forgets the ID session but keeps guild sessions: they stay valid until their own deadlines.
     DbResult<void> clear_id_session();

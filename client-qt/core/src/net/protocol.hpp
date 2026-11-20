@@ -8,6 +8,9 @@
 
 #include "net/http.hpp"
 
+#include <glaze/core/common.hpp>
+
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -199,5 +202,61 @@ inline constexpr int MEMBER_PAGE_SIZE = 200;
 
 // Resets identity freshness with a fresh proof; may return a replacement token.
 [[nodiscard]] HttpRequest revalidate_session(const std::string& origin, const ProofBody& body);
+
+// One durable event, as the socket and background polls send it. `data` is the resource as it is
+// now, kept as raw JSON ("null" when it no longer exists).
+struct EventFrame {
+    int v = 0;
+    std::string op;
+    std::string cursor;
+    std::string type;
+    std::optional<std::string> channel_id;
+    std::optional<std::string> resource_id;
+    std::optional<int> revision;
+    glz::raw_json data;
+};
+
+// Just enough of a socket frame to tell what it is.
+struct FrameHead {
+    int v = 0;
+    std::string op;
+};
+
+// The socket's first frame: events after `cursor` follow.
+struct ReadyFrame {
+    int v = 0;
+    std::string op;
+    std::string cursor;
+    bool resumed = false;
+};
+
+// The part of a message's data that decides whether it concerns the user.
+struct MessageMentions {
+    std::vector<std::string> mentions;
+};
+
+struct PollChannelActivity {
+    std::string channel_id;
+    std::uint64_t messages = 0;
+};
+
+struct PollActivity {
+    std::uint64_t events = 0;
+    std::vector<PollChannelActivity> channels;
+};
+
+// A background poll's answer (guild spec §6, background polling).
+struct PollResponse {
+    int v = 0;
+    std::string cursor;
+    bool more = false;
+    std::int64_t retention_seconds = 0;
+    std::vector<EventFrame> relevant;
+    PollActivity activity;
+};
+
+// The events after `after` (the current head when absent) that concern the caller, and counts for
+// the rest. With a wait, the guild holds the request until something happens or the wait ends.
+[[nodiscard]] HttpRequest poll(const std::string& origin, const std::optional<std::string>& after, std::chrono::seconds wait);
 
 } // namespace binguschat::core::net::guild_api

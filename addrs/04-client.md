@@ -200,9 +200,11 @@ at. So every joined guild is in one of two modes.
 - Each active connection is an actor with its own thread. It owns a curl multi
   handle that holds only its WebSocket (libcurl's write-callback model) and
   sleeps in `curl_multi_poll`, so the coordinator can wake and stop it like any
-  other actor. It assembles frames (bounded by the guild's 64 KiB frame limit)
-  and forwards them as messages; it never interprets them. The guild pings every
-  20 seconds and libcurl answers, so no frame for 60 seconds means the
+  other actor. It assembles messages (up to 1 MiB, the guild's per-socket queue
+  limit; the guild's 64 KiB limit is for what clients send) and forwards them;
+  it never interprets them. libcurl answers the guild's 20-second pings without
+  passing them on, so the socket sends its own ping every 20 seconds: some frame,
+  if only a pong, then always arrives, and none for 60 seconds means the
   connection is dead: close it and reconnect.
 - On activation, the guild resumes from its state cursor (the last event applied
   to local state). If that is refused with `resync_required`, or the guild was
@@ -384,6 +386,79 @@ background retries never come sooner than it.
   for members who may manage channels.
 - Not cached in SQLite yet (step 6), so state reloads at every start.
 
+### Implemented: background polling
+
+Every guild that is not active is polled in the background as described in
+"Guild connections" above.
+
+- **Ranking.** `poll_ranking.{hpp,cpp}` holds the decayed counts, the tier
+  table, the one-tier-at-a-time cooling and the pauses as pure functions; the
+  coordinator only decides when to evaluate them. Joining a guild counts as
+  viewing it, which is what makes a new guild start warm; joining the same guild
+  again keeps its ranking.
+- **Scheduling.** Polls run on the coordinator's timers, on the guild-call path.
+  Restored guilds poll at once at startup. After each answer the next poll is
+  `pause ± 10%` later, capped at half the reported retention, or at once when
+  the answer said `more`. Warm polls ask for a 25-second wait, so their request
+  timeout is the wait plus 20 seconds. Failures back off like upkeep; a lost
+  session is handled by the guild-call path.
+- **Cursors.** A poll continues from the poll cursor, else from the state cursor
+  (the loaded snapshot's), else from the guild's head. `resync_required` or
+  `invalid_cursor` clears both cursors, polls again from the head and reloads the
+  guild's state. Cursors must be decimal digits before they are stored or used.
+- **Statistics** update only when something happened: activity from
+  `activity.events`, relevance from the number of concerning events. They and
+  the tier are saved (`SavePollStats`) when the cursor or tier changes, and the
+  state cursor whenever a snapshot loads.
+- **Commands and events.** `ViewGuild` marks the guild viewed (the UI sends it on
+  opening a guild and every few minutes while it stays on screen) and activates
+  it (below). `GuildActivity` reports what a poll found, only when something happened:
+  the concerning events as `GuildNotice`s (type, cursor, IDs and the resource as
+  raw JSON), the visible event count and new messages per channel. Polled events
+  are not applied to the loaded state.
+
+### Implemented: active guilds
+
+- **Socket.** `net::GuildSocket` is the actor described in "Guild connections":
+  one thread, one curl multi handle, one WebSocket (`ws://` only to loopback),
+  TLS verified, no redirects. It reports whole messages and, once, how the
+  connection ended: the guild's close code, the guild's HTTP answer when it
+  refused the upgrade, or a transport failure (TIMEOUT after 60 silent seconds).
+  It answers a close frame with the same code, as RFC 6455 asks, and closes
+  with 1000 when the coordinator drops it. Reports go to the coordinator's inbox
+  tagged with a generation, so a replaced socket's leftovers are ignored. If the
+  inbox stays full for a second, the socket ends the connection rather than drop
+  a frame; resuming from the last applied event loses nothing.
+- **Activation.** `ViewGuild` activates the guild; at most 3 are active and the
+  least recently viewed makes room. Polling stops for active guilds. If the
+  guild has no loaded state, its state is loading, or polling saw past the state
+  cursor, the state loads first and the socket opens after its cursor; otherwise
+  it opens after the state cursor at once. Ten minutes after the last
+  `ViewGuild` the socket closes, the poll cursor is set to the last applied
+  event and background polling resumes.
+- **Applying events.** Events are deduplicated by cursor against the last
+  applied one, which is the persisted state cursor (saved at most every 30
+  seconds while events stream in, and when the socket ends). `member.joined`,
+  `member.updated` and `member.removed` change the member list in a new
+  published state. `guild.updated`, `channel.*` and `role.*` load the state again
+  (effective permissions are per member and come from the snapshot). Message
+  events go to the UI as `GuildLiveEvent`s until the message cache exists
+  (step 5). Events arriving while a load runs are held and applied on top of
+  its result. Every event counts toward activity, and the ones that concern the
+  user toward relevance, as background polls do.
+- **Closing.** 4001 ends the guild session (`invalid_session`), 4003 too
+  (`membership_ended`). 4004 means another connection took the session over:
+  the guild goes back to polling. 4009 starts revalidation, then reconnects.
+  A refused upgrade with 409 or 400 clears the state cursor, loads the state and
+  connects after it; libcurl may drop the refusal's body, so the status decides.
+  A 401 or 403 without a readable body starts a poll, whose answer the
+  guild-call path understands (lost session, revalidation). Everything else
+  reconnects after 1, 2, 4 ... seconds up to a minute, never sooner than
+  `Retry-After`.
+- **Tests** run against a fake guild with cpp-httplib's WebSocket server:
+  resuming after the state cursor, member events, deduplication, a refused
+  resume, reconnecting after a close, removal, and the ten-minute timeout.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |
@@ -412,7 +487,11 @@ system or the Qt installer.
   not roam to other machines. macOS uses `~/Library/Application Support` and
   `~/Library/Caches`.
 - **One SQLite database** for now, `binguschat.sqlite3` in the data directory,
-  holding settings, the signed-in ID account and its session, and guild sessions.
+  holding settings, the signed-in ID account and its session, and guild sessions
+  with their polling statistics (schema version 2: cursors, decayed counts with
+  their update times, last viewed and last concerning times, and the tier, as
+  columns of `guilds`). Saving a guild's session again keeps its statistics; a
+  different guild ID at the same origin starts over.
   Splitting per account waits on open question 5 (multiple ID accounts).
 - **Owner only.** The app's data folder is created `0700` and the database
   `0600` before SQLite opens it; SQLite gives its WAL files the same mode.
