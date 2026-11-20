@@ -131,9 +131,9 @@ std::expected<UserDirectories, std::string> user_directories()
     }
 
     return UserDirectories {
-        .config = *roaming / "BingusChat",
-        .data = *local / "BingusChat",
-        .cache = *local / "BingusChat" / "Cache",
+        .config = *roaming / "Binguschat",
+        .data = *local / "Binguschat",
+        .cache = *local / "Binguschat" / "Cache",
     };
 #elif defined(__APPLE__)
     auto home = read_environment("HOME");
@@ -145,9 +145,9 @@ std::expected<UserDirectories, std::string> user_directories()
     fs::path library = fs::path { *home } / "Library";
 
     return UserDirectories {
-        .config = library / "Application Support" / "BingusChat",
-        .data = library / "Application Support" / "BingusChat",
-        .cache = library / "Caches" / "BingusChat",
+        .config = library / "Application Support" / "Binguschat",
+        .data = library / "Application Support" / "Binguschat",
+        .cache = library / "Caches" / "Binguschat",
     };
 #else
     return xdg_user_directories([](std::string_view name) -> std::optional<std::string> {

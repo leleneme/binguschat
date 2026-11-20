@@ -1,6 +1,6 @@
 # ID Service and Guild Authentication
 
-**Project:** BingusChat
+**Project:** Binguschat
 **Status:** Draft, version 1.0
 **Stack:** C# · .NET 10 / ASP.NET Core · EF Core / Npgsql · FluentValidation · PostgreSQL
 **Scope:** Accounts, profiles, recovery, ID sessions, issuer trust, and guild authentication.

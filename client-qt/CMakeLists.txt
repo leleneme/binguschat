@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.31)
 
 project(binguschat_client
     VERSION 0.1.0
-    DESCRIPTION "BingusChat desktop client and shared core"
+    DESCRIPTION "Binguschat desktop client and shared core"
     LANGUAGES C CXX)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

@@ -1,6 +1,6 @@
 # Desktop Client and Shared Core
 
-**Project:** BingusChat
+**Project:** Binguschat
 **Status:** Draft, version 0.3 — foundation implemented (build, actor primitives, core facade, Qt bridge)
 **Stack:** C++26 · Qt 6 Widgets (desktop UI only) · libcurl · Glaze · SQLite · CMake with FetchContent
 **Scope:** The desktop client, and the native core it shares with future mobile apps.
@@ -557,8 +557,8 @@ system or the Qt installer.
   specification: `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_CACHE_HOME` when
   set to absolute paths (relative values are ignored), otherwise `~/.config`,
   `~/.local/share` and `~/.cache`, each with a `binguschat` folder. Windows uses
-  the known folders: `%APPDATA%\BingusChat` for configuration (it roams) and
-  `%LOCALAPPDATA%\BingusChat` for data and cache, because device sessions must
+  the known folders: `%APPDATA%\Binguschat` for configuration (it roams) and
+  `%LOCALAPPDATA%\Binguschat` for data and cache, because device sessions must
   not roam to other machines. macOS uses `~/Library/Application Support` and
   `~/Library/Caches`.
 - **One SQLite database** for now, `binguschat.sqlite3` in the data directory,

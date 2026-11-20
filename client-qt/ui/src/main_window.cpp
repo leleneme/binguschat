@@ -21,7 +21,7 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
     : QMainWindow { parent }
     , bridge_ { bridge }
 {
-    setWindowTitle(tr("BingusChat"));
+    setWindowTitle(tr("Binguschat"));
 
     // Widgets are owned by their Qt parents, which delete them with the window.
     pages_ = new QStackedWidget { this };

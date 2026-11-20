@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.31)
 
 project(binguschat_ui
     VERSION 0.1.0
-    DESCRIPTION "BingusChat Qt Widgets desktop application"
+    DESCRIPTION "Binguschat Qt Widgets desktop application"
     LANGUAGES CXX)
 
 # Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.

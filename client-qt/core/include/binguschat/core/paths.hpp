@@ -17,17 +17,17 @@ namespace binguschat::core {
 
 // Per-user directories for the app, already including the app's own folder. Nothing is created.
 struct UserDirectories {
-    // Configuration. Linux: $XDG_CONFIG_HOME/binguschat. Windows: %APPDATA%\BingusChat (roams with
-    // the user's profile). macOS: ~/Library/Application Support/BingusChat.
+    // Configuration. Linux: $XDG_CONFIG_HOME/binguschat. Windows: %APPDATA%\Binguschat (roams with
+    // the user's profile). macOS: ~/Library/Application Support/Binguschat.
     std::filesystem::path config;
 
     // State the app owns, including the database with this device's sessions. Linux:
-    // $XDG_DATA_HOME/binguschat. Windows: %LOCALAPPDATA%\BingusChat (device sessions must not roam
-    // to other machines). macOS: ~/Library/Application Support/BingusChat.
+    // $XDG_DATA_HOME/binguschat. Windows: %LOCALAPPDATA%\Binguschat (device sessions must not roam
+    // to other machines). macOS: ~/Library/Application Support/Binguschat.
     std::filesystem::path data;
 
-    // Disposable files. Linux: $XDG_CACHE_HOME/binguschat. Windows: %LOCALAPPDATA%\BingusChat\Cache.
-    // macOS: ~/Library/Caches/BingusChat.
+    // Disposable files. Linux: $XDG_CACHE_HOME/binguschat. Windows: %LOCALAPPDATA%\Binguschat\Cache.
+    // macOS: ~/Library/Caches/Binguschat.
     std::filesystem::path cache;
 };
 

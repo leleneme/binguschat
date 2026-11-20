@@ -33,7 +33,7 @@ public sealed class AppConfig : ConfigSection
 
 public sealed class GuildOptions : ConfigSection
 {
-    public string Name { get; set; } = "BingusChat guild";
+    public string Name { get; set; } = "Binguschat guild";
 }
 
 public sealed class HttpOptions : ConfigSection

@@ -4,14 +4,14 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Shared compiler settings for every BingusChat C++ target. Link targets to binguschat::options.
+# Shared compiler settings for every Binguschat C++ target. Link targets to binguschat::options.
 # Included once, from the top level or from a subproject built on its own.
 
 include_guard(GLOBAL)
 include(CheckCXXCompilerFlag)
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
-    message(FATAL_ERROR "BingusChat supports GCC and Clang only (found ${CMAKE_CXX_COMPILER_ID})")
+    message(FATAL_ERROR "Binguschat supports GCC and Clang only (found ${CMAKE_CXX_COMPILER_ID})")
 endif()
 
 set(CMAKE_CXX_STANDARD 26)
@@ -106,5 +106,5 @@ if(binguschat_sanitizers)
         $<$<BOOL:${BINGUSCHAT_UBSAN}>:-fno-sanitize-recover=undefined>)
     target_link_options(binguschat_options INTERFACE -fsanitize=${binguschat_sanitizer_list})
 
-    message(STATUS "BingusChat sanitizers: ${binguschat_sanitizer_list}")
+    message(STATUS "Binguschat sanitizers: ${binguschat_sanitizer_list}")
 endif()

@@ -438,7 +438,7 @@ Q_NEVER_INLINE void PhSwatch::loadFromQPalette(const QPalette& pal) {
 // interested in all of the colors, only some of them, and we ignore
 // pens/brushes.
 uint accurate_hash_qpalette(const QPalette& p) {
-  // BingusChat: qHashMulti instead of the private (and now deprecated)
+  // Binguschat: qHashMulti instead of the private (and now deprecated)
   // QtPrivate::QHashCombine default constructor.
   size_t h = qHash(p.currentColorGroup());
   QPalette::ColorRole const roles[] = {
@@ -509,7 +509,7 @@ Q_NEVER_INLINE PhSwatchPtr getCachedSwatchOfQPalette(
     PhSwatchCache* cache,
     quint64* headSwatchFastKey, // Optimistic fast-path quick hash key
     const QPalette& qpalette) {
-  // BingusChat: the cacheKey()-based fast hash broke with Qt 6.3+ (upstream
+  // Binguschat: the cacheKey()-based fast hash broke with Qt 6.3+ (upstream
   // issue #23), so the head check uses the accurate hash too.
   quint64 ck = accurate_hash_qpalette(qpalette);
   int cacheCount = cache->count();

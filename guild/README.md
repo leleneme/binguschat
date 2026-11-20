@@ -1,4 +1,4 @@
-# BingusChat guild server
+# Binguschat guild server
 
 One application instance serves one guild. The foundation uses .NET 10, ASP.NET
 Core controllers, PostgreSQL/EF Core, FluentValidation, TOML and Serilog, in a

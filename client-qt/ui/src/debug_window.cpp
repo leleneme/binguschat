@@ -258,7 +258,7 @@ DebugWindow::DebugWindow(Bridge& bridge, QWidget* parent)
     : QWidget { parent, Qt::Window }
     , bridge_ { bridge }
 {
-    setWindowTitle(tr("BingusChat — Debug"));
+    setWindowTitle(tr("Binguschat — Debug"));
 
     filter_ = new QLineEdit { this };
     filter_->setObjectName("filter");

@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.31)
 
 project(binguschat_core
     VERSION 0.1.0
-    DESCRIPTION "BingusChat client core: protocol, state and threads; no Qt"
+    DESCRIPTION "Binguschat client core: protocol, state and threads; no Qt"
     LANGUAGES C CXX)
 
 # Also builds on its own (cmake -S core), for platforms and CI jobs without Qt.
@@ -77,7 +77,7 @@ foreach(setting IN LISTS BINGUSCHAT_CURL_SETTINGS)
     string(REPLACE "=" ";" pair "${setting}")
     list(GET pair 0 name)
     list(GET pair 1 value)
-    set(${name} ${value} CACHE BOOL "Set by BingusChat for the bundled libcurl" FORCE)
+    set(${name} ${value} CACHE BOOL "Set by Binguschat for the bundled libcurl" FORCE)
 endforeach()
 
 # Glaze: JSON to and from plain structs, with errors as values. Header-only.

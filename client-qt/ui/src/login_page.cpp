@@ -33,7 +33,7 @@ LoginPage::LoginPage(Bridge& bridge, QWidget* parent)
     auto* column = new QWidget { this };
     column->setFixedWidth(FORM_WIDTH);
 
-    auto* title = new QLabel { tr("Sign in to BingusChat"), column };
+    auto* title = new QLabel { tr("Sign in to Binguschat"), column };
     QFont title_font = title->font();
     title_font.setPointSizeF(title_font.pointSizeF() * 1.4);
     title_font.setBold(true);
@@ -155,7 +155,7 @@ void LoginPage::submit()
     quint64 request = bridge_.sign_in(issuer(), login_->text().trimmed(), password_->text());
 
     if (request == 0) {
-        show_message(tr("BingusChat is busy. Try again."));
+        show_message(tr("Binguschat is busy. Try again."));
         return;
     }
 

@@ -1,6 +1,6 @@
 # Guild Service
 
-**Project:** BingusChat
+**Project:** Binguschat
 **Status:** Proposal, version 0.1 — not implemented
 **Stack:** C# · .NET 10 / ASP.NET Core · EF Core / Npgsql · FluentValidation · PostgreSQL
 **Scope:** Guild membership, authentication, permissions, channels, messages and live events. Voice is a later phase.

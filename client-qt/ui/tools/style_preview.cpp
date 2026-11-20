@@ -219,7 +219,7 @@ void add_menus(QMainWindow& window, QComboBox& picker)
 int main(int argc, char* argv[])
 {
     QApplication application { argc, argv };
-    QApplication::setApplicationName("BingusChat Style Preview");
+    QApplication::setApplicationName("Binguschat Style Preview");
 
     binguschat::ui::install_style(application);
 

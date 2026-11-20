@@ -40,7 +40,7 @@ namespace {
         case FailureKind::TIMEOUT:
             return Bridge::tr("The identity provider took too long to answer. Try again.");
         case FailureKind::PROTOCOL:
-            return Bridge::tr("That address does not answer like a BingusChat identity provider.");
+            return Bridge::tr("That address does not answer like a Binguschat identity provider.");
         case FailureKind::SERVER:
             if (!failure.message.empty()) {
                 return QString::fromStdString(failure.message);

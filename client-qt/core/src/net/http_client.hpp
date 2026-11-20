@@ -36,7 +36,7 @@ using HttpCompletion = std::move_only_function<void(HttpResult)>;
 
 struct HttpClientConfig {
     std::size_t inbox_capacity = 256;
-    std::string user_agent = "BingusChat/0.1";
+    std::string user_agent = "Binguschat/0.1";
 
     // Records every request and its outcome, secrets redacted.
     std::shared_ptr<detail::DebugLog> debug = nullptr;

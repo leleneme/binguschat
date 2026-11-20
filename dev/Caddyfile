@@ -1,4 +1,4 @@
-# Local HTTPS for BingusChat development. Run from the repository root: just dev-proxy
+# Local HTTPS for Binguschat development. Run from the repository root: just dev-proxy
 #
 # Caddy's own local CA issues the certificates; trust it once with `sudo caddy trust` so the guild
 # (fetching the ID server's keys) and the client both accept them. Ports stay above 1024 so no

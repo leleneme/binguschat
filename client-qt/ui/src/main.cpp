@@ -15,8 +15,8 @@
 int main(int argc, char* argv[])
 {
     QApplication application { argc, argv };
-    QApplication::setApplicationName("BingusChat");
-    QApplication::setOrganizationName("BingusChat");
+    QApplication::setApplicationName("Binguschat");
+    QApplication::setOrganizationName("Binguschat");
 
     binguschat::ui::install_style(application);
 

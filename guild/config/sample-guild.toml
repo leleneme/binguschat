@@ -3,7 +3,7 @@ origin = "https://guild.example"
 
 [guild]
 # Initial name, persisted on first startup. Changing this setting does not rename an existing guild.
-name = "BingusChat guild"
+name = "Binguschat guild"
 
 [http]
 host = "127.0.0.1"

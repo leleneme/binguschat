@@ -44,7 +44,7 @@ struct GuildSocketConfig {
     // ws:// (loopback only) or wss://.
     std::string url;
     std::string token;
-    std::string user_agent = "BingusChat/0.1";
+    std::string user_agent = "Binguschat/0.1";
 
     // Larger messages end the connection.
     std::size_t max_message_bytes = 1024 * 1024;
