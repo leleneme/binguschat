@@ -1,0 +1,717 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Messages (client spec §6, messages): open channels with a window of history kept current by the
+// guild's socket, unsent messages delivered in order with automatic retries, and drafts.
+
+#include "coordinator.hpp"
+
+#include "net/json.hpp"
+#include "net/timestamp.hpp"
+#include "validation.hpp"
+
+#include <algorithm>
+#include <format>
+#include <ranges>
+#include <set>
+
+namespace binguschat::core::detail {
+
+namespace {
+
+    using namespace std::chrono_literals;
+    using std::chrono::milliseconds;
+
+    // Messages per history page.
+    constexpr int HISTORY_PAGE = 50;
+
+    // An open channel keeps at most this many messages; older ones are dropped and paged in again.
+    constexpr std::size_t MAX_WINDOW = 1000;
+
+    // Automatic attempts at a message before it is left for the user to retry.
+    constexpr int MAX_SEND_ATTEMPTS = 5;
+
+    // Retries wait 2, 4, 8 ... seconds.
+    constexpr milliseconds SEND_RETRY_MIN = 2s;
+
+    // How long to wait after slowmode or a rate limit that did not say.
+    constexpr milliseconds SLOW_DOWN_WAIT = 5s;
+
+    enum class SendFailure {
+        // Slowmode or a rate limit: wait as long as asked, and it is not held against the message.
+        SLOW_DOWN,
+        // The network, a busy guild, a broken answer: try again later.
+        TRANSIENT,
+        // The guild refused this message (permissions, validation, no session): only the user can
+        // decide what to do.
+        REFUSED,
+    };
+
+    SendFailure classify(const Failure& failure)
+    {
+        if (failure.kind == FailureKind::SERVER) {
+            if (failure.code == "slowmode" || failure.code == "rate_limited") {
+                return SendFailure::SLOW_DOWN;
+            }
+
+            // unexpected_response: an error without the guild's envelope, such as a proxy's 502.
+            if (failure.code == "service_busy" || failure.code == "unexpected_response" || failure.code == "identity_revalidation_required") {
+                return SendFailure::TRANSIENT;
+            }
+
+            return SendFailure::REFUSED;
+        }
+
+        if (failure.kind == FailureKind::NOT_SIGNED_IN || failure.kind == FailureKind::INVALID_INPUT) {
+            return SendFailure::REFUSED;
+        }
+
+        return SendFailure::TRANSIENT;
+    }
+
+    Failure invalid(std::string message)
+    {
+        return Failure { .kind = FailureKind::INVALID_INPUT, .code = "invalid_input", .message = std::move(message) };
+    }
+
+    std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
+    {
+        auto broken = [](std::string_view what) {
+            return std::unexpected { Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = std::format("a message has {}", what) } };
+        };
+
+        if (!is_uuid(data.id) || !is_uuid(data.channel_id) || !is_uuid(data.author_member_id) || !is_uuid(data.client_message_id)
+            || !std::ranges::all_of(data.mentions, is_uuid)) {
+            return broken("a malformed ID");
+        }
+
+        if (!is_cursor(data.cursor) || data.revision < 1) {
+            return broken("a malformed cursor or revision");
+        }
+
+        auto created_at = net::parse_timestamp(data.created_at);
+        std::optional<WallTime> edited_at;
+
+        if (data.edited_at) {
+            edited_at = net::parse_timestamp(*data.edited_at);
+        }
+
+        if (!created_at || (data.edited_at && !edited_at)) {
+            return broken("a malformed time");
+        }
+
+        Message message {
+            .id = std::move(data.id),
+            .channel_id = std::move(data.channel_id),
+            .author_member_id = std::move(data.author_member_id),
+            .client_message_id = std::move(data.client_message_id),
+            .content = std::move(data.content),
+            .revision = data.revision,
+            .cursor = std::move(data.cursor),
+            .created_at = *created_at,
+            .edited_at = edited_at,
+            .deleted = data.deleted,
+            .attachments = { },
+            .mentions = std::move(data.mentions),
+        };
+
+        for (auto& attachment : data.attachments) {
+            if (!is_uuid(attachment.id)) {
+                return broken("an attachment with a malformed ID");
+            }
+
+            message.attachments.push_back(Attachment {
+                .id = std::move(attachment.id),
+                .filename = std::move(attachment.filename),
+                .size = attachment.size,
+                .url = std::move(attachment.url),
+                .width = attachment.width,
+                .height = attachment.height,
+                .content_type = std::move(attachment.content_type),
+            });
+        }
+
+        return message;
+    }
+
+    bool by_cursor(const Message& a, const Message& b)
+    {
+        return cursor_after(b.cursor, a.cursor);
+    }
+
+} // namespace
+
+void Coordinator::handle_open_channel(OpenChannel&& command)
+{
+    if (!guilds_.contains(command.origin) || !is_uuid(command.channel_id)) {
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id,
+            Failure { .kind = FailureKind::NOT_SIGNED_IN, .code = "no_guild_session", .message = "no session with this guild, or no such channel" } });
+        return;
+    }
+
+    ChannelKey key { command.origin, command.channel_id };
+    Window& window = windows_[key];
+    window.data.origin = command.origin;
+    window.data.channel_id = command.channel_id;
+
+    load_history(key, HistoryFlow::Kind::LATEST, command.request);
+}
+
+void Coordinator::handle_close_channel(CloseChannel&& command)
+{
+    windows_.erase(ChannelKey { command.origin, command.channel_id });
+}
+
+void Coordinator::handle_load_older(LoadOlderMessages&& command)
+{
+    ChannelKey key { command.origin, command.channel_id };
+    auto found = windows_.find(key);
+
+    if (found == windows_.end()) {
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("the channel is not open") });
+        return;
+    }
+
+    // Nothing older, or a load already running: the current window is the answer.
+    if (!found->second.data.has_older || found->second.loading) {
+        publish_window(key);
+        return;
+    }
+
+    load_history(key, HistoryFlow::Kind::OLDER, command.request);
+}
+
+void Coordinator::load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to)
+{
+    Window& window = windows_.at(key);
+    std::optional<std::string> before;
+
+    if (kind == HistoryFlow::Kind::OLDER && !window.data.messages.empty()) {
+        before = window.data.messages.front().cursor;
+    }
+
+    RequestId request = internal_request();
+    window.loading = true;
+    flows_[request.value] = HistoryFlow { .kind = kind, .origin = key.first, .channel_id = key.second, .reply_to = reply_to };
+    send_guild(request, key.first, net::guild_api::messages(key.first, key.second, before, std::nullopt, HISTORY_PAGE));
+}
+
+void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&& result)
+{
+    auto page = net::decode_response<std::vector<net::guild_api::MessageData>>(std::move(result));
+
+    if (!page) {
+        fail(request, failure_from(page.error()));
+        return;
+    }
+
+    std::vector<Message> messages;
+    messages.reserve(page->size());
+
+    for (auto& data : *page) {
+        auto message = to_message(std::move(data));
+
+        if (!message || message->channel_id != flow.channel_id) {
+            fail(request, message ? Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = "a message from another channel" }
+                                  : std::move(message.error()));
+            return;
+        }
+
+        messages.push_back(std::move(*message));
+    }
+
+    HistoryFlow done = std::move(flow);
+    flows_.erase(request.value);
+
+    ChannelKey key { done.origin, done.channel_id };
+    auto found = windows_.find(key);
+
+    // Closed while loading.
+    if (found == windows_.end()) {
+        return;
+    }
+
+    ChannelMessages& data = found->second.data;
+    bool full = messages.size() == static_cast<std::size_t>(HISTORY_PAGE);
+    found->second.loading = false;
+
+    // Pages come newest first.
+    std::ranges::reverse(messages);
+
+    if (done.kind == HistoryFlow::Kind::LATEST) {
+        // Live events that arrived while the page was on its way stay.
+        if (!messages.empty()) {
+            const std::string& newest = messages.back().cursor;
+
+            for (auto& message : data.messages) {
+                if (cursor_after(message.cursor, newest)) {
+                    messages.push_back(std::move(message));
+                }
+            }
+
+            data.messages = std::move(messages);
+        }
+
+        data.has_older = full;
+    } else {
+        std::erase_if(messages, [&](const Message& message) {
+            return !data.messages.empty() && !cursor_after(data.messages.front().cursor, message.cursor);
+        });
+
+        data.messages.insert(data.messages.begin(), std::make_move_iterator(messages.begin()), std::make_move_iterator(messages.end()));
+        data.has_older = full;
+    }
+
+    publish_window(key);
+}
+
+void Coordinator::history_failed(const HistoryFlow& flow, Failure failure)
+{
+    if (auto found = windows_.find(ChannelKey { flow.origin, flow.channel_id }); found != windows_.end()) {
+        found->second.loading = false;
+    }
+
+    outbox_->push(ChannelMessagesFailed { flow.reply_to, flow.origin, flow.channel_id, std::move(failure) });
+}
+
+void Coordinator::reload_windows(const std::string& origin)
+{
+    for (auto& [key, window] : windows_) {
+        if (key.first == origin && !window.loading) {
+            load_history(key, HistoryFlow::Kind::LATEST, RequestId { });
+        }
+    }
+}
+
+void Coordinator::publish_window(const ChannelKey& key)
+{
+    auto found = windows_.find(key);
+
+    if (found == windows_.end()) {
+        return;
+    }
+
+    auto published = std::make_shared<ChannelMessages>(found->second.data);
+
+    for (const auto& outgoing : unsent_) {
+        if (outgoing.message.origin == key.first && outgoing.message.channel_id == key.second) {
+            published->pending.push_back(outgoing.message);
+        }
+    }
+
+    outbox_->push(ChannelMessagesChanged { std::move(published) });
+}
+
+void Coordinator::publish_channel_of(const PendingMessage& message)
+{
+    publish_window(ChannelKey { message.origin, message.channel_id });
+}
+
+bool Coordinator::apply_message(const std::string& origin, Message&& message)
+{
+    ChannelKey key { origin, message.channel_id };
+    auto found = windows_.find(key);
+
+    if (found == windows_.end()) {
+        return false;
+    }
+
+    auto& messages = found->second.data.messages;
+    auto existing = std::ranges::find(messages, message.id, &Message::id);
+
+    if (existing != messages.end()) {
+        // Delivery is at least once and answers race events: only a newer revision counts.
+        if (message.revision <= existing->revision) {
+            return false;
+        }
+
+        *existing = std::move(message);
+    } else if (messages.empty() || cursor_after(message.cursor, messages.back().cursor)) {
+        messages.push_back(std::move(message));
+
+        if (messages.size() > MAX_WINDOW) {
+            messages.erase(messages.begin());
+            found->second.data.has_older = true;
+        }
+    } else if (!found->second.data.has_older || cursor_after(message.cursor, messages.front().cursor)) {
+        // Inside the window: an older message that was not there.
+        messages.insert(std::ranges::upper_bound(messages, message, by_cursor), std::move(message));
+    } else {
+        // Before the window: it arrives with the older page that holds it.
+        return false;
+    }
+
+    publish_window(key);
+    return true;
+}
+
+void Coordinator::apply_message_event(const std::string& origin, const net::guild_api::EventFrame& frame)
+{
+    auto data = net::parse_json<net::guild_api::MessageData>(frame.data.str);
+
+    // Null data: the message is gone; a later event says so with its tombstone.
+    if (!data) {
+        return;
+    }
+
+    auto message = to_message(std::move(*data));
+
+    if (!message) {
+        return;
+    }
+
+    // One of ours whose answer did not arrive (yet): it was sent. Client message IDs are random
+    // UUIDs this client made, so the ID alone identifies it.
+    if (find_outgoing(message->client_message_id) != nullptr) {
+        std::string client_message_id = message->client_message_id;
+        message_sent(origin, client_message_id, std::move(*message));
+        return;
+    }
+
+    static_cast<void>(apply_message(origin, std::move(*message)));
+}
+
+void Coordinator::handle_send(SendMessage&& command)
+{
+    RequestId request = command.request;
+
+    if (!guilds_.contains(command.origin) || !is_uuid(command.channel_id)) {
+        outbox_->push(MessageActionFailed { request,
+            Failure { .kind = FailureKind::NOT_SIGNED_IN, .code = "no_guild_session", .message = "no session with this guild, or no such channel" } });
+        return;
+    }
+
+    if (command.content.empty()) {
+        outbox_->push(MessageActionFailed { request, invalid("a message needs content") });
+        return;
+    }
+
+    PendingMessage queued = queue_message(std::move(command));
+    outbox_->push(MessageQueued { request, queued });
+    publish_channel_of(queued);
+    run_unsent();
+}
+
+PendingMessage Coordinator::queue_message(SendMessage&& command)
+{
+    PendingMessage message {
+        .client_message_id = new_uuid(),
+        .origin = std::move(command.origin),
+        .channel_id = std::move(command.channel_id),
+        .content = std::move(command.content),
+        .created_at = wall_now(),
+        .state = PendingState::SENDING,
+        .attempts = 0,
+        .failure_code = { },
+        .failure_message = { },
+    };
+
+    unsent_.push_back(Outgoing { .message = message, .next_attempt = wall_now(), .in_flight = false });
+    save(storage::SavePending { message });
+    return message;
+}
+
+void Coordinator::handle_retry(RetryMessage&& command)
+{
+    Outgoing* outgoing = find_outgoing(command.client_message_id);
+
+    if (outgoing == nullptr || outgoing->message.state != PendingState::FAILED) {
+        return;
+    }
+
+    outgoing->message.state = PendingState::SENDING;
+    outgoing->message.attempts = 0;
+    outgoing->message.failure_code.clear();
+    outgoing->message.failure_message.clear();
+    outgoing->next_attempt = wall_now();
+
+    save_outgoing(*outgoing);
+    publish_channel_of(outgoing->message);
+    run_unsent();
+}
+
+void Coordinator::handle_discard(DiscardMessage&& command)
+{
+    auto found = std::ranges::find(unsent_, command.client_message_id, [](const Outgoing& outgoing) { return outgoing.message.client_message_id; });
+
+    if (found == unsent_.end()) {
+        return;
+    }
+
+    // One already on its way may still arrive; the guild then shows it like any other message.
+    PendingMessage message = std::move(found->message);
+    unsent_.erase(found);
+    save(storage::RemovePending { message.client_message_id });
+    publish_channel_of(message);
+    run_unsent();
+}
+
+void Coordinator::run_unsent()
+{
+    WallTime now = wall_now();
+
+    // One message per channel at a time, in order; failed ones do not hold the rest back.
+    std::set<ChannelKey> busy;
+    std::vector<std::string> due;
+
+    for (auto& outgoing : unsent_) {
+        if (outgoing.message.state == PendingState::FAILED) {
+            continue;
+        }
+
+        if (!busy.emplace(outgoing.message.origin, outgoing.message.channel_id).second) {
+            continue;
+        }
+
+        if (!outgoing.in_flight && now >= outgoing.next_attempt) {
+            due.push_back(outgoing.message.client_message_id);
+        }
+    }
+
+    // By ID: starting one can fail another synchronously and change the list.
+    for (const auto& id : due) {
+        if (Outgoing* outgoing = find_outgoing(id); outgoing != nullptr && !outgoing->in_flight) {
+            start_send(*outgoing);
+        }
+    }
+}
+
+std::optional<WallTime> Coordinator::next_unsent_deadline() const
+{
+    std::set<ChannelKey> busy;
+    std::optional<WallTime> earliest;
+
+    for (const auto& outgoing : unsent_) {
+        if (outgoing.message.state == PendingState::FAILED || !busy.emplace(outgoing.message.origin, outgoing.message.channel_id).second) {
+            continue;
+        }
+
+        if (!outgoing.in_flight && (!earliest || outgoing.next_attempt < *earliest)) {
+            earliest = outgoing.next_attempt;
+        }
+    }
+
+    return earliest;
+}
+
+void Coordinator::start_send(Outgoing& outgoing)
+{
+    RequestId request = internal_request();
+    const PendingMessage& message = outgoing.message;
+
+    outgoing.in_flight = true;
+    flows_[request.value] = SendFlow { .origin = message.origin, .client_message_id = message.client_message_id };
+
+    send_guild(request, message.origin,
+        net::guild_api::send_message(message.origin, message.channel_id, { .client_message_id = message.client_message_id, .content = message.content }));
+}
+
+void Coordinator::advance(RequestId request, SendFlow& flow, net::HttpResult&& result)
+{
+    auto data = net::decode_response<net::guild_api::MessageData>(std::move(result));
+
+    if (!data) {
+        fail(request, failure_from(data.error()));
+        return;
+    }
+
+    auto message = to_message(std::move(*data));
+
+    if (!message) {
+        fail(request, std::move(message.error()));
+        return;
+    }
+
+    SendFlow done = std::move(flow);
+    flows_.erase(request.value);
+    message_sent(done.origin, done.client_message_id, std::move(*message));
+}
+
+void Coordinator::message_sent(const std::string& origin, const std::string& client_message_id, Message&& message)
+{
+    auto found = std::ranges::find(unsent_, client_message_id, [](const Outgoing& outgoing) { return outgoing.message.client_message_id; });
+
+    // Already reported (the socket's event and the answer both say so), or discarded meanwhile:
+    // it is an ordinary message now.
+    if (found == unsent_.end()) {
+        static_cast<void>(apply_message(origin, std::move(message)));
+        return;
+    }
+
+    unsent_.erase(found);
+    save(storage::RemovePending { client_message_id });
+    outbox_->push(MessageSent { origin, client_message_id, message });
+
+    // The channel changes either way: the message stopped being pending.
+    ChannelKey key { origin, message.channel_id };
+
+    if (!apply_message(origin, std::move(message))) {
+        publish_window(key);
+    }
+
+    run_unsent();
+}
+
+void Coordinator::send_failed(const SendFlow& flow, const Failure& failure)
+{
+    Outgoing* outgoing = find_outgoing(flow.client_message_id);
+
+    // Discarded while it was on its way.
+    if (outgoing == nullptr) {
+        return;
+    }
+
+    outgoing->in_flight = false;
+    PendingMessage& message = outgoing->message;
+    message.failure_code = failure.code;
+    message.failure_message = failure.message;
+
+    switch (classify(failure)) {
+    case SendFailure::SLOW_DOWN:
+        outgoing->next_attempt = wall_now() + (failure.retry_after ? milliseconds { *failure.retry_after } : SLOW_DOWN_WAIT);
+        break;
+
+    case SendFailure::TRANSIENT:
+        if (++message.attempts < MAX_SEND_ATTEMPTS) {
+            milliseconds delay = SEND_RETRY_MIN * (1 << std::min(message.attempts - 1, 10));
+            outgoing->next_attempt = wall_now() + delay + jitter(delay / 5);
+
+            if (failure.retry_after) {
+                outgoing->next_attempt = std::max(outgoing->next_attempt, wall_now() + milliseconds { *failure.retry_after });
+            }
+
+            break;
+        }
+
+        message.state = PendingState::FAILED;
+        break;
+
+    case SendFailure::REFUSED:
+        ++message.attempts;
+        message.state = PendingState::FAILED;
+        break;
+    }
+
+    save_outgoing(*outgoing);
+
+    if (message.state == PendingState::FAILED) {
+        outbox_->push(MessageSendFailed { message });
+    }
+
+    publish_channel_of(message);
+    run_unsent();
+}
+
+void Coordinator::save_outgoing(const Outgoing& outgoing)
+{
+    save(storage::SavePending { outgoing.message });
+}
+
+Coordinator::Outgoing* Coordinator::find_outgoing(std::string_view client_message_id)
+{
+    auto found = std::ranges::find(unsent_, client_message_id, [](const Outgoing& outgoing) -> std::string_view { return outgoing.message.client_message_id; });
+    return found == unsent_.end() ? nullptr : &*found;
+}
+
+void Coordinator::handle_edit(EditMessage&& command)
+{
+    if (!guilds_.contains(command.origin) || !is_uuid(command.channel_id) || !is_uuid(command.message_id) || command.content.empty()
+        || command.expected_revision < 1) {
+        outbox_->push(MessageActionFailed { command.request, invalid("an edit needs a guild session, a message and content") });
+        return;
+    }
+
+    flows_[command.request.value] = MessageActionFlow { .origin = command.origin, .channel_id = command.channel_id, .message_id = command.message_id, .deleting = false };
+    send_guild(command.request, command.origin,
+        net::guild_api::edit_message(command.origin, command.channel_id, command.message_id,
+            { .content = std::move(command.content), .expected_revision = command.expected_revision }));
+}
+
+void Coordinator::handle_delete(DeleteMessage&& command)
+{
+    if (!guilds_.contains(command.origin) || !is_uuid(command.channel_id) || !is_uuid(command.message_id)) {
+        outbox_->push(MessageActionFailed { command.request, invalid("a delete needs a guild session and a message") });
+        return;
+    }
+
+    flows_[command.request.value] = MessageActionFlow { .origin = command.origin, .channel_id = command.channel_id, .message_id = command.message_id, .deleting = true };
+    send_guild(command.request, command.origin, net::guild_api::delete_message(command.origin, command.channel_id, command.message_id));
+}
+
+void Coordinator::advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result)
+{
+    if (flow.deleting) {
+        auto deleted = net::decode_response<net::NoContent>(std::move(result));
+
+        if (!deleted) {
+            fail(request, failure_from(deleted.error()));
+            return;
+        }
+
+        MessageActionFlow done = std::move(flow);
+        flows_.erase(request.value);
+
+        // The tombstone arrives as an event too, but only while the guild is active.
+        if (auto window = windows_.find(ChannelKey { done.origin, done.channel_id }); window != windows_.end()) {
+            auto& messages = window->second.data.messages;
+
+            if (auto found = std::ranges::find(messages, done.message_id, &Message::id); found != messages.end() && !found->deleted) {
+                Message tombstone = *found;
+                tombstone.deleted = true;
+                tombstone.content.reset();
+                tombstone.attachments.clear();
+                tombstone.mentions.clear();
+                ++tombstone.revision;
+                static_cast<void>(apply_message(done.origin, std::move(tombstone)));
+            }
+        }
+
+        outbox_->push(MessageActionDone { request });
+        return;
+    }
+
+    auto data = net::decode_response<net::guild_api::MessageData>(std::move(result));
+
+    if (!data) {
+        fail(request, failure_from(data.error()));
+        return;
+    }
+
+    auto message = to_message(std::move(*data));
+
+    if (!message) {
+        fail(request, std::move(message.error()));
+        return;
+    }
+
+    std::string origin = std::move(flow.origin);
+    flows_.erase(request.value);
+    static_cast<void>(apply_message(origin, std::move(*message)));
+    outbox_->push(MessageActionDone { request });
+}
+
+void Coordinator::handle_draft(SaveDraft&& command)
+{
+    if (command.draft.origin.empty() || command.draft.channel_id.empty()) {
+        return;
+    }
+
+    save(storage::SaveDraftMessage { std::move(command.draft) });
+}
+
+std::string Coordinator::new_uuid()
+{
+    // Version 4: random, with the version and variant bits set.
+    std::uint64_t high = random_();
+    std::uint64_t low = random_();
+    high = (high & 0xFFFF'FFFF'FFFF'0FFFULL) | 0x0000'0000'0000'4000ULL;
+    low = (low & 0x3FFF'FFFF'FFFF'FFFFULL) | 0x8000'0000'0000'0000ULL;
+
+    return std::format("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", high >> 32, (high >> 16) & 0xFFFF, high & 0xFFFF, low >> 48,
+        low & 0xFFFF'FFFF'FFFFULL);
+}
+
+} // namespace binguschat::core::detail

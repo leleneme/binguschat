@@ -1,0 +1,103 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "binguschat/core/time.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+// Messages as the client shows them (client spec §6, messages): what the guild stored, what this
+// client still has to send, and drafts. Published to the UI as immutable values.
+namespace binguschat::core {
+
+// A file attached to a message. `url` needs the guild session; nothing is public.
+struct Attachment {
+    std::string id;
+    std::string filename;
+    std::int64_t size = 0;
+    std::string url;
+    std::optional<int> width;
+    std::optional<int> height;
+    std::string content_type;
+};
+
+// A message as the guild stores it. A deleted message is a tombstone: no content, attachments or
+// mentions, and `deleted` set.
+struct Message {
+    std::string id;
+    std::string channel_id;
+    std::string author_member_id;
+    std::string client_message_id;
+    std::optional<std::string> content;
+
+    // Raised by every edit and by deletion; a newer revision always replaces an older one.
+    int revision = 1;
+
+    // The creation event's cursor: history is ordered by it.
+    std::string cursor;
+
+    WallTime created_at;
+    std::optional<WallTime> edited_at;
+    bool deleted = false;
+    std::vector<Attachment> attachments;
+
+    // Member IDs mentioned as <@member-id>.
+    std::vector<std::string> mentions;
+};
+
+enum class PendingState {
+    // Being sent, or waiting for the next automatic attempt.
+    SENDING,
+    // Automatic attempts ended; the user may retry it (RetryMessage) or discard it (DiscardMessage).
+    FAILED,
+};
+
+// A message this client has not delivered yet. It survives restarts until the guild has it or the
+// user discards it.
+struct PendingMessage {
+    std::string client_message_id;
+    std::string origin;
+    std::string channel_id;
+    std::string content;
+    WallTime created_at;
+    PendingState state = PendingState::SENDING;
+
+    // Attempts that failed since the message was queued or last retried by the user.
+    int attempts = 0;
+
+    // Why the last attempt failed: the server's error code (for example "missing_permission") or a
+    // short fixed word ("network", "timeout"); empty when no attempt failed yet.
+    std::string failure_code;
+    std::string failure_message;
+};
+
+// What the user typed but did not send, kept per channel.
+struct Draft {
+    std::string origin;
+    std::string channel_id;
+    std::string content;
+};
+
+// One open channel: a window of its history, newest last, and this client's unsent messages there.
+struct ChannelMessages {
+    std::string origin;
+    std::string channel_id;
+
+    // Oldest first. Always reaches the latest message while the guild's socket keeps it current.
+    std::vector<Message> messages;
+
+    // There is history before the first message (LoadOlderMessages fetches it).
+    bool has_older = false;
+
+    // In the order they were written.
+    std::vector<PendingMessage> pending;
+};
+
+} // namespace binguschat::core

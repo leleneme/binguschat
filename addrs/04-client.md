@@ -284,7 +284,10 @@ tier pauses are meant to become user settings; the values above are defaults.
 **Messages.** Send with a client-generated `client_message_id` and retry with the
 same ID after network failures; edit with `expected_revision`; delete; page
 history by cursor. Honor `Retry-After` for slowmode and rate limits instead of
-retrying immediately.
+retrying immediately. Unsent messages persist across restarts and are retried on
+their own a few times; after that, or when the guild refuses one, it stays as a
+failed message the user can retry or discard (shown in red, like other chat
+apps do). Drafts are saved per channel.
 
 ### Implemented: sign-in and guild admission
 
@@ -459,6 +462,49 @@ Every guild that is not active is polled in the background as described in
   resuming after the state cursor, member events, deduplication, a refused
   resume, reconnecting after a close, removal, and the ten-minute timeout.
 
+### Implemented: messages
+
+- **Open channels.** `OpenChannel` loads the latest 50 messages
+  (`ChannelMessagesChanged`, a `std::shared_ptr<const ChannelMessages>`: messages
+  oldest first, whether older history exists, and the channel's unsent
+  messages); `LoadOlderMessages` adds the page before the first one; opening
+  again reloads; `CloseChannel` forgets it. A window keeps at most 1,000
+  messages. Message events from an active guild's socket update open channels,
+  a newer revision always replacing an older one; message events still go out
+  as `GuildLiveEvent`s too, for notifications. When a socket opens after the
+  guild's state had to load again (events were missed), its open channels
+  reload. Channels of inactive guilds are not kept current.
+- **Sending.** `SendMessage` makes a random UUID v4 `client_message_id`, saves
+  the message (`MessageQueued`) and sends it. Messages in one channel go out one
+  at a time, in order; a failed one does not hold back the next. The outcome is
+  `MessageSent` (the answer, or the socket's `message.created` for our ID when
+  the answer was lost) or `MessageSendFailed`:
+  - slowmode and rate limits wait as long as asked (5 seconds if not said) and
+    do not count as attempts;
+  - transient failures (network, timeouts, `service_busy`, errors without the
+    guild's envelope, identity revalidation) are retried after 2, 4, 8 and 16
+    seconds, with jitter and never sooner than `Retry-After`; the fifth failure
+    makes the message failed;
+  - any other refusal (permissions, validation, no session) makes it failed at
+    once.
+
+  `RetryMessage` gives a failed message five fresh attempts; `DiscardMessage`
+  forgets it. Unsent messages come back in `Restored`: those still sending go
+  out again, failed ones wait. A `SendMessage` still queued at shutdown is saved
+  for the next start.
+- **Edits and deletes.** `EditMessage` (with `expected_revision`) and
+  `DeleteMessage` answer `MessageActionDone` or `MessageActionFailed`, and
+  update the open channel at once (a delete leaves a tombstone), whether or not
+  the guild is active.
+- **Drafts.** `SaveDraft` stores (origin, channel, content); empty content
+  removes it; drafts come back in `Restored`. The UI owns the text while editing.
+- **Not yet:** attachments, and caching windows across restarts (step 6).
+- **Tests** run against the fake guild: history paging, delivery, retries with
+  the same ID, slowmode, refusal and manual retry, the five-attempt limit, order
+  within a channel, restart with unsent messages and drafts, edits with
+  revisions, tombstones, live events and a lost send answer settled by the
+  socket.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |
@@ -511,9 +557,14 @@ system or the Qt installer.
   times as Unix milliseconds. SQLite itself is the official amalgamation, built
   with the recommended application options (no extension loading, no
   double-quoted string literals).
-- Later: the message cache (guilds, channels, members, message windows, event
-  cursors) and the outgoing message queue; deleting the cache must lose nothing
-  the servers have, except unsent messages.
+- **Unsent messages and drafts** (schema version 3): `outbox` holds every message
+  not delivered yet, with its state, attempts and last failure; `drafts` holds
+  one draft per (origin, channel). Neither is tied to the guild rows, so a lost
+  session does not lose what the user wrote, but signing in as another account
+  removes both, like that account's guild sessions.
+- Later: the message cache (guilds, channels, members, message windows); deleting
+  the cache must lose nothing the servers have. Unsent messages and drafts are
+  not cache: they live only here.
 
 ## 9. Desktop UI
 
@@ -589,8 +640,8 @@ client-qt/
 1. **Mobile UI**: native (Kotlin/Swift, with a binding layer) or Qt.
 2. ~~**WebSocket threading**~~: decided. One thread per active guild; background
    guilds are polled from the network thread (section 6, guild connections).
-3. **Offline sending**: whether unsent messages persist across restarts and are
-   retried, or are dropped with a visible error.
+3. ~~**Offline sending**~~: decided. Unsent messages persist and are retried; failed
+   ones wait for the user (section 6, messages).
 4. **Cache encryption at rest**, and how its key would be protected.
 5. **Multiple ID accounts** in one client, or one per profile.
 6. **Invite links**: a `binguschat:` URL scheme handled by the desktop app.

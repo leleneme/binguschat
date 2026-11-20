@@ -20,12 +20,15 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <variant>
 
 namespace binguschat::core::detail {
@@ -152,7 +155,36 @@ private:
         std::string origin;
     };
 
-    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow>;
+    // Loading a page of one open channel's history.
+    struct HistoryFlow {
+        enum class Kind {
+            LATEST,
+            OLDER,
+        };
+
+        Kind kind = Kind::LATEST;
+        std::string origin;
+        std::string channel_id;
+
+        // The command that asked, if any (a reload has none).
+        RequestId reply_to;
+    };
+
+    // Delivering one queued message.
+    struct SendFlow {
+        std::string origin;
+        std::string client_message_id;
+    };
+
+    // An edit or a delete the user asked for.
+    struct MessageActionFlow {
+        std::string origin;
+        std::string channel_id;
+        std::string message_id;
+        bool deleting = false;
+    };
+
+    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, MessageActionFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -206,7 +238,26 @@ private:
 
         // The applied cursor was last saved then.
         WallTime saved_at { };
+
+        // The socket opened after the state loaded again: events were skipped, so open channels
+        // reload once the guild says it is ready.
+        bool fresh_state = false;
     };
+
+    // A queued message and when to try it next.
+    struct Outgoing {
+        PendingMessage message;
+        WallTime next_attempt { };
+        bool in_flight = false;
+    };
+
+    // An open channel.
+    struct Window {
+        ChannelMessages data;
+        bool loading = false;
+    };
+
+    using ChannelKey = std::pair<std::string, std::string>;
 
     void handle_ping(Ping&& ping);
     void handle_sign_in(SignIn&& command);
@@ -215,6 +266,17 @@ private:
     void handle_setting(SetSetting&& command);
     void handle_refresh(RefreshGuild&& command);
     void handle_view(ViewGuild&& command);
+
+    // Messages, in coordinator_messages.cpp.
+    void handle_open_channel(OpenChannel&& command);
+    void handle_close_channel(CloseChannel&& command);
+    void handle_load_older(LoadOlderMessages&& command);
+    void handle_send(SendMessage&& command);
+    void handle_retry(RetryMessage&& command);
+    void handle_discard(DiscardMessage&& command);
+    void handle_edit(EditMessage&& command);
+    void handle_delete(DeleteMessage&& command);
+    void handle_draft(SaveDraft&& command);
     void handle_http(HttpDone&& done);
     void handle_socket(SocketReport&& report);
 
@@ -225,6 +287,9 @@ private:
     void advance(RequestId request, KeepAliveFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, LoadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, PollFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, HistoryFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, SendFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result);
 
     void discovered(RequestId request, JoinFlow& flow, net::guild_api::Discovery&& discovery);
     void request_challenge(RequestId request, JoinFlow& flow);
@@ -245,6 +310,26 @@ private:
     void poll_failed(const PollFlow& flow, const Failure& failure);
     void schedule_poll(const std::string& origin, bool now);
     void save_poll_stats(const std::string& origin);
+
+    // Messages, in coordinator_messages.cpp.
+    void load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to);
+    void history_failed(const HistoryFlow& flow, Failure failure);
+    void reload_windows(const std::string& origin);
+    void publish_window(const ChannelKey& key);
+    void publish_channel_of(const PendingMessage& message);
+    // Puts a message into its open channel, if it is open and the message is new there or newer
+    // than what it shows; returns whether the channel was published.
+    bool apply_message(const std::string& origin, Message&& message);
+    void apply_message_event(const std::string& origin, const net::guild_api::EventFrame& frame);
+    PendingMessage queue_message(SendMessage&& command);
+    void run_unsent();
+    void start_send(Outgoing& outgoing);
+    void message_sent(const std::string& origin, const std::string& client_message_id, Message&& message);
+    void send_failed(const SendFlow& flow, const Failure& failure);
+    void save_outgoing(const Outgoing& outgoing);
+    [[nodiscard]] std::optional<WallTime> next_unsent_deadline() const;
+    [[nodiscard]] Outgoing* find_outgoing(std::string_view client_message_id);
+    [[nodiscard]] std::string new_uuid();
 
     // Active guilds, in coordinator_live.cpp.
     void activate(const std::string& origin);
@@ -314,6 +399,12 @@ private:
     std::unordered_map<std::string, Upkeep> upkeep_;
     std::unordered_map<std::string, Polling> polls_;
     std::unordered_map<std::string, Live> live_;
+
+    // Unsent messages, in the order they were written.
+    std::vector<Outgoing> unsent_;
+
+    // Open channels, by (origin, channel ID).
+    std::map<ChannelKey, Window> windows_;
 
     // Events that arrived on a socket while its guild's state was loading; applied after the load.
     std::unordered_map<std::string, std::vector<net::guild_api::EventFrame>> buffered_;

@@ -63,6 +63,31 @@ namespace {
             ALTER TABLE guilds ADD COLUMN poll_tier TEXT NOT NULL DEFAULT 'warm'
                 CHECK (poll_tier IN ('warm', 'normal', 'quiet', 'cold'));
         )sql" },
+
+        // Messages not delivered yet, and drafts (client spec §6, messages). Not tied to the guild
+        // rows: they outlive a lost session, so joining again can still send them.
+        std::string_view { R"sql(
+            CREATE TABLE outbox (
+                client_message_id TEXT PRIMARY KEY,
+                origin TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                failed INTEGER NOT NULL,
+                attempts INTEGER NOT NULL,
+                failure_code TEXT NOT NULL,
+                failure_message TEXT NOT NULL
+            ) STRICT;
+
+            CREATE INDEX outbox_order ON outbox (created_at);
+
+            CREATE TABLE drafts (
+                origin TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                content TEXT NOT NULL,
+                PRIMARY KEY (origin, channel_id)
+            ) STRICT;
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

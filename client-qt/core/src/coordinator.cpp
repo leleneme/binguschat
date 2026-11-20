@@ -8,6 +8,7 @@
 
 #include "binguschat/core/overloaded.hpp"
 #include "net/timestamp.hpp"
+#include "validation.hpp"
 
 #include <chrono>
 #include <format>
@@ -97,6 +98,11 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
         polls_[origin].next_attempt = wall_now();
     }
 
+    // Unsent messages go out again in order; failed ones wait for the user.
+    for (auto& message : restored.pending) {
+        unsent_.push_back(Outgoing { .message = std::move(message), .next_attempt = wall_now(), .in_flight = false });
+    }
+
     keep_alive_.next_attempt = wall_now();
 }
 
@@ -122,6 +128,15 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SetSetting& setting) { handle_setting(std::move(setting)); },
                                       [this](RefreshGuild& refresh) { handle_refresh(std::move(refresh)); },
                                       [this](ViewGuild& view) { handle_view(std::move(view)); },
+                                      [this](OpenChannel& open) { handle_open_channel(std::move(open)); },
+                                      [this](CloseChannel& close) { handle_close_channel(std::move(close)); },
+                                      [this](LoadOlderMessages& older) { handle_load_older(std::move(older)); },
+                                      [this](SendMessage& send) { handle_send(std::move(send)); },
+                                      [this](RetryMessage& retry) { handle_retry(std::move(retry)); },
+                                      [this](DiscardMessage& discard) { handle_discard(std::move(discard)); },
+                                      [this](EditMessage& edit) { handle_edit(std::move(edit)); },
+                                      [this](DeleteMessage& remove) { handle_delete(std::move(remove)); },
+                                      [this](SaveDraft& draft) { handle_draft(std::move(draft)); },
                                   },
                            command);
                    },
@@ -133,9 +148,14 @@ void Coordinator::handle(CoordinatorMessage&& message)
 
 void Coordinator::on_unhandled(CoordinatorMessage&& message)
 {
+    // What the user wrote must survive: a message is queued for the next start, a draft is saved.
     if (auto* command = std::get_if<Command>(&message)) {
         if (auto* setting = std::get_if<SetSetting>(command)) {
             handle_setting(std::move(*setting));
+        } else if (auto* send = std::get_if<SendMessage>(command); send != nullptr && !send->content.empty() && is_uuid(send->channel_id)) {
+            static_cast<void>(queue_message(std::move(*send)));
+        } else if (auto* draft = std::get_if<SaveDraft>(command)) {
+            handle_draft(std::move(*draft));
         }
     }
 }
@@ -269,10 +289,17 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
             .email_verified = me->email_verified,
         };
 
-        // Another account's guild sessions are not this one's; storage drops them the same way.
+        // Another account's guild sessions, unsent messages and drafts are not this one's; storage
+        // drops them the same way.
         if (id_session_ && (id_session_->account.id != account.id || id_session_->account.issuer != account.issuer)) {
             guilds_.clear();
             upkeep_.clear();
+            polls_.clear();
+            live_.clear();
+            buffered_.clear();
+            states_.clear();
+            windows_.clear();
+            unsent_.clear();
         }
 
         id_session_ = storage::IdSessionRecord { std::move(me->session_id), std::move(flow.token), *expires_at, account };
@@ -519,6 +546,9 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const KeepAliveFlow&) { keep_alive_failed(reason); },
                    [&](const LoadFlow& load) { load_failed(load, reason); },
                    [&](const PollFlow& poll) { poll_failed(poll, reason); },
+                   [&](const HistoryFlow& history) { history_failed(history, std::move(reason)); },
+                   [&](const SendFlow& send) { send_failed(send, reason); },
+                   [&](const MessageActionFlow&) { outbox_->push(MessageActionFailed { request, std::move(reason) }); },
                },
         flow);
 }

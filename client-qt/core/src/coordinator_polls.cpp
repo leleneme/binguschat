@@ -9,6 +9,8 @@
 
 #include "coordinator.hpp"
 
+#include "validation.hpp"
+
 #include <algorithm>
 #include <ranges>
 #include <vector>
@@ -18,12 +20,6 @@ namespace binguschat::core::detail {
 namespace {
 
     using std::chrono::milliseconds;
-
-    // Cursors end up in URLs: they must be what the guild issues, decimal sequence numbers.
-    bool is_cursor(std::string_view text)
-    {
-        return !text.empty() && text.size() <= 19 && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; });
-    }
 
     // Guild answers that mean our cursors are of no use there any more.
     bool loses_cursor(const Failure& failure)

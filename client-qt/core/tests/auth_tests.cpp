@@ -24,6 +24,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <ranges>
+#include <utility>
 #include <string>
 #include <thread>
 #include <vector>
@@ -87,6 +89,33 @@ struct Seen {
         return ws_queries;
     }
 
+    // Messages: the guild's store, answers to force on the next sends (503, 429 or 403), the client
+    // message ID of every send in arrival order, and a switch that stores the next message, tells
+    // the socket, and then answers 503 as if the answer were lost.
+    struct FakeMessage {
+        std::string id;
+        std::string channel_id;
+        std::string author;
+        std::string client_message_id;
+        std::optional<std::string> content;
+        int revision = 1;
+        int cursor = 0;
+        bool deleted = false;
+    };
+
+    std::vector<FakeMessage> messages;
+    int next_cursor = 1000;
+    int next_event = 10;
+    std::deque<int> send_failures;
+    std::vector<std::string> sends;
+    std::atomic<bool> lose_send_answer = false;
+
+    [[nodiscard]] std::vector<std::string> sent()
+    {
+        std::scoped_lock lock { mutex };
+        return sends;
+    }
+
     // Waits up to five seconds for the condition.
     static bool await(const std::function<bool()>& condition)
     {
@@ -115,6 +144,36 @@ struct Seen {
         return polls();
     }
 };
+
+constexpr std::string_view CHANNEL = "20000000-0000-4000-8000-000000000002";
+constexpr std::string_view OTHER_AUTHOR = "50000000-0000-4000-8000-000000000009";
+constexpr std::string_view SELF_AUTHOR = "50000000-0000-4000-8000-000000000001";
+
+std::string fake_message_json(const Seen::FakeMessage& message)
+{
+    return std::format(R"({{"id":"{}","channel_id":"{}","author_member_id":"{}","client_message_id":"{}","content":{},"revision":{},)"
+                       R"("cursor":"{}","created_at":"2026-11-18T00:00:00Z","edited_at":null,"deleted":{},"attachments":[],"mentions":[]}})",
+        message.id, message.channel_id, message.author, message.client_message_id,
+        message.content ? std::format("\"{}\"", *message.content) : "null", message.revision, message.cursor,
+        message.deleted ? "true" : "false");
+}
+
+std::string uuid_for(std::string_view prefix, int index)
+{
+    return std::format("{}-0000-4000-8000-{:012}", prefix, index);
+}
+
+// Adds `count` messages by someone else to the fake guild's channel, with cursors 1, 2, ...
+void seed_messages(Seen& seen, int count)
+{
+    std::scoped_lock lock { seen.mutex };
+
+    for (int index = 1; index <= count; ++index) {
+        seen.messages.push_back(Seen::FakeMessage { .id = uuid_for("60000000", index), .channel_id = std::string { CHANNEL },
+            .author = std::string { OTHER_AUTHOR }, .client_message_id = uuid_for("70000000", index),
+            .content = std::format("message {}", index), .revision = 1, .cursor = index, .deleted = false });
+    }
+}
 
 constexpr std::string_view POLL_BODY = R"({{"v":1,"cursor":"{}","more":{},"retention_seconds":86400,"relevant":[{}],)"
                                        R"("activity":{{"events":{},"channels":[{}]}}}})";
@@ -420,9 +479,160 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             std::string message;
 
             while (socket.read(message) != httplib::ws::ReadResult::Fail) {
+                std::deque<std::string> more;
+
+                {
+                    std::scoped_lock lock { seen->mutex };
+                    more = std::move(seen->ws_frames);
+                    seen->ws_frames.clear();
+                }
+
+                for (const auto& frame : more) {
+                    socket.send(frame);
+                }
             }
 
             ++seen->ws_ended;
+        });
+
+        server.Get(R"(/api/v1/channels/([0-9a-f-]+)/messages)", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            std::string channel = request.matches[1];
+            int limit = std::stoi(request.get_param_value("limit"));
+            std::optional<int> before;
+
+            if (request.has_param("before")) {
+                before = std::stoi(request.get_param_value("before"));
+            }
+
+            std::vector<Seen::FakeMessage> page;
+
+            {
+                std::scoped_lock lock { seen->mutex };
+
+                for (const auto& message : seen->messages | std::views::reverse) {
+                    if (message.channel_id == channel && (!before || message.cursor < *before) && std::cmp_less(page.size(), limit)) {
+                        page.push_back(message);
+                    }
+                }
+            }
+
+            std::string body = "[";
+
+            for (const auto& message : page) {
+                body += (body.size() > 1 ? "," : "") + fake_message_json(message);
+            }
+
+            response.set_content(body + "]", "application/json");
+        });
+
+        server.Post(R"(/api/v1/channels/([0-9a-f-]+)/messages)", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            auto body = net::parse_json<net::guild_api::SendMessageBody>(request.body);
+
+            if (!body) {
+                response.status = 400;
+                return;
+            }
+
+            std::scoped_lock lock { seen->mutex };
+            seen->sends.push_back(body->client_message_id);
+
+            if (!seen->send_failures.empty()) {
+                int status = seen->send_failures.front();
+                seen->send_failures.pop_front();
+                response.status = status;
+
+                if (status == 429) {
+                    response.set_header("Retry-After", "3");
+                    response.set_content(std::format(ERROR_BODY, "slowmode", "Slow down"), "application/json");
+                } else if (status == 403) {
+                    response.set_content(std::format(ERROR_BODY, "missing_permission", "No"), "application/json");
+                } else {
+                    response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                }
+
+                return;
+            }
+
+            auto existing = std::ranges::find(seen->messages, body->client_message_id, &Seen::FakeMessage::client_message_id);
+
+            if (existing != seen->messages.end()) {
+                response.set_content(fake_message_json(*existing), "application/json");
+                return;
+            }
+
+            Seen::FakeMessage message { .id = uuid_for("80000000", seen->next_cursor), .channel_id = request.matches[1],
+                .author = std::string { SELF_AUTHOR }, .client_message_id = body->client_message_id, .content = body->content,
+                .revision = 1, .cursor = seen->next_cursor++, .deleted = false };
+            seen->messages.push_back(message);
+
+            if (seen->lose_send_answer.exchange(false)) {
+                seen->ws_frames.push_back(std::format(R"({{"v":1,"op":"event","cursor":"{}","type":"message.created","channel_id":"{}",)"
+                                                      R"("resource_id":"{}","revision":1,"data":{}}})",
+                    seen->next_event++, message.channel_id, message.id, fake_message_json(message)));
+                response.status = 503;
+                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                return;
+            }
+
+            response.status = 201;
+            response.set_content(fake_message_json(message), "application/json");
+        });
+
+        server.Patch(R"(/api/v1/channels/([0-9a-f-]+)/messages/([0-9a-f-]+))", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            auto body = net::parse_json<net::guild_api::EditMessageBody>(request.body);
+
+            if (!body) {
+                response.status = 400;
+                return;
+            }
+
+            std::scoped_lock lock { seen->mutex };
+            auto found = std::ranges::find(seen->messages, std::string { request.matches[2] }, &Seen::FakeMessage::id);
+
+            if (found == seen->messages.end()) {
+                response.status = 404;
+                response.set_content(std::format(ERROR_BODY, "message_not_found", "No"), "application/json");
+                return;
+            }
+
+            if (found->revision != body->expected_revision) {
+                response.status = 409;
+                response.set_content(std::format(ERROR_BODY, "revision_conflict", "Changed"), "application/json");
+                return;
+            }
+
+            found->content = body->content;
+            ++found->revision;
+            response.set_content(fake_message_json(*found), "application/json");
+        });
+
+        server.Delete(R"(/api/v1/channels/([0-9a-f-]+)/messages/([0-9a-f-]+))", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            std::scoped_lock lock { seen->mutex };
+            auto found = std::ranges::find(seen->messages, std::string { request.matches[2] }, &Seen::FakeMessage::id);
+
+            if (found != seen->messages.end() && !found->deleted) {
+                found->deleted = true;
+                found->content.reset();
+                ++found->revision;
+            }
+
+            response.status = 204;
         });
 
         server.Get("/api/v1/events/poll", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
@@ -471,6 +681,11 @@ public:
     void set(std::string_view time)
     {
         now_ = net::parse_timestamp(time).value().time_since_epoch().count();
+    }
+
+    void advance(std::chrono::milliseconds by)
+    {
+        now_ += by.count();
     }
 
     [[nodiscard]] std::function<WallTime()> function()
@@ -561,6 +776,19 @@ public:
             }
 
             REQUIRE((std::holds_alternative<Skip>(event) || ...));
+        }
+    }
+
+    // Reads events, whatever comes between, until one of type T that satisfies `accept`.
+    template <typename T>
+    T until(const std::function<bool(const T&)>& accept = [](const T&) { return true; })
+    {
+        while (true) {
+            Event event = next();
+
+            if (auto* found = std::get_if<T>(&event); found != nullptr && accept(*found)) {
+                return std::move(*found);
+            }
         }
     }
 
@@ -1427,4 +1655,281 @@ TEST_CASE("a guild out of view for ten minutes closes its socket and goes back t
     joined.clock.set("2026-11-18T00:10:30Z");
     REQUIRE(Seen::await([&] { return joined.seen->polls().size() > polls; }));
     CHECK(joined.seen->polls().back().starts_with("after=1&"));
+}
+
+namespace {
+
+// Moves the fake clock on a second at a time (about 100 seconds per real second) until `done`.
+bool advance_until(FakeClock& clock, const std::function<bool()>& done)
+{
+    return Seen::await([&] {
+        if (done()) {
+            return true;
+        }
+
+        clock.advance(1s);
+        return false;
+    });
+}
+
+SendMessage send_text(const Joined& joined, std::string content)
+{
+    return SendMessage { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL }, .content = std::move(content) };
+}
+
+std::shared_ptr<const ChannelMessages> open_channel(Joined& joined)
+{
+    joined.client.submit(OpenChannel { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL } });
+    return joined.client.until<ChannelMessagesChanged>().messages;
+}
+
+} // namespace
+
+TEST_CASE("an open channel loads its latest messages, then older pages")
+{
+    Joined joined;
+    seed_messages(*joined.seen, 120);
+
+    auto latest = open_channel(joined);
+    REQUIRE(latest->messages.size() == 50);
+    CHECK(latest->messages.front().cursor == "71");
+    CHECK(latest->messages.back().cursor == "120");
+    CHECK(latest->messages.back().content == "message 120");
+    CHECK(latest->has_older);
+
+    auto older = [&] {
+        joined.client.submit(LoadOlderMessages { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL } });
+        return joined.client.until<ChannelMessagesChanged>().messages;
+    };
+
+    auto second = older();
+    CHECK(second->messages.size() == 100);
+    CHECK(second->messages.front().cursor == "21");
+    CHECK(second->has_older);
+
+    auto all = older();
+    CHECK(all->messages.size() == 120);
+    CHECK(all->messages.front().cursor == "1");
+    CHECK_FALSE(all->has_older);
+}
+
+TEST_CASE("a sent message is queued, then delivered")
+{
+    Joined joined;
+    open_channel(joined);
+
+    joined.client.submit(send_text(joined, "hello"));
+    auto queued = joined.client.until<MessageQueued>().message;
+    CHECK(queued.state == PendingState::SENDING);
+    CHECK(queued.content == "hello");
+    CHECK(queued.client_message_id.size() == 36);
+
+    auto sent = joined.client.until<MessageSent>();
+    CHECK(sent.client_message_id == queued.client_message_id);
+    CHECK(sent.message.content == "hello");
+    CHECK(joined.seen->sent() == std::vector<std::string> { queued.client_message_id });
+
+    // The channel shows it as a message, no longer as pending.
+    auto window = joined.client.until<ChannelMessagesChanged>([](const auto& changed) { return changed.messages->pending.empty(); }).messages;
+    REQUIRE_FALSE(window->messages.empty());
+    CHECK(window->messages.back().client_message_id == queued.client_message_id);
+}
+
+TEST_CASE("transient failures and slowmode are retried with the same client message ID")
+{
+    Joined joined;
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->send_failures = { 503, 429, 503 };
+    }
+
+    joined.client.submit(send_text(joined, "persistent"));
+    auto queued = joined.client.until<MessageQueued>().message;
+
+    REQUIRE(advance_until(joined.clock, [&] { return joined.seen->sent().size() >= 4; }));
+    CHECK(joined.client.until<MessageSent>().client_message_id == queued.client_message_id);
+    CHECK(joined.seen->sent() == std::vector<std::string>(4, queued.client_message_id));
+}
+
+TEST_CASE("a refused message waits for the user, who may retry it")
+{
+    Joined joined;
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->send_failures = { 403 };
+    }
+
+    joined.client.submit(send_text(joined, "not allowed"));
+    auto failed = joined.client.until<MessageSendFailed>().message;
+    CHECK(failed.state == PendingState::FAILED);
+    CHECK(failed.failure_code == "missing_permission");
+    CHECK(failed.attempts == 1);
+
+    // It shows in the channel as failed.
+    auto window = open_channel(joined);
+    REQUIRE(window->pending.size() == 1);
+    CHECK(window->pending[0].state == PendingState::FAILED);
+
+    joined.client.submit(RetryMessage { .request = { }, .client_message_id = failed.client_message_id });
+    CHECK(joined.client.until<MessageSent>().message.content == "not allowed");
+}
+
+TEST_CASE("a message fails after five attempts")
+{
+    Joined joined;
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->send_failures = { 503, 503, 503, 503, 503, 503 };
+    }
+
+    joined.client.submit(send_text(joined, "unlucky"));
+    static_cast<void>(joined.client.until<MessageQueued>());
+
+    REQUIRE(advance_until(joined.clock, [&] { return joined.seen->sent().size() >= 5; }));
+    auto failed = joined.client.until<MessageSendFailed>().message;
+    CHECK(failed.attempts == 5);
+    CHECK(failed.failure_code == "service_busy");
+
+    // No sixth attempt on its own.
+    joined.clock.advance(std::chrono::hours { 1 });
+    std::this_thread::sleep_for(200ms);
+    CHECK(joined.seen->sent().size() == 5);
+}
+
+TEST_CASE("messages in a channel are delivered in order")
+{
+    Joined joined;
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->send_failures = { 503 };
+    }
+
+    joined.client.submit(send_text(joined, "first"));
+    auto first = joined.client.until<MessageQueued>().message.client_message_id;
+    joined.client.submit(send_text(joined, "second"));
+    auto second = joined.client.until<MessageQueued>().message.client_message_id;
+
+    REQUIRE(advance_until(joined.clock, [&] { return joined.seen->sent().size() >= 3; }));
+    CHECK(joined.seen->sent() == std::vector<std::string> { first, first, second });
+}
+
+TEST_CASE("unsent messages and drafts survive a restart; failed ones wait for the user")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    TemporaryDatabase database;
+    FakeClock clock { JOINED_AT };
+    std::string refused;
+    std::string waiting;
+
+    {
+        std::scoped_lock lock { seen->mutex };
+        seen->send_failures = { 403, 503 };
+    }
+
+    {
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.until<GuildJoined>());
+
+        auto send = [&](std::string content) {
+            client.submit(SendMessage { .request = { }, .origin = guild->origin(), .channel_id = std::string { CHANNEL }, .content = std::move(content) });
+            return client.until<MessageQueued>().message.client_message_id;
+        };
+
+        refused = send("refused");
+        waiting = send("waiting");
+        REQUIRE(Seen::await([&] { return seen->sent().size() >= 2; }));
+
+        client.submit(SaveDraft { .request = { }, .draft = { .origin = guild->origin(), .channel_id = std::string { CHANNEL }, .content = "half a tho" } });
+        client.submit(SaveDraft { .request = { }, .draft = { .origin = guild->origin(), .channel_id = "elsewhere", .content = "gone" } });
+        client.submit(SaveDraft { .request = { }, .draft = { .origin = guild->origin(), .channel_id = "elsewhere", .content = "" } });
+    }
+
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+
+    REQUIRE(restarted.restored.pending.size() == 2);
+    CHECK(restarted.restored.pending[0].client_message_id == refused);
+    CHECK(restarted.restored.pending[0].state == PendingState::FAILED);
+    CHECK(restarted.restored.pending[0].failure_code == "missing_permission");
+    CHECK(restarted.restored.pending[1].client_message_id == waiting);
+    CHECK(restarted.restored.pending[1].state == PendingState::SENDING);
+    CHECK(restarted.restored.pending[1].attempts == 1);
+
+    REQUIRE(restarted.restored.drafts.size() == 1);
+    CHECK(restarted.restored.drafts[0].content == "half a tho");
+
+    // The waiting one goes out again; the refused one stays until the user retries it.
+    CHECK(restarted.until<MessageSent>().client_message_id == waiting);
+    std::this_thread::sleep_for(200ms);
+    CHECK(std::ranges::count(seen->sent(), refused) == 1);
+}
+
+TEST_CASE("edits need the current revision and deletes leave tombstones")
+{
+    Joined joined;
+    seed_messages(*joined.seen, 3);
+    open_channel(joined);
+
+    std::string target = uuid_for("60000000", 3);
+    auto edit = [&](int revision) {
+        return joined.client.submit(EditMessage { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL },
+            .message_id = target, .content = "edited", .expected_revision = revision });
+    };
+
+    // The channel changes first, then the edit is reported done.
+    auto request = edit(1);
+    auto edited = joined.client.until<ChannelMessagesChanged>().messages;
+    CHECK(joined.client.until<MessageActionDone>().request == request);
+    CHECK(edited->messages.back().content == "edited");
+    CHECK(edited->messages.back().revision == 2);
+
+    edit(1);
+    CHECK(joined.client.until<MessageActionFailed>().failure.code == "revision_conflict");
+
+    joined.client.submit(DeleteMessage { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL }, .message_id = uuid_for("60000000", 2) });
+    auto deleted = joined.client.until<ChannelMessagesChanged>().messages;
+    static_cast<void>(joined.client.until<MessageActionDone>());
+    REQUIRE(deleted->messages.size() == 3);
+    CHECK(deleted->messages[1].deleted);
+    CHECK_FALSE(deleted->messages[1].content);
+    CHECK(deleted->messages[1].revision == 2);
+}
+
+TEST_CASE("live events reach open channels, and an echo of our own message settles it")
+{
+    Joined joined;
+    seed_messages(*joined.seen, 2);
+    open_channel(joined);
+
+    joined.client.submit(ViewGuild { .request = { }, .origin = joined.guild->origin() });
+    REQUIRE(Seen::await([&] { return joined.seen->sockets().size() == 1; }));
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        Seen::FakeMessage message { .id = uuid_for("60000000", 99), .channel_id = std::string { CHANNEL }, .author = std::string { OTHER_AUTHOR },
+            .client_message_id = uuid_for("70000000", 99), .content = "live", .revision = 1, .cursor = 99, .deleted = false };
+        joined.seen->ws_frames.push_back(std::format(R"({{"v":1,"op":"event","cursor":"{}","type":"message.created","channel_id":"{}",)"
+                                                     R"("resource_id":"{}","revision":1,"data":{}}})",
+            joined.seen->next_event++, CHANNEL, message.id, fake_message_json(message)));
+    }
+
+    auto live = joined.client.until<ChannelMessagesChanged>([](const auto& changed) { return changed.messages->messages.size() == 3; }).messages;
+    CHECK(live->messages.back().content == "live");
+
+    // The guild stores the message and says so on the socket, but the answer to the send is lost.
+    joined.seen->lose_send_answer = true;
+    joined.client.submit(send_text(joined, "echo"));
+    auto queued = joined.client.until<MessageQueued>().message;
+
+    CHECK(joined.client.until<MessageSent>().client_message_id == queued.client_message_id);
+    auto settled = joined.client.until<ChannelMessagesChanged>([](const auto& changed) { return changed.messages->pending.empty(); }).messages;
+    CHECK(settled->messages.back().content == "echo");
+    CHECK(joined.seen->sent().size() == 1);
 }

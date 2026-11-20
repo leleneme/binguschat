@@ -40,6 +40,10 @@ struct StoredState {
     std::optional<IdSessionRecord> id_session;
     std::vector<GuildRecord> guilds;
     std::vector<Setting> settings;
+
+    // Oldest first.
+    std::vector<PendingMessage> pending;
+    std::vector<Draft> drafts;
 };
 
 // The client's tables, over one migrated database. Secrets are stored in plain text for now;
@@ -51,8 +55,8 @@ public:
 
     DbResult<StoredState> load();
 
-    // Replaces the ID session. Signing in as a different account removes the guild sessions that
-    // belonged to the previous one, in the same transaction.
+    // Replaces the ID session. Signing in as a different account removes the guild sessions, unsent
+    // messages and drafts that belonged to the previous one, in the same transaction.
     DbResult<void> save_id_session(const IdSessionRecord& session);
 
     // Inserts the guild, or replaces the session of the same guild already stored under its canonical
@@ -69,6 +73,13 @@ public:
     DbResult<void> remove_guild(std::string_view origin);
 
     DbResult<void> save_setting(std::string_view key, std::string_view value);
+
+    // Inserts or replaces an unsent message.
+    DbResult<void> save_pending(const PendingMessage& message);
+    DbResult<void> remove_pending(std::string_view client_message_id);
+
+    // Empty content removes the draft.
+    DbResult<void> save_draft(const Draft& draft);
 
 private:
     explicit Store(Database database) noexcept;

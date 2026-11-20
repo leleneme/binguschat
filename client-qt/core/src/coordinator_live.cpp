@@ -10,6 +10,7 @@
 #include "coordinator.hpp"
 
 #include "net/json.hpp"
+#include "validation.hpp"
 
 #include <algorithm>
 #include <format>
@@ -43,17 +44,6 @@ namespace {
     constexpr int CLOSE_REMOVED = 4003;
     constexpr int CLOSE_REPLACED = 4004;
     constexpr int CLOSE_REVALIDATION_REQUIRED = 4009;
-
-    bool is_cursor(std::string_view text)
-    {
-        return !text.empty() && text.size() <= 19 && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; });
-    }
-
-    // Whether cursor `a` comes after `b`. Both are decimal digits without leading zeros.
-    bool cursor_after(std::string_view a, std::string_view b)
-    {
-        return a.size() != b.size() ? a.size() > b.size() : a > b;
-    }
 
     bool mentions(const std::string& data, const std::string& member_id)
     {
@@ -244,6 +234,13 @@ void Coordinator::socket_frame(const std::string& origin, std::string&& text)
         if (net::parse_json<net::guild_api::ReadyFrame>(text)) {
             live.ready = true;
             live.failures = 0;
+
+            // The state loaded again because events were missed: so were messages.
+            if (live.fresh_state) {
+                live.fresh_state = false;
+                reload_windows(origin);
+            }
+
             return;
         }
     } else if (head && head->v == 1 && head->op == "event") {
@@ -394,6 +391,9 @@ void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFr
     }
 
     if (frame.type.starts_with("message.")) {
+        apply_message_event(origin, frame);
+
+        // Also as it came, for notifications about channels that are not open.
         outbox_->push(GuildLiveEvent { origin,
             GuildNotice {
                 .cursor = std::move(frame.cursor),
@@ -441,6 +441,7 @@ void Coordinator::live_state_loaded(const std::string& origin, bool loaded)
         return;
     }
 
+    found->second.fresh_state = true;
     open_socket(origin);
 }
 

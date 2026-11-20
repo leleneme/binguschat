@@ -78,6 +78,8 @@ namespace {
             restored.guilds.push_back(record.guild);
         }
 
+        restored.pending = state.pending;
+        restored.drafts = state.drafts;
         return restored;
     }
 

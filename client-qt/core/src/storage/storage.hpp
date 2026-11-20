@@ -29,6 +29,18 @@ struct SavePollStats {
     detail::PollStats stats;
 };
 
+struct SavePending {
+    PendingMessage message;
+};
+
+struct RemovePending {
+    std::string client_message_id;
+};
+
+struct SaveDraftMessage {
+    Draft draft;
+};
+
 struct ClearIdSession { };
 
 struct RemoveGuild {
@@ -40,7 +52,8 @@ struct SaveSetting {
     std::string value;
 };
 
-using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, ClearIdSession, RemoveGuild, SaveSetting>;
+using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SavePending, RemovePending, SaveDraftMessage, ClearIdSession,
+    RemoveGuild, SaveSetting>;
 
 // The storage thread's behavior: it owns the store and applies writes in the order they arrive.
 // Writes still queued when it stops are applied rather than dropped. A failed write is reported to

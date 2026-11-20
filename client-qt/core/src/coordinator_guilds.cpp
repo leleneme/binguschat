@@ -8,6 +8,8 @@
 
 #include "coordinator.hpp"
 
+#include "validation.hpp"
+
 #include "net/json.hpp"
 #include "net/timestamp.hpp"
 
@@ -22,25 +24,6 @@ namespace {
     // At most this many member pages per load (MEMBER_PAGE_SIZE each). Larger guilds load partly
     // until members are paged on demand.
     constexpr int MAX_MEMBER_PAGES = 25;
-
-    // IDs from the guild end up in URLs and as map keys, so they must look like UUIDs.
-    bool is_uuid(std::string_view text)
-    {
-        if (text.size() != 36) {
-            return false;
-        }
-
-        for (std::size_t index = 0; index < text.size(); ++index) {
-            char c = text[index];
-            bool dash = index == 8 || index == 13 || index == 18 || index == 23;
-
-            if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     Failure protocol_failure(std::string message)
     {

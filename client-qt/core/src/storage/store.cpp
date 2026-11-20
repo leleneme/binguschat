@@ -9,6 +9,7 @@
 #include "storage/schema.hpp"
 
 #include <chrono>
+#include <format>
 #include <cstdint>
 #include <utility>
 
@@ -171,6 +172,58 @@ DbResult<StoredState> Store::load()
         });
     }
 
+    auto pending = database_.prepare(R"sql(
+        SELECT client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message
+        FROM outbox ORDER BY created_at, rowid)sql");
+
+    if (!pending) {
+        return failed(pending);
+    }
+
+    while (true) {
+        auto row = pending->step();
+
+        if (!row) {
+            return failed(row);
+        }
+
+        if (!*row) {
+            break;
+        }
+
+        state.pending.push_back(PendingMessage {
+            .client_message_id = pending->column_text(0),
+            .origin = pending->column_text(1),
+            .channel_id = pending->column_text(2),
+            .content = pending->column_text(3),
+            .created_at = from_db(pending->column_int(4)),
+            .state = pending->column_bool(5) ? PendingState::FAILED : PendingState::SENDING,
+            .attempts = static_cast<int>(pending->column_int(6)),
+            .failure_code = pending->column_text(7),
+            .failure_message = pending->column_text(8),
+        });
+    }
+
+    auto drafts = database_.prepare("SELECT origin, channel_id, content FROM drafts ORDER BY origin, channel_id");
+
+    if (!drafts) {
+        return failed(drafts);
+    }
+
+    while (true) {
+        auto row = drafts->step();
+
+        if (!row) {
+            return failed(row);
+        }
+
+        if (!*row) {
+            break;
+        }
+
+        state.drafts.push_back(Draft { .origin = drafts->column_text(0), .channel_id = drafts->column_text(1), .content = drafts->column_text(2) });
+    }
+
     return state;
 }
 
@@ -182,14 +235,17 @@ DbResult<void> Store::save_id_session(const IdSessionRecord& session)
         return failed(transaction);
     }
 
-    // Guild sessions are the previous account's if the account changed (or the issuer did).
-    auto cleared = database_.run(R"sql(
-        DELETE FROM guilds
-        WHERE EXISTS (SELECT 1 FROM id_session WHERE account_id <> ?1 OR issuer <> ?2))sql",
-        session.account.id, session.account.issuer);
+    // Guild sessions, unsent messages and drafts are the previous account's if the account changed
+    // (or the issuer did).
+    for (std::string_view table : { "guilds", "outbox", "drafts" }) {
+        auto cleared = database_.run(std::format(R"sql(
+            DELETE FROM {}
+            WHERE EXISTS (SELECT 1 FROM id_session WHERE account_id <> ?1 OR issuer <> ?2))sql", table),
+            session.account.id, session.account.issuer);
 
-    if (!cleared) {
-        return cleared;
+        if (!cleared) {
+            return cleared;
+        }
     }
 
     auto saved = database_.run(R"sql(
@@ -270,6 +326,31 @@ DbResult<void> Store::remove_guild(std::string_view origin)
 DbResult<void> Store::save_setting(std::string_view key, std::string_view value)
 {
     return database_.run("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value);
+}
+
+DbResult<void> Store::save_pending(const PendingMessage& message)
+{
+    return database_.run(R"sql(
+        INSERT OR REPLACE INTO outbox
+            (client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?))sql",
+        message.client_message_id, message.origin, message.channel_id, message.content, to_db(message.created_at),
+        message.state == PendingState::FAILED, std::int64_t { message.attempts }, message.failure_code, message.failure_message);
+}
+
+DbResult<void> Store::remove_pending(std::string_view client_message_id)
+{
+    return database_.run("DELETE FROM outbox WHERE client_message_id = ?", client_message_id);
+}
+
+DbResult<void> Store::save_draft(const Draft& draft)
+{
+    if (draft.content.empty()) {
+        return database_.run("DELETE FROM drafts WHERE origin = ? AND channel_id = ?", draft.origin, draft.channel_id);
+    }
+
+    return database_.run("INSERT OR REPLACE INTO drafts (origin, channel_id, content) VALUES (?, ?, ?)", draft.origin, draft.channel_id,
+        draft.content);
 }
 
 } // namespace binguschat::core::storage

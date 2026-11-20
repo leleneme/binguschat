@@ -95,6 +95,38 @@ namespace guild_api {
         return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/revalidate", body);
     }
 
+    HttpRequest messages(const std::string& origin, const std::string& channel_id, const std::optional<std::string>& before,
+        const std::optional<std::string>& after, int limit)
+    {
+        std::string url = std::format("{}/api/v1/channels/{}/messages?limit={}", origin, channel_id, limit);
+
+        if (before) {
+            url += "&before=" + *before;
+        }
+
+        if (after) {
+            url += "&after=" + *after;
+        }
+
+        return api_request(HttpMethod::GET, std::move(url));
+    }
+
+    HttpRequest send_message(const std::string& origin, const std::string& channel_id, const SendMessageBody& body)
+    {
+        return api_request(HttpMethod::POST, std::format("{}/api/v1/channels/{}/messages", origin, channel_id), body);
+    }
+
+    HttpRequest edit_message(const std::string& origin, const std::string& channel_id, const std::string& message_id,
+        const EditMessageBody& body)
+    {
+        return api_request(HttpMethod::PATCH, std::format("{}/api/v1/channels/{}/messages/{}", origin, channel_id, message_id), body);
+    }
+
+    HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}/messages/{}", origin, channel_id, message_id));
+    }
+
     HttpRequest poll(const std::string& origin, const std::optional<std::string>& after, std::chrono::seconds wait)
     {
         // Cursors are checked to be decimal digits before they are stored, so they need no escaping.

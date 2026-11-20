@@ -203,6 +203,54 @@ inline constexpr int MEMBER_PAGE_SIZE = 200;
 // Resets identity freshness with a fresh proof; may return a replacement token.
 [[nodiscard]] HttpRequest revalidate_session(const std::string& origin, const ProofBody& body);
 
+struct AttachmentData {
+    std::string id;
+    std::string filename;
+    std::int64_t size = 0;
+    std::string url;
+    std::optional<int> width;
+    std::optional<int> height;
+    std::string content_type;
+};
+
+// A message or its tombstone, as history, sends, edits and message events carry it.
+struct MessageData {
+    std::string id;
+    std::string channel_id;
+    std::string author_member_id;
+    std::string client_message_id;
+    std::optional<std::string> content;
+    int revision = 0;
+    std::string cursor;
+    std::string created_at;
+    std::optional<std::string> edited_at;
+    bool deleted = false;
+    std::vector<AttachmentData> attachments;
+    std::vector<std::string> mentions;
+};
+
+struct SendMessageBody {
+    std::string client_message_id;
+    std::string content;
+};
+
+struct EditMessageBody {
+    std::string content;
+    int expected_revision = 0;
+};
+
+// The history endpoint's largest page.
+inline constexpr int MESSAGE_PAGE_SIZE = 100;
+
+// Without cursors: the latest messages, newest first. `before`: older ones, newest first. `after`:
+// newer ones, oldest first. IDs and cursors are checked by the caller, so they need no escaping.
+[[nodiscard]] HttpRequest messages(const std::string& origin, const std::string& channel_id, const std::optional<std::string>& before,
+    const std::optional<std::string>& after, int limit);
+[[nodiscard]] HttpRequest send_message(const std::string& origin, const std::string& channel_id, const SendMessageBody& body);
+[[nodiscard]] HttpRequest edit_message(const std::string& origin, const std::string& channel_id, const std::string& message_id,
+    const EditMessageBody& body);
+[[nodiscard]] HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id);
+
 // One durable event, as the socket and background polls send it. `data` is the resource as it is
 // now, kept as raw JSON ("null" when it no longer exists).
 struct EventFrame {

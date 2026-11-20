@@ -7,13 +7,14 @@
 // binguschat-cli: drives the core from a terminal, for trying it against real servers.
 //
 //   binguschat-cli [--issuer ORIGIN --login NAME] [--guild ORIGIN] [--invite CODE] [--database PATH]
-//                  [--view ORIGIN] [--watch SECONDS] [--clock-offset-days DAYS]
+//                  [--view ORIGIN [--channel ID [--send TEXT]]] [--watch SECONDS] [--clock-offset-days DAYS]
 //
 // With --login it signs in; the password comes from BINGUSCHAT_PASSWORD, or is read from the
 // terminal without echo. Without it, it resumes whatever --database holds. Without --database,
 // everything stays in memory. --watch keeps printing background events (renewals, revalidations,
 // lost sessions, polled activity) for that long. --view makes a joined guild active first, so its
-// live events print as they happen (it stays active for 10 minutes). --clock-offset-days runs the core's session clock that many days
+// live events print as they happen (it stays active for 10 minutes). --channel opens one of its
+// channels and prints its latest messages; --send sends a message there. --clock-offset-days runs the core's session clock that many days
 // ahead, to reach deadlines such as the day-20 revalidation now; for development only.
 
 #include <binguschat/core/core.hpp>
@@ -52,6 +53,8 @@ struct Options {
     std::optional<std::string> invite;
     std::optional<std::string> database;
     std::optional<std::string> view;
+    std::optional<std::string> channel;
+    std::optional<std::string> send;
     std::optional<int> watch_seconds;
     int clock_offset_days = 0;
 };
@@ -76,6 +79,10 @@ std::optional<Options> parse(std::span<char*> arguments)
             options.database = value;
         } else if (name == "--view") {
             options.view = value;
+        } else if (name == "--channel") {
+            options.channel = value;
+        } else if (name == "--send") {
+            options.send = value;
         } else if (name == "--watch" || name == "--clock-offset-days") {
             int number = 0;
             auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
@@ -341,6 +348,39 @@ private:
 
                                   return std::nullopt;
                               },
+                              [](ChannelMessagesChanged& changed) -> std::optional<bool> {
+                                  const auto& messages = changed.messages->messages;
+                                  std::println("channel {}: {} message(s){}, {} unsent", changed.messages->channel_id, messages.size(),
+                                      changed.messages->has_older ? " and older ones" : "", changed.messages->pending.size());
+
+                                  for (const auto& message : messages | std::views::drop(messages.size() > 5 ? messages.size() - 5 : 0)) {
+                                      std::println("  {} {}: {}", message.cursor, message.author_member_id,
+                                          message.deleted ? "(deleted)" : message.content.value_or(""));
+                                  }
+
+                                  return std::nullopt;
+                              },
+                              [](ChannelMessagesFailed& failed) -> std::optional<bool> {
+                                  std::println("channel {} failed: {}", failed.channel_id, describe(failed.failure));
+                                  return std::nullopt;
+                              },
+                              [](MessageQueued& queued) -> std::optional<bool> {
+                                  std::println("queued {}", queued.message.client_message_id);
+                                  return std::nullopt;
+                              },
+                              [](MessageSent& sent) -> std::optional<bool> {
+                                  std::println("sent {} as {} at cursor {}", sent.client_message_id, sent.message.id, sent.message.cursor);
+                                  return std::nullopt;
+                              },
+                              [](MessageSendFailed& failed) -> std::optional<bool> {
+                                  std::println("send failed after {} attempt(s): {} {}", failed.message.attempts, failed.message.failure_code,
+                                      failed.message.failure_message);
+                                  return std::nullopt;
+                              },
+                              [](MessageActionFailed& failed) -> std::optional<bool> {
+                                  std::println("message action failed: {}", describe(failed.failure));
+                                  return std::nullopt;
+                              },
                               [](GuildLiveEvent& live) -> std::optional<bool> {
                                   std::println("live at {}: {} {} in {}: {}", live.origin, live.event.cursor, live.event.type,
                                       live.event.channel_id.value_or("-"), live.event.data);
@@ -380,7 +420,7 @@ int main(int argc, char* argv[])
     if (!options) {
         std::println(stderr,
             "usage: binguschat-cli [--issuer ORIGIN --login NAME] [--guild ORIGIN] [--invite CODE] [--database PATH]\n"
-            "                      [--view ORIGIN] [--watch SECONDS] [--clock-offset-days DAYS]");
+            "                      [--view ORIGIN [--channel ID [--send TEXT]]] [--watch SECONDS] [--clock-offset-days DAYS]");
         return 2;
     }
 
@@ -421,6 +461,14 @@ int main(int argc, char* argv[])
 
     if (options->view) {
         static_cast<void>(terminal.core().submit(ViewGuild { terminal.core().next_request_id(), *options->view }));
+
+        if (options->channel) {
+            static_cast<void>(terminal.core().submit(OpenChannel { terminal.core().next_request_id(), *options->view, *options->channel }));
+        }
+
+        if (options->channel && options->send) {
+            static_cast<void>(terminal.core().submit(SendMessage { terminal.core().next_request_id(), *options->view, *options->channel, *options->send }));
+        }
     }
 
     if (options->watch_seconds) {

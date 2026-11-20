@@ -8,6 +8,7 @@
 
 #include "binguschat/core/guild_state.hpp"
 #include "binguschat/core/ids.hpp"
+#include "binguschat/core/messages.hpp"
 #include "binguschat/core/queue.hpp"
 #include "binguschat/core/time.hpp"
 
@@ -132,7 +133,81 @@ struct ViewGuild {
     std::string origin;
 };
 
-using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting, ViewGuild>;
+// Opens a channel: loads its latest messages and keeps them current while the guild is active.
+// Answered by ChannelMessagesChanged or ChannelMessagesFailed; opening it again reloads it.
+struct OpenChannel {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+};
+
+// Forgets an open channel's messages. No reply.
+struct CloseChannel {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+};
+
+// Loads the page of history before the first message of an open channel. Answered by
+// ChannelMessagesChanged or ChannelMessagesFailed.
+struct LoadOlderMessages {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+};
+
+// Sends a message. It is queued and saved at once (MessageQueued), sent in order with the channel's
+// other unsent messages, and retried on its own after transient failures. It ends as MessageSent,
+// or as MessageSendFailed after a refusal or too many failed attempts; failed messages stay until
+// RetryMessage or DiscardMessage.
+struct SendMessage {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::string content;
+};
+
+// Sends a failed message again, with fresh automatic attempts. No reply beyond the send's own events.
+struct RetryMessage {
+    RequestId request;
+    std::string client_message_id;
+};
+
+// Forgets an unsent message (failed, or still waiting). No reply.
+struct DiscardMessage {
+    RequestId request;
+    std::string client_message_id;
+};
+
+// Edits one of the user's own messages; `expected_revision` is the revision the user edited.
+// Answered by MessageActionDone or MessageActionFailed ("revision_conflict" if it changed meanwhile).
+struct EditMessage {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::string message_id;
+    std::string content;
+    int expected_revision = 0;
+};
+
+// Deletes a message (the user's own, or anyone's with manage_messages). Answered by
+// MessageActionDone or MessageActionFailed.
+struct DeleteMessage {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::string message_id;
+};
+
+// Saves what the user typed in a channel; empty content removes the draft. No reply. Drafts come
+// back in Restored.
+struct SaveDraft {
+    RequestId request;
+    Draft draft;
+};
+
+using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting, ViewGuild, OpenChannel,
+    CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -151,6 +226,10 @@ struct Restored {
     std::optional<Account> account;
     std::vector<Guild> guilds;
     std::vector<Setting> settings;
+
+    // Unsent messages, oldest first: those still SENDING are sent again now.
+    std::vector<PendingMessage> pending;
+    std::vector<Draft> drafts;
 };
 
 // The database could not be opened or written. The core keeps working from memory; changes since
@@ -261,7 +340,47 @@ struct GuildLiveEvent {
     GuildNotice event;
 };
 
-using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
+// An open channel's messages changed: loaded, a page of history, a live event, a send.
+struct ChannelMessagesChanged {
+    std::shared_ptr<const ChannelMessages> messages;
+};
+
+struct ChannelMessagesFailed {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    Failure failure;
+};
+
+// SendMessage was accepted and saved; `message.client_message_id` identifies it from now on.
+struct MessageQueued {
+    RequestId request;
+    PendingMessage message;
+};
+
+// A queued message reached the guild.
+struct MessageSent {
+    std::string origin;
+    std::string client_message_id;
+    Message message;
+};
+
+// A queued message stopped being sent: the guild refused it, or automatic attempts ran out.
+struct MessageSendFailed {
+    PendingMessage message;
+};
+
+struct MessageActionDone {
+    RequestId request;
+};
+
+struct MessageActionFailed {
+    RequestId request;
+    Failure failure;
+};
+
+using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
+    MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
 
 struct Config {
