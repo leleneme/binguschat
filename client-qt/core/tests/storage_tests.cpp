@@ -50,8 +50,8 @@ IdSessionRecord session_for(std::string account_id)
         .account = Account {
             .id = std::move(account_id),
             .issuer = "https://id.example",
-            .username = "astra",
-            .display_name = "Astra",
+            .username = "lena",
+            .display_name = "Lena",
             .email_verified = true,
         },
     };
@@ -169,15 +169,15 @@ TEST_CASE("a database file persists, is owner-only and refuses newer schemas")
 
 TEST_CASE("XDG directories come from absolute XDG variables, else from HOME")
 {
-    auto defaults = xdg_user_directories(environment({ { "HOME", "/home/astra" } }));
+    auto defaults = xdg_user_directories(environment({ { "HOME", "/home/lena" } }));
     REQUIRE(defaults);
-    CHECK(defaults->config == fs::path { "/home/astra/.config/binguschat" });
-    CHECK(defaults->data == fs::path { "/home/astra/.local/share/binguschat" });
-    CHECK(defaults->cache == fs::path { "/home/astra/.cache/binguschat" });
-    CHECK(database_path(*defaults) == fs::path { "/home/astra/.local/share/binguschat/binguschat.sqlite3" });
+    CHECK(defaults->config == fs::path { "/home/lena/.config/binguschat" });
+    CHECK(defaults->data == fs::path { "/home/lena/.local/share/binguschat" });
+    CHECK(defaults->cache == fs::path { "/home/lena/.cache/binguschat" });
+    CHECK(database_path(*defaults) == fs::path { "/home/lena/.local/share/binguschat/binguschat.sqlite3" });
 
     auto custom = xdg_user_directories(environment({
-        { "HOME", "/home/astra" },
+        { "HOME", "/home/lena" },
         { "XDG_CONFIG_HOME", "/cfg" },
         { "XDG_DATA_HOME", "/data" },
         { "XDG_CACHE_HOME", "relative/cache" },
@@ -187,7 +187,7 @@ TEST_CASE("XDG directories come from absolute XDG variables, else from HOME")
     CHECK(custom->data == fs::path { "/data/binguschat" });
 
     // Relative values are ignored, as the XDG specification requires.
-    CHECK(custom->cache == fs::path { "/home/astra/.cache/binguschat" });
+    CHECK(custom->cache == fs::path { "/home/lena/.cache/binguschat" });
 }
 
 TEST_CASE("XDG directories need an absolute HOME when a variable is missing")

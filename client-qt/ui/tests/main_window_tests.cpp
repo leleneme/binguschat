@@ -68,7 +68,7 @@ private slots:
         QVERIFY(password->echoMode() == QLineEdit::Password);
 
         QVERIFY(!submit->isEnabled());
-        QTest::keyClicks(login, QStringLiteral("astra"));
+        QTest::keyClicks(login, QStringLiteral("marcos"));
         QVERIFY(!submit->isEnabled());
         QTest::keyClicks(password, QStringLiteral("secret"));
         QVERIFY(submit->isEnabled());
@@ -118,7 +118,7 @@ private slots:
 
         // Nothing listens on port 1: the connection is refused at once.
         issuer->setText(QStringLiteral("https://127.0.0.1:1"));
-        QTest::keyClicks(login, QStringLiteral("astra"));
+        QTest::keyClicks(login, QStringLiteral("marcos"));
         QTest::keyClicks(password, QStringLiteral("secret"));
         QTest::keyClick(password, Qt::Key_Return);
 
@@ -139,7 +139,7 @@ private slots:
         page.show();
 
         page.findChild<QLineEdit*>("issuer")->setText(QStringLiteral("not an address"));
-        QTest::keyClicks(page.findChild<QLineEdit*>("login"), QStringLiteral("astra"));
+        QTest::keyClicks(page.findChild<QLineEdit*>("login"), QStringLiteral("marcos"));
         QTest::keyClicks(page.findChild<QLineEdit*>("password"), QStringLiteral("secret"));
         QTest::mouseClick(page.findChild<QPushButton*>("submit"), Qt::LeftButton);
 
@@ -172,7 +172,7 @@ private slots:
         debug.show();
 
         // Nothing listens on port 1: the sign-in fails at once.
-        QVERIFY(bridge.sign_in(QStringLiteral("https://127.0.0.1:1"), QStringLiteral("astra"), QStringLiteral("secret")) != 0);
+        QVERIFY(bridge.sign_in(QStringLiteral("https://127.0.0.1:1"), QStringLiteral("marcos"), QStringLiteral("secret")) != 0);
 
         auto* core = debug.core();
         QTRY_VERIFY_WITH_TIMEOUT(core->model().rowCount() >= 3, 10000);
@@ -207,11 +207,11 @@ private slots:
         window.show();
 
         // As restored from the database, then as the ID server answers at startup.
-        emit bridge.restored(true, QStringLiteral("astra"), QStringLiteral("Old name"));
-        QCOMPARE(window.account_text(), QStringLiteral("Signed in as Old name (@astra)"));
+        emit bridge.restored(true, QStringLiteral("marcos"), QStringLiteral("Old name"));
+        QCOMPARE(window.account_text(), QStringLiteral("Signed in as Old name (@marcos)"));
 
-        emit bridge.account_updated(QStringLiteral("astra"), QStringLiteral("New name"));
-        QCOMPARE(window.account_text(), QStringLiteral("Signed in as New name (@astra)"));
+        emit bridge.account_updated(QStringLiteral("marcos"), QStringLiteral("New name"));
+        QCOMPARE(window.account_text(), QStringLiteral("Signed in as New name (@marcos)"));
     }
 };
 

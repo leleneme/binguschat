@@ -17,9 +17,9 @@ A guild owns admission, membership, bans, and guild sessions. An ID assertion
 proves identity; it does not grant guild membership or permissions.
 
 An account is identified by `(issuer, subject)`, for example
-`(https://id.openai.com, 7fa0...)`. The issuer is the ID server's canonical
+`(https://id.example.org, 7fa0...)`. The issuer is the ID server's canonical
 HTTPS origin. The subject is a random UUID that is never reassigned. The handle
-`astra@id.openai.com` is for people; database references and bans use the pair.
+`emily@id.example.org` is for people; database references and bans use the pair.
 Usernames are unique within an issuer, not across all ID servers.
 
 The ID server does not maintain guild membership records. Proof requests do
@@ -84,7 +84,7 @@ but relay connectivity is not a startup requirement.
 `POST /api/v1/auth/login` accepts:
 
 ```json
-{"login":"astra", "password":"..."}
+{"login":"emily", "password":"..."}
 ```
 
 The presence of `@` selects email lookup; otherwise use normalized username
@@ -404,7 +404,7 @@ specification does not claim automatic GDPR or LGPD compliance.
 
 ```json
 {
-  "issuer":"https://id.openai.com",
+  "issuer":"https://id.example.org",
   "protocol_version":1,
   "registration":"open",
   "keys":[{"kid":"2026-10", "kty":"OKP", "crv":"Ed25519", "alg":"Ed25519", "use":"sig", "x":"base64url-public-key"}]

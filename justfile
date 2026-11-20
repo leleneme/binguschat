@@ -73,7 +73,7 @@ dev-trust:
     caddy trust --config dev/Caddyfile --adapter caddyfile
 
 # Signs in (and joins a guild) through the client core, e.g.
-#   just dev-cli --issuer id.binguschat.localhost:8443 --login astra --guild guild.binguschat.localhost:8443
+#   just dev-cli --issuer id.binguschat.localhost:8443 --login henrique --guild guild.binguschat.localhost:8443
 [working-directory: "client-qt"]
 dev-cli *args: (client-build "gcc-debug")
     ./build/gcc-debug/core/binguschat-cli {{args}}

@@ -15,7 +15,7 @@ using namespace binguschat::core::detail;
 
 TEST_CASE("secret members are redacted and nothing else changes")
 {
-    CHECK(redact_json(R"({"login":"astra","password":"correct horse"})") == R"({"login":"astra","password":"<redacted>"})");
+    CHECK(redact_json(R"({"login":"lena","password":"correct horse"})") == R"({"login":"lena","password":"<redacted>"})");
     CHECK(redact_json(R"({"token" : "a\"b", "n":12345678901234567890})") == R"({"token" : "<redacted>", "n":12345678901234567890})");
     CHECK(redact_json(R"([{"session":{"proof":"p"}},{"token":null}])") == R"([{"session":{"proof":"<redacted>"}},{"token":null}])");
 

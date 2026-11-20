@@ -158,7 +158,7 @@ public sealed class EventTests
 
         var joined = await App.JoinAsync();
         var announcement = await events.WaitForAsync("member.joined", frame => frame.GetProperty("resource_id").GetGuid() == joined.Id);
-        Assert.Equal("astra", announcement.GetProperty("data").GetProperty("username").GetString());
+        Assert.Equal("romulo", announcement.GetProperty("data").GetProperty("username").GetString());
 
         using (var leave = await App.Client(joined.Token).DeleteAsync("/api/v1/members/me"))
         {

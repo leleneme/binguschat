@@ -215,7 +215,7 @@ automatically include every custom rule.
 ```sh
 curl http://127.0.0.1:8080/api/v1/auth/register \
     -H 'Content-Type: application/json' \
-    -d '{"username":"astra","password":"choose a unique long passphrase","email":"astra@example.test"}'
+    -d '{"username":"joao","password":"choose a unique long passphrase","email":"joao@example.test"}'
 ```
 
 `POST /api/v1/auth/register` returns `201` with `account` (id, issuer, username,
@@ -250,7 +250,7 @@ in open mode. Invites must have uses remaining, be unexpired and unrevoked.
 ```sh
 curl http://127.0.0.1:8080/api/v1/auth/login \
     -H 'Content-Type: application/json' \
-    -d '{"login":"astra","password":"choose a unique long passphrase"}'
+    -d '{"login":"joao","password":"choose a unique long passphrase"}'
 ```
 
 `POST /api/v1/auth/login` returns `200` with `session_id`, `token`, and UTC
@@ -315,7 +315,7 @@ string to preserve leading zeros:
 ```sh
 curl http://127.0.0.1:8080/api/v1/auth/verify-email/confirm \
     -H 'Content-Type: application/json' \
-    -d '{"email":"astra@example.test","code":"01234567"}'
+    -d '{"email":"joao@example.test","code":"01234567"}'
 ```
 
 Success returns `204`, sets `email_verified`, clears `activation_pending`, and
@@ -337,7 +337,7 @@ to login without creating a session. No additional token or key dependency is us
 
 ```sh
 curl http://127.0.0.1:8080/api/v1/auth/verify-email/resend \
-    -H 'Content-Type: application/json' -d '{"email":"astra@example.test"}'
+    -H 'Content-Type: application/json' -d '{"email":"joao@example.test"}'
 ```
 
 Resend returns generic `202` for unknown, verified, ineligible or account-limited
@@ -416,7 +416,7 @@ not immediately revoke guild sessions; guild authentication remains planned.
 curl -X PATCH http://127.0.0.1:8080/api/v1/me \
     -H 'Authorization: Bearer <token>' \
     -H 'Content-Type: application/json' \
-    -d '{"display_name":"Astra", "bio":"Hello!"}'
+    -d '{"display_name":"João", "bio":"Hello!"}'
 ```
 
 Omitted or null fields remain unchanged. Display names must contain non-whitespace

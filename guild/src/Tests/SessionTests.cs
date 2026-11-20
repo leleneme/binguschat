@@ -53,7 +53,7 @@ public sealed class SessionTests
         Assert.False(session.RevalidationDue);
 
         var member = await App.WithDbAsync(db => db.Members.SingleAsync(item => item.Id == memberId));
-        Assert.Equal(("active", "astra", "Astra", 7L, 3L), (member.State, member.Username, member.DisplayName, member.ProfileVersion, member.SecurityGeneration));
+        Assert.Equal(("active", "romulo", "Rômulo", 7L, 3L), (member.State, member.Username, member.DisplayName, member.ProfileVersion, member.SecurityGeneration));
         Assert.NotNull(member.JoinedAt);
 
         using var client = App.Client(session.Token);

@@ -230,14 +230,14 @@ std::string fake_member(int index)
 constexpr std::string_view SESSION_BODY = R"({{"token":{},"session_id":"gs1","member_id":"m1","idle_expires_at":"{}",)"
                                           R"("identity_revalidate_at":"{}","identity_hard_expires_at":"{}","revalidation_due":false}})";
 
-// An ID server accepting astra / "correct horse". Its /me names `issuer`, or itself by default.
+// An ID server accepting lena / "correct horse". Its /me names `issuer`, or itself by default.
 std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<std::string> issuer = std::nullopt)
 {
     return std::make_unique<FakeServer>([seen, issuer](httplib::Server& server, const std::string& origin) {
         server.Post("/api/v1/auth/login", [](const httplib::Request& request, httplib::Response& response) {
             auto body = net::parse_json<net::id_api::LoginBody>(request.body);
 
-            if (!body || body->login != "astra" || body->password != "correct horse") {
+            if (!body || body->login != "lena" || body->password != "correct horse") {
                 response.status = 401;
                 response.set_content(std::format(ERROR_BODY, "invalid_credentials", "Invalid credentials"), "application/json");
                 return;
@@ -256,7 +256,7 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
                 return;
             }
 
-            response.set_content(std::format(R"({{"id":"u1","issuer":"{}","username":"astra","display_name":"Astra",)"
+            response.set_content(std::format(R"({{"id":"u1","issuer":"{}","username":"lena","display_name":"Lena",)"
                                              R"("bio":"","avatar":null,"profile_version":1,"email":"a@example.com",)"
                                              R"("email_verified":true,"activation_pending":false,"session_id":"s1",)"
                                              R"("expires_at":"2026-12-18T00:00:00+00:00"}})",
@@ -932,7 +932,7 @@ public:
 
     void sign_in(const std::string& issuer)
     {
-        submit(SignIn { .request = { }, .issuer = issuer, .login = "astra", .password = "correct horse" });
+        submit(SignIn { .request = { }, .issuer = issuer, .login = "lena", .password = "correct horse" });
         static_cast<void>(expect<SignedIn>());
     }
 
@@ -954,12 +954,12 @@ TEST_CASE("sign-in logs in and reports the account")
     auto id = id_server(seen);
     Client client;
 
-    auto request = client.submit(SignIn { .request = { }, .issuer = id->origin() + "/", .login = "astra", .password = "correct horse" });
+    auto request = client.submit(SignIn { .request = { }, .issuer = id->origin() + "/", .login = "lena", .password = "correct horse" });
     auto signed_in = client.expect<SignedIn>();
 
     CHECK(signed_in.request == request);
     CHECK(signed_in.account.issuer == id->origin());
-    CHECK(signed_in.account.username == "astra");
+    CHECK(signed_in.account.username == "lena");
     CHECK(signed_in.account.email_verified);
     CHECK(signed_in.session_expires_at > WallTime { });
 }
@@ -970,7 +970,7 @@ TEST_CASE("sign-in reports the server's error code for bad credentials")
     auto id = id_server(seen);
     Client client;
 
-    client.submit(SignIn { .request = { }, .issuer = id->origin(), .login = "astra", .password = "wrong" });
+    client.submit(SignIn { .request = { }, .issuer = id->origin(), .login = "lena", .password = "wrong" });
     auto failed = client.expect<SignInFailed>();
 
     CHECK(failed.failure.kind == FailureKind::SERVER);
@@ -983,7 +983,7 @@ TEST_CASE("sign-in refuses an ID server whose issuer is a different origin")
     auto id = id_server(seen, "https://id.example");
     Client client;
 
-    client.submit(SignIn { .request = { }, .issuer = id->origin(), .login = "astra", .password = "correct horse" });
+    client.submit(SignIn { .request = { }, .issuer = id->origin(), .login = "lena", .password = "correct horse" });
     auto failed = client.expect<SignInFailed>();
 
     CHECK(failed.failure.kind == FailureKind::PROTOCOL);
@@ -1158,7 +1158,7 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
     Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
 
     REQUIRE(restarted.restored.account);
-    CHECK(restarted.restored.account->username == "astra");
+    CHECK(restarted.restored.account->username == "lena");
     REQUIRE(restarted.restored.guilds.size() == 1);
     CHECK(restarted.restored.guilds[0].origin == guild->origin());
     CHECK(restarted.restored.guilds[0].member_id == "m1");
@@ -1303,7 +1303,7 @@ TEST_CASE("the ID session is refreshed daily")
     joined.clock.set("2026-11-19T01:00:00Z");
     auto updated = joined.client.expect_skipping<AccountUpdated, GuildUpdated>();
 
-    CHECK(updated.account.username == "astra");
+    CHECK(updated.account.username == "lena");
     CHECK(joined.seen->me_calls == 2);
 }
 

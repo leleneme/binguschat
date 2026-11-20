@@ -88,8 +88,8 @@ public sealed class FakeIssuer
             ["profile_version"] = profileVersion,
             ["profile"] = new JsonObject
             {
-                ["username"] = "astra",
-                ["display_name"] = "Astra",
+                ["username"] = "romulo",
+                ["display_name"] = "Rômulo",
                 ["bio"] = "",
                 ["avatar"] = $"{Origin}/avatars/abc.webp"
             }
