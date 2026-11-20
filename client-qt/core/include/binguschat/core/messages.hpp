@@ -9,6 +9,7 @@
 #include "binguschat/core/time.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -59,6 +60,15 @@ enum class PendingState {
     FAILED,
 };
 
+// A file to send with a message. It is read when uploaded, so it must stay where it is until the
+// message is sent; `attachment_id` is set once the guild has it (uploads expire after an hour
+// unsent, and are made again if needed).
+struct PendingAttachment {
+    std::filesystem::path path;
+    std::string filename;
+    std::optional<std::string> attachment_id;
+};
+
 // A message this client has not delivered yet. It survives restarts until the guild has it or the
 // user discards it.
 struct PendingMessage {
@@ -66,6 +76,7 @@ struct PendingMessage {
     std::string origin;
     std::string channel_id;
     std::string content;
+    std::vector<PendingAttachment> attachments;
     WallTime created_at;
     PendingState state = PendingState::SENDING;
 
@@ -95,6 +106,10 @@ struct ChannelMessages {
 
     // There is history before the first message (LoadOlderMessages fetches it).
     bool has_older = false;
+
+    // The messages come from this device's cache: the guild has not answered yet (or could not be
+    // reached), so newer messages and recent edits may be missing.
+    bool cached = false;
 
     // In the order they were written.
     std::vector<PendingMessage> pending;

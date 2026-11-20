@@ -28,6 +28,17 @@ void Storage::handle(StorageMessage&& message)
                                 [this](SavePending& save) { return store_.save_pending(save.message); },
                                 [this](RemovePending& remove) { return store_.remove_pending(remove.client_message_id); },
                                 [this](SaveDraftMessage& save) { return store_.save_draft(save.draft); },
+                                [this](CacheMessages& cache) { return store_.cache_messages(cache.origin, cache.messages); },
+                                [this](LoadCachedChannel& load) -> DbResult<void> {
+                                    auto cached = store_.cached_messages(load.origin, load.channel_id, load.limit);
+
+                                    if (!cached) {
+                                        return std::unexpected { std::move(cached.error()) };
+                                    }
+
+                                    load.reply(CachedChannel { std::move(cached->first), cached->second });
+                                    return { };
+                                },
                                 [this](ClearIdSession&) { return store_.clear_id_session(); },
                                 [this](RemoveGuild& remove) { return store_.remove_guild(remove.origin); },
                                 [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },
@@ -41,7 +52,10 @@ void Storage::handle(StorageMessage&& message)
 
 void Storage::on_unhandled(StorageMessage&& message)
 {
-    handle(std::move(message));
+    // Writes still count at shutdown; nobody is left to read for.
+    if (!std::holds_alternative<LoadCachedChannel>(message)) {
+        handle(std::move(message));
+    }
 }
 
 } // namespace binguschat::core::storage

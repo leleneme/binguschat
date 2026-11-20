@@ -15,6 +15,7 @@
 #include <format>
 #include <map>
 #include <optional>
+#include <random>
 #include <string>
 
 using namespace binguschat::core;
@@ -27,7 +28,7 @@ namespace fs = std::filesystem;
 
 struct TemporaryDirectory {
     fs::path path = fs::temp_directory_path()
-        / std::format("binguschat-store-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+        / std::format("binguschat-store-{}-{}", std::chrono::steady_clock::now().time_since_epoch().count(), std::random_device { }());
 
     TemporaryDirectory() = default;
     TemporaryDirectory(const TemporaryDirectory&) = delete;

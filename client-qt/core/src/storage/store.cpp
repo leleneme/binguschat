@@ -6,12 +6,51 @@
 
 #include "storage/store.hpp"
 
+#include "net/json.hpp"
 #include "storage/schema.hpp"
 
+#include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <format>
 #include <cstdint>
 #include <utility>
+
+// JSON shapes of what the store keeps as text. Named, not anonymous: Glaze reflects them.
+namespace binguschat::core::storage::stored {
+
+struct Attachment {
+    std::string path;
+    std::string filename;
+    std::optional<std::string> attachment_id;
+};
+
+struct File {
+    std::string id;
+    std::string filename;
+    std::int64_t size = 0;
+    std::string url;
+    std::optional<int> width;
+    std::optional<int> height;
+    std::string content_type;
+};
+
+struct Message {
+    std::string id;
+    std::string channel_id;
+    std::string author_member_id;
+    std::string client_message_id;
+    std::optional<std::string> content;
+    int revision = 0;
+    std::string cursor;
+    std::int64_t created_at = 0;
+    std::optional<std::int64_t> edited_at;
+    bool deleted = false;
+    std::vector<File> attachments;
+    std::vector<std::string> mentions;
+};
+
+} // namespace binguschat::core::storage::stored
 
 namespace binguschat::core::storage {
 
@@ -40,6 +79,98 @@ namespace {
     std::optional<WallTime> optional_time(const Statement& statement, int index)
     {
         return statement.column_is_null(index) ? std::nullopt : std::optional { from_db(statement.column_int(index)) };
+    }
+
+    // Paths as UTF-8 on every platform.
+    std::string path_text(const std::filesystem::path& path)
+    {
+        std::u8string text = path.u8string();
+        return { text.begin(), text.end() };
+    }
+
+    std::filesystem::path text_path(const std::string& text)
+    {
+        return std::filesystem::path { std::u8string { text.begin(), text.end() } };
+    }
+
+    std::string attachments_json(const std::vector<PendingAttachment>& attachments)
+    {
+        std::vector<stored::Attachment> rows;
+
+        for (const auto& attachment : attachments) {
+            rows.push_back({ path_text(attachment.path), attachment.filename, attachment.attachment_id });
+        }
+
+        return net::to_json(rows);
+    }
+
+    std::vector<PendingAttachment> attachments_from(const std::string& json)
+    {
+        std::vector<PendingAttachment> attachments;
+
+        // An unreadable column loses the files, not the message.
+        if (auto rows = net::parse_json<std::vector<stored::Attachment>>(json)) {
+            for (auto& row : *rows) {
+                attachments.push_back({ text_path(row.path), std::move(row.filename), std::move(row.attachment_id) });
+            }
+        }
+
+        return attachments;
+    }
+
+    std::string message_json(const Message& message)
+    {
+        stored::Message row {
+            .id = message.id,
+            .channel_id = message.channel_id,
+            .author_member_id = message.author_member_id,
+            .client_message_id = message.client_message_id,
+            .content = message.content,
+            .revision = message.revision,
+            .cursor = message.cursor,
+            .created_at = to_db(message.created_at),
+            .edited_at = to_db(message.edited_at),
+            .deleted = message.deleted,
+            .attachments = { },
+            .mentions = message.mentions,
+        };
+
+        for (const auto& file : message.attachments) {
+            row.attachments.push_back({ file.id, file.filename, file.size, file.url, file.width, file.height, file.content_type });
+        }
+
+        return net::to_json(row);
+    }
+
+    std::optional<Message> message_from(const std::string& json)
+    {
+        auto row = net::parse_json<stored::Message>(json);
+
+        if (!row) {
+            return std::nullopt;
+        }
+
+        Message message {
+            .id = std::move(row->id),
+            .channel_id = std::move(row->channel_id),
+            .author_member_id = std::move(row->author_member_id),
+            .client_message_id = std::move(row->client_message_id),
+            .content = std::move(row->content),
+            .revision = row->revision,
+            .cursor = std::move(row->cursor),
+            .created_at = from_db(row->created_at),
+            .edited_at = row->edited_at ? std::optional { from_db(*row->edited_at) } : std::nullopt,
+            .deleted = row->deleted,
+            .attachments = { },
+            .mentions = std::move(row->mentions),
+        };
+
+        for (auto& file : row->attachments) {
+            message.attachments.push_back({ std::move(file.id), std::move(file.filename), file.size, std::move(file.url), file.width, file.height,
+                std::move(file.content_type) });
+        }
+
+        return message;
     }
 
     template <typename T>
@@ -173,7 +304,7 @@ DbResult<StoredState> Store::load()
     }
 
     auto pending = database_.prepare(R"sql(
-        SELECT client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message
+        SELECT client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message, attachments
         FROM outbox ORDER BY created_at, rowid)sql");
 
     if (!pending) {
@@ -196,6 +327,7 @@ DbResult<StoredState> Store::load()
             .origin = pending->column_text(1),
             .channel_id = pending->column_text(2),
             .content = pending->column_text(3),
+            .attachments = attachments_from(pending->column_text(9)),
             .created_at = from_db(pending->column_int(4)),
             .state = pending->column_bool(5) ? PendingState::FAILED : PendingState::SENDING,
             .attempts = static_cast<int>(pending->column_int(6)),
@@ -237,7 +369,7 @@ DbResult<void> Store::save_id_session(const IdSessionRecord& session)
 
     // Guild sessions, unsent messages and drafts are the previous account's if the account changed
     // (or the issuer did).
-    for (std::string_view table : { "guilds", "outbox", "drafts" }) {
+    for (std::string_view table : { "guilds", "outbox", "drafts", "message_cache" }) {
         auto cleared = database_.run(std::format(R"sql(
             DELETE FROM {}
             WHERE EXISTS (SELECT 1 FROM id_session WHERE account_id <> ?1 OR issuer <> ?2))sql", table),
@@ -320,7 +452,20 @@ DbResult<void> Store::clear_id_session()
 
 DbResult<void> Store::remove_guild(std::string_view origin)
 {
-    return database_.run("DELETE FROM guilds WHERE origin = ?", origin);
+    // Unsent messages and drafts stay: joining again can still send them. Cached history goes.
+    auto transaction = Transaction::begin(database_);
+
+    if (!transaction) {
+        return failed(transaction);
+    }
+
+    for (std::string_view table : { "guilds", "message_cache" }) {
+        if (auto removed = database_.run(std::format("DELETE FROM {} WHERE origin = ?", table), origin); !removed) {
+            return removed;
+        }
+    }
+
+    return transaction->commit();
 }
 
 DbResult<void> Store::save_setting(std::string_view key, std::string_view value)
@@ -332,10 +477,11 @@ DbResult<void> Store::save_pending(const PendingMessage& message)
 {
     return database_.run(R"sql(
         INSERT OR REPLACE INTO outbox
-            (client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?))sql",
+            (client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message, attachments)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?))sql",
         message.client_message_id, message.origin, message.channel_id, message.content, to_db(message.created_at),
-        message.state == PendingState::FAILED, std::int64_t { message.attempts }, message.failure_code, message.failure_message);
+        message.state == PendingState::FAILED, std::int64_t { message.attempts }, message.failure_code, message.failure_message,
+        attachments_json(message.attachments));
 }
 
 DbResult<void> Store::remove_pending(std::string_view client_message_id)
@@ -351,6 +497,93 @@ DbResult<void> Store::save_draft(const Draft& draft)
 
     return database_.run("INSERT OR REPLACE INTO drafts (origin, channel_id, content) VALUES (?, ?, ?)", draft.origin, draft.channel_id,
         draft.content);
+}
+
+DbResult<void> Store::cache_messages(std::string_view origin, const std::vector<Message>& messages)
+{
+    auto transaction = Transaction::begin(database_);
+
+    if (!transaction) {
+        return failed(transaction);
+    }
+
+    std::vector<std::string> channels;
+
+    for (const auto& message : messages) {
+        std::int64_t cursor = 0;
+        std::from_chars(message.cursor.data(), message.cursor.data() + message.cursor.size(), cursor);
+
+        auto saved = database_.run(R"sql(
+            INSERT INTO message_cache (origin, channel_id, id, cursor, revision, data) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (origin, id) DO UPDATE SET revision = excluded.revision, data = excluded.data
+            WHERE excluded.revision > message_cache.revision)sql",
+            origin, message.channel_id, message.id, cursor, std::int64_t { message.revision }, message_json(message));
+
+        if (!saved) {
+            return saved;
+        }
+
+        if (std::ranges::find(channels, message.channel_id) == channels.end()) {
+            channels.push_back(message.channel_id);
+        }
+    }
+
+    for (const auto& channel : channels) {
+        auto pruned = database_.run(R"sql(
+            DELETE FROM message_cache WHERE origin = ?1 AND channel_id = ?2 AND cursor < (
+                SELECT cursor FROM message_cache WHERE origin = ?1 AND channel_id = ?2
+                ORDER BY cursor DESC LIMIT 1 OFFSET ?3))sql",
+            origin, channel, std::int64_t { MAX_CACHED_PER_CHANNEL - 1 });
+
+        if (!pruned) {
+            return pruned;
+        }
+    }
+
+    return transaction->commit();
+}
+
+DbResult<std::pair<std::vector<Message>, bool>> Store::cached_messages(std::string_view origin, std::string_view channel_id, int limit)
+{
+    auto statement = database_.prepare(R"sql(
+        SELECT data FROM message_cache WHERE origin = ? AND channel_id = ? ORDER BY cursor DESC LIMIT ?)sql");
+
+    if (!statement) {
+        return failed(statement);
+    }
+
+    for (auto bound : { statement->bind(1, origin), statement->bind(2, channel_id), statement->bind(3, std::int64_t { limit + 1 }) }) {
+        if (!bound) {
+            return std::unexpected { std::move(bound.error()) };
+        }
+    }
+
+    std::vector<Message> messages;
+
+    while (true) {
+        auto row = statement->step();
+
+        if (!row) {
+            return failed(row);
+        }
+
+        if (!*row) {
+            break;
+        }
+
+        if (auto message = message_from(statement->column_text(0))) {
+            messages.push_back(std::move(*message));
+        }
+    }
+
+    bool more = std::cmp_greater(messages.size(), limit);
+
+    if (more) {
+        messages.pop_back();
+    }
+
+    std::ranges::reverse(messages);
+    return std::pair { std::move(messages), more };
 }
 
 } // namespace binguschat::core::storage

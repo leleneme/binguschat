@@ -321,7 +321,6 @@ void Coordinator::apply_session(const UpkeepFlow& flow, net::guild_api::Session&
     record.guild.revalidation_due = session.revalidation_due || still_due;
 
     save(storage::SaveGuild { record });
-    outbox_->push(GuildUpdated { record.guild });
 
     Upkeep& upkeep = upkeep_[flow.origin];
     upkeep.in_flight = false;
@@ -331,7 +330,9 @@ void Coordinator::apply_session(const UpkeepFlow& flow, net::guild_api::Session&
         upkeep.revalidated_at = wall_now();
     }
 
+    // Scheduled before telling the UI, so the schedule is settled by the time anyone reacts.
     schedule(flow.origin, false);
+    outbox_->push(GuildUpdated { record.guild });
 }
 
 void Coordinator::upkeep_failed(const UpkeepFlow& flow, const Failure& failure)

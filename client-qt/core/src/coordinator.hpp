@@ -19,11 +19,13 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -47,7 +49,14 @@ struct SocketReport {
     net::SocketEvent event;
 };
 
-using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport>;
+// The cache answered for an open channel.
+struct CachedChannelLoaded {
+    std::string origin;
+    std::string channel_id;
+    storage::CachedChannel cached;
+};
+
+using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded>;
 
 // How a failed API call is reported to the UI.
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
@@ -72,7 +81,8 @@ public:
     // Starts from what storage restored, and sends every change back to it. An empty wall_clock
     // means the system clock.
     Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
-        Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock);
+        Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
+        std::optional<std::filesystem::path> cache_directory = std::nullopt);
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
@@ -176,6 +186,19 @@ private:
         std::string client_message_id;
     };
 
+    // Uploading one file of a queued message.
+    struct UploadFlow {
+        std::string origin;
+        std::string client_message_id;
+        std::size_t index = 0;
+    };
+
+    // Downloading one attachment into the cache directory.
+    struct DownloadFlow {
+        std::string origin;
+        std::string attachment_id;
+    };
+
     // An edit or a delete the user asked for.
     struct MessageActionFlow {
         std::string origin;
@@ -184,7 +207,8 @@ private:
         bool deleting = false;
     };
 
-    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, MessageActionFlow>;
+    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
+        DownloadFlow, MessageActionFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -255,6 +279,9 @@ private:
     struct Window {
         ChannelMessages data;
         bool loading = false;
+
+        // The guild's latest page arrived; the cache no longer speaks for this channel.
+        bool fetched = false;
     };
 
     using ChannelKey = std::pair<std::string, std::string>;
@@ -277,6 +304,8 @@ private:
     void handle_edit(EditMessage&& command);
     void handle_delete(DeleteMessage&& command);
     void handle_draft(SaveDraft&& command);
+    void handle_fetch_attachment(FetchAttachment&& command);
+    void handle_cached_channel(CachedChannelLoaded&& loaded);
     void handle_http(HttpDone&& done);
     void handle_socket(SocketReport&& report);
 
@@ -289,6 +318,8 @@ private:
     void advance(RequestId request, PollFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, HistoryFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, SendFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, UploadFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result);
 
     void discovered(RequestId request, JoinFlow& flow, net::guild_api::Discovery&& discovery);
@@ -327,6 +358,8 @@ private:
     void message_sent(const std::string& origin, const std::string& client_message_id, Message&& message);
     void send_failed(const SendFlow& flow, const Failure& failure);
     void save_outgoing(const Outgoing& outgoing);
+    void download_finished(const DownloadFlow& flow, std::optional<Failure> failure);
+    [[nodiscard]] std::filesystem::path attachment_path(const std::string& origin, const std::string& attachment_id) const;
     [[nodiscard]] std::optional<WallTime> next_unsent_deadline() const;
     [[nodiscard]] Outgoing* find_outgoing(std::string_view client_message_id);
     [[nodiscard]] std::string new_uuid();
@@ -405,6 +438,12 @@ private:
 
     // Open channels, by (origin, channel ID).
     std::map<ChannelKey, Window> windows_;
+
+    // Attachments: where they are downloaded, those this run already downloaded, and the requests
+    // waiting on downloads in progress, by (origin, attachment ID).
+    std::optional<std::filesystem::path> cache_directory_;
+    std::set<ChannelKey> downloaded_;
+    std::map<ChannelKey, std::vector<RequestId>> downloading_;
 
     // Events that arrived on a socket while its guild's state was loading; applied after the load.
     std::unordered_map<std::string, std::vector<net::guild_api::EventFrame>> buffered_;

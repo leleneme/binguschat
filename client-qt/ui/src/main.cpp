@@ -26,6 +26,7 @@ int main(int argc, char* argv[])
 
     if (auto directories = binguschat::core::user_directories()) {
         config.database_path = binguschat::core::database_path(*directories);
+        config.cache_directory = directories->cache;
     }
 
     binguschat::ui::Bridge bridge { config };

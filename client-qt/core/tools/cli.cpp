@@ -7,14 +7,15 @@
 // binguschat-cli: drives the core from a terminal, for trying it against real servers.
 //
 //   binguschat-cli [--issuer ORIGIN --login NAME] [--guild ORIGIN] [--invite CODE] [--database PATH]
-//                  [--view ORIGIN [--channel ID [--send TEXT]]] [--watch SECONDS] [--clock-offset-days DAYS]
+//                  [--view ORIGIN [--channel ID [--send TEXT] [--attach FILE]]] [--watch SECONDS] [--clock-offset-days DAYS]
 //
 // With --login it signs in; the password comes from BINGUSCHAT_PASSWORD, or is read from the
 // terminal without echo. Without it, it resumes whatever --database holds. Without --database,
 // everything stays in memory. --watch keeps printing background events (renewals, revalidations,
 // lost sessions, polled activity) for that long. --view makes a joined guild active first, so its
 // live events print as they happen (it stays active for 10 minutes). --channel opens one of its
-// channels and prints its latest messages; --send sends a message there. --clock-offset-days runs the core's session clock that many days
+// channels and prints its latest messages; --send sends a message there, --attach with a file,
+// and the attachments of messages printed are downloaded beside --database. --clock-offset-days runs the core's session clock that many days
 // ahead, to reach deadlines such as the day-20 revalidation now; for development only.
 
 #include <binguschat/core/core.hpp>
@@ -25,12 +26,14 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <mutex>
 #include <optional>
 #include <print>
 #include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -55,6 +58,7 @@ struct Options {
     std::optional<std::string> view;
     std::optional<std::string> channel;
     std::optional<std::string> send;
+    std::optional<std::string> attach;
     std::optional<int> watch_seconds;
     int clock_offset_days = 0;
 };
@@ -83,6 +87,8 @@ std::optional<Options> parse(std::span<char*> arguments)
             options.channel = value;
         } else if (name == "--send") {
             options.send = value;
+        } else if (name == "--attach") {
+            options.attach = value;
         } else if (name == "--watch" || name == "--clock-offset-days") {
             int number = 0;
             auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
@@ -348,20 +354,40 @@ private:
 
                                   return std::nullopt;
                               },
-                              [](ChannelMessagesChanged& changed) -> std::optional<bool> {
+                              [this](ChannelMessagesChanged& changed) -> std::optional<bool> {
                                   const auto& messages = changed.messages->messages;
-                                  std::println("channel {}: {} message(s){}, {} unsent", changed.messages->channel_id, messages.size(),
-                                      changed.messages->has_older ? " and older ones" : "", changed.messages->pending.size());
+
+                                  // Fetch every attachment shown, once each.
+                                  for (const auto& message : messages) {
+                                      for (const auto& file : message.attachments) {
+                                          if (fetched_.insert(file.id).second) {
+                                              static_cast<void>(core_.submit(FetchAttachment { core_.next_request_id(), changed.messages->origin, file.id }));
+                                          }
+                                      }
+                                  }
+
+                                  std::println("channel {}: {} message(s){}, {} unsent{}", changed.messages->channel_id, messages.size(),
+                                      changed.messages->has_older ? " and older ones" : "", changed.messages->pending.size(),
+                                      changed.messages->cached ? " (from the cache)" : "");
 
                                   for (const auto& message : messages | std::views::drop(messages.size() > 5 ? messages.size() - 5 : 0)) {
-                                      std::println("  {} {}: {}", message.cursor, message.author_member_id,
-                                          message.deleted ? "(deleted)" : message.content.value_or(""));
+                                      std::println("  {} {}: {}{}", message.cursor, message.author_member_id,
+                                          message.deleted ? "(deleted)" : message.content.value_or(""),
+                                          message.attachments.empty() ? "" : std::format(" [{} file(s)]", message.attachments.size()));
                                   }
 
                                   return std::nullopt;
                               },
                               [](ChannelMessagesFailed& failed) -> std::optional<bool> {
                                   std::println("channel {} failed: {}", failed.channel_id, describe(failed.failure));
+                                  return std::nullopt;
+                              },
+                              [](AttachmentReady& ready) -> std::optional<bool> {
+                                  std::println("attachment {} saved at {}", ready.attachment_id, ready.path.string());
+                                  return std::nullopt;
+                              },
+                              [](AttachmentFailed& failed) -> std::optional<bool> {
+                                  std::println("attachment {} failed: {}", failed.attachment_id, describe(failed.failure));
                                   return std::nullopt;
                               },
                               [](MessageQueued& queued) -> std::optional<bool> {
@@ -407,6 +433,8 @@ private:
     std::condition_variable changed_;
     bool woken_ = false;
 
+    std::set<std::string> fetched_;
+
     // Last: its threads stop before the members its wake callback uses.
     Core core_;
 };
@@ -420,14 +448,16 @@ int main(int argc, char* argv[])
     if (!options) {
         std::println(stderr,
             "usage: binguschat-cli [--issuer ORIGIN --login NAME] [--guild ORIGIN] [--invite CODE] [--database PATH]\n"
-            "                      [--view ORIGIN [--channel ID [--send TEXT]]] [--watch SECONDS] [--clock-offset-days DAYS]");
+            "                      [--view ORIGIN [--channel ID [--send TEXT] [--attach FILE]]] [--watch SECONDS] [--clock-offset-days DAYS]");
         return 2;
     }
 
     Config config;
 
+    // Downloads go beside the database, so one --database keeps a run's files together.
     if (options->database) {
         config.database_path = *options->database;
+        config.cache_directory = std::filesystem::path { *options->database }.parent_path() / "cache";
     }
 
     if (options->clock_offset_days > 0) {
@@ -466,8 +496,14 @@ int main(int argc, char* argv[])
             static_cast<void>(terminal.core().submit(OpenChannel { terminal.core().next_request_id(), *options->view, *options->channel }));
         }
 
-        if (options->channel && options->send) {
-            static_cast<void>(terminal.core().submit(SendMessage { terminal.core().next_request_id(), *options->view, *options->channel, *options->send }));
+        if (options->channel && (options->send || options->attach)) {
+            SendMessage send { terminal.core().next_request_id(), *options->view, *options->channel, options->send.value_or("") };
+
+            if (options->attach) {
+                send.files.push_back(std::filesystem::absolute(*options->attach));
+            }
+
+            static_cast<void>(terminal.core().submit(std::move(send)));
         }
     }
 

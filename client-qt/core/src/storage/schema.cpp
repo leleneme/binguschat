@@ -88,6 +88,24 @@ namespace {
                 PRIMARY KEY (origin, channel_id)
             ) STRICT;
         )sql" },
+
+        // Files attached to unsent messages, and recent history of channels the user opened, so a
+        // channel shows at once (and offline) while the guild is asked for the latest.
+        std::string_view { R"sql(
+            ALTER TABLE outbox ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';
+
+            CREATE TABLE message_cache (
+                origin TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                id TEXT NOT NULL,
+                cursor INTEGER NOT NULL,
+                revision INTEGER NOT NULL,
+                data TEXT NOT NULL,
+                PRIMARY KEY (origin, id)
+            ) STRICT;
+
+            CREATE INDEX message_cache_order ON message_cache (origin, channel_id, cursor);
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

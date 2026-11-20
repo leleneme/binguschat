@@ -14,14 +14,23 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
+#include <filesystem>
 #include <atomic>
 #include <chrono>
 #include <climits>
 #include <format>
+#include <ranges>
+#include <vector>
 #include <limits>
 #include <string_view>
 #include <unordered_map>
 #include <variant>
+
+#if !defined(_WIN32)
+    #include <fcntl.h>
+    #include <unistd.h>
+#endif
 
 namespace binguschat::core::net {
 
@@ -43,6 +52,57 @@ namespace {
 
     using NetworkMessage = std::variant<StartRequest, CancelRequest>;
 
+    struct FileCloser {
+        void operator()(std::FILE* file) const noexcept
+        {
+            std::fclose(file);
+        }
+    };
+
+    using File = std::unique_ptr<std::FILE, FileCloser>;
+
+    // Opens a new owner-only file for writing, replacing any file of that name; creates its
+    // directory owner-only. Null on failure.
+    File create_private_file(const std::filesystem::path& path)
+    {
+        namespace fs = std::filesystem;
+        std::error_code error;
+
+        // Every folder made here is owner-only, not just the innermost one.
+        std::vector<fs::path> missing;
+
+        for (fs::path folder = path.parent_path(); !folder.empty() && !fs::exists(folder, error); folder = folder.parent_path()) {
+            missing.push_back(folder);
+
+            if (folder == folder.parent_path()) {
+                break;
+            }
+        }
+
+        for (const auto& folder : missing | std::views::reverse) {
+            fs::create_directory(folder, error);
+            fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace, error);
+        }
+
+#if defined(_WIN32)
+        return File { _wfopen(path.c_str(), L"wb") };
+#else
+        int descriptor = ::open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
+
+        if (descriptor < 0) {
+            return nullptr;
+        }
+
+        File file { ::fdopen(descriptor, "wb") };
+
+        if (!file) {
+            ::close(descriptor);
+        }
+
+        return file;
+#endif
+    }
+
     // One exchange in flight. Heap-allocated so the addresses curl keeps (body, error buffer,
     // callback data) stay put.
     struct Transfer {
@@ -52,9 +112,33 @@ namespace {
         std::string body;
         HttpResponse response;
         std::size_t max_response_bytes = 0;
+        std::size_t received = 0;
         bool too_large = false;
         std::array<char, CURL_ERROR_SIZE> error { };
         HttpCompletion done;
+
+        // Uploading a file, and downloading into one (see HttpRequest).
+        File upload;
+        std::optional<std::filesystem::path> response_file;
+        std::filesystem::path partial;
+        File download;
+        bool download_failed = false;
+
+        Transfer() = default;
+        Transfer(const Transfer&) = delete;
+        Transfer& operator=(const Transfer&) = delete;
+        Transfer(Transfer&&) = delete;
+        Transfer& operator=(Transfer&&) = delete;
+
+        // A download that did not complete leaves nothing behind.
+        ~Transfer()
+        {
+            if (download) {
+                download.reset();
+                std::error_code ignored;
+                std::filesystem::remove(partial, ignored);
+            }
+        }
     };
 
     bool is_loopback(std::string_view host)
@@ -152,18 +236,49 @@ namespace {
         auto& transfer = *static_cast<Transfer*>(user);
         std::size_t bytes = size * count;
 
-        if (bytes > transfer.max_response_bytes - transfer.response.body.size()) {
+        if (bytes > transfer.max_response_bytes - transfer.received) {
             transfer.too_large = true;
             return CURL_WRITEFUNC_ERROR;
         }
 
+        transfer.received += bytes;
+
         try {
+            // Only a successful answer goes to the file; an error envelope stays readable.
+            if (transfer.response_file && !transfer.download && !transfer.download_failed) {
+                long status = 0;
+                curl_easy_getinfo(transfer.easy.get(), CURLINFO_RESPONSE_CODE, &status);
+
+                if (status >= 200 && status < 300) {
+                    transfer.partial = *transfer.response_file;
+                    transfer.partial += ".part";
+                    transfer.download = create_private_file(transfer.partial);
+
+                    if (!transfer.download) {
+                        transfer.download_failed = true;
+                        return CURL_WRITEFUNC_ERROR;
+                    }
+                }
+            }
+
+            if (transfer.download) {
+                return std::fwrite(data, 1, bytes, transfer.download.get()) == bytes ? bytes : CURL_WRITEFUNC_ERROR;
+            }
+
             transfer.response.body.append(data, bytes);
         } catch (...) {
             return CURL_WRITEFUNC_ERROR;
         }
 
         return bytes;
+    }
+
+    std::size_t read_body(char* buffer, std::size_t size, std::size_t count, void* user) noexcept
+    {
+        auto& transfer = *static_cast<Transfer*>(user);
+        std::size_t read = std::fread(buffer, 1, size * count, transfer.upload.get());
+
+        return read == 0 && std::ferror(transfer.upload.get()) != 0 ? CURL_READFUNC_ABORT : read;
     }
 
     // The network actor's behavior: owns the curl multi handle and every transfer.
@@ -241,6 +356,7 @@ namespace {
             transfer->easy.reset(curl_easy_init());
             transfer->body = std::move(start.request.body);
             transfer->max_response_bytes = start.request.max_response_bytes;
+            transfer->response_file = std::move(start.request.response_file);
             transfer->done = std::move(start.done);
 
             if (!transfer->easy) {
@@ -298,6 +414,27 @@ namespace {
                 set(CURLOPT_NOBODY, 1L);
                 break;
             case HttpMethod::POST:
+                if (request.body_file) {
+                    std::error_code error;
+                    auto size = std::filesystem::file_size(*request.body_file, error);
+
+#if defined(_WIN32)
+                    transfer.upload.reset(_wfopen(request.body_file->c_str(), L"rb"));
+#else
+                    transfer.upload.reset(std::fopen(request.body_file->c_str(), "rb"));
+#endif
+
+                    if (error || !transfer.upload) {
+                        return failure(HttpErrorKind::INVALID_REQUEST, std::format("cannot read {}", request.body_file->string()));
+                    }
+
+                    set(CURLOPT_POST, 1L);
+                    set(CURLOPT_READFUNCTION, &read_body);
+                    set(CURLOPT_READDATA, static_cast<void*>(&transfer));
+                    set(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(size));
+                    break;
+                }
+
                 set(CURLOPT_POSTFIELDS, transfer.body.c_str());
                 set(CURLOPT_POSTFIELDSIZE_LARGE, body_size);
                 break;
@@ -359,6 +496,29 @@ namespace {
 
             transfer.response.status = static_cast<int>(status);
             transfer.response.headers = curl::response_headers(transfer.easy.get());
+
+            // A successful download, possibly empty: it takes its name only now, complete.
+            if (transfer.response_file && status >= 200 && status < 300) {
+                if (!transfer.download) {
+                    transfer.partial = *transfer.response_file;
+                    transfer.partial += ".part";
+                    transfer.download = create_private_file(transfer.partial);
+                }
+
+                bool written = transfer.download && std::fflush(transfer.download.get()) == 0;
+                transfer.download.reset();
+                std::error_code error;
+
+                if (written) {
+                    std::filesystem::rename(transfer.partial, *transfer.response_file, error);
+                }
+
+                if (!written || error) {
+                    std::filesystem::remove(transfer.partial, error);
+                    return failure(HttpErrorKind::NETWORK, std::format("cannot write {}", transfer.response_file->string()));
+                }
+            }
+
             return std::move(transfer.response);
         }
 

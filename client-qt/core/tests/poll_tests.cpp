@@ -14,6 +14,7 @@
 #include <cmath>
 #include <filesystem>
 #include <format>
+#include <random>
 #include <string>
 
 using namespace binguschat::core;
@@ -43,7 +44,7 @@ PollStats quiet_stats()
 
 struct TemporaryFile {
     fs::path path = fs::temp_directory_path()
-        / std::format("binguschat-poll-{}.sqlite3", std::chrono::steady_clock::now().time_since_epoch().count());
+        / std::format("binguschat-poll-{}-{}.sqlite3", std::chrono::steady_clock::now().time_since_epoch().count(), std::random_device { }());
 
     TemporaryFile() = default;
     TemporaryFile(const TemporaryFile&) = delete;
@@ -250,4 +251,45 @@ TEST_CASE("guilds stored before polling existed start warm without cursors")
     CHECK(stats.activity.value == 0);
     CHECK_FALSE(stats.last_viewed);
     CHECK(stats.tier == PollTier::WARM);
+}
+
+TEST_CASE("the message cache keeps the newest revision and the newest messages per channel")
+{
+    auto store = storage::Store::open_in_memory();
+    REQUIRE(store);
+
+    auto message = [](int cursor, int revision, std::string content) {
+        return Message { .id = std::format("60000000-0000-4000-8000-{:012}", cursor), .channel_id = "c1", .author_member_id = "a",
+            .client_message_id = "x", .content = std::move(content), .revision = revision, .cursor = std::to_string(cursor),
+            .created_at = NOW, .edited_at = std::nullopt, .deleted = false, .attachments = { }, .mentions = { } };
+    };
+
+    std::vector<Message> many;
+
+    for (int cursor = 1; cursor <= storage::Store::MAX_CACHED_PER_CHANNEL + 20; ++cursor) {
+        many.push_back(message(cursor, 1, "first"));
+    }
+
+    REQUIRE(store->cache_messages("https://guild.example", many));
+
+    // An older revision never replaces a newer one.
+    REQUIRE(store->cache_messages("https://guild.example", { message(520, 3, "third") }));
+    REQUIRE(store->cache_messages("https://guild.example", { message(520, 2, "second") }));
+
+    auto all = store->cached_messages("https://guild.example", "c1", 1000);
+    REQUIRE(all);
+    CHECK(all->first.size() == storage::Store::MAX_CACHED_PER_CHANNEL);
+    CHECK_FALSE(all->second);
+    CHECK(all->first.front().cursor == "21");
+    CHECK(all->first.back().content == "third");
+
+    auto latest = store->cached_messages("https://guild.example", "c1", 10);
+    REQUIRE(latest);
+    CHECK(latest->first.size() == 10);
+    CHECK(latest->first.front().cursor == "511");
+    CHECK(latest->second);
+
+    // Losing the guild loses its cache.
+    REQUIRE(store->remove_guild("https://guild.example"));
+    CHECK(store->cached_messages("https://guild.example", "c1", 10)->first.empty());
 }

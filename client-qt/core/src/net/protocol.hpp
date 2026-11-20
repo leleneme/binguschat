@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -231,7 +232,10 @@ struct MessageData {
 
 struct SendMessageBody {
     std::string client_message_id;
-    std::string content;
+
+    // Optional when attachments are sent.
+    std::optional<std::string> content;
+    std::vector<std::string> attachment_ids;
 };
 
 struct EditMessageBody {
@@ -249,6 +253,13 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
 [[nodiscard]] HttpRequest send_message(const std::string& origin, const std::string& channel_id, const SendMessageBody& body);
 [[nodiscard]] HttpRequest edit_message(const std::string& origin, const std::string& channel_id, const std::string& message_id,
     const EditMessageBody& body);
+// Uploads a file as a pending attachment of the caller, named `filename`.
+[[nodiscard]] HttpRequest upload_attachment(const std::string& origin, const std::filesystem::path& file, const std::string& filename);
+
+// Downloads an attachment into `destination`. Built from the origin and ID, never from a URL the
+// guild sent, so the session token only ever goes to the guild itself.
+[[nodiscard]] HttpRequest download_attachment(const std::string& origin, const std::string& attachment_id, const std::filesystem::path& destination);
+
 [[nodiscard]] HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id);
 
 // One durable event, as the socket and background polls send it. `data` is the resource as it is

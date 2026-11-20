@@ -19,11 +19,14 @@
 #include <atomic>
 #include <deque>
 #include <functional>
+#include <fstream>
+#include <map>
 #include <filesystem>
 #include <format>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <ranges>
 #include <utility>
 #include <string>
@@ -101,9 +104,27 @@ struct Seen {
         int revision = 1;
         int cursor = 0;
         bool deleted = false;
+
+        // Attachment IDs and file names.
+        std::vector<std::pair<std::string, std::string>> attachments = { };
     };
 
     std::vector<FakeMessage> messages;
+
+    // Attachments: uploaded files by ID, answers to force on the next uploads (413 or 429), counts,
+    // a switch that refuses the next send with attachments as if its uploads had expired, and one
+    // that makes history unavailable.
+    struct FakeFile {
+        std::string filename;
+        std::string bytes;
+    };
+
+    std::map<std::string, FakeFile> files;
+    std::deque<int> upload_failures;
+    std::atomic<int> uploads = 0;
+    std::atomic<int> downloads = 0;
+    std::atomic<bool> reject_attachments_once = false;
+    std::atomic<bool> history_down = false;
     int next_cursor = 1000;
     int next_event = 10;
     std::deque<int> send_failures;
@@ -151,11 +172,19 @@ constexpr std::string_view SELF_AUTHOR = "50000000-0000-4000-8000-000000000001";
 
 std::string fake_message_json(const Seen::FakeMessage& message)
 {
+    std::string attachments;
+
+    for (const auto& [id, filename] : message.attachments) {
+        attachments += std::format(R"({}{{"id":"{}","filename":"{}","size":0,"url":"https://guild.invalid/attachments/{}",)"
+                                   R"("width":null,"height":null,"content_type":"application/octet-stream"}})",
+            attachments.empty() ? "" : ",", id, filename, id);
+    }
+
     return std::format(R"({{"id":"{}","channel_id":"{}","author_member_id":"{}","client_message_id":"{}","content":{},"revision":{},)"
-                       R"("cursor":"{}","created_at":"2026-11-18T00:00:00Z","edited_at":null,"deleted":{},"attachments":[],"mentions":[]}})",
+                       R"("cursor":"{}","created_at":"2026-11-18T00:00:00Z","edited_at":null,"deleted":{},"attachments":[{}],"mentions":[]}})",
         message.id, message.channel_id, message.author, message.client_message_id,
         message.content ? std::format("\"{}\"", *message.content) : "null", message.revision, message.cursor,
-        message.deleted ? "true" : "false");
+        message.deleted ? "true" : "false", attachments);
 }
 
 std::string uuid_for(std::string_view prefix, int index)
@@ -500,6 +529,12 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                 return;
             }
 
+            if (seen->history_down) {
+                response.status = 503;
+                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                return;
+            }
+
             std::string channel = request.matches[1];
             int limit = std::stoi(request.get_param_value("limit"));
             std::optional<int> before;
@@ -561,6 +596,15 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                 return;
             }
 
+            bool expired = !body->attachment_ids.empty() && seen->reject_attachments_once.exchange(false);
+            bool unknown = std::ranges::any_of(body->attachment_ids, [&](const auto& id) { return !seen->files.contains(id); });
+
+            if (expired || unknown) {
+                response.status = 400;
+                response.set_content(std::format(ERROR_BODY, "invalid_attachments", "Upload again"), "application/json");
+                return;
+            }
+
             auto existing = std::ranges::find(seen->messages, body->client_message_id, &Seen::FakeMessage::client_message_id);
 
             if (existing != seen->messages.end()) {
@@ -571,6 +615,11 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             Seen::FakeMessage message { .id = uuid_for("80000000", seen->next_cursor), .channel_id = request.matches[1],
                 .author = std::string { SELF_AUTHOR }, .client_message_id = body->client_message_id, .content = body->content,
                 .revision = 1, .cursor = seen->next_cursor++, .deleted = false };
+
+            for (const auto& id : body->attachment_ids) {
+                message.attachments.emplace_back(id, seen->files.at(id).filename);
+            }
+
             seen->messages.push_back(message);
 
             if (seen->lose_send_answer.exchange(false)) {
@@ -635,6 +684,58 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             response.status = 204;
         });
 
+        server.Post("/api/v1/attachments", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            ++seen->uploads;
+            std::scoped_lock lock { seen->mutex };
+
+            if (!seen->upload_failures.empty()) {
+                int status = seen->upload_failures.front();
+                seen->upload_failures.pop_front();
+                response.status = status;
+
+                if (status == 429) {
+                    response.set_header("Retry-After", "2");
+                    response.set_content(std::format(ERROR_BODY, "upload_rate_limited", "Slow down"), "application/json");
+                } else {
+                    response.set_content(std::format(ERROR_BODY, "attachment_too_large", "Too large"), "application/json");
+                }
+
+                return;
+            }
+
+            std::string id = uuid_for("90000000", static_cast<int>(seen->files.size()) + 1);
+            std::string filename = request.get_param_value("filename");
+            seen->files[id] = Seen::FakeFile { filename, request.body };
+
+            response.status = 201;
+            response.set_content(std::format(R"({{"id":"{}","filename":"{}","size":{},"url":"https://guild.invalid/attachments/{}",)"
+                                             R"("width":null,"height":null,"content_type":"application/octet-stream"}})",
+                                     id, filename, request.body.size(), id),
+                "application/json");
+        });
+
+        server.Get(R"(/attachments/([0-9a-f-]+))", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            ++seen->downloads;
+            std::scoped_lock lock { seen->mutex };
+            auto found = seen->files.find(request.matches[1]);
+
+            if (found == seen->files.end()) {
+                response.status = 404;
+                response.set_content(std::format(ERROR_BODY, "attachment_not_found", "No"), "application/json");
+                return;
+            }
+
+            response.set_content(found->second.bytes, "application/octet-stream");
+        });
+
         server.Get("/api/v1/events/poll", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
             if (!authorized(request, response)) {
                 return;
@@ -688,6 +789,11 @@ public:
         now_ += by.count();
     }
 
+    [[nodiscard]] WallTime now() const
+    {
+        return WallTime { std::chrono::milliseconds { now_.load() } };
+    }
+
     [[nodiscard]] std::function<WallTime()> function()
     {
         return [this] { return WallTime { std::chrono::milliseconds { now_.load() } }; };
@@ -697,10 +803,27 @@ private:
     std::atomic<std::int64_t> now_;
 };
 
+// Moves the fake clock on by `step` every 10 ms (a second at a time is about 100 seconds per real
+// second) until `done`. Unlike setting it, this cannot outrun a client that has not acted on an
+// answer yet: whatever it schedules is reached a moment later. The client checks its timers about
+// once a real second, so it notices a due time up to about 100 steps late.
+bool advance_until(FakeClock& clock, const std::function<bool()>& done, std::chrono::milliseconds step = 1s)
+{
+    return Seen::await([&] {
+        if (done()) {
+            return true;
+        }
+
+        clock.advance(step);
+        return false;
+    });
+}
+
 struct ClientOptions {
     bool allow_loopback_http = true;
     std::optional<std::filesystem::path> database;
     std::function<WallTime()> clock;
+    std::optional<std::filesystem::path> cache = std::nullopt;
 };
 
 // A core plus a blocking way to read its events in order.
@@ -711,6 +834,7 @@ public:
                       .outbox_capacity = 64,
                       .allow_loopback_http = options.allow_loopback_http,
                       .database_path = std::move(options.database),
+                      .cache_directory = std::move(options.cache),
                       .wall_clock = std::move(options.clock) },
             [this] {
                 std::scoped_lock lock { mutex_ };
@@ -980,7 +1104,7 @@ namespace {
 // A database file in a fresh temporary directory, removed afterwards.
 struct TemporaryDatabase {
     std::filesystem::path directory = std::filesystem::temp_directory_path()
-        / std::format("binguschat-test-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+        / std::format("binguschat-test-{}-{}", std::chrono::steady_clock::now().time_since_epoch().count(), std::random_device { }());
 
     TemporaryDatabase(const TemporaryDatabase&) = delete;
     TemporaryDatabase& operator=(const TemporaryDatabase&) = delete;
@@ -1059,7 +1183,10 @@ struct Joined {
     std::unique_ptr<FakeServer> id = id_server(seen);
     std::unique_ptr<FakeServer> guild = guild_server(seen);
     FakeClock clock { JOINED_AT };
-    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function() } };
+
+    // Downloads go to a temporary directory.
+    TemporaryDatabase files;
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function(), .cache = files.directory / "cache" } };
 
     Joined()
     {
@@ -1121,17 +1248,14 @@ TEST_CASE("a failed renewal is retried within minutes")
     joined.clock.set("2026-11-19T01:00:00Z");
 
     // The first attempt gets 503; the retry, a minute later at most, succeeds.
-    auto deadline = Clock::now() + 5s;
+    auto renewals = [&] {
+        std::scoped_lock lock { joined.seen->mutex };
+        return joined.seen->renew_bearers.size();
+    };
 
-    while (joined.seen->busy_renewals > 0 && Clock::now() < deadline) {
-        std::this_thread::sleep_for(10ms);
-    }
-
-    joined.clock.set("2026-11-19T01:01:00Z");
-    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
-
-    std::scoped_lock lock { joined.seen->mutex };
-    CHECK(joined.seen->renew_bearers.size() == 2);
+    REQUIRE(advance_until(joined.clock, [&] { return renewals() >= 2; }));
+    CHECK(joined.clock.now() <= at("2026-11-19T01:05:00Z"));
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated, GuildActivity>());
 }
 
 TEST_CASE("a guild session the server revoked is lost")
@@ -1235,23 +1359,16 @@ TEST_CASE("upkeep retries wait at least as long as Retry-After")
 
     joined.clock.set("2026-11-19T01:00:00Z");
 
-    auto deadline = Clock::now() + 5s;
-
-    while (joined.seen->busy_renewals > 0 && Clock::now() < deadline) {
-        std::this_thread::sleep_for(10ms);
-    }
-
-    // Past the ordinary one-minute backoff, but not past the ten minutes the server asked for.
-    joined.clock.set("2026-11-19T01:05:00Z");
-    std::this_thread::sleep_for(1500ms);
-
-    {
+    auto renewals = [&] {
         std::scoped_lock lock { joined.seen->mutex };
-        CHECK(joined.seen->renew_bearers.size() == 1);
-    }
+        return joined.seen->renew_bearers.size();
+    };
 
-    joined.clock.set("2026-11-19T01:11:00Z");
-    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+    // The retry waits the ten minutes the server asked for, not the ordinary one-minute backoff.
+    REQUIRE(Seen::await([&] { return renewals() >= 1; }));
+    REQUIRE(advance_until(joined.clock, [&] { return renewals() >= 2; }, 10s));
+    CHECK(joined.clock.now() >= at("2026-11-19T01:10:00Z"));
+    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated, GuildActivity>());
 }
 
 TEST_CASE("a revalidation that leaves the next one already due does not repeat at once")
@@ -1452,6 +1569,9 @@ TEST_CASE("background polls report mentions and activity, and keep their ranking
 
         clock.set("2026-11-20T00:00:00Z");
         client.submit(ViewGuild { .request = { }, .origin = guild->origin() });
+
+        // Handled once the guild's socket is tried; only then is the view surely recorded.
+        REQUIRE(Seen::await([&] { return !seen->sockets().empty(); }));
     }
 
     auto store = storage::Store::open(database.path());
@@ -1462,7 +1582,8 @@ TEST_CASE("background polls report mentions and activity, and keep their ranking
 
     const detail::PollStats& stats = loaded->guilds[0].poll;
     CHECK(stats.poll_cursor == "15");
-    CHECK(stats.state_cursor == "1");
+    // Viewing activated the guild; polling had seen past the state, so it loaded again (cursor 2).
+    CHECK(stats.state_cursor == "2");
     CHECK(stats.last_concerning == at(JOINED_AT));
     CHECK(stats.last_viewed == at("2026-11-20T00:00:00Z"));
     CHECK(stats.activity.value == doctest::Approx(8));
@@ -1658,19 +1779,6 @@ TEST_CASE("a guild out of view for ten minutes closes its socket and goes back t
 }
 
 namespace {
-
-// Moves the fake clock on a second at a time (about 100 seconds per real second) until `done`.
-bool advance_until(FakeClock& clock, const std::function<bool()>& done)
-{
-    return Seen::await([&] {
-        if (done()) {
-            return true;
-        }
-
-        clock.advance(1s);
-        return false;
-    });
-}
 
 SendMessage send_text(const Joined& joined, std::string content)
 {
@@ -1932,4 +2040,166 @@ TEST_CASE("live events reach open channels, and an echo of our own message settl
     auto settled = joined.client.until<ChannelMessagesChanged>([](const auto& changed) { return changed.messages->pending.empty(); }).messages;
     CHECK(settled->messages.back().content == "echo");
     CHECK(joined.seen->sent().size() == 1);
+}
+
+namespace {
+
+// Writes a file for sending, under the fixture's temporary directory.
+std::filesystem::path file_with(const Joined& joined, std::string_view name, std::string_view bytes)
+{
+    std::filesystem::create_directories(joined.files.directory);
+    auto path = joined.files.directory / name;
+    std::ofstream { path, std::ios::binary } << bytes;
+    return path;
+}
+
+std::string read_file(const std::filesystem::path& path)
+{
+    std::ifstream input { path, std::ios::binary };
+    return { std::istreambuf_iterator<char> { input }, std::istreambuf_iterator<char> { } };
+}
+
+} // namespace
+
+TEST_CASE("files are uploaded before their message, and again when the uploads expired")
+{
+    Joined joined;
+    joined.seen->reject_attachments_once = true;
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->upload_failures = { 429 };
+    }
+
+    SendMessage send = send_text(joined, "");
+    send.files = { file_with(joined, "notes.txt", "some notes") };
+    joined.client.submit(std::move(send));
+
+    auto queued = joined.client.until<MessageQueued>().message;
+    REQUIRE(queued.attachments.size() == 1);
+    CHECK(queued.attachments[0].filename == "notes.txt");
+    CHECK_FALSE(queued.attachments[0].attachment_id);
+
+    // Rate limited, uploaded, refused as expired, uploaded again, sent.
+    REQUIRE(advance_until(joined.clock, [&] { return joined.seen->uploads >= 3 && joined.seen->sent().size() >= 2; }));
+    auto sent = joined.client.until<MessageSent>().message;
+    REQUIRE(sent.attachments.size() == 1);
+    CHECK(sent.attachments[0].filename == "notes.txt");
+    CHECK_FALSE(sent.content);
+
+    std::scoped_lock lock { joined.seen->mutex };
+    CHECK(joined.seen->files.at(sent.attachments[0].id).bytes == "some notes");
+}
+
+TEST_CASE("a file that cannot be read fails its message at once")
+{
+    Joined joined;
+
+    SendMessage send = send_text(joined, "with a missing file");
+    send.files = { joined.files.directory / "missing.png" };
+    joined.client.submit(std::move(send));
+
+    auto failed = joined.client.until<MessageSendFailed>().message;
+    CHECK(failed.failure_code == "invalid request");
+    CHECK(joined.seen->sent().empty());
+}
+
+TEST_CASE("attachments download into the cache with the guild session")
+{
+    Joined joined;
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->files[uuid_for("90000000", 1)] = Seen::FakeFile { "photo.png", std::string { "\x89PNG fake bytes", 15 } };
+    }
+
+    joined.client.submit(FetchAttachment { .request = { }, .origin = joined.guild->origin(), .attachment_id = uuid_for("90000000", 1) });
+    auto ready = joined.client.until<AttachmentReady>();
+    CHECK(read_file(ready.path) == std::string { "\x89PNG fake bytes", 15 });
+    CHECK(ready.path.parent_path().parent_path() == joined.files.directory / "cache" / "attachments");
+
+#if !defined(_WIN32)
+    using std::filesystem::perms;
+    CHECK((std::filesystem::status(ready.path).permissions() & perms::all) == (perms::owner_read | perms::owner_write));
+
+    // Every folder the download made, too.
+    for (auto folder = ready.path.parent_path(); folder != joined.files.directory; folder = folder.parent_path()) {
+        CHECK((std::filesystem::status(folder).permissions() & perms::all) == perms::owner_all);
+    }
+#endif
+
+    // Fetched once per run.
+    joined.client.submit(FetchAttachment { .request = { }, .origin = joined.guild->origin(), .attachment_id = uuid_for("90000000", 1) });
+    CHECK(joined.client.until<AttachmentReady>().path == ready.path);
+    CHECK(joined.seen->downloads == 1);
+
+    // A missing one leaves nothing behind.
+    std::string missing = uuid_for("90000000", 2);
+    joined.client.submit(FetchAttachment { .request = { }, .origin = joined.guild->origin(), .attachment_id = missing });
+    CHECK(joined.client.until<AttachmentFailed>().failure.code == "attachment_not_found");
+    CHECK_FALSE(std::filesystem::exists(ready.path.parent_path() / missing));
+    CHECK_FALSE(std::filesystem::exists(ready.path.parent_path() / (missing + ".part")));
+}
+
+TEST_CASE("an opened channel shows its cached history until the guild answers")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    TemporaryDatabase database;
+    seed_messages(*seen, 60);
+
+    auto open = [&](Client& client) {
+        client.submit(OpenChannel { .request = { }, .origin = guild->origin(), .channel_id = std::string { CHANNEL } });
+    };
+
+    {
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.until<GuildJoined>());
+
+        open(client);
+        CHECK_FALSE(client.until<ChannelMessagesChanged>().messages->cached);
+    }
+
+    // The guild cannot serve history now: the cache still can.
+    seen->history_down = true;
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    open(restarted);
+
+    // The cache and the guild's refusal answer in either order.
+    std::shared_ptr<const ChannelMessages> cached;
+    std::optional<Failure> refused;
+
+    while (!cached || !refused) {
+        Event event = restarted.next();
+
+        if (auto* changed = std::get_if<ChannelMessagesChanged>(&event)) {
+            cached = changed->messages;
+        } else if (auto* failed = std::get_if<ChannelMessagesFailed>(&event)) {
+            refused = failed->failure;
+        }
+    }
+
+    CHECK(cached->cached);
+    REQUIRE(cached->messages.size() == 50);
+    CHECK(cached->messages.back().content == "message 60");
+    CHECK(cached->has_older);
+    CHECK(refused->code == "service_busy");
+
+    // Once the guild answers, its page replaces the cached one.
+    seen->history_down = false;
+    seed_messages(*seen, 0);
+    {
+        std::scoped_lock lock { seen->mutex };
+        seen->messages.push_back(Seen::FakeMessage { .id = uuid_for("60000000", 61), .channel_id = std::string { CHANNEL },
+            .author = std::string { OTHER_AUTHOR }, .client_message_id = uuid_for("70000000", 61), .content = "message 61", .revision = 1,
+            .cursor = 61, .deleted = false });
+    }
+
+    open(restarted);
+    auto fresh = restarted.until<ChannelMessagesChanged>([](const auto& changed) { return !changed.messages->cached; }).messages;
+    CHECK(fresh->messages.back().content == "message 61");
+    CHECK(fresh->messages.size() == 50);
 }

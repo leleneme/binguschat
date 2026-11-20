@@ -31,6 +31,9 @@ namespace {
     // An open channel keeps at most this many messages; older ones are dropped and paged in again.
     constexpr std::size_t MAX_WINDOW = 1000;
 
+    // Files per message, as the guild allows.
+    constexpr std::size_t MAX_ATTACHMENTS = 10;
+
     // Automatic attempts at a message before it is left for the user to retry.
     constexpr int MAX_SEND_ATTEMPTS = 5;
 
@@ -53,12 +56,14 @@ namespace {
     SendFailure classify(const Failure& failure)
     {
         if (failure.kind == FailureKind::SERVER) {
-            if (failure.code == "slowmode" || failure.code == "rate_limited") {
+            if (failure.code == "slowmode" || failure.code == "rate_limited" || failure.code == "upload_rate_limited") {
                 return SendFailure::SLOW_DOWN;
             }
 
             // unexpected_response: an error without the guild's envelope, such as a proxy's 502.
-            if (failure.code == "service_busy" || failure.code == "unexpected_response" || failure.code == "identity_revalidation_required") {
+            // Too many pending uploads clears as they are sent or expire.
+            if (failure.code == "service_busy" || failure.code == "unexpected_response" || failure.code == "identity_revalidation_required"
+                || failure.code == "too_many_pending_attachments") {
                 return SendFailure::TRANSIENT;
             }
 
@@ -153,11 +158,44 @@ void Coordinator::handle_open_channel(OpenChannel&& command)
     }
 
     ChannelKey key { command.origin, command.channel_id };
-    Window& window = windows_[key];
-    window.data.origin = command.origin;
-    window.data.channel_id = command.channel_id;
+    auto [found, opened] = windows_.try_emplace(key);
+    found->second.data.origin = command.origin;
+    found->second.data.channel_id = command.channel_id;
+
+    // A channel opened now shows what the cache has while the guild is asked.
+    if (opened) {
+        auto self = *self_;
+        std::string origin = command.origin;
+        std::string channel_id = command.channel_id;
+
+        static_cast<void>(storage_.send(storage::LoadCachedChannel {
+            .origin = origin,
+            .channel_id = channel_id,
+            .limit = HISTORY_PAGE,
+            .reply = [self, origin, channel_id](storage::CachedChannel cached) {
+                static_cast<void>(self.send(CachedChannelLoaded { origin, channel_id, std::move(cached) }));
+            },
+        }));
+    }
 
     load_history(key, HistoryFlow::Kind::LATEST, command.request);
+}
+
+void Coordinator::handle_cached_channel(CachedChannelLoaded&& loaded)
+{
+    ChannelKey key { loaded.origin, loaded.channel_id };
+    auto found = windows_.find(key);
+
+    // Closed, or the guild answered first: it knows better.
+    if (found == windows_.end() || found->second.fetched || !found->second.data.messages.empty() || loaded.cached.messages.empty()) {
+        return;
+    }
+
+    ChannelMessages& data = found->second.data;
+    data.messages = std::move(loaded.cached.messages);
+    data.has_older = true;
+    data.cached = true;
+    publish_window(key);
 }
 
 void Coordinator::handle_close_channel(CloseChannel&& command)
@@ -238,10 +276,22 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
     bool full = messages.size() == static_cast<std::size_t>(HISTORY_PAGE);
     found->second.loading = false;
 
+    if (!messages.empty()) {
+        save(storage::CacheMessages { done.origin, messages });
+    }
+
     // Pages come newest first.
     std::ranges::reverse(messages);
 
     if (done.kind == HistoryFlow::Kind::LATEST) {
+        // The cache only filled in until now; what it showed may be out of date.
+        if (data.cached) {
+            data.messages.clear();
+            data.cached = false;
+        }
+
+        found->second.fetched = true;
+
         // Live events that arrived while the page was on its way stay.
         if (!messages.empty()) {
             const std::string& newest = messages.back().cursor;
@@ -320,6 +370,7 @@ bool Coordinator::apply_message(const std::string& origin, Message&& message)
     }
 
     auto& messages = found->second.data.messages;
+    std::string id = message.id;
     auto existing = std::ranges::find(messages, message.id, &Message::id);
 
     if (existing != messages.end()) {
@@ -342,6 +393,11 @@ bool Coordinator::apply_message(const std::string& origin, Message&& message)
     } else {
         // Before the window: it arrives with the older page that holds it.
         return false;
+    }
+
+    // The newest copy, wherever it now sits in the window.
+    if (auto stored = std::ranges::find(messages, id, &Message::id); stored != messages.end()) {
+        save(storage::CacheMessages { origin, { *stored } });
     }
 
     publish_window(key);
@@ -384,8 +440,14 @@ void Coordinator::handle_send(SendMessage&& command)
         return;
     }
 
-    if (command.content.empty()) {
-        outbox_->push(MessageActionFailed { request, invalid("a message needs content") });
+    if (command.content.empty() && command.files.empty()) {
+        outbox_->push(MessageActionFailed { request, invalid("a message needs content or files") });
+        return;
+    }
+
+    if (command.files.size() > MAX_ATTACHMENTS
+        || std::ranges::any_of(command.files, [](const auto& file) { return file.filename().empty(); })) {
+        outbox_->push(MessageActionFailed { request, invalid(std::format("at most {} files, each with a name", MAX_ATTACHMENTS)) });
         return;
     }
 
@@ -402,12 +464,18 @@ PendingMessage Coordinator::queue_message(SendMessage&& command)
         .origin = std::move(command.origin),
         .channel_id = std::move(command.channel_id),
         .content = std::move(command.content),
+        .attachments = { },
         .created_at = wall_now(),
         .state = PendingState::SENDING,
         .attempts = 0,
         .failure_code = { },
         .failure_message = { },
     };
+
+    for (auto& file : command.files) {
+        std::u8string name = file.filename().u8string();
+        message.attachments.push_back(PendingAttachment { .path = std::move(file), .filename = { name.begin(), name.end() }, .attachment_id = std::nullopt });
+    }
 
     unsent_.push_back(Outgoing { .message = message, .next_attempt = wall_now(), .in_flight = false });
     save(storage::SavePending { message });
@@ -501,12 +569,54 @@ void Coordinator::start_send(Outgoing& outgoing)
 {
     RequestId request = internal_request();
     const PendingMessage& message = outgoing.message;
-
     outgoing.in_flight = true;
-    flows_[request.value] = SendFlow { .origin = message.origin, .client_message_id = message.client_message_id };
 
-    send_guild(request, message.origin,
-        net::guild_api::send_message(message.origin, message.channel_id, { .client_message_id = message.client_message_id, .content = message.content }));
+    // Files first, one at a time; the message goes once the guild has them all.
+    auto upload = std::ranges::find_if(message.attachments, [](const PendingAttachment& file) { return !file.attachment_id; });
+
+    if (upload != message.attachments.end()) {
+        auto index = static_cast<std::size_t>(upload - message.attachments.begin());
+        flows_[request.value] = UploadFlow { .origin = message.origin, .client_message_id = message.client_message_id, .index = index };
+        send_guild(request, message.origin, net::guild_api::upload_attachment(message.origin, upload->path, upload->filename));
+        return;
+    }
+
+    net::guild_api::SendMessageBody body {
+        .client_message_id = message.client_message_id,
+        .content = message.content.empty() ? std::nullopt : std::optional { message.content },
+        .attachment_ids = { },
+    };
+
+    for (const auto& file : message.attachments) {
+        body.attachment_ids.push_back(*file.attachment_id);
+    }
+
+    flows_[request.value] = SendFlow { .origin = message.origin, .client_message_id = message.client_message_id };
+    send_guild(request, message.origin, net::guild_api::send_message(message.origin, message.channel_id, body));
+}
+
+void Coordinator::advance(RequestId request, UploadFlow& flow, net::HttpResult&& result)
+{
+    auto uploaded = net::decode_response<net::guild_api::AttachmentData>(std::move(result));
+
+    if (!uploaded || !is_uuid(uploaded->id)) {
+        fail(request, uploaded ? Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = "an upload without a valid ID" }
+                               : failure_from(uploaded.error()));
+        return;
+    }
+
+    UploadFlow done = std::move(flow);
+    flows_.erase(request.value);
+    Outgoing* outgoing = find_outgoing(done.client_message_id);
+
+    // Discarded while uploading: the guild drops the unsent upload after an hour.
+    if (outgoing == nullptr || done.index >= outgoing->message.attachments.size()) {
+        return;
+    }
+
+    outgoing->message.attachments[done.index].attachment_id = std::move(uploaded->id);
+    save_outgoing(*outgoing);
+    start_send(*outgoing);
 }
 
 void Coordinator::advance(RequestId request, SendFlow& flow, net::HttpResult&& result)
@@ -568,8 +678,18 @@ void Coordinator::send_failed(const SendFlow& flow, const Failure& failure)
     PendingMessage& message = outgoing->message;
     message.failure_code = failure.code;
     message.failure_message = failure.message;
+    SendFailure kind = classify(failure);
 
-    switch (classify(failure)) {
+    // The uploads expired (an hour unsent) or were used up: upload the files again.
+    if (failure.kind == FailureKind::SERVER && failure.code == "invalid_attachments" && !message.attachments.empty()) {
+        for (auto& file : message.attachments) {
+            file.attachment_id.reset();
+        }
+
+        kind = SendFailure::TRANSIENT;
+    }
+
+    switch (kind) {
     case SendFailure::SLOW_DOWN:
         outgoing->next_attempt = wall_now() + (failure.retry_after ? milliseconds { *failure.retry_after } : SLOW_DOWN_WAIT);
         break;
@@ -700,6 +820,80 @@ void Coordinator::handle_draft(SaveDraft&& command)
     }
 
     save(storage::SaveDraftMessage { std::move(command.draft) });
+}
+
+void Coordinator::handle_fetch_attachment(FetchAttachment&& command)
+{
+    if (!guilds_.contains(command.origin) || !is_uuid(command.attachment_id) || !cache_directory_) {
+        outbox_->push(AttachmentFailed { command.request, command.attachment_id,
+            invalid("fetching attachments needs a guild session, an attachment ID and a cache directory") });
+        return;
+    }
+
+    ChannelKey key { command.origin, command.attachment_id };
+
+    if (downloaded_.contains(key)) {
+        outbox_->push(AttachmentReady { command.request, command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id) });
+        return;
+    }
+
+    // Already on its way: answer this request too when it arrives.
+    auto [waiting, first] = downloading_.try_emplace(key);
+    waiting->second.push_back(command.request);
+
+    if (!first) {
+        return;
+    }
+
+    RequestId request = internal_request();
+    flows_[request.value] = DownloadFlow { .origin = command.origin, .attachment_id = command.attachment_id };
+    send_guild(request, command.origin,
+        net::guild_api::download_attachment(command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id)));
+}
+
+void Coordinator::advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result)
+{
+    auto downloaded = net::decode_response<net::NoContent>(std::move(result));
+
+    if (!downloaded) {
+        fail(request, failure_from(downloaded.error()));
+        return;
+    }
+
+    DownloadFlow done = std::move(flow);
+    flows_.erase(request.value);
+    download_finished(done, std::nullopt);
+}
+
+void Coordinator::download_finished(const DownloadFlow& flow, std::optional<Failure> failure)
+{
+    ChannelKey key { flow.origin, flow.attachment_id };
+    auto waiting = downloading_.extract(key);
+
+    if (!failure) {
+        downloaded_.insert(key);
+    }
+
+    if (waiting.empty()) {
+        return;
+    }
+
+    for (RequestId request : waiting.mapped()) {
+        if (failure) {
+            outbox_->push(AttachmentFailed { request, flow.attachment_id, *failure });
+        } else {
+            outbox_->push(AttachmentReady { request, flow.origin, flow.attachment_id, attachment_path(flow.origin, flow.attachment_id) });
+        }
+    }
+}
+
+std::filesystem::path Coordinator::attachment_path(const std::string& origin, const std::string& attachment_id) const
+{
+    // One folder per guild, named after its origin with anything unusual replaced.
+    std::string folder = origin;
+    std::ranges::replace_if(folder, [](char c) { return !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'); }, '_');
+
+    return *cache_directory_ / "attachments" / folder / attachment_id;
 }
 
 std::string Coordinator::new_uuid()

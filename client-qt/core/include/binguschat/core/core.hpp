@@ -164,7 +164,12 @@ struct SendMessage {
     RequestId request;
     std::string origin;
     std::string channel_id;
+
+    // May be empty when files are attached.
     std::string content;
+
+    // Up to 10 files, uploaded before the message is sent; their names are the files' own.
+    std::vector<std::filesystem::path> files = { };
 };
 
 // Sends a failed message again, with fresh automatic attempts. No reply beyond the send's own events.
@@ -199,6 +204,15 @@ struct DeleteMessage {
     std::string message_id;
 };
 
+// Downloads an attachment into the cache directory (Config::cache_directory) with the guild
+// session, which attachments need: nothing is public. Answered by AttachmentReady (at once when this
+// run of the core already fetched it) or AttachmentFailed.
+struct FetchAttachment {
+    RequestId request;
+    std::string origin;
+    std::string attachment_id;
+};
+
 // Saves what the user typed in a channel; empty content removes the draft. No reply. Drafts come
 // back in Restored.
 struct SaveDraft {
@@ -207,7 +221,7 @@ struct SaveDraft {
 };
 
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting, ViewGuild, OpenChannel,
-    CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft>;
+    CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -370,6 +384,20 @@ struct MessageSendFailed {
     PendingMessage message;
 };
 
+// The attachment's file, owner-only. Its contents never change.
+struct AttachmentReady {
+    RequestId request;
+    std::string origin;
+    std::string attachment_id;
+    std::filesystem::path path;
+};
+
+struct AttachmentFailed {
+    RequestId request;
+    std::string attachment_id;
+    Failure failure;
+};
+
 struct MessageActionDone {
     RequestId request;
 };
@@ -380,7 +408,7 @@ struct MessageActionFailed {
 };
 
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
-    MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
+    MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
 
 struct Config {
@@ -394,6 +422,10 @@ struct Config {
     // The database file, usually database_path(user_directories()). Without one the core keeps
     // everything in memory, which suits tests.
     std::optional<std::filesystem::path> database_path;
+
+    // Where downloaded attachments go, usually user_directories().cache. Without one,
+    // FetchAttachment fails.
+    std::optional<std::filesystem::path> cache_directory;
 
     // Replaces the system clock for session deadlines. For tests only.
     std::function<WallTime()> wall_clock;

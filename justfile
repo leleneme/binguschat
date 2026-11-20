@@ -54,7 +54,7 @@ client-build preset="gcc-debug":
 
 [working-directory: "client-qt"]
 client-test preset="gcc-debug": (client-build preset)
-    ctest --preset {{preset}}
+    ctest --preset {{preset}} --parallel
 
 [working-directory: "client-qt"]
 client-run preset="gcc-debug": (client-build preset)

@@ -10,7 +10,9 @@
 #include "storage/store.hpp"
 
 #include <memory>
+#include <functional>
 #include <string>
+#include <vector>
 #include <variant>
 
 namespace binguschat::core::storage {
@@ -41,6 +43,27 @@ struct SaveDraftMessage {
     Draft draft;
 };
 
+struct CacheMessages {
+    std::string origin;
+    std::vector<Message> messages;
+};
+
+// What the cache holds for a channel: its newest messages, oldest first, and whether older ones
+// are cached too.
+struct CachedChannel {
+    std::vector<Message> messages;
+    bool has_more = false;
+};
+
+// Reads a channel from the cache; `reply` runs on the storage thread and must only hand the result
+// off. It is not called if the read fails or storage stops first.
+struct LoadCachedChannel {
+    std::string origin;
+    std::string channel_id;
+    int limit = 50;
+    std::move_only_function<void(CachedChannel)> reply;
+};
+
 struct ClearIdSession { };
 
 struct RemoveGuild {
@@ -52,8 +75,8 @@ struct SaveSetting {
     std::string value;
 };
 
-using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SavePending, RemovePending, SaveDraftMessage, ClearIdSession,
-    RemoveGuild, SaveSetting>;
+using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
+    LoadCachedChannel, ClearIdSession, RemoveGuild, SaveSetting>;
 
 // The storage thread's behavior: it owns the store and applies writes in the order they arrive.
 // Writes still queued when it stops are applied rather than dropped. A failed write is reported to

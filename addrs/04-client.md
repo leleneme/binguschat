@@ -498,7 +498,32 @@ Every guild that is not active is polled in the background as described in
   the guild is active.
 - **Drafts.** `SaveDraft` stores (origin, channel, content); empty content
   removes it; drafts come back in `Restored`. The UI owns the text while editing.
-- **Not yet:** attachments, and caching windows across restarts (step 6).
+- **Attachments.** `SendMessage` takes up to 10 files. They are uploaded one at a
+  time before the message (`POST /api/v1/attachments`, streamed from disk on the
+  network thread), and each upload's ID is saved with the unsent message, so a
+  restart does not upload a file twice. If the guild refuses the send with
+  `invalid_attachments` (uploads expire after an hour unsent), the IDs are
+  dropped and the files uploaded again, as one failed attempt. Upload failures
+  count like send failures; `upload_rate_limited` waits, `too_many_pending_attachments`
+  is retried, `attachment_too_large` and a file that cannot be read fail the
+  message. The files must stay where they are until the message is sent.
+- **Downloads.** `FetchAttachment` downloads into
+  `Config::cache_directory/attachments/<origin>/<attachment ID>` with the guild
+  session (`AttachmentReady` with the path, or `AttachmentFailed`). The URL is
+  built from the origin and ID, never taken from the guild's answer, so the
+  session token only goes to the guild. The file is written owner-only under a
+  `.part` name and renamed once complete; error answers never become files.
+  Requests for a download in progress wait for it; one already fetched in this
+  run answers at once. After a restart, a fetch downloads again (attachments
+  never change, so this only costs bandwidth).
+- **History cache.** Every message an open channel receives (pages, live events,
+  sends, edits, deletes) is saved to `message_cache`, at most 500 per channel,
+  a message replaced only by a newer revision. Opening a channel shows the cached
+  newest 50 at once, marked `cached`, while the guild is asked; the guild's
+  page then replaces them entirely, since edits and deletes made meanwhile are
+  not known. If the guild cannot be reached, the cached messages stay, with
+  `ChannelMessagesFailed`. Older pages always come from the guild. Losing a
+  guild session or signing in as another account deletes that cache.
 - **Tests** run against the fake guild: history paging, delivery, retries with
   the same ID, slowmode, refusal and manual retry, the five-attempt limit, order
   within a channel, restart with unsent messages and drafts, edits with
@@ -562,9 +587,13 @@ system or the Qt installer.
   one draft per (origin, channel). Neither is tied to the guild rows, so a lost
   session does not lose what the user wrote, but signing in as another account
   removes both, like that account's guild sessions.
-- Later: the message cache (guilds, channels, members, message windows); deleting
-  the cache must lose nothing the servers have. Unsent messages and drafts are
-  not cache: they live only here.
+- **Attachments and history** (schema version 4): unsent messages keep their
+  files as JSON (`path`, `filename`, and the upload's ID once made);
+  `message_cache` holds recent history per channel, keyed by origin and message
+  ID with its cursor and revision, the message itself as JSON.
+- Later: caching guild state and members too; deleting the cache must lose
+  nothing the servers have. Unsent messages and drafts are not cache: they live
+  only here.
 
 ## 9. Desktop UI
 
@@ -634,6 +663,14 @@ client-qt/
   rate limits.
 - **Desktop tests** stay thin: the bridge, and smoke tests of the main windows.
   Logic belongs in the core.
+- **Running.** Every doctest case is its own CTest test, and `just client-test`
+  runs them in parallel (`ctest --parallel`, one per core; about 4 seconds instead
+  of 25). Tests must therefore be independent: random ports, their own temporary
+  directories (named with a random part), in-memory databases unless a test is
+  about files. Tests that move the fake clock step it forward
+  (`advance_until`) rather than jump it, so they cannot outrun a client that has
+  not acted on an answer yet; and the core publishes an event only after the
+  schedules it implies are settled.
 
 ## 13. Open questions
 

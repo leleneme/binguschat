@@ -78,7 +78,8 @@ Failure failure_from(const net::ApiFailure& api_failure)
 }
 
 Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
-    Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock)
+    Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
+    std::optional<std::filesystem::path> cache_directory)
     : outbox_ { std::move(outbox) }
     , http_ { &http }
     , policy_ { policy }
@@ -87,6 +88,8 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     , wall_clock_ { std::move(wall_clock) }
     , random_ { std::random_device { }() }
 {
+    cache_directory_ = std::move(cache_directory);
+
     // Restored sessions are renewed (or revalidated) right away: how long the client was off is
     // unknown. The ID session is refreshed right away too.
     for (auto& record : restored.guilds) {
@@ -137,11 +140,13 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](EditMessage& edit) { handle_edit(std::move(edit)); },
                                       [this](DeleteMessage& remove) { handle_delete(std::move(remove)); },
                                       [this](SaveDraft& draft) { handle_draft(std::move(draft)); },
+                                      [this](FetchAttachment& fetch) { handle_fetch_attachment(std::move(fetch)); },
                                   },
                            command);
                    },
                    [this](HttpDone& done) { handle_http(std::move(done)); },
                    [this](SocketReport& report) { handle_socket(std::move(report)); },
+                   [this](CachedChannelLoaded& loaded) { handle_cached_channel(std::move(loaded)); },
                },
         message);
 }
@@ -548,6 +553,8 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const PollFlow& poll) { poll_failed(poll, reason); },
                    [&](const HistoryFlow& history) { history_failed(history, std::move(reason)); },
                    [&](const SendFlow& send) { send_failed(send, reason); },
+                   [&](const UploadFlow& upload) { send_failed(SendFlow { upload.origin, upload.client_message_id }, reason); },
+                   [&](const DownloadFlow& download) { download_finished(download, std::move(reason)); },
                    [&](const MessageActionFlow&) { outbox_->push(MessageActionFailed { request, std::move(reason) }); },
                },
         flow);
