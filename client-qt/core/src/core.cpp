@@ -76,6 +76,10 @@ namespace {
 
         for (const auto& record : state.guilds) {
             restored.guilds.push_back(record.guild);
+
+            if (record.state) {
+                restored.states.push_back(record.state);
+            }
         }
 
         restored.pending = state.pending;

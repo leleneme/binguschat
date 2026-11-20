@@ -108,6 +108,7 @@ namespace {
             .members = { },
             .members_complete = true,
             .cursor = std::move(snapshot.cursor),
+            .cached = false,
         };
 
         for (auto& channel : snapshot.channels) {
@@ -262,8 +263,7 @@ void Coordinator::advance(RequestId request, LoadFlow& flow, net::HttpResult&& r
     session->second.poll.state_cursor = state->cursor;
     save_poll_stats(origin);
 
-    states_[origin] = state;
-    outbox_->push(GuildStateChanged { origin, std::move(state) });
+    publish_state(origin, std::move(state));
     load_finished(origin, true);
 }
 
@@ -333,9 +333,14 @@ void Coordinator::apply_member_event(const std::string& origin, const net::guild
     }
 
     state->cursor = frame.cursor;
-    std::shared_ptr<const GuildState> published = std::move(state);
-    found->second = published;
-    outbox_->push(GuildStateChanged { origin, std::move(published) });
+    publish_state(origin, std::move(state));
+}
+
+void Coordinator::publish_state(const std::string& origin, std::shared_ptr<const GuildState> state)
+{
+    states_[origin] = state;
+    save(storage::SaveGuildState { state });
+    outbox_->push(GuildStateChanged { origin, std::move(state) });
 }
 
 } // namespace binguschat::core::detail

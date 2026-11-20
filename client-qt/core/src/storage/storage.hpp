@@ -31,6 +31,11 @@ struct SavePollStats {
     detail::PollStats stats;
 };
 
+// The state is immutable, so it is shared with the UI rather than copied.
+struct SaveGuildState {
+    std::shared_ptr<const GuildState> state;
+};
+
 struct SavePending {
     PendingMessage message;
 };
@@ -75,7 +80,7 @@ struct SaveSetting {
     std::string value;
 };
 
-using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
+using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SaveGuildState, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
     LoadCachedChannel, ClearIdSession, RemoveGuild, SaveSetting>;
 
 // The storage thread's behavior: it owns the store and applies writes in the order they arrive.

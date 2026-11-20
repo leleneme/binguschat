@@ -293,3 +293,53 @@ TEST_CASE("the message cache keeps the newest revision and the newest messages p
     REQUIRE(store->remove_guild("https://guild.example"));
     CHECK(store->cached_messages("https://guild.example", "c1", 10)->first.empty());
 }
+
+TEST_CASE("a guild's saved state belongs to that guild and leaves with it")
+{
+    auto store = storage::Store::open_in_memory();
+    REQUIRE(store);
+    REQUIRE(store->save_guild(guild_record("g1")));
+
+    GuildState state {
+        .origin = "https://guild.example",
+        .guild_id = "g1",
+        .name = "Guild",
+        .membership_mode = "open",
+        .owner_member_id = std::nullopt,
+        .self = Member { .id = "m1", .issuer = "i", .subject = "s", .username = "astra", .display_name = std::nullopt, .bio = std::nullopt,
+            .avatar = std::nullopt, .profile_version = 1, .joined_at = NOW, .is_owner = true, .role_ids = { "r1" } },
+        .permissions = { },
+        .top_role_position = 0,
+        .channels = { },
+        .roles = { },
+        .members = { },
+        .members_complete = false,
+        .cursor = "7",
+        .cached = false,
+    };
+
+    REQUIRE(store->save_guild_state(state));
+
+    auto loaded = store->load();
+    REQUIRE(loaded);
+    REQUIRE(loaded->guilds[0].state);
+    CHECK(loaded->guilds[0].state->cached);
+    CHECK(loaded->guilds[0].state->cursor == "7");
+    CHECK(loaded->guilds[0].state->self.joined_at == NOW);
+    CHECK(loaded->guilds[0].state->self.role_ids == std::vector<std::string> { "r1" });
+    CHECK_FALSE(loaded->guilds[0].state->members_complete);
+
+    // A state for a guild not stored is not kept.
+    state.guild_id = "g2";
+    REQUIRE(store->save_guild_state(state));
+    CHECK(store->load()->guilds[0].state->guild_id == "g1");
+
+    // Nor does another guild at the same origin inherit it.
+    REQUIRE(store->save_guild(guild_record("g2")));
+    CHECK_FALSE(store->load()->guilds[0].state);
+
+    REQUIRE(store->save_guild_state(state));
+    REQUIRE(store->remove_guild("https://guild.example"));
+    REQUIRE(store->save_guild(guild_record("g2")));
+    CHECK_FALSE(store->load()->guilds[0].state);
+}

@@ -153,7 +153,10 @@ void Coordinator::connect_live(const std::string& origin)
     }
 
     const PollStats& stats = guilds_.at(origin).poll;
-    bool has_state = states_.contains(origin) && stats.state_cursor && is_cursor(*stats.state_cursor);
+    auto state = states_.find(origin);
+
+    // A cached state is only shown: the socket never resumes from it.
+    bool has_state = state != states_.end() && !state->second->cached && stats.state_cursor && is_cursor(*stats.state_cursor);
 
     // Background polling saw events whose content was never fetched: the state must load again,
     // and the socket starts after the new state's cursor.

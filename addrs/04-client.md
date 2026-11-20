@@ -387,7 +387,11 @@ background retries never come sooner than it.
   per-channel overrides). The client does not recompute them; it reloads when
   permission-related events arrive (with live events). Overrides are only present
   for members who may manage channels.
-- Not cached in SQLite yet (step 6), so state reloads at every start.
+- **Cache.** Every published state is also saved (section 8). At startup the
+  saved states come in `Restored.states`, marked `cached`, so the UI has
+  channels, roles and members before any guild answers; each guild's own state
+  still loads at once and replaces it. If that load fails, the cached state stays
+  shown. A cached state is never resumed from: viewing the guild loads it first.
 
 ### Implemented: background polling
 
@@ -591,8 +595,11 @@ system or the Qt installer.
   files as JSON (`path`, `filename`, and the upload's ID once made);
   `message_cache` holds recent history per channel, keyed by origin and message
   ID with its cursor and revision, the message itself as JSON.
-- Later: caching guild state and members too; deleting the cache must lose
-  nothing the servers have. Unsent messages and drafts are not cache: they live
+- **Guild state** (schema version 5): `guild_state` holds each guild's last
+  published state as JSON, keyed by origin with its guild ID. It is rewritten on
+  every change (a load, a member event); it is read only with a guild stored
+  under the same origin and ID, and goes with the guild or the account.
+- Deleting the cache tables loses nothing the servers have. Unsent messages and drafts are not cache: they live
   only here.
 
 ## 9. Desktop UI

@@ -94,6 +94,12 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     // unknown. The ID session is refreshed right away too.
     for (auto& record : restored.guilds) {
         std::string origin = record.guild.origin;
+
+        // Shown until the guild's own state loads, which starts at once.
+        if (record.state) {
+            states_.emplace(origin, std::move(record.state));
+        }
+
         guilds_.emplace(origin, std::move(record));
         schedule(origin, true);
 

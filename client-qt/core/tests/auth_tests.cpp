@@ -62,6 +62,7 @@ struct Seen {
     std::atomic<int> snapshot_calls = 0;
     std::atomic<bool> snapshot_names_other_origin = false;
     std::atomic<bool> snapshot_revoked = false;
+    std::atomic<bool> snapshot_down = false;
     std::atomic<bool> replace_token = false;
 
     // Background polls: queued answers (served in order, then an empty answer at the same cursor),
@@ -335,6 +336,12 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             if (seen->snapshot_revoked) {
                 response.status = 401;
                 response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
+                return;
+            }
+
+            if (seen->snapshot_down) {
+                response.status = 503;
+                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
                 return;
             }
 
@@ -1700,6 +1707,66 @@ TEST_CASE("viewing a guild opens its socket after the state's cursor and applies
     // The first state is untouched.
     CHECK(joined.state->members.size() == 250);
     CHECK(joined.seen->sockets() == std::vector<std::string> { "after=1" });
+}
+
+TEST_CASE("the last guild state is shown at startup, marked cached, until the guild's own loads")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    TemporaryDatabase database;
+
+    // A member who joins on the socket is saved with the state.
+    {
+        std::scoped_lock lock { seen->mutex };
+        seen->ws_frames = { event_frame(2, "member.joined", fake_member_id(300), fake_member(300)) };
+    }
+
+    {
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.expect<GuildJoined>());
+        CHECK_FALSE(client.expect<GuildStateChanged>().state->cached);
+
+        client.submit(ViewGuild { .request = { }, .origin = guild->origin() });
+        REQUIRE(client.expect_skipping<GuildStateChanged, GuildActivity>().state->members.size() == 251);
+    }
+
+    // The guild is down: the saved state is all there is.
+    seen->snapshot_down = true;
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+
+    REQUIRE(restarted.restored.states.size() == 1);
+    const auto& cached = restarted.restored.states[0];
+    CHECK(cached->cached);
+    CHECK(cached->origin == guild->origin());
+    CHECK(cached->cursor == "2");
+    CHECK(cached->members.size() == 251);
+    CHECK(cached->members.back().id == fake_member_id(300));
+    CHECK(cached->self.is_owner);
+    CHECK(cached->permissions.manage_channels);
+
+    REQUIRE(cached->channels.size() == 2);
+    CHECK(cached->channels[0].name == "general");
+    CHECK(cached->channels[0].slowmode_seconds == 5);
+    REQUIRE(cached->channels[0].overrides.size() == 1);
+    CHECK(cached->channels[0].overrides[0].send_messages == false);
+    CHECK_FALSE(cached->channels[0].overrides[0].view_channel);
+
+    REQUIRE(cached->roles.size() == 2);
+    CHECK(cached->roles[0].name == "Mods");
+    CHECK(cached->roles[1].is_everyone);
+
+    CHECK(restarted.expect_skipping<GuildLoadFailed, AccountUpdated, GuildUpdated>().failure.code == "service_busy");
+
+    // The guild's own state replaces it.
+    seen->snapshot_down = false;
+    restarted.submit(RefreshGuild { .request = { }, .origin = guild->origin() });
+
+    auto loaded = restarted.expect_skipping<GuildStateChanged, AccountUpdated, GuildUpdated>().state;
+    CHECK_FALSE(loaded->cached);
+    CHECK(loaded->members.size() == 250);
 }
 
 TEST_CASE("a refused resume loads the state again and connects after its cursor")

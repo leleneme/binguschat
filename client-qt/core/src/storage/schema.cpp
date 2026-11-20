@@ -106,6 +106,15 @@ namespace {
 
             CREATE INDEX message_cache_order ON message_cache (origin, channel_id, cursor);
         )sql" },
+
+        // Version 5: each guild's last loaded state (channels, roles, members), as JSON.
+        std::string_view { R"sql(
+            CREATE TABLE guild_state (
+                origin TEXT PRIMARY KEY,
+                guild_id TEXT NOT NULL,
+                data TEXT NOT NULL
+            ) STRICT;
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

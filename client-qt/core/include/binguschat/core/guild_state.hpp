@@ -109,6 +109,10 @@ struct GuildState {
 
     // The event cursor this state reflects; live events resume after it.
     std::string cursor;
+
+    // True for the copy saved on this device, restored at startup, until the guild's own loads. A
+    // cached state may be out of date; it is replaced, never resumed from.
+    bool cached = false;
 };
 
 } // namespace binguschat::core

@@ -244,6 +244,10 @@ struct Restored {
     // Unsent messages, oldest first: those still SENDING are sent again now.
     std::vector<PendingMessage> pending;
     std::vector<Draft> drafts;
+
+    // Guild states saved on this device, marked cached until each guild's own loads (announced by
+    // GuildStateChanged, or GuildLoadFailed if it could not).
+    std::vector<std::shared_ptr<const GuildState>> states;
 };
 
 // The database could not be opened or written. The core keeps working from memory; changes since

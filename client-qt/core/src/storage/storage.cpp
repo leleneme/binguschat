@@ -25,6 +25,7 @@ void Storage::handle(StorageMessage&& message)
                                 [this](SaveIdSession& save) { return store_.save_id_session(save.session); },
                                 [this](SaveGuild& save) { return store_.save_guild(save.guild); },
                                 [this](SavePollStats& save) { return store_.save_poll_stats(save.origin, save.stats); },
+                                [this](SaveGuildState& save) { return store_.save_guild_state(*save.state); },
                                 [this](SavePending& save) { return store_.save_pending(save.message); },
                                 [this](RemovePending& remove) { return store_.remove_pending(remove.client_message_id); },
                                 [this](SaveDraftMessage& save) { return store_.save_draft(save.draft); },

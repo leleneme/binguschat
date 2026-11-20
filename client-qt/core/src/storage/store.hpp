@@ -12,6 +12,7 @@
 #include "storage/sqlite.hpp"
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,6 +35,9 @@ struct GuildRecord {
     std::string token;
     Guild guild;
     detail::PollStats poll { };
+
+    // The guild's state as last saved, marked cached; only set when loading.
+    std::shared_ptr<const GuildState> state = nullptr;
 };
 
 // Everything restored at startup.
@@ -74,6 +78,10 @@ public:
     DbResult<void> remove_guild(std::string_view origin);
 
     DbResult<void> save_setting(std::string_view key, std::string_view value);
+
+    // Replaces the saved state of a stored guild; nothing happens if that guild was removed or
+    // replaced by another at its origin.
+    DbResult<void> save_guild_state(const GuildState& state);
 
     // Inserts or replaces an unsent message.
     DbResult<void> save_pending(const PendingMessage& message);

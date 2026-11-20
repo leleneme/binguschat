@@ -334,6 +334,9 @@ private:
     // Applies a member.* event from the socket to the published state.
     void apply_member_event(const std::string& origin, const net::guild_api::EventFrame& frame);
 
+    // Keeps, saves and publishes a new state of the guild.
+    void publish_state(const std::string& origin, std::shared_ptr<const GuildState> state);
+
     // Background polling, in coordinator_polls.cpp.
     void run_polls();
     void start_poll(const std::string& origin);

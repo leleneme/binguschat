@@ -50,6 +50,37 @@ struct Message {
     std::vector<std::string> mentions;
 };
 
+// Guild state: only members hold times, so everything else is stored as the public types.
+struct Member {
+    std::string id;
+    std::string issuer;
+    std::string subject;
+    std::optional<std::string> username;
+    std::optional<std::string> display_name;
+    std::optional<std::string> bio;
+    std::optional<std::string> avatar;
+    std::int64_t profile_version = 0;
+    std::optional<std::int64_t> joined_at;
+    bool is_owner = false;
+    std::vector<std::string> role_ids;
+};
+
+struct GuildState {
+    std::string origin;
+    std::string guild_id;
+    std::string name;
+    std::string membership_mode;
+    std::optional<std::string> owner_member_id;
+    Member self;
+    core::GuildPermissions permissions;
+    int top_role_position = 0;
+    std::vector<core::Channel> channels;
+    std::vector<core::Role> roles;
+    std::vector<Member> members;
+    bool members_complete = true;
+    std::string cursor;
+};
+
 } // namespace binguschat::core::storage::stored
 
 namespace binguschat::core::storage {
@@ -173,6 +204,99 @@ namespace {
         return message;
     }
 
+    stored::Member member_row(const Member& member)
+    {
+        return stored::Member {
+            .id = member.id,
+            .issuer = member.issuer,
+            .subject = member.subject,
+            .username = member.username,
+            .display_name = member.display_name,
+            .bio = member.bio,
+            .avatar = member.avatar,
+            .profile_version = member.profile_version,
+            .joined_at = to_db(member.joined_at),
+            .is_owner = member.is_owner,
+            .role_ids = member.role_ids,
+        };
+    }
+
+    Member member_from(stored::Member&& row)
+    {
+        return Member {
+            .id = std::move(row.id),
+            .issuer = std::move(row.issuer),
+            .subject = std::move(row.subject),
+            .username = std::move(row.username),
+            .display_name = std::move(row.display_name),
+            .bio = std::move(row.bio),
+            .avatar = std::move(row.avatar),
+            .profile_version = row.profile_version,
+            .joined_at = row.joined_at ? std::optional { from_db(*row.joined_at) } : std::nullopt,
+            .is_owner = row.is_owner,
+            .role_ids = std::move(row.role_ids),
+        };
+    }
+
+    std::string state_json(const GuildState& state)
+    {
+        stored::GuildState row {
+            .origin = state.origin,
+            .guild_id = state.guild_id,
+            .name = state.name,
+            .membership_mode = state.membership_mode,
+            .owner_member_id = state.owner_member_id,
+            .self = member_row(state.self),
+            .permissions = state.permissions,
+            .top_role_position = state.top_role_position,
+            .channels = state.channels,
+            .roles = state.roles,
+            .members = { },
+            .members_complete = state.members_complete,
+            .cursor = state.cursor,
+        };
+
+        for (const auto& member : state.members) {
+            row.members.push_back(member_row(member));
+        }
+
+        return net::to_json(row);
+    }
+
+    // The saved state of the guild stored at `origin` with `guild_id`, marked cached. A state that
+    // cannot be read is only a cache: the guild loads it again.
+    std::shared_ptr<const GuildState> state_from(const std::string& json, const std::string& origin, const std::string& guild_id)
+    {
+        auto row = net::parse_json<stored::GuildState>(json);
+
+        if (!row || row->origin != origin || row->guild_id != guild_id) {
+            return nullptr;
+        }
+
+        auto state = std::make_shared<GuildState>(GuildState {
+            .origin = std::move(row->origin),
+            .guild_id = std::move(row->guild_id),
+            .name = std::move(row->name),
+            .membership_mode = std::move(row->membership_mode),
+            .owner_member_id = std::move(row->owner_member_id),
+            .self = member_from(std::move(row->self)),
+            .permissions = row->permissions,
+            .top_role_position = row->top_role_position,
+            .channels = std::move(row->channels),
+            .roles = std::move(row->roles),
+            .members = { },
+            .members_complete = row->members_complete,
+            .cursor = std::move(row->cursor),
+            .cached = true,
+        });
+
+        for (auto& member : row->members) {
+            state->members.push_back(member_from(std::move(member)));
+        }
+
+        return state;
+    }
+
     template <typename T>
     std::unexpected<DbError> failed(DbResult<T>& result)
     {
@@ -261,8 +385,8 @@ DbResult<StoredState> Store::load()
     auto guilds = database_.prepare(R"sql(
         SELECT origin, guild_id, member_id, session_id, token, idle_expires_at, identity_revalidate_at,
                identity_hard_expires_at, revalidation_due, state_cursor, poll_cursor, activity, activity_at,
-               relevance, relevance_at, last_viewed_at, last_concerning_at, poll_tier
-        FROM guilds ORDER BY origin)sql");
+               relevance, relevance_at, last_viewed_at, last_concerning_at, poll_tier, guild_state.data
+        FROM guilds LEFT JOIN guild_state USING (origin, guild_id) ORDER BY origin)sql");
 
     if (!guilds) {
         return failed(guilds);
@@ -300,6 +424,7 @@ DbResult<StoredState> Store::load()
                 .last_concerning = optional_time(*guilds, 16),
                 .tier = detail::poll_tier_from(guilds->column_text(17)).value_or(detail::PollTier::WARM),
             },
+            .state = guilds->column_is_null(18) ? nullptr : state_from(guilds->column_text(18), guilds->column_text(0), guilds->column_text(1)),
         });
     }
 
@@ -369,7 +494,7 @@ DbResult<void> Store::save_id_session(const IdSessionRecord& session)
 
     // Guild sessions, unsent messages and drafts are the previous account's if the account changed
     // (or the issuer did).
-    for (std::string_view table : { "guilds", "outbox", "drafts", "message_cache" }) {
+    for (std::string_view table : { "guilds", "guild_state", "outbox", "drafts", "message_cache" }) {
         auto cleared = database_.run(std::format(R"sql(
             DELETE FROM {}
             WHERE EXISTS (SELECT 1 FROM id_session WHERE account_id <> ?1 OR issuer <> ?2))sql", table),
@@ -405,10 +530,12 @@ DbResult<void> Store::save_guild(const GuildRecord& record)
     }
 
     // A different guild under the same origin is a new guild: its predecessor's statistics do not apply.
-    auto replaced = database_.run("DELETE FROM guilds WHERE origin = ? AND guild_id <> ?", guild.origin, guild.id);
+    for (std::string_view table : { "guilds", "guild_state" }) {
+        auto replaced = database_.run(std::format("DELETE FROM {} WHERE origin = ? AND guild_id <> ?", table), guild.origin, guild.id);
 
-    if (!replaced) {
-        return replaced;
+        if (!replaced) {
+            return replaced;
+        }
     }
 
     auto saved = database_.run(R"sql(
@@ -452,20 +579,28 @@ DbResult<void> Store::clear_id_session()
 
 DbResult<void> Store::remove_guild(std::string_view origin)
 {
-    // Unsent messages and drafts stay: joining again can still send them. Cached history goes.
+    // Unsent messages and drafts stay: joining again can still send them. Cached state and history go.
     auto transaction = Transaction::begin(database_);
 
     if (!transaction) {
         return failed(transaction);
     }
 
-    for (std::string_view table : { "guilds", "message_cache" }) {
+    for (std::string_view table : { "guilds", "guild_state", "message_cache" }) {
         if (auto removed = database_.run(std::format("DELETE FROM {} WHERE origin = ?", table), origin); !removed) {
             return removed;
         }
     }
 
     return transaction->commit();
+}
+
+DbResult<void> Store::save_guild_state(const GuildState& state)
+{
+    return database_.run(R"sql(
+        INSERT OR REPLACE INTO guild_state (origin, guild_id, data)
+        SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM guilds WHERE origin = ?1 AND guild_id = ?2))sql",
+        state.origin, state.guild_id, state_json(state));
 }
 
 DbResult<void> Store::save_setting(std::string_view key, std::string_view value)
