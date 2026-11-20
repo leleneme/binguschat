@@ -121,6 +121,7 @@ target_link_libraries(binguschat_sqlite PRIVATE Threads::Threads ${CMAKE_DL_LIBS
 
 add_library(binguschat_core
     src/core.cpp
+    src/debug_log.cpp
     src/coordinator.cpp
     src/coordinator_guilds.cpp
     src/coordinator_polls.cpp

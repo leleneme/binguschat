@@ -20,16 +20,30 @@ qt_standard_project_setup(REQUIRES 6.8)
 # Our own palettes go with it, so the desktop's Qt style and color theme don't change the look.
 add_subdirectory(third_party/phantomstyle)
 
+# The ID server the login screen offers until the user picks another under Advanced. Builds for a
+# public deployment set it to that deployment's ID server; the default is the local development one
+# (dev/README.md).
+set(BINGUSCHAT_DEFAULT_ID_SERVER "https://id.binguschat.localhost:8443"
+    CACHE STRING "ID server the login screen uses by default")
+
+configure_file(src/build_config.hpp.in generated/build_config.hpp @ONLY)
+
 # Everything except main(), so the tests use the same code as the application.
 add_library(binguschat_ui STATIC
     src/bridge.cpp
     src/bridge.hpp
+    src/debug_model.cpp
+    src/debug_model.hpp
+    src/debug_window.cpp
+    src/debug_window.hpp
+    src/login_page.cpp
+    src/login_page.hpp
     src/main_window.cpp
     src/main_window.hpp
     src/style.cpp
     src/style.hpp)
 
-target_include_directories(binguschat_ui PUBLIC src)
+target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(binguschat_ui
     PUBLIC binguschat::core Qt6::Widgets

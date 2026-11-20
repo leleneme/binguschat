@@ -13,6 +13,7 @@
 #include "net/http_client.hpp"
 #include "net/origin.hpp"
 #include "net/protocol.hpp"
+#include "debug_log.hpp"
 #include "outbox.hpp"
 #include "poll_ranking.hpp"
 #include "storage/storage.hpp"
@@ -82,7 +83,7 @@ public:
     // means the system clock.
     Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
         Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
-        std::optional<std::filesystem::path> cache_directory = std::nullopt);
+        std::optional<std::filesystem::path> cache_directory = std::nullopt, std::shared_ptr<DebugLog> debug = nullptr);
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
@@ -308,6 +309,7 @@ private:
     void handle_cached_channel(CachedChannelLoaded&& loaded);
     void handle_http(HttpDone&& done);
     void handle_socket(SocketReport&& report);
+    void record_socket(const SocketReport& report);
 
     void advance(RequestId request, SignInFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, JoinFlow& flow, net::HttpResult&& result);
@@ -445,6 +447,9 @@ private:
     // Attachments: where they are downloaded, those this run already downloaded, and the requests
     // waiting on downloads in progress, by (origin, attachment ID).
     std::optional<std::filesystem::path> cache_directory_;
+
+    // Socket traffic is recorded here when the UI asked for a debug log.
+    std::shared_ptr<DebugLog> debug_;
     std::set<ChannelKey> downloaded_;
     std::map<ChannelKey, std::vector<RequestId>> downloading_;
 

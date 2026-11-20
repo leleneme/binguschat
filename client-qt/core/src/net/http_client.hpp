@@ -18,6 +18,10 @@
 #include <memory>
 #include <string>
 
+namespace binguschat::core::detail {
+class DebugLog;
+} // namespace binguschat::core::detail
+
 namespace binguschat::core::net {
 
 struct HttpRequestId {
@@ -33,6 +37,9 @@ using HttpCompletion = std::move_only_function<void(HttpResult)>;
 struct HttpClientConfig {
     std::size_t inbox_capacity = 256;
     std::string user_agent = "BingusChat/0.1";
+
+    // Records every request and its outcome, secrets redacted.
+    std::shared_ptr<detail::DebugLog> debug = nullptr;
 };
 
 // Runs every HTTP exchange on one network thread, an actor sleeping in curl's poll.

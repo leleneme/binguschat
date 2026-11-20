@@ -23,14 +23,20 @@ namespace binguschat::core::detail {
 // The wake callback runs at most once per drain, outside the lock.
 class Outbox {
 public:
-    Outbox(std::size_t capacity, std::function<void()> wake)
+    // `observe` sees every event as it is pushed, on the pushing thread (for the debug log).
+    Outbox(std::size_t capacity, std::function<void()> wake, std::function<void(const Event&)> observe = nullptr)
         : capacity_ { capacity }
         , wake_ { std::move(wake) }
+        , observe_ { std::move(observe) }
     {
     }
 
     void push(Event event)
     {
+        if (observe_) {
+            observe_(event);
+        }
+
         bool notify = false;
 
         {
@@ -71,6 +77,7 @@ private:
     std::size_t dropped_ = 0;
     bool wake_pending_ = false;
     std::function<void()> wake_;
+    std::function<void(const Event&)> observe_;
 };
 
 } // namespace binguschat::core::detail

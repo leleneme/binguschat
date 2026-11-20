@@ -193,6 +193,18 @@ void Coordinator::open_socket(const std::string& origin)
         return;
     }
 
+    if (debug_) {
+        debug_->add(DebugEntry { .id = 0,
+            .at = { },
+            .channel = DebugChannel::NETWORK,
+            .direction = DebugDirection::SENT,
+            .kind = "WebSocket",
+            .summary = std::format("connect {}", *url),
+            .answers = std::nullopt,
+            .metadata = { { "URL", *url }, { "Guild", origin } },
+            .raw = std::format("GET {}\nAuthorization: <redacted>\n", *url) });
+    }
+
     auto self = *self_;
     std::uint64_t generation = live.generation;
 
@@ -214,6 +226,10 @@ void Coordinator::open_socket(const std::string& origin)
 
 void Coordinator::handle_socket(SocketReport&& report)
 {
+    if (debug_) {
+        record_socket(report);
+    }
+
     auto found = live_.find(report.origin);
 
     // From a socket that was since closed or replaced.
@@ -226,6 +242,55 @@ void Coordinator::handle_socket(SocketReport&& report)
     } else {
         socket_closed(report.origin, std::get<net::SocketClosed>(std::move(report.event)));
     }
+}
+
+void Coordinator::record_socket(const SocketReport& report)
+{
+    DebugEntry entry { .id = 0,
+        .at = { },
+        .channel = DebugChannel::NETWORK,
+        .direction = DebugDirection::RECEIVED,
+        .kind = "WebSocket",
+        .summary = { },
+        .answers = std::nullopt,
+        .metadata = { { "Guild", report.origin } },
+        .raw = { } };
+
+    if (const auto* frame = std::get_if<net::SocketFrame>(&report.event)) {
+        auto head = net::parse_json<net::guild_api::FrameHead>(frame->text);
+        std::string op = head ? head->op : std::string { "?" };
+        auto event = net::parse_json<net::guild_api::EventFrame>(frame->text);
+
+        entry.summary = event && op == "event" ? std::format("event {} @{} — {}", event->type, event->cursor, report.origin)
+                                               : std::format("{} — {}", op, report.origin);
+        entry.metadata.push_back({ "Op", op });
+
+        if (event && op == "event") {
+            entry.metadata.push_back({ "Type", event->type });
+            entry.metadata.push_back({ "Cursor", event->cursor });
+        }
+
+        entry.metadata.push_back({ "Size", std::format("{} bytes", frame->text.size()) });
+        entry.raw = debug_json(frame->text);
+    } else {
+        const auto& closed = std::get<net::SocketClosed>(report.event);
+        std::string code = closed.code ? std::to_string(*closed.code) : std::string { "none" };
+
+        entry.summary = std::format("closed {} — {}", code, report.origin);
+        entry.metadata.push_back({ "Close code", code });
+        entry.metadata.push_back({ "Reason", closed.reason });
+
+        if (closed.refused) {
+            entry.metadata.push_back({ "Refused with", std::to_string(closed.refused->status) });
+        }
+
+        if (closed.error) {
+            entry.metadata.push_back({ "Error", std::string { net::to_string(closed.error->kind) } });
+            entry.raw = closed.error->detail;
+        }
+    }
+
+    debug_->add(std::move(entry));
 }
 
 void Coordinator::socket_frame(const std::string& origin, std::string&& text)

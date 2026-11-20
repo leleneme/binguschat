@@ -831,6 +831,7 @@ struct ClientOptions {
     std::optional<std::filesystem::path> database;
     std::function<WallTime()> clock;
     std::optional<std::filesystem::path> cache = std::nullopt;
+    bool debug = false;
 };
 
 // A core plus a blocking way to read its events in order.
@@ -842,7 +843,8 @@ public:
                       .allow_loopback_http = options.allow_loopback_http,
                       .database_path = std::move(options.database),
                       .cache_directory = std::move(options.cache),
-                      .wall_clock = std::move(options.clock) },
+                      .wall_clock = std::move(options.clock),
+                      .debug_capture = options.debug },
             [this] {
                 std::scoped_lock lock { mutex_ };
                 woken_ = true;
@@ -921,6 +923,11 @@ public:
                 return std::move(*found);
             }
         }
+    }
+
+    [[nodiscard]] const Core& core() const
+    {
+        return core_;
     }
 
     void sign_in(const std::string& issuer)
@@ -2269,4 +2276,63 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
     auto fresh = restarted.until<ChannelMessagesChanged>([](const auto& changed) { return !changed.messages->cached; }).messages;
     CHECK(fresh->messages.back().content == "message 61");
     CHECK(fresh->messages.size() == 50);
+}
+
+namespace {
+
+const DebugEntry& entry_where(const std::vector<DebugEntry>& entries, auto predicate)
+{
+    auto found = std::ranges::find_if(entries, predicate);
+    REQUIRE(found != entries.end());
+    return *found;
+}
+
+} // namespace
+
+TEST_CASE("the debug log records commands, events and HTTP exchanges, with secrets redacted")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = { }, .cache = std::nullopt, .debug = true } };
+    client.sign_in(id->origin());
+
+    auto entries = client.core().debug_entries();
+
+    // The startup event came first.
+    REQUIRE_FALSE(entries.empty());
+    CHECK(entries.front().summary == "Restored");
+    CHECK(entries.front().direction == DebugDirection::RECEIVED);
+
+    const auto& command = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("SignIn #"); });
+    CHECK(command.channel == DebugChannel::CORE);
+    CHECK(command.direction == DebugDirection::SENT);
+    CHECK(command.raw.find("\"password\": \"<redacted>\"") != std::string::npos);
+
+    const auto& answer = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("SignedIn #"); });
+    CHECK(answer.answers == command.id);
+
+    const auto& login = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("POST ") && entry.summary.ends_with("/api/v1/auth/login"); });
+    CHECK(login.channel == DebugChannel::NETWORK);
+    CHECK(login.kind == "HTTP");
+
+    const auto& logged_in = entry_where(entries, [&](const DebugEntry& entry) { return entry.answers == login.id; });
+    CHECK(logged_in.direction == DebugDirection::RECEIVED);
+    CHECK(logged_in.summary.starts_with("200 — POST "));
+    CHECK(logged_in.raw.find("\"token\": \"<redacted>\"") != std::string::npos);
+
+    const auto& me = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("GET ") && entry.summary.ends_with("/api/v1/me"); });
+    CHECK(me.raw.find("Authorization: <redacted>") != std::string::npos);
+
+    // No secret anywhere.
+    for (const auto& entry : entries) {
+        CHECK(entry.raw.find("correct horse") == std::string::npos);
+        CHECK(entry.raw.find("id-token") == std::string::npos);
+    }
+
+    CHECK(client.core().debug_entries(entries.back().id).empty());
+
+    // Without debug capture nothing is kept.
+    Client quiet;
+    CHECK(quiet.core().debug_entries().empty());
 }

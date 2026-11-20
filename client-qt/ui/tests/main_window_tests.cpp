@@ -5,6 +5,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "bridge.hpp"
+#include "build_config.hpp"
+#include "debug_window.hpp"
+#include "login_page.hpp"
 #include "main_window.hpp"
 #include "style.hpp"
 
@@ -12,10 +15,24 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QStyle>
+#include <QTableView>
 #include <QTest>
+#include <QToolButton>
 
 using binguschat::ui::Bridge;
+using binguschat::ui::LoginPage;
 using binguschat::ui::MainWindow;
+
+namespace {
+
+binguschat::core::Config debug_config()
+{
+    binguschat::core::Config config;
+    config.debug_capture = true;
+    return config;
+}
+
+} // namespace
 
 class MainWindowTests : public QObject {
     Q_OBJECT
@@ -28,20 +45,173 @@ private slots:
         QVERIFY(QApplication::style()->inherits("PhantomStyle"));
     }
 
-    void typing_and_pressing_ping_shows_the_reply()
+    void with_no_account_the_login_page_shows()
     {
         Bridge bridge;
         MainWindow window { bridge };
         window.show();
 
-        auto* input = window.findChild<QLineEdit*>();
-        auto* send = window.findChild<QPushButton*>();
-        QVERIFY(input != nullptr && send != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(window.showing_login(), 5000);
+        QVERIFY(window.account_text().isEmpty());
+    }
 
-        QTest::keyClicks(input, QStringLiteral("hi"));
-        QTest::mouseClick(send, Qt::LeftButton);
+    void signing_in_needs_a_login_and_a_password()
+    {
+        Bridge bridge;
+        LoginPage page { bridge };
+        page.show();
 
-        QTRY_VERIFY_WITH_TIMEOUT(window.reply_text().endsWith(QStringLiteral(": hi")), 5000);
+        auto* login = page.findChild<QLineEdit*>("login");
+        auto* password = page.findChild<QLineEdit*>("password");
+        auto* submit = page.findChild<QPushButton*>("submit");
+        QVERIFY(login != nullptr && password != nullptr && submit != nullptr);
+        QVERIFY(password->echoMode() == QLineEdit::Password);
+
+        QVERIFY(!submit->isEnabled());
+        QTest::keyClicks(login, QStringLiteral("astra"));
+        QVERIFY(!submit->isEnabled());
+        QTest::keyClicks(password, QStringLiteral("secret"));
+        QVERIFY(submit->isEnabled());
+
+        // Blank space is not a login.
+        login->setText(QStringLiteral("   "));
+        QVERIFY(!submit->isEnabled());
+    }
+
+    void the_identity_provider_is_the_build_default_under_advanced()
+    {
+        Bridge bridge;
+        LoginPage page { bridge };
+        page.show();
+
+        auto* advanced = page.findChild<QToolButton*>("advanced");
+        auto* issuer = page.findChild<QLineEdit*>("issuer");
+        QVERIFY(advanced != nullptr && issuer != nullptr);
+
+        QVERIFY(!issuer->isVisible());
+        QCOMPARE(page.issuer(), QString::fromUtf8(binguschat::ui::DEFAULT_ID_SERVER));
+
+        QTest::mouseClick(advanced, Qt::LeftButton);
+        QVERIFY(issuer->isVisible());
+
+        issuer->setText(QStringLiteral("  id.example.org  "));
+        QCOMPARE(page.issuer(), QStringLiteral("id.example.org"));
+
+        // Clearing it goes back to the default.
+        issuer->clear();
+        QCOMPARE(page.issuer(), QString::fromUtf8(binguschat::ui::DEFAULT_ID_SERVER));
+
+        QTest::mouseClick(advanced, Qt::LeftButton);
+        QVERIFY(!issuer->isVisible());
+    }
+
+    void a_failed_sign_in_says_why_and_lets_the_user_try_again()
+    {
+        Bridge bridge;
+        LoginPage page { bridge };
+        page.show();
+
+        auto* login = page.findChild<QLineEdit*>("login");
+        auto* password = page.findChild<QLineEdit*>("password");
+        auto* issuer = page.findChild<QLineEdit*>("issuer");
+        auto* submit = page.findChild<QPushButton*>("submit");
+
+        // Nothing listens on port 1: the connection is refused at once.
+        issuer->setText(QStringLiteral("https://127.0.0.1:1"));
+        QTest::keyClicks(login, QStringLiteral("astra"));
+        QTest::keyClicks(password, QStringLiteral("secret"));
+        QTest::keyClick(password, Qt::Key_Return);
+
+        QVERIFY(!submit->isEnabled());
+        QVERIFY(!login->isEnabled());
+
+        QTRY_VERIFY_WITH_TIMEOUT(!page.message().isEmpty(), 10000);
+        QVERIFY(page.message().contains(QStringLiteral("Could not reach")));
+        QVERIFY(login->isEnabled());
+        QVERIFY(submit->isEnabled());
+        QCOMPARE(password->text(), QStringLiteral("secret"));
+    }
+
+    void an_invalid_identity_provider_address_is_explained()
+    {
+        Bridge bridge;
+        LoginPage page { bridge };
+        page.show();
+
+        page.findChild<QLineEdit*>("issuer")->setText(QStringLiteral("not an address"));
+        QTest::keyClicks(page.findChild<QLineEdit*>("login"), QStringLiteral("astra"));
+        QTest::keyClicks(page.findChild<QLineEdit*>("password"), QStringLiteral("secret"));
+        QTest::mouseClick(page.findChild<QPushButton*>("submit"), Qt::LeftButton);
+
+        QTRY_VERIFY_WITH_TIMEOUT(page.message().contains(QStringLiteral("not valid")), 5000);
+    }
+
+    void f12_shows_and_hides_the_debug_window()
+    {
+        Bridge bridge { debug_config() };
+        MainWindow window { bridge };
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        auto* debug = window.debug_window();
+        QVERIFY(debug != nullptr);
+        QVERIFY(debug->isWindow());
+        QVERIFY(!debug->isVisible());
+
+        QTest::keyClick(&window, Qt::Key_F12);
+        QTRY_VERIFY(debug->isVisible());
+
+        QTest::keyClick(debug, Qt::Key_F12);
+        QTRY_VERIFY(!debug->isVisible());
+    }
+
+    void the_debug_window_lists_commands_and_events_and_shows_their_details()
+    {
+        Bridge bridge { debug_config() };
+        binguschat::ui::DebugWindow debug { bridge };
+        debug.show();
+
+        // Nothing listens on port 1: the sign-in fails at once.
+        QVERIFY(bridge.sign_in(QStringLiteral("https://127.0.0.1:1"), QStringLiteral("astra"), QStringLiteral("secret")) != 0);
+
+        auto* core = debug.core();
+        QTRY_VERIFY_WITH_TIMEOUT(core->model().rowCount() >= 3, 10000);
+
+        // Restored, the SignIn command, and the failure that answers it.
+        const auto& model = core->model();
+        QCOMPARE(model.data(model.index(0, binguschat::ui::DebugModel::SUMMARY)).toString(), QStringLiteral("Restored"));
+        QCOMPARE(model.data(model.index(0, binguschat::ui::DebugModel::DIRECTION)).toString(), QStringLiteral("←"));
+        QVERIFY(model.data(model.index(1, binguschat::ui::DebugModel::SUMMARY)).toString().startsWith(QStringLiteral("SignIn #")));
+        QCOMPARE(model.data(model.index(1, binguschat::ui::DebugModel::DIRECTION)).toString(), QStringLiteral("→"));
+
+        // The network tab has the request and its failure.
+        QTRY_VERIFY_WITH_TIMEOUT(debug.network()->model().rowCount() >= 2, 10000);
+
+        // Clicking a row opens the details: metadata, then the raw data, password redacted.
+        QVERIFY(!core->details_shown());
+        auto* view = core->view();
+        view->selectRow(1);
+        QVERIFY(core->details_shown());
+        QVERIFY(core->details_fields().contains(QStringLiteral("Direction: Sent")));
+        QVERIFY(core->details_raw().contains(QStringLiteral("\"password\": \"<redacted>\"")));
+        QVERIFY(!core->details_raw().contains(QStringLiteral("secret")));
+
+        view->selectRow(2);
+        QVERIFY(core->details_fields().filter(QStringLiteral("In reply to: #")).size() == 1);
+    }
+
+    void the_account_shown_follows_updates_from_the_id_server()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+
+        // As restored from the database, then as the ID server answers at startup.
+        emit bridge.restored(true, QStringLiteral("astra"), QStringLiteral("Old name"));
+        QCOMPARE(window.account_text(), QStringLiteral("Signed in as Old name (@astra)"));
+
+        emit bridge.account_updated(QStringLiteral("astra"), QStringLiteral("New name"));
+        QCOMPARE(window.account_text(), QStringLiteral("Signed in as New name (@astra)"));
     }
 };
 

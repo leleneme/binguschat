@@ -5,12 +5,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "main_window.hpp"
-#include "bridge.hpp"
 
-#include <QHBoxLayout>
+#include "bridge.hpp"
+#include "debug_window.hpp"
+#include "login_page.hpp"
+
 #include <QLabel>
-#include <QLineEdit>
-#include <QPushButton>
+#include <QShortcut>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 
 namespace binguschat::ui {
@@ -22,41 +24,82 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
     setWindowTitle(tr("BingusChat"));
 
     // Widgets are owned by their Qt parents, which delete them with the window.
-    auto* central = new QWidget { this };
-    auto* layout = new QVBoxLayout { central };
-    auto* row = new QHBoxLayout { };
+    pages_ = new QStackedWidget { this };
 
-    input_ = new QLineEdit { central };
-    input_->setPlaceholderText(tr("Say something to the core"));
-    send_ = new QPushButton { tr("Ping"), central };
-    reply_ = new QLabel { tr("No reply yet"), central };
+    starting_ = new QWidget { pages_ };
+    login_ = new LoginPage { bridge_, pages_ };
 
-    row->addWidget(input_);
-    row->addWidget(send_);
-    layout->addLayout(row);
-    layout->addWidget(reply_);
-    layout->addStretch();
-    setCentralWidget(central);
-    resize(480, 160);
+    signed_in_ = new QWidget { pages_ };
+    account_ = new QLabel { signed_in_ };
+    account_->setTextFormat(Qt::PlainText);
+    account_->setAlignment(Qt::AlignCenter);
 
-    connect(send_, &QPushButton::clicked, this, &MainWindow::send_ping);
-    connect(input_, &QLineEdit::returnPressed, this, &MainWindow::send_ping);
+    auto* signed_in_layout = new QVBoxLayout { signed_in_ };
+    signed_in_layout->addWidget(account_);
 
-    connect(&bridge_, &Bridge::pong, this, [this](quint64 request, const QString& text, quint64 handled) {
-        reply_->setText(tr("Reply %1 (#%2): %3").arg(request).arg(handled).arg(text));
+    pages_->addWidget(starting_);
+    pages_->addWidget(login_);
+    pages_->addWidget(signed_in_);
+    setCentralWidget(pages_);
+    resize(960, 640);
+
+    connect(&bridge_, &Bridge::restored, this, [this](bool signed_in, const QString& username, const QString& display_name) {
+        if (signed_in) {
+            show_signed_in(username, display_name);
+        } else {
+            show_login({ });
+        }
     });
+
+    connect(&bridge_, &Bridge::signed_in, this, [this](quint64, const QString& username, const QString& display_name) {
+        show_signed_in(username, display_name);
+    });
+
+    // Names change on the ID server; the restored ones are only what was saved last time.
+    connect(&bridge_, &Bridge::account_updated, this, [this](const QString& username, const QString& display_name) {
+        set_account(username, display_name);
+    });
+
+    connect(&bridge_, &Bridge::signed_out, this, &MainWindow::show_login);
+
+    // A separate top-level window, deleted with this one. The shortcut works from either window.
+    debug_ = new DebugWindow { bridge_, this };
+    auto* toggle_debug = new QShortcut { QKeySequence { Qt::Key_F12 }, this };
+    toggle_debug->setContext(Qt::ApplicationShortcut);
+    connect(toggle_debug, &QShortcut::activated, debug_, &DebugWindow::toggle);
 }
 
-QString MainWindow::reply_text() const
+DebugWindow* MainWindow::debug_window() const noexcept
 {
-    return reply_->text();
+    return debug_;
 }
 
-void MainWindow::send_ping()
+bool MainWindow::showing_login() const
 {
-    if (bridge_.ping(input_->text()) == 0) {
-        reply_->setText(tr("The core is busy; try again"));
-    }
+    return pages_->currentWidget() == login_;
+}
+
+QString MainWindow::account_text() const
+{
+    return pages_->currentWidget() == signed_in_ ? account_->text() : QString { };
+}
+
+void MainWindow::show_login(const QString& message)
+{
+    login_->show_message(message);
+    pages_->setCurrentWidget(login_);
+    login_->setFocus();
+}
+
+void MainWindow::show_signed_in(const QString& username, const QString& display_name)
+{
+    set_account(username, display_name);
+    pages_->setCurrentWidget(signed_in_);
+}
+
+void MainWindow::set_account(const QString& username, const QString& display_name)
+{
+    account_->setText(tr("Signed in as %1 (@%2)").arg(display_name, username));
 }
 
 } // namespace binguschat::ui

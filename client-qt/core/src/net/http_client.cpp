@@ -8,6 +8,8 @@
 
 #include "net/curl.hpp"
 
+#include "debug_log.hpp"
+
 #include "binguschat/core/actor.hpp"
 #include "binguschat/core/fatal.hpp"
 #include "binguschat/core/overloaded.hpp"
@@ -18,6 +20,7 @@
 #include <filesystem>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <climits>
 #include <format>
 #include <ranges>
@@ -548,12 +551,128 @@ namespace {
 
 } // namespace
 
+namespace {
+
+    bool is_secret_header(std::string_view name)
+    {
+        constexpr std::string_view AUTHORIZATION = "authorization";
+
+        return std::ranges::equal(name, AUTHORIZATION, [](char a, char b) {
+            return static_cast<char>(std::tolower(static_cast<unsigned char>(a))) == b;
+        });
+    }
+
+    std::string headers_text(const std::vector<HttpHeader>& headers)
+    {
+        std::string text;
+
+        for (const auto& header : headers) {
+            text += std::format("{}: {}\n", header.name, is_secret_header(header.name) ? "<redacted>" : header.value);
+        }
+
+        return text;
+    }
+
+    std::string body_text(std::string_view body)
+    {
+        return body.empty() ? std::string { } : "\n" + detail::debug_json(body);
+    }
+
+    DebugEntry request_entry(const HttpRequest& request, std::string_view user_agent)
+    {
+        std::string_view method = method_name(request.method);
+        std::string body_size = request.body_file ? std::format("file {}", request.body_file->string()) : std::format("{} bytes", request.body.size());
+
+        DebugEntry entry {
+            .id = 0,
+            .at = { },
+            .channel = DebugChannel::NETWORK,
+            .direction = DebugDirection::SENT,
+            .kind = "HTTP",
+            .summary = std::format("{} {}", method, request.url),
+            .answers = std::nullopt,
+            .metadata = {
+                { "Method", std::string { method } },
+                { "URL", request.url },
+                { "Body", std::move(body_size) },
+                { "Timeout", std::format("{}", request.timeout) },
+            },
+            .raw = std::format("{} {}\nUser-Agent: {}\n{}", method, request.url, user_agent, headers_text(request.headers)),
+        };
+
+        if (request.response_file) {
+            entry.metadata.push_back({ "Saves to", request.response_file->string() });
+        }
+
+        if (request.body_file) {
+            entry.raw += std::format("\n<the contents of {}>", request.body_file->string());
+        } else {
+            entry.raw += body_text(request.body);
+        }
+
+        return entry;
+    }
+
+    DebugEntry outcome_entry(const HttpResult& result, std::string_view summary, std::uint64_t request_entry, std::chrono::milliseconds took,
+        const std::optional<std::filesystem::path>& saved_to)
+    {
+        DebugEntry entry {
+            .id = 0,
+            .at = { },
+            .channel = DebugChannel::NETWORK,
+            .direction = DebugDirection::RECEIVED,
+            .kind = "HTTP",
+            .summary = { },
+            .answers = request_entry,
+            .metadata = { },
+            .raw = { },
+        };
+
+        if (!result) {
+            entry.summary = std::format("{} — {}", to_string(result.error().kind), summary);
+            entry.metadata = { { "Error", std::string { to_string(result.error().kind) } }, { "Detail", result.error().detail },
+                { "Duration", std::format("{}", took) } };
+            entry.raw = result.error().detail;
+            return entry;
+        }
+
+        const HttpResponse& response = *result;
+        bool to_file = saved_to && response.status >= 200 && response.status < 300;
+
+        entry.summary = std::format("{} — {}", response.status, summary);
+        entry.metadata = {
+            { "Status", std::to_string(response.status) },
+            { "Duration", std::format("{}", took) },
+            { "Body", to_file ? std::format("saved to {}", saved_to->string()) : std::format("{} bytes", response.body.size()) },
+        };
+
+        if (auto type = response.header("Content-Type")) {
+            entry.metadata.push_back({ "Content type", std::string { *type } });
+        }
+
+        entry.raw = std::format("{}\n{}", response.status, headers_text(response.headers));
+
+        if (to_file) {
+            entry.raw += std::format("\n<saved to {}>", saved_to->string());
+        } else {
+            entry.raw += body_text(response.body);
+        }
+
+        return entry;
+    }
+
+} // namespace
+
 struct HttpClient::Impl {
     std::atomic<std::uint64_t> next_id { 1 };
+    std::shared_ptr<detail::DebugLog> debug;
+    std::string user_agent;
     Actor<NetworkMessage, Network> actor;
 
     explicit Impl(HttpClientConfig config)
-        : actor { "http", config.inbox_capacity, Network { std::move(config.user_agent) } }
+        : debug { std::move(config.debug) }
+        , user_agent { config.user_agent }
+        , actor { "http", config.inbox_capacity, Network { std::move(config.user_agent) } }
     {
     }
 };
@@ -568,6 +687,20 @@ HttpClient::~HttpClient() = default;
 std::expected<HttpRequestId, QueueError> HttpClient::start(HttpRequest request, HttpCompletion done)
 {
     HttpRequestId id { impl_->next_id.fetch_add(1, std::memory_order_relaxed) };
+
+    // Recorded before it is sent; the outcome is recorded before the caller sees it.
+    if (impl_->debug) {
+        std::uint64_t entry = impl_->debug->add(request_entry(request, impl_->user_agent));
+        std::string summary = std::format("{} {}", method_name(request.method), request.url);
+
+        done = [debug = impl_->debug, entry, summary = std::move(summary), saved_to = request.response_file,
+                   started = std::chrono::steady_clock::now(), done = std::move(done)](HttpResult result) mutable {
+            auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started);
+            debug->add(outcome_entry(result, summary, entry, took, saved_to));
+            done(std::move(result));
+        };
+    }
+
     NetworkMessage message { StartRequest { id, std::move(request), std::move(done) } };
 
     if (auto sent = impl_->actor.address().send(std::move(message)); !sent) {

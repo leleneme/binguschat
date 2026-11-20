@@ -610,6 +610,28 @@ system or the Qt installer.
   messages, cache measured heights, and load history as the user scrolls. One
   widget per message does not scale to large channels.
 - Member and channel lists use item models over core snapshots.
+- **Login** (implemented). Shown when no account is signed in, or after one is
+  signed out (with the reason). Email or username and password; the ID server is
+  the build's default, `BINGUSCHAT_DEFAULT_ID_SERVER` (a CMake cache variable,
+  the local development server unless set), and can be changed under a collapsed
+  Advanced section. The password is cleared once signed in and never stored.
+  Errors are our own wording where we know the code; otherwise the server's
+  message, shown as plain text. A restored account skips the login page; the
+  window shows nothing until the core says which it is.
+- **Debug window** (implemented). F12 shows and hides a separate window, a
+  developer console with two tabs: **Network** (HTTP requests and responses,
+  WebSocket connects, frames and closes) and **Core** (the UI's commands and the
+  core's events). Each row has → for sent and ← for received; selecting one opens
+  a panel on the right with metadata (time, kind, status, duration, what it
+  answers) and then the raw data, pretty-printed when it is JSON. A filter
+  matches every column; Clear empties the view only.
+- **Debug capture.** With `Config::debug_capture`, the core keeps the last 5000
+  entries (`Core::debug_entries`), each cut at 256 KiB. Events are recorded as
+  the core produces them, so they sit in order with what caused them, and a
+  response or event names the request or command it answers. Secrets are
+  redacted before anything is kept: `password`, `token` and `proof` values in
+  JSON, and `Authorization` headers. Message contents are kept in memory. The
+  desktop app turns capture on; it is off by default.
 - **Look.** The Phantom style is set in code at startup (not loaded as a style
   plugin), with our own palettes. Only the light/dark choice follows the system
   color scheme, including changes while the app runs; the user can also pick

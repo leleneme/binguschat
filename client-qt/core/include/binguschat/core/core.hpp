@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "binguschat/core/debug.hpp"
 #include "binguschat/core/guild_state.hpp"
 #include "binguschat/core/ids.hpp"
 #include "binguschat/core/messages.hpp"
@@ -433,6 +434,10 @@ struct Config {
 
     // Replaces the system clock for session deadlines. For tests only.
     std::function<WallTime()> wall_clock;
+
+    // Keeps a log of commands, events and network traffic for a developer console
+    // (Core::debug_entries). Secrets are redacted, but message contents are kept in memory.
+    bool debug_capture = false;
 };
 
 // The core's whole interface (client spec §5). The core runs its own threads; the UI only submits
@@ -457,6 +462,10 @@ public:
 
     // A fresh request ID for a command. Thread-safe.
     [[nodiscard]] RequestId next_request_id() noexcept;
+
+    // Debug entries with an ID above `after`, oldest first; empty without Config::debug_capture.
+    // Thread-safe.
+    [[nodiscard]] std::vector<DebugEntry> debug_entries(std::uint64_t after = 0) const;
 
 private:
     struct Impl;

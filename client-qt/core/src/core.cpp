@@ -7,6 +7,7 @@
 #include "binguschat/core/core.hpp"
 #include "binguschat/core/actor.hpp"
 #include "coordinator.hpp"
+#include "debug_log.hpp"
 #include "net/http_client.hpp"
 #include "outbox.hpp"
 #include "storage/storage.hpp"
@@ -15,6 +16,8 @@
 #include "binguschat/core/fatal.hpp"
 
 #include <format>
+
+#include <glaze/glaze.hpp>
 #include <optional>
 #include <string>
 
@@ -65,6 +68,57 @@ namespace {
         return Opened { std::move(*store), std::move(*state), std::nullopt };
     }
 
+    // A command or event as a debug entry: its type, the request it carries, and its JSON.
+    template <typename Variant>
+    DebugEntry debug_entry(const Variant& message, DebugDirection direction, const detail::DebugLog& log)
+    {
+        return std::visit(
+            [&]<typename T>(const T& value) {
+                std::string name = detail::short_type_name(glz::name_v<T>);
+                auto json = glz::write_json(value);
+
+                DebugEntry entry {
+                    .id = 0,
+                    .at = { },
+                    .channel = DebugChannel::CORE,
+                    .direction = direction,
+                    .kind = direction == DebugDirection::SENT ? "Command" : "Event",
+                    .summary = name,
+                    .answers = std::nullopt,
+                    .metadata = { { "Type", name } },
+                    .raw = json ? detail::debug_json(*json) : std::string { "<could not write JSON>" },
+                };
+
+                if constexpr (requires { value.request.value; }) {
+                    entry.metadata.push_back({ "Request", std::to_string(value.request.value) });
+                    entry.summary = std::format("{} #{}", name, value.request.value);
+
+                    if (direction == DebugDirection::RECEIVED) {
+                        entry.answers = log.command_entry(value.request.value);
+                    }
+                }
+
+                if constexpr (requires { value.origin; }) {
+                    entry.metadata.push_back({ "Origin", value.origin });
+                    entry.summary += std::format(" — {}", value.origin);
+                }
+
+                return entry;
+            },
+            message);
+    }
+
+    // Records events as the core produces them, so they sit in order with the commands and traffic
+    // that caused them.
+    std::function<void(const Event&)> event_observer(const std::shared_ptr<detail::DebugLog>& debug)
+    {
+        if (!debug) {
+            return nullptr;
+        }
+
+        return [debug](const Event& event) { debug->add(debug_entry(event, DebugDirection::RECEIVED, *debug)); };
+    }
+
     Restored restored_event(const storage::StoredState& state)
     {
         Restored restored;
@@ -96,11 +150,13 @@ struct Core::Impl {
     }
 
     Impl(const Config& config, std::function<void()> wake, Opened opened)
-        : outbox { std::make_shared<detail::Outbox>(config.outbox_capacity, std::move(wake)) }
+        : debug { config.debug_capture ? std::make_shared<detail::DebugLog>() : nullptr }
+        , outbox { std::make_shared<detail::Outbox>(config.outbox_capacity, std::move(wake), event_observer(debug)) }
+        , http { net::HttpClientConfig { .debug = debug } }
         , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox } }
         , coordinator { "coordinator", config.inbox_capacity,
             detail::Coordinator { outbox, http, net::OriginPolicy { .allow_loopback_http = config.allow_loopback_http },
-                storage.address(), opened.state, config.wall_clock, config.cache_directory } }
+                storage.address(), opened.state, config.wall_clock, config.cache_directory, debug } }
     {
         // No command can arrive before the constructor returns, so Restored is always first.
         outbox->push(restored_event(opened.state));
@@ -109,6 +165,9 @@ struct Core::Impl {
             outbox->push(StorageFailed { *opened.failure });
         }
     }
+
+    // Null unless Config::debug_capture; shared with the outbox, the network thread and the coordinator.
+    std::shared_ptr<detail::DebugLog> debug;
 
     std::shared_ptr<detail::Outbox> outbox;
     std::atomic<std::uint64_t> next_request { 1 };
@@ -132,12 +191,41 @@ Core::~Core() = default;
 
 std::expected<void, QueueError> Core::submit(Command command)
 {
-    return impl_->coordinator.address().send(detail::CoordinatorMessage { std::move(command) });
+    if (!impl_->debug) {
+        return impl_->coordinator.address().send(detail::CoordinatorMessage { std::move(command) });
+    }
+
+    // Recorded before the coordinator can answer it, so its events find it.
+    DebugEntry entry = debug_entry(command, DebugDirection::SENT, *impl_->debug);
+    std::uint64_t request = std::visit([](const auto& value) { return value.request.value; }, command);
+    std::uint64_t id = impl_->debug->add(std::move(entry));
+    impl_->debug->command_sent(request, id);
+
+    auto sent = impl_->coordinator.address().send(detail::CoordinatorMessage { std::move(command) });
+
+    if (!sent) {
+        impl_->debug->add(DebugEntry { .id = 0,
+            .at = { },
+            .channel = DebugChannel::CORE,
+            .direction = DebugDirection::RECEIVED,
+            .kind = "Refused",
+            .summary = std::format("refused: {}", sent.error() == QueueError::FULL ? "the core is busy" : "the core is stopping"),
+            .answers = id,
+            .metadata = { },
+            .raw = { } });
+    }
+
+    return sent;
 }
 
 std::vector<Event> Core::drain()
 {
     return impl_->outbox->drain();
+}
+
+std::vector<DebugEntry> Core::debug_entries(std::uint64_t after) const
+{
+    return impl_->debug ? impl_->debug->after(after) : std::vector<DebugEntry> { };
 }
 
 RequestId Core::next_request_id() noexcept
