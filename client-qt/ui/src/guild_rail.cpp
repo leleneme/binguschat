@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "guild_rail.hpp"
+#include "style.hpp"
 
 #include "guild_store.hpp"
 
@@ -262,12 +263,20 @@ void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     }
 
     QColor fill = index.data(GuildRail::COLOR).value<QColor>();
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(selected || hovered ? fill.lighter(112) : fill);
-    painter->drawRoundedRect(icon, radius, radius);
+
+    if (selected || hovered) {
+        fill = fill.lighter(112);
+    }
+
+    QLinearGradient gradient { icon.topLeft(), icon.bottomLeft() };
+    gradient.setColorAt(0, fill.lighter(110));
+    gradient.setColorAt(1, fill.darker(108));
+    painter->setPen(QPen { QColor { 0, 0, 0, 40 }, 1 });
+    painter->setBrush(gradient);
+    painter->drawRoundedRect(icon.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 
     QFont font = option.font;
-    font.setBold(true);
+    font = bold_font(font);
     font.setPixelSize(GuildRail::ICON * 2 / 5);
     painter->setFont(font);
     painter->setPen(Qt::white);
@@ -280,7 +289,7 @@ void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     if (mentions > 0) {
         QString count = mentions > 99 ? QStringLiteral("99+") : QString::number(mentions);
         QFont small = option.font;
-        small.setBold(true);
+        small = bold_font(small);
         small.setPixelSize(10);
         QFontMetrics metrics { small };
         double width = std::max(16.0, metrics.horizontalAdvance(count) + 8.0);

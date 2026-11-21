@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "avatar.hpp"
+#include "style.hpp"
 
 #include "bridge.hpp"
 #include "guild_rail.hpp"
@@ -37,12 +38,16 @@ void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture,
         return;
     }
 
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(GuildRail::color_for(key));
-    painter.drawRoundedRect(rect, radius, radius);
+    QColor fill = GuildRail::color_for(key);
+    QLinearGradient gradient { rect.topLeft(), rect.bottomLeft() };
+    gradient.setColorAt(0, fill.lighter(110));
+    gradient.setColorAt(1, fill.darker(108));
+    painter.setPen(QPen { QColor { 0, 0, 0, 30 }, 1 });
+    painter.setBrush(gradient);
+    painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 
     QFont letters = painter.font();
-    letters.setBold(true);
+    letters = bold_font(letters);
     letters.setPixelSize(std::max(8, static_cast<int>(rect.height() * 0.4)));
     painter.setFont(letters);
     painter.setPen(Qt::white);

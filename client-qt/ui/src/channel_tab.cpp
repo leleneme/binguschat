@@ -294,6 +294,69 @@ void ChannelTab::show_channel(const QString& origin, const QString& channel_id)
         return;
     }
 
+    if (!channel_id_.isEmpty()) {
+        back_.push_back({ origin_, channel_id_ });
+        forward_.clear();
+        emit history_changed();
+    }
+
+    go_to(origin, channel_id);
+}
+
+bool ChannelTab::can_go_back() const
+{
+    return !back_.isEmpty();
+}
+
+bool ChannelTab::can_go_forward() const
+{
+    return !forward_.isEmpty();
+}
+
+void ChannelTab::go_back()
+{
+    step(back_, forward_);
+}
+
+void ChannelTab::go_forward()
+{
+    step(forward_, back_);
+}
+
+void ChannelTab::clear_history()
+{
+    back_.clear();
+    forward_.clear();
+    emit history_changed();
+}
+
+// Places in guilds since left are passed over.
+void ChannelTab::step(QList<Place>& from, QList<Place>& to)
+{
+    while (!from.isEmpty()) {
+        Place place = from.takeLast();
+
+        if (store_.find(place.origin) == nullptr) {
+            continue;
+        }
+
+        if (!channel_id_.isEmpty()) {
+            to.push_back({ origin_, channel_id_ });
+        }
+
+        go_to(place.origin, place.channel_id);
+        break;
+    }
+
+    emit history_changed();
+}
+
+void ChannelTab::go_to(const QString& origin, const QString& channel_id)
+{
+    if (origin == origin_ && channel_id == channel_id_) {
+        return;
+    }
+
     // An edit belongs to the channel it started in.
     composer_->cancel_edit();
     save_draft();

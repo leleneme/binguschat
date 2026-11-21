@@ -12,7 +12,9 @@
 
 #include <QWidget>
 
+class QAction;
 class QLabel;
+class QLineEdit;
 class QListView;
 class QSplitter;
 class QStackedWidget;
@@ -108,6 +110,7 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     void show_guild(const QString& origin);
@@ -123,6 +126,11 @@ private:
     void close_tab(int index);
     void tab_selected(int index);
     void update_tab(ChannelTab* tab);
+
+    // In the current tab's history.
+    void go_back();
+    void go_forward();
+    void update_history();
 
     // The rail and the lists follow the current tab.
     void follow_tab();
@@ -145,6 +153,10 @@ private:
     QTabBar* tab_bar_ = nullptr;
     QStackedWidget* tab_stack_ = nullptr;
     QToolButton* members_button_ = nullptr;
+    QToolButton* back_button_ = nullptr;
+    QToolButton* forward_button_ = nullptr;
+    QLineEdit* search_ = nullptr;
+    QAction* search_icon_ = nullptr;
 
     QLabel* guild_name_ = nullptr;
     QLabel* guild_status_ = nullptr;

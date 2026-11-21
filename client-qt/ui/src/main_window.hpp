@@ -13,6 +13,7 @@
 #include <QPointer>
 
 class QAction;
+class QKeyEvent;
 class QStackedWidget;
 
 namespace binguschat::ui {
@@ -26,7 +27,8 @@ class Notifier;
 class SettingsDialog;
 
 // The application window: the login page until an account is signed in, then the client. A menu
-// bar holds the commands, a status bar the notices.
+// bar holds the commands, a status bar the notices. The menu bar is hidden unless the user keeps it
+// shown; tapping Alt shows it for a while, and Alt with a menu's letter opens that menu.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -57,6 +59,7 @@ public:
 protected:
     // Coming back to the window reads the channel it shows.
     void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void build_menus();
@@ -66,6 +69,10 @@ private:
     void apply_settings(const QHash<QString, QString>& settings);
     void apply_theme(ThemeMode mode);
     void sign_out();
+
+    void set_menu_bar_kept(bool kept);
+    void hide_menu_bar_unless_kept();
+    [[nodiscard]] bool open_menu_by_mnemonic(const QKeyEvent* key);
 
     Bridge& bridge_;
     GuildStore* guilds_ = nullptr;
@@ -89,6 +96,10 @@ private:
     QAction* sign_out_action_ = nullptr;
     QAction* refresh_action_ = nullptr;
     QAction* member_list_action_ = nullptr;
+    QAction* menu_bar_action_ = nullptr;
+
+    // Alt went down with nothing else since.
+    bool alt_tapped_ = false;
 };
 
 } // namespace binguschat::ui

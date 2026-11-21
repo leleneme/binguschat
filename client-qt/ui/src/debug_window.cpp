@@ -41,7 +41,7 @@ namespace {
     {
         auto* label = new QLabel { text, parent };
         QFont font = label->font();
-        font.setBold(true);
+        font = bold_font(font);
         label->setFont(font);
         return label;
     }
@@ -87,7 +87,7 @@ DebugTab::DebugTab(QWidget* parent)
     title_->setWordWrap(true);
     title_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     QFont title_font = title_->font();
-    title_font.setBold(true);
+    title_font = bold_font(title_font);
     title_->setFont(title_font);
 
     auto* close = new QToolButton { details_ };

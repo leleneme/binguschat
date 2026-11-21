@@ -31,4 +31,8 @@ ThemeMode theme_mode() noexcept;
 // Works for fonts sized in points and in pixels.
 [[nodiscard]] QFont scaled_font(QFont font, double factor);
 
+// Semibold. Use this rather than QFont::setBold: Qt draws Adwaita Sans's named weights with the
+// regular outlines, and thickens them itself from 700 up.
+[[nodiscard]] QFont bold_font(QFont font);
+
 } // namespace binguschat::ui

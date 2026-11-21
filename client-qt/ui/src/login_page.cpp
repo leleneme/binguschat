@@ -37,7 +37,7 @@ LoginPage::LoginPage(Bridge& bridge, QWidget* parent)
     auto* title = new QLabel { tr("Sign in to Binguschat"), column };
     QFont title_font = title->font();
     title_font = scaled_font(title_font, 1.4);
-    title_font.setBold(true);
+    title_font = bold_font(title_font);
     title->setFont(title_font);
 
     // Reasons and errors; servers' messages may be in it, so it never renders rich text.

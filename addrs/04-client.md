@@ -731,14 +731,25 @@ system or the Qt installer.
   window shows nothing until the core says which it is.
 - **Main window** (implemented: layout, guilds, channels, members). Laid out like
   Discord, kept compact and traditional: a menu bar (File: Join Guild…,
-  Settings… (Ctrl+,), Log Out…, Quit; View: Member List, Theme, Debug Console;
+  Settings… (Ctrl+,), Log Out…, Quit; View: Member List, Menu Bar, Theme, Debug Console;
   Guild: Refresh; Help) and a status bar
-  for notices. Left to right: the guild rail, the selected guild's channels with
+  for notices. As in Firefox, the menu bar is hidden: tapping Alt shows it
+  until Alt is tapped again, Escape, a click elsewhere, a menu closing or the
+  window losing focus; Alt and a menu's letter opens that menu. View → Menu
+  Bar keeps it shown (`ui.menu_bar`). Menu shortcuts work either way. Where
+  the menu bar is the system's (macOS), it stays. Left to right: the guild rail, the selected guild's channels with
   the account at the bottom, the message area, and the member list (hideable).
   - Tabs, like a browser's, in place of a channel header across the messages
-    and the member list: one tab fills the width, several share it; then a +
-    for a new tab and the members button, which collapses and expands the list
-    (as do View → Member List, Ctrl+U, and dragging the divider closed).
+    and the member list, in one row: back and forward; the tabs (one fills the
+    width, several share it) and a + for a new tab; pinned messages; the
+    members button, which collapses and expands the list (as do View → Member
+    List, Ctrl+U, and dragging the divider closed); and search. Pinned
+    messages and search are shown but disabled until the guild server has
+    them.
+  - Back and forward (or Alt+Left and Alt+Right) move through the channels the
+    current tab has shown, each tab with its own history, kept in memory only.
+    A guild picked from the rail counts once, as its first channel; places in
+    guilds since left are skipped.
   - Each tab shows a guild and a channel with its own message view (scroll
     position, loaded history) and composer (text, files, an edit). Choosing a
     guild or a channel changes the current tab; switching tabs brings back its
@@ -755,8 +766,13 @@ system or the Qt installer.
     startup; a tab waits for its guild's state before opening its channel.
     Signing out on purpose leaves one empty tab.
   - Drafts are per channel and shared by the tabs showing it.
-  - Text is 14 pixels throughout, chat included.
-  - The composer's attach button (a plus drawn by the client) is one line of
+  - Text is 14 pixels throughout, chat included. Bold is Adwaita Sans's
+    semibold, set on the font's weight axis: Qt draws the font's named weights
+    with the regular outlines, and thickens them itself from 700 up.
+  - Icons are Feather's (MIT, `client-qt/ui/icons/feather`), bundled as SVG and
+    drawn in the theme's colors: muted, the text color on hover. Dialog
+    buttons have no icons.
+  - The composer's attach button (a plus) is one line of
     text tall and shares the text's top, so it lines up with the first line;
     the box has even room around them.
   - Guild icons are rounded rectangles (not circles) with the guild's initials on
@@ -770,11 +786,10 @@ system or the Qt installer.
   - Join Guild takes an address and an optional invite, asks before following a
     guild to another address, and explains refusals in plain words.
   - The theme, the member list and the tabs are saved as settings.
-  - The account at the bottom of the channels shows the avatar (a rounded
-    rectangle, initials until it is downloaded), the name and @username, and a
-    gear that opens the settings. The user's own messages show the avatar too.
-    The gear is drawn by the client in the text color: icon themes name it
-    differently, and a fallback could be any icon.
+  - The account at the bottom of the channels shows the avatar (24 pixels, a
+    rounded rectangle, initials until it is downloaded), the name and
+    @username in small type, and a gear that opens the settings. The user's own
+    messages show the avatar too.
   - Avatars are made the size they are shown at, in device pixels, before they
     are drawn: Qt's smooth scaling averages every pixel a small one covers,
     where drawing the 500×500 picture small would sample a few and turn fine
@@ -862,14 +877,18 @@ system or the Qt installer.
   `image`, an avatar's bytes), and `Authorization` headers. Message contents are kept in memory. The
   desktop app turns capture on (it is off by default) and records only while
   the debug window is open.
-- **Look.** Qt's Fusion style, set in code at startup. Light or dark is the
-  color scheme Qt is asked for (`QStyleHints::setColorScheme`), which Fusion and
-  the platform's palette follow: the system's while the user has not picked
-  one. Text is Adwaita Sans at 14 pixels; monospace text (the debug window,
-  recovery codes) is Adwaita Mono. Both are bundled, never taken from the
-  system; characters they lack (emoji, CJK) fall back to the system's fonts.
-  The gear, members and attach icons are drawn by the client in the palette's
-  colors.
+- **Look.** Qt's Fusion style under a style sheet (`ui/style/binguschat.qss`,
+  a resource). The sheet names colors as tokens (an at sign and a name) that
+  `style.cpp` fills in for light or dark, and the application palette comes
+  from the same tokens, so what the client paints itself matches. The look is
+  a trial: gradient chrome (menu bar, status bar, the strips above the lists,
+  the account bar), a blue-gray sidebar, gradient selections, Safari-style
+  tabs, bordered gradient buttons and fields with a 5 px radius. Style sheets
+  have no shadows: depth comes from gradients and borders. Light or dark is
+  the color scheme Qt is asked for (`QStyleHints::setColorScheme`): the
+  system's until the user picks one. Text is Adwaita Sans at 14 pixels and
+  Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
+  client uses that sheet instead and applies it again whenever it is saved.
 - Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
 - Qt is used under the LGPL with dynamic linking.

@@ -80,7 +80,7 @@ namespace {
     {
         QLabel* label = plain_label(text, parent);
         QFont font = label->font();
-        font.setBold(true);
+        font = bold_font(font);
         font = scaled_font(font, scale);
         label->setFont(font);
         return label;
@@ -91,7 +91,7 @@ namespace {
     {
         QLabel* label = muted_label(text.toUpper(), parent);
         QFont font = label->font();
-        font.setBold(true);
+        font = bold_font(font);
         font = scaled_font(font, 0.85);
         label->setFont(font);
         return label;
@@ -420,6 +420,8 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
 
     // Left: the account, then the sections, then Log Out. Like the main window's side columns.
     auto* side = new QWidget { this };
+    side->setObjectName("settings_side");
+    side->setAttribute(Qt::WA_StyledBackground);
     side->setFixedWidth(230);
 
     auto* who = new QWidget { side };
@@ -449,7 +451,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     sections_->viewport()->setBackgroundRole(QPalette::Window);
 
     QFont section_font = sections_->font();
-    section_font.setBold(true);
+    section_font = bold_font(section_font);
     section_font = scaled_font(section_font, 0.8);
 
     auto add_caption = [&](const QString& text) {
@@ -1218,7 +1220,7 @@ void SettingsDialog::show_sessions(const QList<IdSessionRow>& sessions)
 
         if (session.current) {
             QFont font = item->font(0);
-            font.setBold(true);
+            font = bold_font(font);
             item->setFont(0, font);
         }
     }

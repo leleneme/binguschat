@@ -51,7 +51,7 @@ namespace {
 
     QFont bold(QFont font)
     {
-        font.setBold(true);
+        font = bold_font(font);
         return font;
     }
 
@@ -308,7 +308,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
             QTextCharFormat format;
 
             if (span.kind == TextSpan::Kind::MENTION) {
-                format.setFontWeight(QFont::DemiBold);
+                format.setFont(bold_font(QFont { }), QTextCharFormat::FontPropertiesSpecifiedOnly);
                 format.setForeground(palette.color(QPalette::Link));
                 format.setBackground(alpha(palette.color(QPalette::Link), 36));
             } else {

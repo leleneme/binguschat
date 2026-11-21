@@ -76,8 +76,14 @@ public:
     [[nodiscard]] QString origin() const;
     [[nodiscard]] QString channel_id() const;
 
-    // An empty channel ID shows the guild without a channel.
+    // An empty channel ID shows the guild without a channel. The channel left goes into the history.
     void show_channel(const QString& origin, const QString& channel_id);
+
+    [[nodiscard]] bool can_go_back() const;
+    [[nodiscard]] bool can_go_forward() const;
+    void go_back();
+    void go_forward();
+    void clear_history();
 
     // "#general", or "New Tab".
     [[nodiscard]] QString title() const;
@@ -97,8 +103,17 @@ signals:
     void title_changed();
     void join_requested();
     void status_message(const QString& message);
+    void history_changed();
 
 private:
+    struct Place {
+        QString origin;
+        QString channel_id;
+    };
+
+    void go_to(const QString& origin, const QString& channel_id);
+    void step(QList<Place>& from, QList<Place>& to);
+
     void update_notice();
     void open_channel();
     void close_channel();
@@ -123,6 +138,8 @@ private:
 
     QString origin_;
     QString channel_id_;
+    QList<Place> back_;
+    QList<Place> forward_;
 
     // What the core has open for this tab, which lags show_channel until the channel exists.
     QString open_origin_;

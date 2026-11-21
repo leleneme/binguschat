@@ -18,13 +18,18 @@
 #include "style.hpp"
 
 #include <QActionGroup>
-#include <array>
 #include <QApplication>
 #include <QEvent>
+#include <QKeyEvent>
+#include <QTimer>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QWindow>
+
+#include <array>
+#include <utility>
 
 namespace binguschat::ui {
 
@@ -34,6 +39,7 @@ namespace {
     const QString THEME_SETTING = QStringLiteral("ui.theme");
     const QString MEMBER_LIST_SETTING = QStringLiteral("ui.member_list");
     const QString TABS_SETTING = QStringLiteral("ui.tabs");
+    const QString MENU_BAR_SETTING = QStringLiteral("ui.menu_bar");
 
     // How long notices stay in the status bar.
     constexpr int NOTICE_MS = 10'000;
@@ -92,6 +98,8 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
 
     build_menus();
     statusBar()->setSizeGripEnabled(true);
+    set_menu_bar_kept(false);
+    qApp->installEventFilter(this);
 
     // The account comes before restored and signed_in, so the client shows it from the start.
     connect(&bridge_, &Bridge::account_changed, this, &MainWindow::set_account);
@@ -225,6 +233,14 @@ void MainWindow::build_menus()
         bridge_.save_setting(MEMBER_LIST_SETTING, shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
     });
 
+    menu_bar_action_ = view->addAction(tr("Menu &Bar"));
+    menu_bar_action_->setCheckable(true);
+
+    connect(menu_bar_action_, &QAction::toggled, this, [this](bool kept) {
+        set_menu_bar_kept(kept);
+        bridge_.save_setting(MENU_BAR_SETTING, kept ? QStringLiteral("shown") : QStringLiteral("hidden"));
+    });
+
     QMenu* theme = view->addMenu(tr("&Theme"));
     auto* themes = new QActionGroup { this };
 
@@ -266,6 +282,97 @@ void MainWindow::build_menus()
         QMessageBox::about(this, tr("About Binguschat"), tr("Binguschat %1\nA federated chat client.").arg(QApplication::applicationVersion()));
     });
     about->setMenuRole(QAction::AboutRole);
+
+    // Shortcuts of actions only in a hidden menu bar do nothing; the window holds them too.
+    for (QAction* action : menuBar()->findChildren<QAction*>()) {
+        if (!action->shortcut().isEmpty()) {
+            addAction(action);
+        }
+    }
+
+    // Shown for a menu, the bar goes again once no menu is open.
+    for (QMenu* menu : menuBar()->findChildren<QMenu*>()) {
+        connect(menu, &QMenu::aboutToHide, this, [this] {
+            QTimer::singleShot(0, this, [this] {
+                if (QApplication::activePopupWidget() == nullptr) {
+                    hide_menu_bar_unless_kept();
+                }
+            });
+        });
+    }
+}
+
+void MainWindow::set_menu_bar_kept(bool kept)
+{
+    menuBar()->setVisible(kept || menuBar()->isNativeMenuBar());
+}
+
+void MainWindow::hide_menu_bar_unless_kept()
+{
+    if (!menu_bar_action_->isChecked()) {
+        set_menu_bar_kept(false);
+    }
+}
+
+bool MainWindow::open_menu_by_mnemonic(const QKeyEvent* key)
+{
+    QKeySequence pressed { Qt::ALT | static_cast<Qt::Key>(key->key()) };
+
+    for (QAction* action : menuBar()->actions()) {
+        if (action->isVisible() && QKeySequence::mnemonic(action->text()) == pressed) {
+            menuBar()->show();
+            menuBar()->setActiveAction(action);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    if (menu_bar_action_->isChecked() || menuBar()->isNativeMenuBar()) {
+        return QMainWindow::eventFilter(watched, event);
+    }
+
+    // Keys reach the window once, then each widget they pass through.
+    if (watched == windowHandle() && event->type() == QEvent::KeyPress) {
+        auto* key = static_cast<QKeyEvent*>(event);
+
+        if (key->key() == Qt::Key_Alt) {
+            alt_tapped_ = !key->isAutoRepeat() && (key->modifiers() & ~Qt::AltModifier) == Qt::NoModifier;
+            return QMainWindow::eventFilter(watched, event);
+        }
+
+        alt_tapped_ = false;
+
+        if (key->key() == Qt::Key_Escape && menuBar()->isVisible()) {
+            hide_menu_bar_unless_kept();
+        } else if (key->modifiers() == Qt::AltModifier && !menuBar()->isVisible() && open_menu_by_mnemonic(key)) {
+            return true;
+        }
+    } else if (watched == windowHandle() && event->type() == QEvent::KeyRelease) {
+        auto* key = static_cast<QKeyEvent*>(event);
+
+        if (key->key() == Qt::Key_Alt && !key->isAutoRepeat() && std::exchange(alt_tapped_, false)) {
+            menuBar()->setVisible(!menuBar()->isVisible());
+        }
+    } else if (auto* widget = qobject_cast<QWidget*>(watched); widget != nullptr && widget->window() == this) {
+        // A shortcut with Alt (Alt+Left) is not a tap.
+        if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() != Qt::Key_Alt) {
+            alt_tapped_ = false;
+        }
+
+        if (event->type() == QEvent::MouseButtonPress) {
+            alt_tapped_ = false;
+
+            if (menuBar()->isVisible() && widget != menuBar() && !menuBar()->isAncestorOf(widget)) {
+                hide_menu_bar_unless_kept();
+            }
+        }
+    }
+
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::show_login(const QString& message)
@@ -337,6 +444,10 @@ void MainWindow::changeEvent(QEvent* event)
 {
     QMainWindow::changeEvent(event);
 
+    if (event->type() == QEvent::ActivationChange && !isActiveWindow() && QApplication::activePopupWidget() == nullptr) {
+        hide_menu_bar_unless_kept();
+    }
+
     if (event->type() == QEvent::ActivationChange && isActiveWindow() && pages_->currentWidget() == client_
         && !client_->current_channel().isEmpty()) {
         notifications_->channel_read(client_->current_origin(), client_->current_channel());
@@ -376,6 +487,10 @@ void MainWindow::apply_settings(const QHash<QString, QString>& settings)
             action->setChecked(true);
         }
     }
+
+    QSignalBlocker menu_bar_blocker { menu_bar_action_ };
+    menu_bar_action_->setChecked(settings.value(MENU_BAR_SETTING) == QStringLiteral("shown"));
+    set_menu_bar_kept(menu_bar_action_->isChecked());
 
     bool members = settings.value(MEMBER_LIST_SETTING) != QStringLiteral("hidden");
     QSignalBlocker blocker { member_list_action_ };

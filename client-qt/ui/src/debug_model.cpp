@@ -110,7 +110,7 @@ QVariant DebugModel::data(const QModelIndex& index, int role) const
 
     if (role == Qt::FontRole && index.column() == DIRECTION) {
         QFont font = QApplication::font();
-        font.setBold(true);
+        font = bold_font(font);
         return font;
     }
 

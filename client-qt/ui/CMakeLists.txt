@@ -61,6 +61,8 @@ add_library(binguschat_ui STATIC
     src/guild_rail.hpp
     src/guild_store.cpp
     src/guild_store.hpp
+    src/icons.cpp
+    src/icons.hpp
     src/join_dialog.cpp
     src/join_dialog.hpp
     src/login_page.cpp
@@ -89,6 +91,28 @@ qt_add_resources(binguschat_ui "fonts"
         "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-Italic.ttf"
         "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-Bold.ttf"
         "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-BoldItalic.ttf")
+
+qt_add_resources(binguschat_ui "style"
+    PREFIX "/style"
+    BASE style
+    FILES
+        style/binguschat.qss
+        style/tab-close.svg
+        style/tab-close-hover.svg)
+
+# Feather icons (MIT, icons/feather/LICENSE).
+qt_add_resources(binguschat_ui "icons"
+    PREFIX "/icons"
+    BASE icons/feather
+    FILES
+        icons/feather/bookmark.svg
+        icons/feather/chevron-left.svg
+        icons/feather/chevron-right.svg
+        icons/feather/plus.svg
+        icons/feather/search.svg
+        icons/feather/settings.svg
+        icons/feather/sidebar.svg
+        icons/feather/x.svg)
 
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 

@@ -6,6 +6,7 @@
 
 #include "composer.hpp"
 
+#include "icons.hpp"
 #include "message_model.hpp"
 
 #include <QAbstractItemView>
@@ -19,7 +20,6 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
-#include <QPainter>
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QScrollBar>
@@ -77,30 +77,6 @@ namespace {
 
         return Composer::tr("%n second(s)", nullptr, seconds);
     }
-
-    // Attach: a plus drawn here in the text color, sized to the button (a text "+" disappears into
-    // some styles' padding, and icon themes differ).
-    class AttachButton : public QToolButton {
-    public:
-        using QToolButton::QToolButton;
-
-    protected:
-        void paintEvent(QPaintEvent* event) override
-        {
-            QToolButton::paintEvent(event);
-
-            QPainter painter { this };
-            painter.setRenderHint(QPainter::Antialiasing);
-
-            QColor color = palette().color(isEnabled() ? (underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText) : QPalette::PlaceholderText);
-            double arm = std::min(width(), height()) * 0.24;
-            QPointF middle = QRectF { rect() }.center();
-
-            painter.setPen(QPen { color, std::max(1.5, arm * 0.28), Qt::SolidLine, Qt::RoundCap });
-            painter.drawLine(middle - QPointF { arm, 0 }, middle + QPointF { arm, 0 });
-            painter.drawLine(middle - QPointF { 0, arm }, middle + QPointF { 0, arm });
-        }
-    };
 
 } // namespace
 
@@ -238,13 +214,11 @@ Composer::Composer(QWidget* parent)
     auto* frame = new QFrame { this };
     frame->setFrameShape(QFrame::StyledPanel);
     frame->setFrameShadow(QFrame::Sunken);
-    frame->setAutoFillBackground(true);
-    frame->setBackgroundRole(QPalette::Base);
+    frame->setObjectName("composer_box");
     box_ = frame;
 
-    attach_ = new AttachButton { box_ };
+    attach_ = new IconButton { QStringLiteral("plus"), box_ };
     attach_->setObjectName("attach");
-    attach_->setAutoRaise(true);
     attach_->setToolTip(tr("Attach Files"));
 
     edit_ = new ComposeEdit { box_ };
@@ -596,6 +570,12 @@ QString Composer::from_wire(const QString& content)
 
 bool Composer::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == edit_ && (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)) {
+        box_->setProperty("focused", event->type() == QEvent::FocusIn);
+        box_->style()->unpolish(box_);
+        box_->style()->polish(box_);
+    }
+
     if (watched != edit_ || event->type() != QEvent::KeyPress) {
         return QWidget::eventFilter(watched, event);
     }
@@ -803,7 +783,7 @@ void Composer::rebuild_files()
         chip->setObjectName("attachment_chip");
         chip->setText(QStringLiteral("%1 (%2)").arg(info.fileName(), locale.formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat)));
         chip->setToolTip(tr("Remove %1").arg(path));
-        chip->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
+        chip->setIcon(feather_icon(QStringLiteral("x"), 10, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
         chip->setIconSize({ 10, 10 });
         chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         chip->setLayoutDirection(Qt::RightToLeft);

@@ -11,6 +11,7 @@
 #include "avatar.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
+#include "icons.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "notifications.hpp"
@@ -24,13 +25,13 @@
 #include <QJsonObject>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QShortcut>
 #include <QPixmapCache>
-#include <QPainterPath>
 #include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QSplitter>
@@ -80,19 +81,25 @@ namespace {
         auto* label = new QLabel { parent };
         label->setTextFormat(Qt::PlainText);
         QFont font = label->font();
-        font.setBold(true);
+        font = bold_font(font);
         label->setFont(font);
         return label;
     }
 
     // A compact header row with fixed height, like a toolbar, so both columns' headers line up.
-    QWidget* header(QWidget* parent, QWidget* content)
+    // The strips above the channels and the messages: one height, so they line up.
+    constexpr int STRIP_HEIGHT = 28;
+
+    QWidget* strip(QWidget* parent, QWidget* content, const char* name, int margin)
     {
         auto* box = new QWidget { parent };
+        box->setObjectName(name);
+        box->setAttribute(Qt::WA_StyledBackground);
+
         auto* layout = new QHBoxLayout { box };
-        layout->setContentsMargins(10, 0, 10, 0);
+        layout->setContentsMargins(margin, 0, margin, 0);
         layout->addWidget(content, 1);
-        box->setFixedHeight(box->fontMetrics().height() * 2 + 8);
+        box->setFixedHeight(STRIP_HEIGHT);
         return box;
     }
 
@@ -104,7 +111,7 @@ namespace {
         void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
         {
             QStyleOptionViewItem inset = option;
-            inset.rect.adjust(4, 1, -4, -1);
+            inset.rect.adjust(0, 0, 0, 0);
             QStyledItemDelegate::paint(painter, inset, index);
         }
 
@@ -194,128 +201,6 @@ namespace {
         view->setItemDelegate(new RowDelegate { view });
     }
 
-    // The settings button: a gear drawn here, in the text color, since icon themes name and draw
-    // it differently (some have none, and a fallback could be anything).
-    class GearButton : public QToolButton {
-    public:
-        using QToolButton::QToolButton;
-
-        [[nodiscard]] QSize sizeHint() const override
-        {
-            int side = fontMetrics().height() + 10;
-            return { side, side };
-        }
-
-    protected:
-        void paintEvent(QPaintEvent* event) override
-        {
-            QToolButton::paintEvent(event);
-
-            QPainter painter { this };
-            painter.setRenderHint(QPainter::Antialiasing);
-
-            QPointF middle = QRectF { rect() }.center();
-            double outer = std::min(width(), height()) * 0.34;
-            double body = outer * 0.74;
-
-            QPainterPath gear;
-            gear.addEllipse(middle, body, body);
-
-            // Eight teeth around the body.
-            for (int tooth = 0; tooth < 8; ++tooth) {
-                QPainterPath shape;
-                shape.addRoundedRect(QRectF { -outer * 0.19, -outer, outer * 0.38, outer - body * 0.6 }, 1, 1);
-
-                QTransform turn;
-                turn.translate(middle.x(), middle.y());
-                turn.rotate(tooth * 45.0);
-                gear = gear.united(turn.map(shape));
-            }
-
-            QPainterPath hole;
-            hole.addEllipse(middle, outer * 0.3, outer * 0.3);
-
-            QColor color = palette().color(underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText);
-            painter.fillPath(gear.subtracted(hole), color);
-        }
-    };
-
-    // Shows and hides the member list: two people, drawn here like the gear, brighter while the list
-    // is shown.
-    class MembersButton : public QToolButton {
-    public:
-        using QToolButton::QToolButton;
-
-        [[nodiscard]] QSize sizeHint() const override
-        {
-            int side = fontMetrics().height() + 12;
-            return { side, side };
-        }
-
-    protected:
-        void paintEvent(QPaintEvent* event) override
-        {
-            QToolButton::paintEvent(event);
-
-            QPainter painter { this };
-            painter.setRenderHint(QPainter::Antialiasing);
-
-            double unit = std::min(width(), height()) / 24.0;
-            QPointF middle = QRectF { rect() }.center();
-
-            // One person: a head and the shoulders below it.
-            auto person = [&](QPointF at, double scale) {
-                QPainterPath shape;
-                shape.addEllipse(at + QPointF { 0, -3.5 * unit * scale }, 2.6 * unit * scale, 2.6 * unit * scale);
-
-                QPainterPath body;
-                QRectF shoulders { at.x() - 4.6 * unit * scale, at.y() + 0.2 * unit * scale, 9.2 * unit * scale, 9 * unit * scale };
-                body.moveTo(shoulders.left(), shoulders.top() + shoulders.height() / 2);
-                body.arcTo(shoulders, 180, -180);
-                body.closeSubpath();
-                shape.addPath(body);
-                return shape;
-            };
-
-            QColor color = palette().color(isChecked() || underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText);
-
-            // The one behind, then the one in front, with a gap between them in the background's color.
-            painter.fillPath(person(middle + QPointF { 3.2 * unit, -0.6 * unit }, 0.85), color);
-            painter.setPen(QPen { palette().color(QPalette::Base), 1.6 * unit });
-            painter.setBrush(color);
-            painter.drawPath(person(middle + QPointF { -2.2 * unit, 0.8 * unit }, 1.0));
-        }
-    };
-
-    // New tab: a plus, drawn like the gear.
-    class PlusButton : public QToolButton {
-    public:
-        using QToolButton::QToolButton;
-
-        [[nodiscard]] QSize sizeHint() const override
-        {
-            int side = fontMetrics().height() + 12;
-            return { side, side };
-        }
-
-    protected:
-        void paintEvent(QPaintEvent* event) override
-        {
-            QToolButton::paintEvent(event);
-
-            QPainter painter { this };
-            painter.setRenderHint(QPainter::Antialiasing);
-
-            QColor color = palette().color(underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText);
-            double arm = std::min(width(), height()) * 0.22;
-            QPointF middle = QRectF { rect() }.center();
-
-            painter.setPen(QPen { color, std::max(1.5, arm * 0.28), Qt::SolidLine, Qt::RoundCap });
-            painter.drawLine(middle - QPointF { arm, 0 }, middle + QPointF { arm, 0 });
-            painter.drawLine(middle - QPointF { 0, arm }, middle + QPointF { 0, arm });
-        }
-    };
-
 } // namespace
 
 ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
@@ -336,6 +221,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
 
     auto* channel_column = new QWidget { splitter_ };
     channel_column->setMinimumWidth(160);
+    channel_column->setObjectName("channel_column");
+    channel_column->setAttribute(Qt::WA_StyledBackground);
 
     auto* guild_header = new QWidget { channel_column };
     guild_name_ = bold_label(guild_header);
@@ -360,15 +247,17 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     sidebar_list(channels_);
 
     auto* account = new QWidget { channel_column };
+    account->setAttribute(Qt::WA_StyledBackground);
     account->setObjectName("account_bar");
-    account_avatar_ = new AvatarWidget { 32, account };
+    account_avatar_ = new AvatarWidget { 24, account };
     account_avatar_->setObjectName("account_avatar");
     account_name_ = bold_label(account);
+    account_name_->setObjectName("account_name");
     account_handle_ = muted_label(account);
+    account_handle_->setObjectName("account_handle");
 
-    auto* settings = new GearButton { account };
+    auto* settings = new IconButton { QStringLiteral("settings"), account };
     settings->setObjectName("open_settings");
-    settings->setAutoRaise(true);
     settings->setToolTip(tr("User Settings"));
 
     auto* account_names = new QVBoxLayout;
@@ -377,7 +266,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     account_names->addWidget(account_handle_);
 
     auto* account_layout = new QHBoxLayout { account };
-    account_layout->setContentsMargins(8, 6, 6, 6);
+    account_layout->setContentsMargins(10, 8, 10, 8);
     account_layout->setSpacing(8);
     account_layout->addWidget(account_avatar_);
     account_layout->addLayout(account_names, 1);
@@ -388,7 +277,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     auto* channel_layout = new QVBoxLayout { channel_column };
     channel_layout->setContentsMargins(0, 0, 0, 0);
     channel_layout->setSpacing(0);
-    channel_layout->addWidget(header(channel_column, guild_header));
+    channel_layout->addWidget(strip(channel_column, guild_header, "guild_strip", 10));
     channel_layout->addWidget(separator(channel_column));
     channel_layout->addWidget(channels_, 1);
     channel_layout->addWidget(separator(channel_column));
@@ -397,8 +286,21 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     auto* content_column = new QWidget { splitter_ };
     content_column->setMinimumWidth(240);
 
-    // The tabs take the header: one fills it, several share it; then a new tab, then the members.
+    // The header: history, the tabs and a new one, then the channel's tools.
     auto* tab_header = new QWidget { content_column };
+
+    back_button_ = new IconButton { QStringLiteral("chevron-left"), tab_header };
+    back_button_->setObjectName("back");
+    back_button_->setToolTip(tr("Back (Alt+Left)"));
+
+    forward_button_ = new IconButton { QStringLiteral("chevron-right"), tab_header };
+    forward_button_->setObjectName("forward");
+    forward_button_->setToolTip(tr("Forward (Alt+Right)"));
+
+    auto* history = new QHBoxLayout;
+    history->setSpacing(0);
+    history->addWidget(back_button_);
+    history->addWidget(forward_button_);
 
     tab_bar_ = new QTabBar { tab_header };
     tab_bar_->setObjectName("tabs");
@@ -410,24 +312,41 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     tab_bar_->setDrawBase(false);
     tab_bar_->installEventFilter(this);
 
-    auto* new_tab_button = new PlusButton { tab_header };
+    auto* new_tab_button = new IconButton { QStringLiteral("plus"), tab_header };
     new_tab_button->setObjectName("new_tab");
-    new_tab_button->setAutoRaise(true);
     new_tab_button->setToolTip(tr("New Tab (Ctrl+T)"));
 
-    members_button_ = new MembersButton { tab_header };
+    auto* pins = new IconButton { QStringLiteral("bookmark"), tab_header };
+    pins->setObjectName("pins");
+    pins->setToolTip(tr("Pinned messages are not available yet."));
+    pins->setEnabled(false);
+
+    members_button_ = new IconButton { QStringLiteral("sidebar"), tab_header };
     members_button_->setObjectName("toggle_members");
-    members_button_->setAutoRaise(true);
     members_button_->setCheckable(true);
     members_button_->setChecked(true);
     members_button_->setToolTip(tr("Member List (Ctrl+U)"));
 
+    search_ = new QLineEdit { tab_header };
+    search_->setObjectName("search");
+    search_->setFixedSize(200, 24);
+    search_->setToolTip(tr("Search is not available yet."));
+    search_->setEnabled(false);
+
+    QColor search_color = palette().color(QPalette::PlaceholderText);
+    search_icon_ = search_->addAction(feather_icon(QStringLiteral("search"), 12, search_color, devicePixelRatioF()), QLineEdit::LeadingPosition);
+
     auto* tab_header_layout = new QHBoxLayout { tab_header };
-    tab_header_layout->setContentsMargins(0, 0, 0, 0);
-    tab_header_layout->setSpacing(2);
+    tab_header_layout->setContentsMargins(8, 0, 8, 0);
+    tab_header_layout->setSpacing(6);
+    tab_header_layout->addLayout(history);
+    tab_header_layout->addSpacing(2);
     tab_header_layout->addWidget(tab_bar_, 1, Qt::AlignBottom);
     tab_header_layout->addWidget(new_tab_button);
+    tab_header_layout->addSpacing(6);
+    tab_header_layout->addWidget(pins);
     tab_header_layout->addWidget(members_button_);
+    tab_header_layout->addWidget(search_);
 
     content_splitter_ = new QSplitter { Qt::Horizontal, content_column };
     content_splitter_->setHandleWidth(1);
@@ -437,6 +356,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
 
     member_column_ = new QWidget { content_splitter_ };
     member_column_->setMinimumWidth(150);
+    member_column_->setObjectName("member_column");
+    member_column_->setAttribute(Qt::WA_StyledBackground);
 
     member_model_ = new QStandardItemModel { this };
     members_ = new QListView { member_column_ };
@@ -474,9 +395,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     content_splitter_->setCollapsible(0, false);
     content_splitter_->setSizes({ 600, 200 });
 
-    auto* header_box = header(content_column, tab_header);
-    header_box->setAutoFillBackground(true);
-    header_box->setBackgroundRole(QPalette::Base);
+    auto* header_box = strip(content_column, tab_header, "tab_strip", 0);
 
     auto* content_layout = new QVBoxLayout { content_column };
     content_layout->setContentsMargins(0, 0, 0, 0);
@@ -524,6 +443,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     });
 
     connect(new_tab_button, &QToolButton::clicked, this, &ClientPage::new_tab);
+    connect(back_button_, &QToolButton::clicked, this, &ClientPage::go_back);
+    connect(forward_button_, &QToolButton::clicked, this, &ClientPage::go_forward);
     connect(tab_bar_, &QTabBar::currentChanged, this, &ClientPage::tab_selected);
     connect(tab_bar_, &QTabBar::tabCloseRequested, this, &ClientPage::close_tab);
     connect(tab_bar_, &QTabBar::tabMoved, this, &ClientPage::tabs_changed);
@@ -537,6 +458,9 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     shortcut(QKeySequence { Qt::CTRL | Qt::Key_Tab }, [this] { tab_bar_->setCurrentIndex((tab_bar_->currentIndex() + 1) % tab_bar_->count()); });
     shortcut(QKeySequence { Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab },
         [this] { tab_bar_->setCurrentIndex((tab_bar_->currentIndex() + tab_bar_->count() - 1) % tab_bar_->count()); });
+
+    shortcut(QKeySequence { Qt::ALT | Qt::Key_Left }, &ClientPage::go_back);
+    shortcut(QKeySequence { Qt::ALT | Qt::Key_Right }, &ClientPage::go_forward);
 
     for (int number = 1; number <= 9; ++number) {
         shortcut(QKeySequence { Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + number) }, [this, number] {
@@ -591,6 +515,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
         tab_bar_->setTabsClosable(false);
         tab_stack_->setCurrentIndex(0);
         current_tab()->show_channel({ }, { });
+        current_tab()->clear_history();
         blocker.unblock();
 
         follow_tab();
@@ -839,6 +764,12 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
     connect(tab, &ChannelTab::join_requested, this, &ClientPage::join_requested);
     connect(tab, &ChannelTab::status_message, this, &ClientPage::status_message);
 
+    connect(tab, &ChannelTab::history_changed, this, [this, tab] {
+        if (tab == current_tab()) {
+            update_history();
+        }
+    });
+
     tab_stack_->addWidget(tab);
 
     QSignalBlocker blocker { tab_bar_ };
@@ -923,11 +854,45 @@ void ClientPage::follow_tab()
 
     store_.set_current(origin_, channel_id_);
     guild_changed(origin_);
+    update_history();
     emit title_changed(tab->full_title());
 
     if (!channel_id_.isEmpty()) {
         emit channel_shown(origin_, channel_id_);
     }
+}
+
+void ClientPage::go_back()
+{
+    if (current_tab()->can_go_back()) {
+        current_tab()->go_back();
+        follow_tab();
+        emit tabs_changed();
+    }
+}
+
+void ClientPage::go_forward()
+{
+    if (current_tab()->can_go_forward()) {
+        current_tab()->go_forward();
+        follow_tab();
+        emit tabs_changed();
+    }
+}
+
+void ClientPage::update_history()
+{
+    back_button_->setEnabled(current_tab()->can_go_back());
+    forward_button_->setEnabled(current_tab()->can_go_forward());
+}
+
+void ClientPage::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::PaletteChange && search_icon_ != nullptr) {
+        search_icon_->setIcon(feather_icon(QStringLiteral("search"), 12, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+    }
+
+    QWidget::changeEvent(event);
 }
 
 void ClientPage::show_guild(const QString& origin)
@@ -956,6 +921,7 @@ void ClientPage::guild_changed(const QString& origin)
             : guild && !guild->failure.isEmpty()                                  ? guild->failure
                                                                                   : QString { });
     guild_status_->setVisible(!guild_status_->text().isEmpty());
+    search_->setPlaceholderText(guild ? tr("Search %1").arg(guild->name()) : tr("Search"));
 
     fill_channels();
     fill_members();
@@ -989,7 +955,7 @@ void ClientPage::fill_channels()
         // Unread channels stand out in bold, as in a mail client's folder list.
         if (unread > 0) {
             QFont font = channels_->font();
-            font.setBold(true);
+            font = bold_font(font);
             row->setFont(font);
             row->setText(row->text() + QStringLiteral("  (%1)").arg(unread));
         }
@@ -1049,7 +1015,7 @@ void ClientPage::fill_members()
     }
 
     QFont section_font = members_->font();
-    section_font.setBold(true);
+    section_font = bold_font(section_font);
     section_font = scaled_font(section_font, 0.85);
 
     for (auto& [group, members] : groups) {

@@ -13,6 +13,7 @@
 #include "debug_window.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
+#include "icons.hpp"
 #include "join_dialog.hpp"
 #include "login_page.hpp"
 #include "main_window.hpp"
@@ -24,6 +25,9 @@
 
 #include <QApplication>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
+#include <QWindow>
 #include <QPushButton>
 #include <QStyle>
 #include <QTableView>
@@ -204,7 +208,12 @@ private slots:
     {
         // Run the window under the same style as the application.
         binguschat::ui::install_style(*qApp);
-        QVERIFY(QApplication::style()->inherits("QFusionStyle"));
+        QVERIFY(qApp->styleSheet().contains(QStringLiteral("QTabBar#tabs")));
+        QVERIFY(!qApp->styleSheet().contains(u'@'));
+
+        // Dialog buttons are text only.
+        QDialogButtonBox buttons { QDialogButtonBox::Ok | QDialogButtonBox::Cancel };
+        QVERIFY(buttons.button(QDialogButtonBox::Ok)->icon().isNull());
     }
 
     void the_application_uses_the_bundled_adwaita_fonts()
@@ -1252,6 +1261,150 @@ private slots:
         QCOMPARE(restored.client()->tabs()->currentIndex(), tabs->currentIndex());
         QCOMPARE(restored.client()->current_channel(), QStringLiteral("c2"));
         QCOMPARE(restored.client()->tabs()->tabText(restored.client()->tabs()->currentIndex()), QStringLiteral("#random"));
+    }
+
+    void back_and_forward_follow_each_tabs_own_history()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        // Shortcuts reach only the active window; the core's own start-up comes first.
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto* client = window.client();
+        auto* channels = client->channels();
+        auto* back = client->findChild<QToolButton*>("back");
+        auto* forward = client->findChild<QToolButton*>("forward");
+        QVERIFY(back && forward);
+
+        // Opening the guild's first channel is not a step back.
+        QCOMPARE(client->current_channel(), QStringLiteral("c1"));
+        QVERIFY(!back->isEnabled());
+        QVERIFY(!forward->isEnabled());
+
+        channels->setCurrentIndex(channels->model()->index(1, 0));
+        QVERIFY(back->isEnabled());
+
+        back->click();
+        QCOMPARE(client->current_channel(), QStringLiteral("c1"));
+        QCOMPARE(channels->currentIndex().row(), 0);
+        QVERIFY(!back->isEnabled());
+        QVERIFY(forward->isEnabled());
+
+        QTest::keyClick(&window, Qt::Key_Right, Qt::AltModifier);
+        QCOMPARE(client->current_channel(), QStringLiteral("c2"));
+        QVERIFY(!forward->isEnabled());
+
+        // Somewhere new drops what was ahead.
+        QTest::keyClick(&window, Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(client->current_channel(), QStringLiteral("c1"));
+        QVERIFY(forward->isEnabled());
+        channels->setCurrentIndex(channels->model()->index(1, 0));
+        QVERIFY(!forward->isEnabled());
+
+        // A new tab starts with no history, and the old one keeps its own.
+        QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
+        QVERIFY(!back->isEnabled());
+        client->tabs()->setCurrentIndex(0);
+        QVERIFY(back->isEnabled());
+
+        // Not available yet, but in place.
+        QVERIFY(!client->findChild<QToolButton*>("pins")->isEnabled());
+        auto* search = client->findChild<QLineEdit*>("search");
+        QVERIFY(search && !search->isEnabled());
+        QVERIFY(search->placeholderText().startsWith(QStringLiteral("Search ")));
+    }
+
+    void the_menu_bar_hides_and_alt_shows_it_like_firefox()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+
+        QMenuBar* bar = window.menuBar();
+        QWindow* handle = window.windowHandle();
+        QVERIFY(bar->isHidden());
+
+        // Shortcuts work with the bar hidden.
+        QTest::keyClick(handle, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(window.client()->tabs()->count(), 2);
+
+        // A tap shows it, another hides it; Escape and a click elsewhere hide it too.
+        QTest::keyClick(handle, Qt::Key_Alt);
+        QVERIFY(bar->isVisible());
+        QTest::keyClick(handle, Qt::Key_Alt);
+        QVERIFY(bar->isHidden());
+
+        QTest::keyClick(handle, Qt::Key_Alt);
+        QTest::keyClick(handle, Qt::Key_Escape);
+        QVERIFY(bar->isHidden());
+
+        QTest::keyClick(handle, Qt::Key_Alt);
+        QTest::mouseClick(window.client()->channels()->viewport(), Qt::LeftButton);
+        QVERIFY(bar->isHidden());
+
+        // Alt with another key is not a tap.
+        QTest::keyClick(handle, Qt::Key_Left, Qt::AltModifier);
+        QVERIFY(bar->isHidden());
+
+        // Alt and a menu's letter open that menu; closing it hides the bar again.
+        QTest::keyClick(handle, Qt::Key_V, Qt::AltModifier);
+        QVERIFY(bar->isVisible());
+        QTRY_VERIFY(qobject_cast<QMenu*>(QApplication::activePopupWidget()) != nullptr);
+        QCOMPARE(qobject_cast<QMenu*>(QApplication::activePopupWidget())->title(), QStringLiteral("&View"));
+        QApplication::activePopupWidget()->close();
+        QTRY_VERIFY(bar->isHidden());
+
+        // View → Menu Bar keeps it.
+        QAction* keep = nullptr;
+
+        for (QAction* action : bar->findChildren<QAction*>()) {
+            if (action->text() == QStringLiteral("Menu &Bar")) {
+                keep = action;
+            }
+        }
+
+        QVERIFY(keep != nullptr);
+        keep->trigger();
+        QVERIFY(bar->isVisible());
+        QTest::keyClick(handle, Qt::Key_Alt);
+        QTest::keyClick(handle, Qt::Key_Escape);
+        QVERIFY(bar->isVisible());
+    }
+
+    void the_bundled_feather_icons_render_in_the_given_color()
+    {
+        for (const char* name : { "settings", "plus", "x", "sidebar", "chevron-left", "chevron-right", "search", "bookmark" }) {
+            QPixmap pixmap = binguschat::ui::feather_pixmap(QString::fromLatin1(name), 14, QColor { 255, 0, 0 }, 2.0);
+            QVERIFY2(!pixmap.isNull(), name);
+            QCOMPARE(pixmap.width(), 28);
+
+            QImage image = pixmap.toImage();
+            bool drawn = false;
+
+            for (int y = 0; y < image.height() && !drawn; ++y) {
+                for (int x = 0; x < image.width() && !drawn; ++x) {
+                    QColor pixel = image.pixelColor(x, y);
+                    drawn = pixel.alpha() > 200 && pixel.red() > 200 && pixel.green() < 50;
+                }
+            }
+
+            QVERIFY2(drawn, name);
+        }
     }
 
     void a_channel_that_cannot_load_says_why_and_offers_to_try_again()
