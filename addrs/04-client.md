@@ -735,11 +735,26 @@ system or the Qt installer.
   Guild: Refresh; Help) and a status bar
   for notices. Left to right: the guild rail, the selected guild's channels with
   the account at the bottom, the message area, and the member list (hideable).
-  - The channel's header (name and topic) spans the messages and the member
-    list, with a members button at its right that collapses and expands the
-    list; View → Member List (Ctrl+U) and dragging the divider closed do the
-    same, and all stay in step. The list has no title: its role headings say
-    what it is.
+  - Tabs, like a browser's, in place of a channel header across the messages
+    and the member list: one tab fills the width, several share it; then a +
+    for a new tab and the members button, which collapses and expands the list
+    (as do View → Member List, Ctrl+U, and dragging the divider closed).
+  - Each tab shows a guild and a channel with its own message view (scroll
+    position, loaded history) and composer (text, files, an edit). Choosing a
+    guild or a channel changes the current tab; switching tabs brings back its
+    guild and channel in the rail and the lists. A new tab (+, Ctrl+T) starts
+    in the current guild with no channel ("Choose a channel."). Ctrl+click or
+    middle-click on a channel, or Open in New Tab in its menu, opens it in a
+    new tab. A channel may be open in several tabs, at different places in its
+    history; the core holds it once, and closes it when no tab shows it.
+  - Tabs close with their button, a middle-click or Ctrl+W (the last one
+    stays); Ctrl+Tab and Ctrl+Shift+Tab cycle them, Ctrl+1…8 pick one and
+    Ctrl+9 the last; they can be dragged to reorder. Labels are `#channel`
+    (or "New Tab"), with "#channel — Guild" as the tooltip and window title.
+  - The tabs and the current one are saved (`ui.tabs`) and restored at
+    startup; a tab waits for its guild's state before opening its channel.
+    Signing out on purpose leaves one empty tab.
+  - Drafts are per channel and shared by the tabs showing it.
   - Text is 14 pixels throughout, chat included.
   - The composer's attach button (a plus drawn by the client) is one line of
     text tall and shares the text's top, so it lines up with the first line;
@@ -754,7 +769,7 @@ system or the Qt installer.
   - Members are grouped under their highest role, then the rest, by name.
   - Join Guild takes an address and an optional invite, asks before following a
     guild to another address, and explains refusals in plain words.
-  - The theme, the member list and the selected guild are saved as settings.
+  - The theme, the member list and the tabs are saved as settings.
   - The account at the bottom of the channels shows the avatar (a rounded
     rectangle, initials until it is downloaded), the name and @username, and a
     gear that opens the settings. The user's own messages show the avatar too.

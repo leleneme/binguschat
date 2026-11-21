@@ -1,0 +1,149 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "bridge.hpp"
+
+#include <QHash>
+#include <QSet>
+#include <QWidget>
+
+class QLabel;
+class QPushButton;
+class QStackedWidget;
+class QTimer;
+
+namespace binguschat::ui {
+
+class AvatarStore;
+class Composer;
+class GuildStore;
+class MessageView;
+
+// Channels open in the core, counted by the tabs showing them: closed when the last one leaves.
+class OpenChannels {
+public:
+    explicit OpenChannels(Bridge& bridge);
+
+    // Also loads the channel again for every tab showing it. Returns the request, or 0.
+    quint64 acquire(const QString& origin, const QString& channel_id);
+    void release(const QString& origin, const QString& channel_id);
+    quint64 reload(const QString& origin, const QString& channel_id);
+
+private:
+    Bridge& bridge_;
+    QHash<QString, int> counts_;
+};
+
+// Drafts by channel, shared by the tabs. Attached files are kept in memory only.
+class DraftStore : public QObject {
+    Q_OBJECT
+
+public:
+    explicit DraftStore(Bridge& bridge, QObject* parent = nullptr);
+
+    [[nodiscard]] QString text(const QString& origin, const QString& channel_id) const;
+    [[nodiscard]] QStringList files(const QString& origin, const QString& channel_id) const;
+    void save(const QString& origin, const QString& channel_id, const QString& text, const QStringList& files);
+
+signals:
+    void restored(const QString& origin, const QString& channel_id, const QString& text);
+    void cleared();
+
+private:
+    Bridge& bridge_;
+    QHash<QString, QString> texts_;
+    QHash<QString, QStringList> files_;
+};
+
+// One tab: a channel's messages and its composer.
+class ChannelTab : public QWidget {
+    Q_OBJECT
+
+public:
+    ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars, QWidget* parent = nullptr);
+    ~ChannelTab() override;
+
+    ChannelTab(const ChannelTab&) = delete;
+    ChannelTab& operator=(const ChannelTab&) = delete;
+    ChannelTab(ChannelTab&&) = delete;
+    ChannelTab& operator=(ChannelTab&&) = delete;
+
+    [[nodiscard]] QString origin() const;
+    [[nodiscard]] QString channel_id() const;
+
+    // An empty channel ID shows the guild without a channel.
+    void show_channel(const QString& origin, const QString& channel_id);
+
+    // "#general", or "New Tab".
+    [[nodiscard]] QString title() const;
+
+    // "#general — Guild", the guild alone, or empty.
+    [[nodiscard]] QString full_title() const;
+
+    void guild_changed(const QString& origin);
+    void set_self_avatar(const QString& file);
+
+    [[nodiscard]] MessageView* messages() const noexcept;
+    [[nodiscard]] Composer* composer() const noexcept;
+    [[nodiscard]] QString notice_text() const;
+    [[nodiscard]] QString message_status() const;
+
+signals:
+    void title_changed();
+    void join_requested();
+    void status_message(const QString& message);
+
+private:
+    void update_notice();
+    void open_channel();
+    void close_channel();
+    void request_older();
+    void messages_changed(const ChannelMessagesPtr& messages);
+    void messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
+    void set_message_status(const QString& text);
+    void show_message_menu(QPoint position);
+    void open_attachment(const QString& attachment_id, const QString& filename);
+
+    void save_draft();
+    void load_draft();
+    void send(const QString& content, const QStringList& files);
+    void edit(const QString& message_id, const QString& content, int revision);
+    void start_edit(const QString& message_id);
+    void edit_last();
+
+    Bridge& bridge_;
+    GuildStore& store_;
+    OpenChannels& channels_;
+    DraftStore& drafts_;
+
+    QString origin_;
+    QString channel_id_;
+
+    // What the core has open for this tab, which lags show_channel until the channel exists.
+    QString open_origin_;
+    QString open_channel_;
+    quint64 older_request_ = 0;
+    QString older_first_;
+    QString open_failure_;
+
+    QLabel* message_status_ = nullptr;
+    QStackedWidget* message_stack_ = nullptr;
+    QWidget* notice_page_ = nullptr;
+    QLabel* notice_ = nullptr;
+    QPushButton* notice_button_ = nullptr;
+    MessageView* message_view_ = nullptr;
+    Composer* composer_ = nullptr;
+    QTimer* draft_timer_ = nullptr;
+
+    QHash<quint64, QString> downloads_;
+    QSet<quint64> sends_;
+    QSet<quint64> edits_;
+    QSet<quint64> deletes_;
+};
+
+} // namespace binguschat::ui

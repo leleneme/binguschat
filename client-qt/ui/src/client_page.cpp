@@ -9,7 +9,6 @@
 
 #include "bridge.hpp"
 #include "avatar.hpp"
-#include "composer.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
 #include "message_model.hpp"
@@ -18,28 +17,27 @@
 
 #include <QActionGroup>
 #include <QApplication>
-#include <QClipboard>
 #include <QEvent>
-#include <QDesktopServices>
 #include <QFrame>
-#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QLabel>
 #include <QListView>
 #include <QMenu>
-#include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QShortcut>
 #include <QPixmapCache>
 #include <QPainterPath>
-#include <QPushButton>
 #include <QStyledItemDelegate>
+#include <QTabBar>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTimer>
 #include <QToolButton>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -60,14 +58,6 @@ namespace {
     constexpr auto VIEW_INTERVAL = 4min;
 
     constexpr int CHANNEL_ID = Qt::UserRole + 1;
-
-    // Typing pauses this long before the draft is saved.
-    constexpr auto DRAFT_DELAY = 1s;
-
-    QString draft_key(const QString& origin, const QString& channel_id)
-    {
-        return origin + QChar { u'\n' } + channel_id;
-    }
 
     QFrame* separator(QWidget* parent)
     {
@@ -297,13 +287,46 @@ namespace {
         }
     };
 
+    // New tab: a plus, drawn like the gear.
+    class PlusButton : public QToolButton {
+    public:
+        using QToolButton::QToolButton;
+
+        [[nodiscard]] QSize sizeHint() const override
+        {
+            int side = fontMetrics().height() + 12;
+            return { side, side };
+        }
+
+    protected:
+        void paintEvent(QPaintEvent* event) override
+        {
+            QToolButton::paintEvent(event);
+
+            QPainter painter { this };
+            painter.setRenderHint(QPainter::Antialiasing);
+
+            QColor color = palette().color(underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText);
+            double arm = std::min(width(), height()) * 0.22;
+            QPointF middle = QRectF { rect() }.center();
+
+            painter.setPen(QPen { color, std::max(1.5, arm * 0.28), Qt::SolidLine, Qt::RoundCap });
+            painter.drawLine(middle - QPointF { arm, 0 }, middle + QPointF { arm, 0 });
+            painter.drawLine(middle - QPointF { 0, arm }, middle + QPointF { 0, arm });
+        }
+    };
+
 } // namespace
 
 ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     : QWidget { parent }
     , bridge_ { bridge }
     , store_ { store }
+    , open_channels_ { bridge }
 {
+    drafts_ = new DraftStore { bridge_, this };
+    avatars_ = new AvatarStore { bridge_, this };
+
     rail_ = new GuildRail { store_, this };
     rail_->setObjectName("rail");
 
@@ -311,7 +334,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     splitter_->setChildrenCollapsible(false);
     splitter_->setHandleWidth(1);
 
-    // Channels: the guild's name on top, the channels, the account at the bottom.
     auto* channel_column = new QWidget { splitter_ };
     channel_column->setMinimumWidth(160);
 
@@ -334,9 +356,9 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channels_->setFrameShape(QFrame::NoFrame);
     channels_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     channels_->setUniformItemSizes(true);
+    channels_->viewport()->installEventFilter(this);
     sidebar_list(channels_);
 
-    // The account: avatar, name and handle, and the gear for the settings.
     auto* account = new QWidget { channel_column };
     account->setObjectName("account_bar");
     account_avatar_ = new AvatarWidget { 32, account };
@@ -372,88 +394,51 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channel_layout->addWidget(separator(channel_column));
     channel_layout->addWidget(account);
 
-    // Right of the channels: the channel's name and topic across the top, with the button for the
-    // member list; below, the messages beside the members, which can be collapsed.
     auto* content_column = new QWidget { splitter_ };
     content_column->setMinimumWidth(240);
 
-    auto* channel_header = new QWidget { content_column };
-    channel_title_ = bold_label(channel_header);
-    channel_topic_ = muted_label(channel_header);
+    // The tabs take the header: one fills it, several share it; then a new tab, then the members.
+    auto* tab_header = new QWidget { content_column };
 
-    members_button_ = new MembersButton { channel_header };
+    tab_bar_ = new QTabBar { tab_header };
+    tab_bar_->setObjectName("tabs");
+    tab_bar_->setDocumentMode(true);
+    tab_bar_->setExpanding(true);
+    tab_bar_->setMovable(true);
+    tab_bar_->setElideMode(Qt::ElideRight);
+    tab_bar_->setUsesScrollButtons(true);
+    tab_bar_->setDrawBase(false);
+    tab_bar_->installEventFilter(this);
+
+    auto* new_tab_button = new PlusButton { tab_header };
+    new_tab_button->setObjectName("new_tab");
+    new_tab_button->setAutoRaise(true);
+    new_tab_button->setToolTip(tr("New Tab (Ctrl+T)"));
+
+    members_button_ = new MembersButton { tab_header };
     members_button_->setObjectName("toggle_members");
     members_button_->setAutoRaise(true);
     members_button_->setCheckable(true);
     members_button_->setChecked(true);
     members_button_->setToolTip(tr("Member List (Ctrl+U)"));
 
-    auto* channel_header_layout = new QHBoxLayout { channel_header };
-    channel_header_layout->setContentsMargins(0, 0, 0, 0);
-    channel_header_layout->addWidget(channel_title_);
-    channel_header_layout->addWidget(channel_topic_, 1);
-    channel_header_layout->addWidget(members_button_);
+    auto* tab_header_layout = new QHBoxLayout { tab_header };
+    tab_header_layout->setContentsMargins(0, 0, 0, 0);
+    tab_header_layout->setSpacing(2);
+    tab_header_layout->addWidget(tab_bar_, 1, Qt::AlignBottom);
+    tab_header_layout->addWidget(new_tab_button);
+    tab_header_layout->addWidget(members_button_);
 
     content_splitter_ = new QSplitter { Qt::Horizontal, content_column };
     content_splitter_->setHandleWidth(1);
 
-    // The message area stands apart from the side columns, like a document beside its sidebars.
-    auto* message_column = new QWidget { content_splitter_ };
-    message_column->setMinimumWidth(240);
-    message_column->setAutoFillBackground(true);
-    message_column->setBackgroundRole(QPalette::Base);
+    tab_stack_ = new QStackedWidget { content_splitter_ };
+    tab_stack_->setMinimumWidth(240);
 
-    // Saved messages shown while loading, or why loading failed; above the messages.
-    message_status_ = muted_label(message_column);
-    message_status_->setObjectName("message_status");
-    message_status_->setWordWrap(true);
-    message_status_->setContentsMargins(16, 4, 16, 4);
-    message_status_->hide();
-
-    message_stack_ = new QStackedWidget { message_column };
-
-    // Instead of messages: nothing to show yet, or why not.
-    notice_page_ = new QWidget { message_stack_ };
-    notice_ = muted_label(notice_page_);
-    notice_->setObjectName("notice");
-    notice_->setAlignment(Qt::AlignCenter);
-    notice_->setWordWrap(true);
-
-    notice_button_ = new QPushButton { notice_page_ };
-    notice_button_->setObjectName("notice_button");
-    notice_button_->hide();
-
-    auto* notice_layout = new QVBoxLayout { notice_page_ };
-    notice_layout->addStretch();
-    notice_layout->addWidget(notice_);
-    notice_layout->addWidget(notice_button_, 0, Qt::AlignCenter);
-    notice_layout->addStretch();
-
-    message_view_ = new MessageView { message_stack_ };
-    message_view_->setObjectName("messages");
-
-    // The message area's own tone, not the list's default.
-    message_view_->viewport()->setBackgroundRole(QPalette::Base);
-
-    message_stack_->addWidget(notice_page_);
-    message_stack_->addWidget(message_view_);
-
-    composer_ = new Composer { message_column };
-    composer_->hide();
-
-    auto* message_layout = new QVBoxLayout { message_column };
-    message_layout->setContentsMargins(0, 0, 0, 0);
-    message_layout->setSpacing(0);
-    message_layout->addWidget(message_status_);
-    message_layout->addWidget(message_stack_, 1);
-    message_layout->addWidget(composer_);
-
-    // Members, grouped by their highest role. No title: the role headings say what it is.
     member_column_ = new QWidget { content_splitter_ };
     member_column_->setMinimumWidth(150);
 
     member_model_ = new QStandardItemModel { this };
-    // A flat list, like the channels: a tree view's rows get the style's own background.
     members_ = new QListView { member_column_ };
     members_->setObjectName("members");
     members_->setModel(member_model_);
@@ -464,9 +449,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     members_->setUniformItemSizes(true);
     sidebar_list(members_);
 
-    // Everyone's pictures, shared by the member list and the messages.
-    avatars_ = new AvatarStore { bridge_, this };
-    message_view_->set_avatars(avatars_);
     members_->setItemDelegate(new MemberDelegate { *avatars_,
         [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; }, members_ });
     members_->setIconSize({ MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE });
@@ -485,15 +467,14 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     member_layout->addWidget(members_, 1);
     member_layout->addWidget(members_partial_);
 
-    content_splitter_->addWidget(message_column);
+    content_splitter_->addWidget(tab_stack_);
     content_splitter_->addWidget(member_column_);
     content_splitter_->setStretchFactor(0, 1);
     content_splitter_->setStretchFactor(1, 0);
     content_splitter_->setCollapsible(0, false);
     content_splitter_->setSizes({ 600, 200 });
 
-    // The header has the message area's tone, so it reads as the top of the conversation.
-    auto* header_box = header(content_column, channel_header);
+    auto* header_box = header(content_column, tab_header);
     header_box->setAutoFillBackground(true);
     header_box->setBackgroundRole(QPalette::Base);
 
@@ -510,7 +491,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     splitter_->setStretchFactor(1, 1);
     splitter_->setSizes({ 220, 800 });
 
-    // The button, the View menu and dragging the divider all show or hide the same list.
     connect(members_button_, &QToolButton::toggled, this, [this](bool shown) {
         set_member_list_shown(shown);
         emit member_list_toggled(shown);
@@ -522,7 +502,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
             emit member_list_toggled(false);
         }
     });
-
 
     auto* rail_line = new QFrame { this };
     rail_line->setFrameShape(QFrame::VLine);
@@ -544,45 +523,78 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
         }
     });
 
-    draft_timer_ = new QTimer { this };
-    draft_timer_->setSingleShot(true);
-    draft_timer_->setInterval(DRAFT_DELAY);
+    connect(new_tab_button, &QToolButton::clicked, this, &ClientPage::new_tab);
+    connect(tab_bar_, &QTabBar::currentChanged, this, &ClientPage::tab_selected);
+    connect(tab_bar_, &QTabBar::tabCloseRequested, this, &ClientPage::close_tab);
+    connect(tab_bar_, &QTabBar::tabMoved, this, &ClientPage::tabs_changed);
 
-    connect(draft_timer_, &QTimer::timeout, this, &ClientPage::save_draft);
-    connect(composer_, &Composer::draft_changed, draft_timer_, qOverload<>(&QTimer::start));
-    connect(composer_, &Composer::send_requested, this, &ClientPage::send);
-    connect(composer_, &Composer::edit_requested, this, &ClientPage::edit);
-    connect(composer_, &Composer::edit_last_requested, this, &ClientPage::edit_last);
-    connect(composer_, &Composer::notice, this, &ClientPage::status_message);
-    connect(&bridge_, &Bridge::draft_restored, this, &ClientPage::draft_restored);
+    auto shortcut = [this](const QKeySequence& keys, auto action) {
+        auto* added = new QShortcut { keys, this };
+        added->setContext(Qt::WindowShortcut);
+        connect(added, &QShortcut::activated, this, action);
+    };
 
-    // Signing out on purpose forgets the drafts too.
-    connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
-        if (requested) {
-            composer_->cancel_edit();
-            composer_->set_draft({ });
-            composer_->clear_files();
-            drafts_.clear();
-            draft_files_.clear();
-            draft_timer_->stop();
-        }
-    });
+    shortcut(QKeySequence { Qt::CTRL | Qt::Key_Tab }, [this] { tab_bar_->setCurrentIndex((tab_bar_->currentIndex() + 1) % tab_bar_->count()); });
+    shortcut(QKeySequence { Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab },
+        [this] { tab_bar_->setCurrentIndex((tab_bar_->currentIndex() + tab_bar_->count() - 1) % tab_bar_->count()); });
+
+    for (int number = 1; number <= 9; ++number) {
+        shortcut(QKeySequence { Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + number) }, [this, number] {
+            tab_bar_->setCurrentIndex(number == 9 ? tab_bar_->count() - 1 : std::min(number - 1, tab_bar_->count() - 1));
+        });
+    }
 
     connect(rail_, &GuildRail::guild_selected, this, &ClientPage::show_guild);
     connect(rail_, &GuildRail::add_requested, this, &ClientPage::join_requested);
     connect(&store_, &GuildStore::guild_changed, this, &ClientPage::guild_changed);
 
-    // The first guild to appear is shown when nothing is.
     connect(&store_, &GuildStore::guild_added, this, [this](const QString& origin) {
         if (origin_.isEmpty()) {
             rail_->select(origin);
+        } else if (origin == origin_) {
+            rail_->show_selected(origin);
         }
     });
 
-    connect(&store_, &GuildStore::guild_removed, this, [this] {
+    connect(&store_, &GuildStore::guild_removed, this, [this](const QString& origin) {
+        for (int index = 0; index < tab_bar_->count(); ++index) {
+            if (ChannelTab* tab = tab_at(index); tab->origin() == origin) {
+                tab->show_channel({ }, { });
+            }
+        }
+
+        if (origin == origin_) {
+            follow_tab();
+        }
+
         if (origin_.isEmpty() && !store_.origins().isEmpty()) {
             rail_->select(store_.origins().front());
         }
+
+        emit tabs_changed();
+    });
+
+    // Signing out on purpose starts over with one empty tab.
+    connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
+        if (!requested) {
+            return;
+        }
+
+        QSignalBlocker blocker { tab_bar_ };
+
+        while (tab_bar_->count() > 1) {
+            QWidget* tab = tab_at(tab_bar_->count() - 1);
+            tab_bar_->removeTab(tab_bar_->count() - 1);
+            delete tab;
+        }
+
+        tab_bar_->setTabsClosable(false);
+        tab_stack_->setCurrentIndex(0);
+        current_tab()->show_channel({ }, { });
+        blocker.unblock();
+
+        follow_tab();
+        emit tabs_changed();
     });
 
     connect(channels_->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& current) {
@@ -591,59 +603,48 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
         }
     });
 
-    connect(notice_button_, &QPushButton::clicked, this, [this] {
-        if (origin_.isEmpty()) {
-            emit join_requested();
-        } else if (!open_failure_.isEmpty()) {
-            open_channel();
-            update_notice();
-        } else {
-            bridge_.refresh_guild(origin_);
-        }
-    });
-
-    connect(&bridge_, &Bridge::channel_messages_changed, this, &ClientPage::messages_changed);
-    connect(&bridge_, &Bridge::channel_messages_failed, this, &ClientPage::messages_failed);
-
-    // Lost events may include messages: load the channel again.
-    connect(&bridge_, &Bridge::events_dropped, this, [this] {
-        if (!open_channel_.isEmpty()) {
-            open_channel();
-        }
-    });
-
-    connect(&bridge_, &Bridge::message_action_failed, this, [this](quint64 request, const QString& message) {
-        if (deletes_.remove(request)) {
-            emit status_message(tr("Could not delete the message: %1").arg(message));
-        } else if (edits_.remove(request)) {
-            emit status_message(tr("Could not edit the message: %1").arg(message));
-        } else if (sends_.remove(request)) {
-            emit status_message(tr("Could not send the message: %1").arg(message));
-        }
-    });
-
-    connect(&bridge_, &Bridge::attachment_ready, this, [this](quint64 request, const QString& path) {
-        if (downloads_.remove(request)) {
-            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-        }
-    });
-
-    connect(&bridge_, &Bridge::attachment_failed, this, [this](quint64 request, const QString& message) {
-        if (auto name = downloads_.take(request); !name.isEmpty()) {
-            emit status_message(tr("Could not download %1: %2").arg(name, message));
-        }
-    });
-
-    connect(message_view_, &MessageView::older_requested, this, &ClientPage::request_older);
-    connect(message_view_, &MessageView::attachment_clicked, this, &ClientPage::open_attachment);
-    connect(message_view_, &QWidget::customContextMenuRequested, this, &ClientPage::show_message_menu);
-
     rail_->setContextMenuPolicy(Qt::CustomContextMenu);
     channels_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(rail_, &QWidget::customContextMenuRequested, this, &ClientPage::show_guild_menu);
     connect(channels_, &QWidget::customContextMenuRequested, this, &ClientPage::show_channel_menu);
 
-    show_guild({ });
+    add_tab({ }, { });
+    follow_tab();
+}
+
+ClientPage::~ClientPage()
+{
+    // Before the open channels and drafts they use.
+    while (tab_stack_->count() > 0) {
+        delete tab_stack_->widget(0);
+    }
+}
+
+bool ClientPage::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() != QEvent::MouseButtonRelease) {
+        return QWidget::eventFilter(watched, event);
+    }
+
+    auto* mouse = static_cast<QMouseEvent*>(event);
+    bool middle = mouse->button() == Qt::MiddleButton;
+    bool control = mouse->button() == Qt::LeftButton && (mouse->modifiers() & Qt::ControlModifier);
+
+    if (watched == tab_bar_ && middle) {
+        if (int index = tab_bar_->tabAt(mouse->position().toPoint()); index >= 0) {
+            close_tab(index);
+            return true;
+        }
+    }
+
+    if (watched == channels_->viewport() && (middle || control)) {
+        if (QModelIndex index = channels_->indexAt(mouse->position().toPoint()); index.isValid()) {
+            open_in_new_tab(origin_, index.data(CHANNEL_ID).toString());
+            return true;
+        }
+    }
+
+    return QWidget::eventFilter(watched, event);
 }
 
 void ClientPage::set_account(const AccountInfo& account)
@@ -651,9 +652,13 @@ void ClientPage::set_account(const AccountInfo& account)
     account_avatar_->set_avatar(account.avatar_file, account.name(), account.id);
     account_name_->setText(account.name());
     account_handle_->setText(QStringLiteral("@") + account.username);
-    message_view_->set_self_avatar(account.avatar_file);
 
     self_avatar_file_ = account.avatar_file;
+
+    for (int index = 0; index < tab_bar_->count(); ++index) {
+        tab_at(index)->set_self_avatar(self_avatar_file_);
+    }
+
     members_->viewport()->update();
 }
 
@@ -669,7 +674,6 @@ void ClientPage::set_member_list_shown(bool shown)
     QSignalBlocker blocker { members_button_ };
     members_button_->setChecked(shown);
 
-    // Collapsed by dragging, it comes back at its usual width.
     if (shown && content_splitter_->sizes().value(1) == 0) {
         int total = content_splitter_->width();
         content_splitter_->setSizes({ std::max(240, total - 200), 200 });
@@ -712,48 +716,235 @@ QListView* ClientPage::members() const noexcept
 
 MessageView* ClientPage::messages() const noexcept
 {
-    return message_view_;
+    return current_tab()->messages();
 }
 
 Composer* ClientPage::composer() const noexcept
 {
-    return composer_;
+    return current_tab()->composer();
+}
+
+AvatarStore* ClientPage::avatars() const noexcept
+{
+    return avatars_;
+}
+
+QTabBar* ClientPage::tabs() const noexcept
+{
+    return tab_bar_;
+}
+
+ChannelTab* ClientPage::current_tab() const
+{
+    return static_cast<ChannelTab*>(tab_stack_->currentWidget());
 }
 
 QString ClientPage::notice_text() const
 {
-    return message_stack_->currentWidget() == notice_page_ ? notice_->text() : QString { };
+    return current_tab()->notice_text();
 }
 
 QString ClientPage::message_status() const
 {
-    return message_status_->isHidden() ? QString { } : message_status_->text();
+    return current_tab()->message_status();
+}
+
+void ClientPage::set_notifications(NotificationCenter* notifications)
+{
+    notifications_ = notifications;
+}
+
+void ClientPage::show_channel(const QString& origin, const QString& channel_id)
+{
+    if (store_.find(origin) == nullptr) {
+        return;
+    }
+
+    current_tab()->show_channel(origin, channel_id);
+    follow_tab();
+    emit tabs_changed();
+}
+
+void ClientPage::new_tab()
+{
+    ChannelTab* tab = add_tab(origin_, { });
+    tab_bar_->setCurrentIndex(tab_stack_->indexOf(tab));
+    emit tabs_changed();
+}
+
+void ClientPage::open_in_new_tab(const QString& origin, const QString& channel_id)
+{
+    ChannelTab* tab = add_tab(origin, channel_id);
+    tab_bar_->setCurrentIndex(tab_bar_->count() - 1);
+    static_cast<void>(tab);
+    emit tabs_changed();
+}
+
+void ClientPage::close_current_tab()
+{
+    close_tab(tab_bar_->currentIndex());
+}
+
+QString ClientPage::saved_tabs() const
+{
+    QJsonArray tabs;
+
+    for (int index = 0; index < tab_bar_->count(); ++index) {
+        ChannelTab* tab = tab_at(index);
+        tabs.append(QJsonArray { tab->origin(), tab->channel_id() });
+    }
+
+    QJsonObject saved { { QStringLiteral("tabs"), tabs }, { QStringLiteral("current"), tab_bar_->currentIndex() } };
+    return QString::fromUtf8(QJsonDocument { saved }.toJson(QJsonDocument::Compact));
+}
+
+void ClientPage::restore_tabs(const QString& saved)
+{
+    QJsonObject object = QJsonDocument::fromJson(saved.toUtf8()).object();
+    QJsonArray tabs = object.value(QStringLiteral("tabs")).toArray();
+
+    if (tabs.isEmpty()) {
+        return;
+    }
+
+    QSignalBlocker blocker { tab_bar_ };
+
+    while (tab_bar_->count() > 0) {
+        QWidget* tab = tab_stack_->widget(0);
+        tab_bar_->removeTab(0);
+        delete tab;
+    }
+
+    for (const QJsonValue& value : tabs) {
+        QJsonArray pair = value.toArray();
+        add_tab(pair.at(0).toString(), pair.at(1).toString());
+    }
+
+    int current = std::clamp(object.value(QStringLiteral("current")).toInt(), 0, tab_bar_->count() - 1);
+    tab_bar_->setCurrentIndex(current);
+    tab_stack_->setCurrentIndex(current);
+    blocker.unblock();
+
+    tab_bar_->setTabsClosable(tab_bar_->count() > 1);
+    follow_tab();
+}
+
+ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id)
+{
+    auto* tab = new ChannelTab { bridge_, store_, open_channels_, *drafts_, *avatars_, tab_stack_ };
+    tab->set_self_avatar(self_avatar_file_);
+    tab->show_channel(origin, channel_id);
+
+    connect(tab, &ChannelTab::title_changed, this, [this, tab] { update_tab(tab); });
+    connect(tab, &ChannelTab::join_requested, this, &ClientPage::join_requested);
+    connect(tab, &ChannelTab::status_message, this, &ClientPage::status_message);
+
+    tab_stack_->addWidget(tab);
+
+    QSignalBlocker blocker { tab_bar_ };
+    int index = tab_bar_->addTab(tab->title());
+    tab_bar_->setTabData(index, QVariant::fromValue(static_cast<QObject*>(tab)));
+    tab_bar_->setTabsClosable(tab_bar_->count() > 1);
+    update_tab(tab);
+
+    return tab;
+}
+
+ChannelTab* ClientPage::tab_at(int index) const
+{
+    return qobject_cast<ChannelTab*>(tab_bar_->tabData(index).value<QObject*>());
+}
+
+void ClientPage::close_tab(int index)
+{
+    if (tab_bar_->count() <= 1 || index < 0 || index >= tab_bar_->count()) {
+        return;
+    }
+
+    ChannelTab* tab = tab_at(index);
+    tab_bar_->removeTab(index);
+    delete tab;
+
+    tab_bar_->setTabsClosable(tab_bar_->count() > 1);
+    tab_selected(tab_bar_->currentIndex());
+    emit tabs_changed();
+}
+
+void ClientPage::tab_selected(int index)
+{
+    ChannelTab* tab = tab_at(index);
+
+    if (tab == nullptr) {
+        return;
+    }
+
+    tab_stack_->setCurrentWidget(tab);
+    follow_tab();
+    emit tabs_changed();
+}
+
+void ClientPage::update_tab(ChannelTab* tab)
+{
+    for (int index = 0; index < tab_bar_->count(); ++index) {
+        if (tab_at(index) == tab) {
+            tab_bar_->setTabText(index, tab->title());
+            tab_bar_->setTabToolTip(index, tab->full_title());
+        }
+    }
+
+    if (tab == current_tab()) {
+        emit title_changed(tab->full_title());
+    }
+}
+
+void ClientPage::follow_tab()
+{
+    ChannelTab* tab = current_tab();
+
+    if (tab == nullptr) {
+        return;
+    }
+
+    QString origin = tab->origin();
+    channel_id_ = tab->channel_id();
+    pick_first_channel_ = false;
+
+    if (origin != origin_) {
+        origin_ = origin;
+        rail_->show_selected(origin_);
+
+        if (origin_.isEmpty()) {
+            view_timer_->stop();
+        } else {
+            bridge_.view_guild(origin_);
+            view_timer_->start();
+        }
+    }
+
+    store_.set_current(origin_, channel_id_);
+    guild_changed(origin_);
+    emit title_changed(tab->full_title());
+
+    if (!channel_id_.isEmpty()) {
+        emit channel_shown(origin_, channel_id_);
+    }
 }
 
 void ClientPage::show_guild(const QString& origin)
 {
-    close_channel();
-    origin_ = origin;
-    channel_id_.clear();
-    switch_draft();
-    channel_model_->clear();
-    member_model_->clear();
-
-    if (origin.isEmpty()) {
-        view_timer_->stop();
-        store_.set_current({ }, { });
-    } else {
-        // Viewing makes the guild active: a live socket, and polling ranks it higher.
-        bridge_.view_guild(origin);
-        view_timer_->start();
-        store_.set_current(origin, { });
-    }
-
-    guild_changed(origin);
+    current_tab()->show_channel(origin, { });
+    follow_tab();
+    pick_first_channel_ = true;
+    fill_channels();
+    emit tabs_changed();
 }
 
 void ClientPage::guild_changed(const QString& origin)
 {
+    for (int index = 0; index < tab_bar_->count(); ++index) {
+        tab_at(index)->guild_changed(origin);
+    }
+
     if (origin != origin_) {
         return;
     }
@@ -766,22 +957,14 @@ void ClientPage::guild_changed(const QString& origin)
                                                                                   : QString { });
     guild_status_->setVisible(!guild_status_->text().isEmpty());
 
-    // Names and colors in messages follow the guild's members.
-    if (guild != nullptr && guild->state && !open_channel_.isEmpty()) {
-        message_view_->set_guild(guild->state);
-    }
-
     fill_channels();
     fill_members();
-    update_notice();
 }
 
 void ClientPage::fill_channels()
 {
     const GuildEntry* guild = store_.find(origin_);
-    QString keep = channel_id_;
 
-    // Rebuilding resets the selection; remember it and put it back without counting as a change.
     QSignalBlocker blocker { channels_->selectionModel() };
     channel_model_->clear();
 
@@ -813,7 +996,7 @@ void ClientPage::fill_channels()
 
         channel_model_->appendRow(row);
 
-        if (id == keep) {
+        if (id == channel_id_) {
             selected = row->index();
         }
     }
@@ -823,11 +1006,11 @@ void ClientPage::fill_channels()
         return;
     }
 
-    // Nothing was selected (or it is gone): the first channel.
-    blocker.unblock();
-    channel_id_.clear();
+    channels_->setCurrentIndex({ });
 
-    if (channel_model_->rowCount() > 0) {
+    if (pick_first_channel_ && channel_model_->rowCount() > 0) {
+        pick_first_channel_ = false;
+        blocker.unblock();
         channels_->setCurrentIndex(channel_model_->index(0, 0));
     }
 }
@@ -911,39 +1094,16 @@ void ClientPage::fill_members()
 
 void ClientPage::select_channel(const QString& channel_id)
 {
-    channel_id_ = channel_id;
-    store_.set_current(origin_, channel_id);
-    open_channel();
-    update_notice();
-    switch_draft();
-    emit channel_shown(origin_, channel_id_);
-}
-
-AvatarStore* ClientPage::avatars() const noexcept
-{
-    return avatars_;
-}
-
-void ClientPage::show_channel(const QString& origin, const QString& channel_id)
-{
-    if (store_.find(origin) == nullptr) {
+    if (channel_id == channel_id_) {
         return;
     }
 
-    if (origin != origin_) {
-        rail_->select(origin);
-    }
-
-    for (int row = 0; row < channel_model_->rowCount(); ++row) {
-        if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
-            channels_->setCurrentIndex(channel_model_->index(row, 0));
-        }
-    }
-}
-
-void ClientPage::set_notifications(NotificationCenter* notifications)
-{
-    notifications_ = notifications;
+    current_tab()->show_channel(origin_, channel_id);
+    channel_id_ = channel_id;
+    store_.set_current(origin_, channel_id);
+    emit title_changed(current_tab()->full_title());
+    emit channel_shown(origin_, channel_id_);
+    emit tabs_changed();
 }
 
 namespace {
@@ -1012,7 +1172,15 @@ void ClientPage::show_channel_menu(QPoint position)
     QModelIndex index = channels_->indexAt(position);
     QString channel_id = index.data(CHANNEL_ID).toString();
 
-    if (channel_id.isEmpty() || notifications_ == nullptr) {
+    if (channel_id.isEmpty()) {
+        return;
+    }
+
+    QMenu menu { this };
+    menu.addAction(tr("Open in New &Tab"), this, [this, origin = origin_, channel_id] { open_in_new_tab(origin, channel_id); });
+
+    if (notifications_ == nullptr) {
+        menu.exec(channels_->viewport()->mapToGlobal(position));
         return;
     }
 
@@ -1020,407 +1188,10 @@ void ClientPage::show_channel_menu(QPoint position)
     NotifyLevel guild = notifications_->guild_level(origin_);
     NotifyLevel inherited = guild == NotifyLevel::DEFAULT ? notifications_->default_level() : guild;
 
-    QMenu menu { this };
+    menu.addSeparator();
     add_level_menu(menu, notifications_->channel_level(origin_, channel_id), inherited, tr("Like the &Guild (%1)"),
         [this, origin = origin_, channel_id](NotifyLevel level) { notifications_->set_channel_level(origin, channel_id, level); });
     menu.exec(channels_->viewport()->mapToGlobal(position));
-}
-
-void ClientPage::update_notice()
-{
-    const GuildEntry* guild = store_.find(origin_);
-    const core::Channel* channel = nullptr;
-
-    if (guild != nullptr && guild->state) {
-        for (const auto& candidate : guild->state->channels) {
-            if (QString::fromStdString(candidate.id) == channel_id_) {
-                channel = &candidate;
-            }
-        }
-    }
-
-    channel_title_->setText(channel ? QStringLiteral("# ") + QString::fromStdString(channel->name) : QString { });
-    channel_topic_->setText(channel && channel->topic ? QString::fromStdString(*channel->topic) : QString { });
-
-    notice_button_->hide();
-
-    // The composer is there as soon as a channel is, so the user can write while it loads.
-    composer_->set_channel(guild != nullptr ? guild->state : GuildStatePtr { }, channel_id_);
-    composer_->setVisible(channel != nullptr);
-
-    if (origin_.isEmpty()) {
-        notice_->setText(store_.origins().isEmpty() ? tr("You have not joined any guild yet.") : QString { });
-        notice_button_->setText(tr("Join a Guild…"));
-        notice_button_->setVisible(store_.origins().isEmpty());
-    } else if (guild != nullptr && !guild->state && guild->status == GuildEntry::Status::FAILED) {
-        notice_->setText(tr("Could not load %1.\n%2").arg(guild->name(), guild->failure));
-        notice_button_->setText(tr("Try Again"));
-        notice_button_->show();
-    } else if (guild != nullptr && !guild->state) {
-        notice_->setText(tr("Loading %1…").arg(guild->name()));
-    } else if (guild != nullptr && guild->state->channels.empty()) {
-        notice_->setText(tr("There are no channels you can see in this guild."));
-    } else if (channel != nullptr && !open_failure_.isEmpty()) {
-        notice_->setText(tr("Could not load messages.\n%1").arg(open_failure_));
-        notice_button_->setText(tr("Try Again"));
-        notice_button_->show();
-    } else if (channel != nullptr) {
-        notice_->setText(tr("Loading messages…"));
-    } else {
-        notice_->clear();
-    }
-
-    // Messages replace the notice once the channel's first snapshot is in.
-    bool loaded = channel != nullptr && message_view_->messages()->messages() != nullptr;
-    message_stack_->setCurrentWidget(loaded ? static_cast<QWidget*>(message_view_) : notice_page_);
-
-    if (!loaded) {
-        set_message_status({ });
-    }
-
-    QString title;
-
-    if (guild != nullptr) {
-        title = channel ? QStringLiteral("#%1 — %2").arg(QString::fromStdString(channel->name), guild->name()) : guild->name();
-    }
-
-    emit title_changed(title);
-}
-
-void ClientPage::open_channel()
-{
-    close_channel();
-
-    if (origin_.isEmpty() || channel_id_.isEmpty()) {
-        return;
-    }
-
-    open_origin_ = origin_;
-    open_channel_ = channel_id_;
-
-    if (const GuildEntry* guild = store_.find(origin_); guild != nullptr && guild->state) {
-        message_view_->set_guild(guild->state);
-    }
-
-    // Opening again (after a failure, or lost events) reloads it.
-    if (bridge_.open_channel(origin_, channel_id_) == 0) {
-        open_failure_ = tr("Binguschat is busy. Try again.");
-    }
-}
-
-void ClientPage::close_channel()
-{
-    if (!open_channel_.isEmpty()) {
-        bridge_.close_channel(open_origin_, open_channel_);
-    }
-
-    open_origin_.clear();
-    open_channel_.clear();
-    older_request_ = 0;
-    older_first_.clear();
-    open_failure_.clear();
-    message_view_->clear_messages();
-    set_message_status({ });
-}
-
-void ClientPage::request_older()
-{
-    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
-
-    if (older_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_older) {
-        return;
-    }
-
-    older_first_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.front().id);
-    older_request_ = bridge_.load_older_messages(open_origin_, open_channel_);
-}
-
-void ClientPage::messages_changed(const ChannelMessagesPtr& messages)
-{
-    if (!messages || QString::fromStdString(messages->origin) != open_origin_ || QString::fromStdString(messages->channel_id) != open_channel_) {
-        return;
-    }
-
-    // The page of history is in once the first message changed (live events can come first).
-    QString first = messages->messages.empty() ? QString { } : QString::fromStdString(messages->messages.front().id);
-
-    if (older_request_ != 0 && (first != older_first_ || !messages->has_older)) {
-        older_request_ = 0;
-    }
-
-    open_failure_.clear();
-
-    // Shown before the rows go in, so they are laid out at the view's real size.
-    message_stack_->setCurrentWidget(message_view_);
-    message_view_->set_messages(messages);
-    update_notice();
-
-    // The guild's own messages clear earlier notes about saved ones or failures.
-    set_message_status(messages->cached ? tr("Showing saved messages while the guild answers…") : QString { });
-}
-
-void ClientPage::messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message)
-{
-    if (origin != open_origin_ || channel_id != open_channel_) {
-        return;
-    }
-
-    if (request != 0 && request == older_request_) {
-        older_request_ = 0;
-        set_message_status(tr("Could not load older messages: %1").arg(message));
-        return;
-    }
-
-    // With messages on screen (saved ones), they stay; otherwise the failure replaces them.
-    if (message_view_->messages()->messages()) {
-        set_message_status(tr("Could not load new messages: %1").arg(message));
-    } else {
-        open_failure_ = message;
-        update_notice();
-    }
-}
-
-void ClientPage::set_message_status(const QString& text)
-{
-    message_status_->setText(text);
-    message_status_->setVisible(!text.isEmpty());
-}
-
-void ClientPage::show_message_menu(QPoint position)
-{
-    QModelIndex index = message_view_->indexAt(position);
-    MessageModel* model = message_view_->messages();
-
-    if (!index.isValid()) {
-        return;
-    }
-
-    const MessageRow row = model->row(index.row());
-
-    if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING) {
-        return;
-    }
-
-    // Like a file manager: right-clicking outside the selection selects the clicked row.
-    if (!message_view_->selectionModel()->isSelected(index)) {
-        message_view_->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect);
-        message_view_->setCurrentIndex(index);
-    }
-
-    QMenu menu { this };
-
-    if (!row.deleted) {
-        menu.addAction(tr("&Copy Text"), QKeySequence::Copy, this, [this] {
-            QGuiApplication::clipboard()->setText(message_view_->selected_text());
-        });
-
-        for (const AttachmentRow& attachment : row.attachments) {
-            if (!attachment.id.isEmpty()) {
-                menu.addAction(tr("&Open “%1”").arg(attachment.filename), this, [this, attachment] {
-                    open_attachment(attachment.id, attachment.filename);
-                });
-            }
-        }
-    }
-
-    if (row.kind == MessageRow::Kind::PENDING) {
-        menu.addSeparator();
-
-        if (row.failed) {
-            menu.addAction(tr("&Retry Sending"), this, [this, id = row.id] { bridge_.retry_message(id); });
-            menu.addAction(tr("&Discard"), this, [this, id = row.id] { bridge_.discard_message(id); });
-        } else {
-            menu.addAction(tr("&Cancel Sending"), this, [this, id = row.id] { bridge_.discard_message(id); });
-        }
-    }
-
-    // Deleting: the user's own messages, or anyone's with manage_messages in this channel.
-    bool can_manage = false;
-
-    if (const GuildEntry* guild = store_.find(open_origin_); guild != nullptr && guild->state) {
-        for (const auto& channel : guild->state->channels) {
-            if (QString::fromStdString(channel.id) == open_channel_) {
-                can_manage = channel.permissions.manage_messages;
-            }
-        }
-    }
-
-    if (row.kind == MessageRow::Kind::MESSAGE) {
-        menu.addSeparator();
-        menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
-
-        if (row.own && !row.deleted && composer_->isVisible()) {
-            menu.addAction(tr("&Edit Message"), this, [this, id = row.id] { start_edit(id); });
-        }
-
-        if (!row.deleted && (row.own || can_manage)) {
-            menu.addAction(tr("&Delete Message…"), this, [this, id = row.id, own = row.own] {
-                QString question = own ? tr("Delete this message? Everyone will see that it was deleted.")
-                                       : tr("Delete this message for everyone? Everyone will see that it was deleted.");
-
-                if (QMessageBox::question(this, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
-                    != QMessageBox::Yes) {
-                    return;
-                }
-
-                if (quint64 request = bridge_.delete_message(open_origin_, open_channel_, id); request != 0) {
-                    deletes_.insert(request);
-                }
-            });
-        }
-    }
-
-    menu.exec(message_view_->viewport()->mapToGlobal(position));
-}
-
-void ClientPage::open_attachment(const QString& attachment_id, const QString& filename)
-{
-    // Attachments need the guild session, so the core downloads them; the file opens once it is in.
-    if (quint64 request = bridge_.fetch_attachment(open_origin_, attachment_id); request != 0) {
-        downloads_.insert(request, filename);
-        emit status_message(tr("Downloading %1…").arg(filename));
-    }
-}
-
-void ClientPage::save_draft()
-{
-    draft_timer_->stop();
-
-    if (draft_channel_.isEmpty()) {
-        return;
-    }
-
-    QString key = draft_key(draft_origin_, draft_channel_);
-    QStringList files = composer_->files();
-
-    if (files.isEmpty()) {
-        draft_files_.remove(key);
-    } else {
-        draft_files_.insert(key, files);
-    }
-
-    QString content = composer_->draft();
-
-    if (content == drafts_.value(key)) {
-        return;
-    }
-
-    if (content.isEmpty()) {
-        drafts_.remove(key);
-    } else {
-        drafts_.insert(key, content);
-    }
-
-    bridge_.save_draft(draft_origin_, draft_channel_, content);
-}
-
-void ClientPage::switch_draft()
-{
-    if (draft_origin_ == origin_ && draft_channel_ == channel_id_) {
-        return;
-    }
-
-    // An edit belongs to the channel it started in.
-    composer_->cancel_edit();
-    save_draft();
-
-    draft_origin_ = origin_;
-    draft_channel_ = channel_id_;
-
-    QString key = draft_key(origin_, channel_id_);
-    composer_->set_draft(channel_id_.isEmpty() ? QString { } : drafts_.value(key));
-    composer_->clear_files();
-    composer_->add_files(draft_files_.value(key));
-}
-
-void ClientPage::draft_restored(const QString& origin, const QString& channel_id, const QString& content)
-{
-    if (content.isEmpty()) {
-        return;
-    }
-
-    drafts_.insert(draft_key(origin, channel_id), content);
-
-    // Restored after the channel was selected: show it unless the user started typing.
-    if (origin == draft_origin_ && channel_id == draft_channel_ && composer_->draft().isEmpty() && !composer_->editing()) {
-        composer_->set_draft(content);
-    }
-}
-
-void ClientPage::send(const QString& content, const QStringList& files)
-{
-    if (origin_.isEmpty() || channel_id_.isEmpty()) {
-        return;
-    }
-
-    quint64 request = bridge_.send_message(origin_, channel_id_, content, files);
-
-    if (request == 0) {
-        emit status_message(tr("Binguschat is busy. Try again."));
-        return;
-    }
-
-    sends_.insert(request);
-
-    // The composer empties next, which saves the empty draft after a pause; the user sees their
-    // message arrive at the bottom.
-    message_view_->scroll_to_bottom();
-}
-
-void ClientPage::edit(const QString& message_id, const QString& content, int revision)
-{
-    if (open_channel_.isEmpty()) {
-        return;
-    }
-
-    if (quint64 request = bridge_.edit_message(open_origin_, open_channel_, message_id, content, revision); request != 0) {
-        edits_.insert(request);
-    } else {
-        emit status_message(tr("Binguschat is busy. Try again."));
-    }
-}
-
-void ClientPage::start_edit(const QString& message_id)
-{
-    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
-
-    if (!shown) {
-        return;
-    }
-
-    auto found = std::ranges::find(shown->messages, message_id.toStdString(), &core::Message::id);
-
-    if (found == shown->messages.end() || found->deleted) {
-        return;
-    }
-
-    composer_->start_edit(message_id, QString::fromStdString(found->content.value_or("")), found->revision);
-
-    // The message being edited stays marked while the composer has it.
-    if (int row = message_view_->messages()->find(QStringLiteral("m:") + message_id); row >= 0) {
-        QModelIndex index = message_view_->model()->index(row, 0);
-        message_view_->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect);
-        message_view_->scrollTo(index);
-    }
-}
-
-void ClientPage::edit_last()
-{
-    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
-    const GuildEntry* guild = store_.find(open_origin_);
-
-    if (!shown || guild == nullptr || !guild->state) {
-        return;
-    }
-
-    const std::string& self = guild->state->self.id;
-
-    for (const auto& message : std::views::reverse(shown->messages)) {
-        if (message.author_member_id == self && !message.deleted) {
-            start_edit(QString::fromStdString(message.id));
-            return;
-        }
-    }
 }
 
 } // namespace binguschat::ui

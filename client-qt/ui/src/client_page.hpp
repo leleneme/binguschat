@@ -8,28 +8,28 @@
 
 #include "bridge.hpp"
 
-#include <QHash>
-#include <QSet>
+#include "channel_tab.hpp"
+
 #include <QWidget>
 
 class QLabel;
 class QListView;
-class QPushButton;
 class QSplitter;
 class QStackedWidget;
 class QStandardItemModel;
+class QTabBar;
 class QTimer;
 class QToolButton;
 
 namespace binguschat::ui {
 
 class AvatarStore;
-class NotificationCenter;
 class AvatarWidget;
 class Composer;
 class GuildRail;
 class GuildStore;
 class MessageView;
+class NotificationCenter;
 
 // The signed-in client: the guild rail, the selected guild's channels with the account at the
 // bottom, the message area, and the member list.
@@ -38,6 +38,12 @@ class ClientPage : public QWidget {
 
 public:
     ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent = nullptr);
+    ~ClientPage() override;
+
+    ClientPage(const ClientPage&) = delete;
+    ClientPage& operator=(const ClientPage&) = delete;
+    ClientPage(ClientPage&&) = delete;
+    ClientPage& operator=(ClientPage&&) = delete;
 
     void set_account(const AccountInfo& account);
 
@@ -56,8 +62,18 @@ public:
     [[nodiscard]] MessageView* messages() const noexcept;
     [[nodiscard]] AvatarStore* avatars() const noexcept;
 
-    // Selects a guild and one of its channels (from a notification).
+    // In the current tab.
     void show_channel(const QString& origin, const QString& channel_id);
+
+    [[nodiscard]] QTabBar* tabs() const noexcept;
+    [[nodiscard]] ChannelTab* current_tab() const;
+    void new_tab();
+    void open_in_new_tab(const QString& origin, const QString& channel_id);
+    void close_current_tab();
+
+    // The open tabs as a setting, and back.
+    [[nodiscard]] QString saved_tabs() const;
+    void restore_tabs(const QString& saved);
 
     // For the Notifications entries of the guild and channel menus.
     void set_notifications(NotificationCenter* notifications);
@@ -84,8 +100,14 @@ signals:
     // The user is now looking at this channel.
     void channel_shown(const QString& origin, const QString& channel_id);
 
+    // Opened, closed, moved, switched, or shows another channel.
+    void tabs_changed();
+
     // A short notice for the status bar.
     void status_message(const QString& message);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void show_guild(const QString& origin);
@@ -93,39 +115,35 @@ private:
     void fill_channels();
     void fill_members();
     void select_channel(const QString& channel_id);
-    void update_notice();
-
-    void open_channel();
-    void close_channel();
-    void request_older();
-    void messages_changed(const ChannelMessagesPtr& messages);
-    void messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
-    void show_message_menu(QPoint position);
     void show_guild_menu(QPoint position);
     void show_channel_menu(QPoint position);
-    void open_attachment(const QString& attachment_id, const QString& filename);
-    void set_message_status(const QString& text);
 
-    // The composer's text is the draft of one channel: saved after a pause, and swapped with the
-    // channel's own when the selection changes.
-    void save_draft();
-    void switch_draft();
-    void draft_restored(const QString& origin, const QString& channel_id, const QString& content);
+    ChannelTab* add_tab(const QString& origin, const QString& channel_id);
+    [[nodiscard]] ChannelTab* tab_at(int index) const;
+    void close_tab(int index);
+    void tab_selected(int index);
+    void update_tab(ChannelTab* tab);
 
-    void send(const QString& content, const QStringList& files);
-    void edit(const QString& message_id, const QString& content, int revision);
-    void start_edit(const QString& message_id);
-    void edit_last();
+    // The rail and the lists follow the current tab.
+    void follow_tab();
 
     Bridge& bridge_;
     GuildStore& store_;
+    OpenChannels open_channels_;
+    DraftStore* drafts_ = nullptr;
 
+    // The current tab's guild and channel.
     QString origin_;
     QString channel_id_;
+
+    // A guild picked from the rail opens its first channel once the channels are known.
+    bool pick_first_channel_ = false;
 
     GuildRail* rail_ = nullptr;
     QSplitter* splitter_ = nullptr;
     QSplitter* content_splitter_ = nullptr;
+    QTabBar* tab_bar_ = nullptr;
+    QStackedWidget* tab_stack_ = nullptr;
     QToolButton* members_button_ = nullptr;
 
     QLabel* guild_name_ = nullptr;
@@ -136,48 +154,15 @@ private:
     QLabel* account_name_ = nullptr;
     QLabel* account_handle_ = nullptr;
 
-    QLabel* channel_title_ = nullptr;
-    QLabel* channel_topic_ = nullptr;
-    QLabel* message_status_ = nullptr;
-    QStackedWidget* message_stack_ = nullptr;
-    QWidget* notice_page_ = nullptr;
-    QLabel* notice_ = nullptr;
-    QPushButton* notice_button_ = nullptr;
-    MessageView* message_view_ = nullptr;
-    Composer* composer_ = nullptr;
-
-    // Drafts by origin and channel, as saved; files attached but not sent, in memory only.
-    QHash<QString, QString> drafts_;
-    QHash<QString, QStringList> draft_files_;
-    QString draft_origin_;
-    QString draft_channel_;
-    QTimer* draft_timer_ = nullptr;
-
-    // The channel open in the core, which may lag the selection by a moment.
-    QString open_origin_;
-    QString open_channel_;
-    quint64 older_request_ = 0;
-    QString older_first_;
-
-    // Opening failed before any message was shown.
-    QString open_failure_;
-
-    // Downloads to open once ready, by request; sends, edits and deletes, to report failures.
-    QHash<quint64, QString> downloads_;
-    QSet<quint64> sends_;
-    QSet<quint64> edits_;
-    QSet<quint64> deletes_;
-
     QWidget* member_column_ = nullptr;
     QListView* members_ = nullptr;
     QStandardItemModel* member_model_ = nullptr;
+    QLabel* members_partial_ = nullptr;
 
-    // Everyone's avatars; the user's own member in this guild, whose row shows the account's picture.
     AvatarStore* avatars_ = nullptr;
     NotificationCenter* notifications_ = nullptr;
     QString self_member_id_;
     QString self_avatar_file_;
-    QLabel* members_partial_ = nullptr;
 
     // Repeats ViewGuild while a guild stays selected, so its live socket stays open.
     QTimer* view_timer_ = nullptr;

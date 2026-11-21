@@ -33,7 +33,7 @@ namespace {
     // Settings the window keeps through the core's settings store.
     const QString THEME_SETTING = QStringLiteral("ui.theme");
     const QString MEMBER_LIST_SETTING = QStringLiteral("ui.member_list");
-    const QString GUILD_SETTING = QStringLiteral("ui.guild");
+    const QString TABS_SETTING = QStringLiteral("ui.tabs");
 
     // How long notices stay in the status bar.
     constexpr int NOTICE_MS = 10'000;
@@ -119,19 +119,12 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
         }
     });
 
-    // The saved guild is selected as soon as it is known.
-    connect(guilds_, &GuildStore::guild_added, this, [this](const QString& origin) {
-        if (origin == saved_guild_) {
-            client_->select_guild(origin);
-        }
-    });
+    connect(client_, &ClientPage::tabs_changed, this, [this] {
+        refresh_action_->setEnabled(!client_->current_origin().isEmpty());
 
-    connect(client_->rail(), &GuildRail::guild_selected, this, [this](const QString& origin) {
-        refresh_action_->setEnabled(!origin.isEmpty());
-
-        if (!origin.isEmpty() && origin != saved_guild_) {
-            saved_guild_ = origin;
-            bridge_.save_setting(GUILD_SETTING, origin);
+        if (QString tabs = client_->saved_tabs(); tabs != saved_tabs_) {
+            saved_tabs_ = tabs;
+            bridge_.save_setting(TABS_SETTING, tabs);
         }
     });
 
@@ -196,6 +189,14 @@ void MainWindow::build_menus()
     join_action_ = file->addAction(tr("&Join Guild…"), this, &MainWindow::join_guild);
     join_action_->setShortcut(QKeySequence { Qt::CTRL | Qt::Key_J });
     join_action_->setEnabled(false);
+
+    file->addSeparator();
+
+    QAction* new_tab = file->addAction(tr("New &Tab"), client_, &ClientPage::new_tab);
+    new_tab->setShortcut(QKeySequence { Qt::CTRL | Qt::Key_T });
+
+    QAction* close_tab = file->addAction(tr("&Close Tab"), client_, &ClientPage::close_current_tab);
+    close_tab->setShortcut(QKeySequence { Qt::CTRL | Qt::Key_W });
 
     file->addSeparator();
 
@@ -381,7 +382,8 @@ void MainWindow::apply_settings(const QHash<QString, QString>& settings)
     member_list_action_->setChecked(members);
     client_->set_member_list_shown(members);
 
-    saved_guild_ = settings.value(GUILD_SETTING);
+    saved_tabs_ = settings.value(TABS_SETTING);
+    client_->restore_tabs(saved_tabs_);
     notifications_->apply_settings(settings);
 }
 

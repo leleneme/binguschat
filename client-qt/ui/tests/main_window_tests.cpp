@@ -43,6 +43,7 @@
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QSlider>
+#include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
@@ -1155,6 +1156,102 @@ private slots:
         editor->setPlainText(QStringLiteral("one\ntwo\nthree"));
         QTRY_VERIFY(editor->height() > attach->height());
         QCOMPARE(attach->y(), editor->y());
+    }
+
+    void tabs_each_show_their_own_channel_like_a_browser()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto* client = window.client();
+        auto* tabs = client->tabs();
+        auto* channels = client->channels();
+
+        // Shortcuts reach only the active window.
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        // One tab, as before tabs: the first channel, and nothing to close.
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("#general"));
+        QVERIFY(!tabs->tabsClosable());
+        QCOMPARE(client->current_channel(), QStringLiteral("c1"));
+
+        emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min) }, false));
+        binguschat::ui::MessageView* general = client->messages();
+        QCOMPARE(general->model()->rowCount(), 2);
+
+        // A new tab starts empty, in the same guild, until a channel is picked.
+        QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(tabs->tabText(1), QStringLiteral("New Tab"));
+        QVERIFY(tabs->tabsClosable());
+        QVERIFY(client->current_channel().isEmpty());
+        QCOMPARE(client->notice_text(), QStringLiteral("Choose a channel."));
+        QVERIFY(!channels->currentIndex().isValid());
+
+        // Picking a channel changes this tab only.
+        channels->setCurrentIndex(channels->model()->index(1, 0));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("#random"));
+        QCOMPARE(tabs->tabText(0), QStringLiteral("#general"));
+        QVERIFY(client->messages() != general);
+
+        // Each tab keeps its own text; switching back shows its channel, selected in the list.
+        client->composer()->editor()->setPlainText(QStringLiteral("for random"));
+        tabs->setCurrentIndex(0);
+        QCOMPARE(client->current_channel(), QStringLiteral("c1"));
+        QCOMPARE(channels->currentIndex().row(), 0);
+        QCOMPARE(client->messages(), general);
+        QVERIFY(client->composer()->editor()->toPlainText().isEmpty());
+
+        // The same channel in another tab, by Ctrl+click: its own view, sharing what the core has.
+        QRect row = channels->visualRect(channels->model()->index(0, 0));
+        QTest::mouseClick(channels->viewport(), Qt::LeftButton, Qt::ControlModifier, row.center());
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(tabs->currentIndex(), 2);
+        QCOMPARE(client->current_channel(), QStringLiteral("c1"));
+        QVERIFY(client->messages() != general);
+
+        emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min), message("b", "m3", "hi", 1min) }, false));
+        QCOMPARE(client->messages()->model()->rowCount(), 3);
+        QCOMPARE(general->model()->rowCount(), 3);
+
+        // Closing by the tab's own button, or Ctrl+W; the last tab stays.
+        emit tabs->tabCloseRequested(2);
+        QCOMPARE(tabs->count(), 2);
+        QTest::keyClick(&window, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(!tabs->tabsClosable());
+        QTest::keyClick(&window, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(tabs->count(), 1);
+
+        // The tabs are a setting, and come back.
+        QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
+        channels->setCurrentIndex(channels->model()->index(1, 0));
+        QString saved = client->saved_tabs();
+
+        Bridge other;
+        MainWindow restored { other };
+        restored.show();
+        emit other.account_changed(account("lena", "Lena"));
+        emit other.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        restored.client()->restore_tabs(saved);
+        emit other.guild_added(origin);
+        emit other.guild_state_changed(origin, fake_state(origin));
+
+        QCOMPARE(restored.client()->tabs()->count(), tabs->count());
+        QCOMPARE(restored.client()->tabs()->currentIndex(), tabs->currentIndex());
+        QCOMPARE(restored.client()->current_channel(), QStringLiteral("c2"));
+        QCOMPARE(restored.client()->tabs()->tabText(restored.client()->tabs()->currentIndex()), QStringLiteral("#random"));
     }
 
     void a_channel_that_cannot_load_says_why_and_offers_to_try_again()

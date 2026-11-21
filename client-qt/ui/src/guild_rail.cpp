@@ -121,6 +121,19 @@ void GuildRail::select(const QString& origin)
     }
 }
 
+void GuildRail::show_selected(const QString& origin)
+{
+    QStandardItem* found = item(origin);
+    current_ = found != nullptr ? origin : QString { };
+
+    if (found == nullptr) {
+        clearSelection();
+        return;
+    }
+
+    setCurrentIndex(found->index());
+}
+
 QString GuildRail::initials(const QString& name)
 {
     QStringList words = name.split(QRegularExpression { QStringLiteral("[\\s._-]+") }, Qt::SkipEmptyParts);

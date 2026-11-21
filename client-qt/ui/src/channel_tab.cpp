@@ -1,0 +1,691 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "channel_tab.hpp"
+
+#include "avatar.hpp"
+#include "composer.hpp"
+#include "guild_store.hpp"
+#include "message_model.hpp"
+#include "message_view.hpp"
+
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QGuiApplication>
+#include <QLabel>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include <chrono>
+#include <ranges>
+
+namespace binguschat::ui {
+
+namespace {
+
+    using namespace std::chrono_literals;
+
+    constexpr auto DRAFT_DELAY = 1s;
+
+    QString channel_key(const QString& origin, const QString& channel_id)
+    {
+        return origin + u'\n' + channel_id;
+    }
+
+    QLabel* muted_label(QWidget* parent)
+    {
+        auto* label = new QLabel { parent };
+        label->setTextFormat(Qt::PlainText);
+        label->setForegroundRole(QPalette::PlaceholderText);
+        return label;
+    }
+
+    const core::Channel* find_channel(const GuildEntry* guild, const QString& channel_id)
+    {
+        if (guild == nullptr || !guild->state || channel_id.isEmpty()) {
+            return nullptr;
+        }
+
+        auto found = std::ranges::find(guild->state->channels, channel_id.toStdString(), &core::Channel::id);
+        return found == guild->state->channels.end() ? nullptr : &*found;
+    }
+
+} // namespace
+
+OpenChannels::OpenChannels(Bridge& bridge)
+    : bridge_ { bridge }
+{
+}
+
+quint64 OpenChannels::acquire(const QString& origin, const QString& channel_id)
+{
+    ++counts_[channel_key(origin, channel_id)];
+    return bridge_.open_channel(origin, channel_id);
+}
+
+void OpenChannels::release(const QString& origin, const QString& channel_id)
+{
+    QString key = channel_key(origin, channel_id);
+    auto found = counts_.find(key);
+
+    if (found == counts_.end()) {
+        return;
+    }
+
+    if (--*found == 0) {
+        counts_.erase(found);
+        bridge_.close_channel(origin, channel_id);
+    }
+}
+
+quint64 OpenChannels::reload(const QString& origin, const QString& channel_id)
+{
+    return bridge_.open_channel(origin, channel_id);
+}
+
+DraftStore::DraftStore(Bridge& bridge, QObject* parent)
+    : QObject { parent }
+    , bridge_ { bridge }
+{
+    connect(&bridge_, &Bridge::draft_restored, this, [this](const QString& origin, const QString& channel_id, const QString& text) {
+        if (text.isEmpty()) {
+            return;
+        }
+
+        texts_.insert(channel_key(origin, channel_id), text);
+        emit restored(origin, channel_id, text);
+    });
+
+    connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
+        if (requested) {
+            texts_.clear();
+            files_.clear();
+            emit cleared();
+        }
+    });
+}
+
+QString DraftStore::text(const QString& origin, const QString& channel_id) const
+{
+    return texts_.value(channel_key(origin, channel_id));
+}
+
+QStringList DraftStore::files(const QString& origin, const QString& channel_id) const
+{
+    return files_.value(channel_key(origin, channel_id));
+}
+
+void DraftStore::save(const QString& origin, const QString& channel_id, const QString& text, const QStringList& files)
+{
+    QString key = channel_key(origin, channel_id);
+
+    if (files.isEmpty()) {
+        files_.remove(key);
+    } else {
+        files_.insert(key, files);
+    }
+
+    if (text == texts_.value(key)) {
+        return;
+    }
+
+    if (text.isEmpty()) {
+        texts_.remove(key);
+    } else {
+        texts_.insert(key, text);
+    }
+
+    bridge_.save_draft(origin, channel_id, text);
+}
+
+ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars, QWidget* parent)
+    : QWidget { parent }
+    , bridge_ { bridge }
+    , store_ { store }
+    , channels_ { channels }
+    , drafts_ { drafts }
+{
+    setAutoFillBackground(true);
+    setBackgroundRole(QPalette::Base);
+
+    message_status_ = muted_label(this);
+    message_status_->setObjectName("message_status");
+    message_status_->setWordWrap(true);
+    message_status_->setContentsMargins(16, 4, 16, 4);
+    message_status_->hide();
+
+    message_stack_ = new QStackedWidget { this };
+
+    notice_page_ = new QWidget { message_stack_ };
+    notice_ = muted_label(notice_page_);
+    notice_->setObjectName("notice");
+    notice_->setAlignment(Qt::AlignCenter);
+    notice_->setWordWrap(true);
+
+    notice_button_ = new QPushButton { notice_page_ };
+    notice_button_->setObjectName("notice_button");
+    notice_button_->hide();
+
+    auto* notice_layout = new QVBoxLayout { notice_page_ };
+    notice_layout->addStretch();
+    notice_layout->addWidget(notice_);
+    notice_layout->addWidget(notice_button_, 0, Qt::AlignCenter);
+    notice_layout->addStretch();
+
+    message_view_ = new MessageView { message_stack_ };
+    message_view_->setObjectName("messages");
+    message_view_->viewport()->setBackgroundRole(QPalette::Base);
+    message_view_->set_avatars(&avatars);
+
+    message_stack_->addWidget(notice_page_);
+    message_stack_->addWidget(message_view_);
+
+    composer_ = new Composer { this };
+    composer_->hide();
+
+    auto* layout = new QVBoxLayout { this };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(message_status_);
+    layout->addWidget(message_stack_, 1);
+    layout->addWidget(composer_);
+
+    draft_timer_ = new QTimer { this };
+    draft_timer_->setSingleShot(true);
+    draft_timer_->setInterval(DRAFT_DELAY);
+
+    connect(draft_timer_, &QTimer::timeout, this, &ChannelTab::save_draft);
+    connect(composer_, &Composer::draft_changed, draft_timer_, qOverload<>(&QTimer::start));
+    connect(composer_, &Composer::send_requested, this, &ChannelTab::send);
+    connect(composer_, &Composer::edit_requested, this, &ChannelTab::edit);
+    connect(composer_, &Composer::edit_last_requested, this, &ChannelTab::edit_last);
+    connect(composer_, &Composer::notice, this, &ChannelTab::status_message);
+
+    connect(&drafts_, &DraftStore::restored, this, [this](const QString& origin, const QString& channel_id, const QString& text) {
+        if (origin == origin_ && channel_id == channel_id_ && composer_->draft().isEmpty() && !composer_->editing()) {
+            composer_->set_draft(text);
+        }
+    });
+
+    connect(&drafts_, &DraftStore::cleared, this, [this] {
+        draft_timer_->stop();
+        composer_->cancel_edit();
+        composer_->set_draft({ });
+        composer_->clear_files();
+    });
+
+    connect(notice_button_, &QPushButton::clicked, this, [this] {
+        if (origin_.isEmpty()) {
+            emit join_requested();
+        } else if (!open_failure_.isEmpty()) {
+            open_failure_.clear();
+            channels_.reload(open_origin_, open_channel_);
+            update_notice();
+        } else {
+            bridge_.refresh_guild(origin_);
+        }
+    });
+
+    connect(&bridge_, &Bridge::channel_messages_changed, this, &ChannelTab::messages_changed);
+    connect(&bridge_, &Bridge::channel_messages_failed, this, &ChannelTab::messages_failed);
+
+    connect(&bridge_, &Bridge::events_dropped, this, [this] {
+        if (!open_channel_.isEmpty()) {
+            channels_.reload(open_origin_, open_channel_);
+        }
+    });
+
+    connect(&bridge_, &Bridge::message_action_failed, this, [this](quint64 request, const QString& message) {
+        if (deletes_.remove(request)) {
+            emit status_message(tr("Could not delete the message: %1").arg(message));
+        } else if (edits_.remove(request)) {
+            emit status_message(tr("Could not edit the message: %1").arg(message));
+        } else if (sends_.remove(request)) {
+            emit status_message(tr("Could not send the message: %1").arg(message));
+        }
+    });
+
+    connect(&bridge_, &Bridge::attachment_ready, this, [this](quint64 request, const QString& path) {
+        if (downloads_.remove(request)) {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        }
+    });
+
+    connect(&bridge_, &Bridge::attachment_failed, this, [this](quint64 request, const QString& message) {
+        if (auto name = downloads_.take(request); !name.isEmpty()) {
+            emit status_message(tr("Could not download %1: %2").arg(name, message));
+        }
+    });
+
+    connect(message_view_, &MessageView::older_requested, this, &ChannelTab::request_older);
+    connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::open_attachment);
+    connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
+
+    update_notice();
+}
+
+ChannelTab::~ChannelTab()
+{
+    save_draft();
+    close_channel();
+}
+
+QString ChannelTab::origin() const
+{
+    return origin_;
+}
+
+QString ChannelTab::channel_id() const
+{
+    return channel_id_;
+}
+
+void ChannelTab::show_channel(const QString& origin, const QString& channel_id)
+{
+    if (origin == origin_ && channel_id == channel_id_) {
+        return;
+    }
+
+    // An edit belongs to the channel it started in.
+    composer_->cancel_edit();
+    save_draft();
+
+    origin_ = origin;
+    channel_id_ = channel_id;
+
+    open_channel();
+    load_draft();
+    update_notice();
+}
+
+QString ChannelTab::title() const
+{
+    if (const core::Channel* channel = find_channel(store_.find(origin_), channel_id_)) {
+        return QStringLiteral("#") + QString::fromStdString(channel->name);
+    }
+
+    return tr("New Tab");
+}
+
+QString ChannelTab::full_title() const
+{
+    const GuildEntry* guild = store_.find(origin_);
+
+    if (guild == nullptr) {
+        return { };
+    }
+
+    if (const core::Channel* channel = find_channel(guild, channel_id_)) {
+        return QStringLiteral("#%1 — %2").arg(QString::fromStdString(channel->name), guild->name());
+    }
+
+    return guild->name();
+}
+
+void ChannelTab::guild_changed(const QString& origin)
+{
+    if (origin != origin_) {
+        return;
+    }
+
+    const GuildEntry* guild = store_.find(origin);
+
+    if (guild != nullptr && guild->state && !open_channel_.isEmpty()) {
+        message_view_->set_guild(guild->state);
+    }
+
+    // The channel may have appeared with the guild's state.
+    if (open_channel_.isEmpty()) {
+        open_channel();
+    }
+
+    update_notice();
+}
+
+void ChannelTab::set_self_avatar(const QString& file)
+{
+    message_view_->set_self_avatar(file);
+}
+
+MessageView* ChannelTab::messages() const noexcept
+{
+    return message_view_;
+}
+
+Composer* ChannelTab::composer() const noexcept
+{
+    return composer_;
+}
+
+QString ChannelTab::notice_text() const
+{
+    return message_stack_->currentWidget() == notice_page_ ? notice_->text() : QString { };
+}
+
+QString ChannelTab::message_status() const
+{
+    return message_status_->isHidden() ? QString { } : message_status_->text();
+}
+
+void ChannelTab::update_notice()
+{
+    const GuildEntry* guild = store_.find(origin_);
+    const core::Channel* channel = find_channel(guild, channel_id_);
+
+    notice_button_->hide();
+
+    composer_->set_channel(guild != nullptr ? guild->state : GuildStatePtr { }, channel_id_);
+    composer_->setVisible(channel != nullptr);
+
+    if (origin_.isEmpty()) {
+        notice_->setText(store_.origins().isEmpty() ? tr("You have not joined any guild yet.") : QString { });
+        notice_button_->setText(tr("Join a Guild…"));
+        notice_button_->setVisible(store_.origins().isEmpty());
+    } else if (guild != nullptr && !guild->state && guild->status == GuildEntry::Status::FAILED) {
+        notice_->setText(tr("Could not load %1.\n%2").arg(guild->name(), guild->failure));
+        notice_button_->setText(tr("Try Again"));
+        notice_button_->show();
+    } else if (guild == nullptr || !guild->state) {
+        notice_->setText(guild != nullptr ? tr("Loading %1…").arg(guild->name()) : tr("Loading…"));
+    } else if (guild->state->channels.empty()) {
+        notice_->setText(tr("There are no channels you can see in this guild."));
+    } else if (channel != nullptr && !open_failure_.isEmpty()) {
+        notice_->setText(tr("Could not load messages.\n%1").arg(open_failure_));
+        notice_button_->setText(tr("Try Again"));
+        notice_button_->show();
+    } else if (channel != nullptr) {
+        notice_->setText(tr("Loading messages…"));
+    } else {
+        notice_->setText(tr("Choose a channel."));
+    }
+
+    bool loaded = channel != nullptr && message_view_->messages()->messages() != nullptr;
+    message_stack_->setCurrentWidget(loaded ? static_cast<QWidget*>(message_view_) : notice_page_);
+
+    if (!loaded) {
+        set_message_status({ });
+    }
+
+    emit title_changed();
+}
+
+void ChannelTab::open_channel()
+{
+    close_channel();
+
+    // Only channels the guild has: a restored tab waits for the guild's state.
+    if (find_channel(store_.find(origin_), channel_id_) == nullptr) {
+        return;
+    }
+
+    open_origin_ = origin_;
+    open_channel_ = channel_id_;
+
+    if (const GuildEntry* guild = store_.find(origin_); guild != nullptr && guild->state) {
+        message_view_->set_guild(guild->state);
+    }
+
+    if (channels_.acquire(origin_, channel_id_) == 0) {
+        open_failure_ = tr("Binguschat is busy. Try again.");
+    }
+}
+
+void ChannelTab::close_channel()
+{
+    if (!open_channel_.isEmpty()) {
+        channels_.release(open_origin_, open_channel_);
+    }
+
+    open_origin_.clear();
+    open_channel_.clear();
+    older_request_ = 0;
+    older_first_.clear();
+    open_failure_.clear();
+    message_view_->clear_messages();
+    set_message_status({ });
+}
+
+void ChannelTab::request_older()
+{
+    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
+
+    if (older_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_older) {
+        return;
+    }
+
+    older_first_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.front().id);
+    older_request_ = bridge_.load_older_messages(open_origin_, open_channel_);
+}
+
+void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
+{
+    if (!messages || QString::fromStdString(messages->origin) != open_origin_ || QString::fromStdString(messages->channel_id) != open_channel_) {
+        return;
+    }
+
+    // The older page is in once the first message changed: live events can come before it.
+    QString first = messages->messages.empty() ? QString { } : QString::fromStdString(messages->messages.front().id);
+
+    if (older_request_ != 0 && (first != older_first_ || !messages->has_older)) {
+        older_request_ = 0;
+    }
+
+    open_failure_.clear();
+
+    // Shown before the rows go in, so they are laid out at the view's real size.
+    message_stack_->setCurrentWidget(message_view_);
+    message_view_->set_messages(messages);
+    update_notice();
+
+    set_message_status(messages->cached ? tr("Showing saved messages while the guild answers…") : QString { });
+}
+
+void ChannelTab::messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message)
+{
+    if (origin != open_origin_ || channel_id != open_channel_) {
+        return;
+    }
+
+    if (request != 0 && request == older_request_) {
+        older_request_ = 0;
+        set_message_status(tr("Could not load older messages: %1").arg(message));
+        return;
+    }
+
+    if (message_view_->messages()->messages()) {
+        set_message_status(tr("Could not load new messages: %1").arg(message));
+    } else {
+        open_failure_ = message;
+        update_notice();
+    }
+}
+
+void ChannelTab::set_message_status(const QString& text)
+{
+    message_status_->setText(text);
+    message_status_->setVisible(!text.isEmpty());
+}
+
+void ChannelTab::show_message_menu(QPoint position)
+{
+    QModelIndex index = message_view_->indexAt(position);
+
+    if (!index.isValid()) {
+        return;
+    }
+
+    const MessageRow row = message_view_->messages()->row(index.row());
+
+    if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING) {
+        return;
+    }
+
+    // Right-clicking outside the selection selects the clicked row.
+    if (!message_view_->selectionModel()->isSelected(index)) {
+        message_view_->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect);
+        message_view_->setCurrentIndex(index);
+    }
+
+    QMenu menu { this };
+
+    if (!row.deleted) {
+        menu.addAction(tr("&Copy Text"), QKeySequence::Copy, this, [this] {
+            QGuiApplication::clipboard()->setText(message_view_->selected_text());
+        });
+
+        for (const AttachmentRow& attachment : row.attachments) {
+            if (!attachment.id.isEmpty()) {
+                menu.addAction(tr("&Open “%1”").arg(attachment.filename), this, [this, attachment] {
+                    open_attachment(attachment.id, attachment.filename);
+                });
+            }
+        }
+    }
+
+    if (row.kind == MessageRow::Kind::PENDING) {
+        menu.addSeparator();
+
+        if (row.failed) {
+            menu.addAction(tr("&Retry Sending"), this, [this, id = row.id] { bridge_.retry_message(id); });
+            menu.addAction(tr("&Discard"), this, [this, id = row.id] { bridge_.discard_message(id); });
+        } else {
+            menu.addAction(tr("&Cancel Sending"), this, [this, id = row.id] { bridge_.discard_message(id); });
+        }
+    }
+
+    const core::Channel* channel = find_channel(store_.find(open_origin_), open_channel_);
+    bool can_manage = channel != nullptr && channel->permissions.manage_messages;
+
+    if (row.kind == MessageRow::Kind::MESSAGE) {
+        menu.addSeparator();
+        menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
+
+        if (row.own && !row.deleted && composer_->isVisible()) {
+            menu.addAction(tr("&Edit Message"), this, [this, id = row.id] { start_edit(id); });
+        }
+
+        if (!row.deleted && (row.own || can_manage)) {
+            menu.addAction(tr("&Delete Message…"), this, [this, id = row.id, own = row.own] {
+                QString question = own ? tr("Delete this message? Everyone will see that it was deleted.")
+                                       : tr("Delete this message for everyone? Everyone will see that it was deleted.");
+
+                if (QMessageBox::question(this, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
+                    != QMessageBox::Yes) {
+                    return;
+                }
+
+                if (quint64 request = bridge_.delete_message(open_origin_, open_channel_, id); request != 0) {
+                    deletes_.insert(request);
+                }
+            });
+        }
+    }
+
+    menu.exec(message_view_->viewport()->mapToGlobal(position));
+}
+
+void ChannelTab::open_attachment(const QString& attachment_id, const QString& filename)
+{
+    if (quint64 request = bridge_.fetch_attachment(open_origin_, attachment_id); request != 0) {
+        downloads_.insert(request, filename);
+        emit status_message(tr("Downloading %1…").arg(filename));
+    }
+}
+
+void ChannelTab::save_draft()
+{
+    draft_timer_->stop();
+
+    if (!channel_id_.isEmpty()) {
+        drafts_.save(origin_, channel_id_, composer_->draft(), composer_->files());
+    }
+}
+
+void ChannelTab::load_draft()
+{
+    composer_->set_draft(channel_id_.isEmpty() ? QString { } : drafts_.text(origin_, channel_id_));
+    composer_->clear_files();
+    composer_->add_files(drafts_.files(origin_, channel_id_));
+}
+
+void ChannelTab::send(const QString& content, const QStringList& files)
+{
+    if (origin_.isEmpty() || channel_id_.isEmpty()) {
+        return;
+    }
+
+    quint64 request = bridge_.send_message(origin_, channel_id_, content, files);
+
+    if (request == 0) {
+        emit status_message(tr("Binguschat is busy. Try again."));
+        return;
+    }
+
+    sends_.insert(request);
+    message_view_->scroll_to_bottom();
+}
+
+void ChannelTab::edit(const QString& message_id, const QString& content, int revision)
+{
+    if (open_channel_.isEmpty()) {
+        return;
+    }
+
+    if (quint64 request = bridge_.edit_message(open_origin_, open_channel_, message_id, content, revision); request != 0) {
+        edits_.insert(request);
+    } else {
+        emit status_message(tr("Binguschat is busy. Try again."));
+    }
+}
+
+void ChannelTab::start_edit(const QString& message_id)
+{
+    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
+
+    if (!shown) {
+        return;
+    }
+
+    auto found = std::ranges::find(shown->messages, message_id.toStdString(), &core::Message::id);
+
+    if (found == shown->messages.end() || found->deleted) {
+        return;
+    }
+
+    composer_->start_edit(message_id, QString::fromStdString(found->content.value_or("")), found->revision);
+
+    if (int row = message_view_->messages()->find(QStringLiteral("m:") + message_id); row >= 0) {
+        QModelIndex index = message_view_->model()->index(row, 0);
+        message_view_->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect);
+        message_view_->scrollTo(index);
+    }
+}
+
+void ChannelTab::edit_last()
+{
+    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
+    const GuildEntry* guild = store_.find(open_origin_);
+
+    if (!shown || guild == nullptr || !guild->state) {
+        return;
+    }
+
+    const std::string& self = guild->state->self.id;
+
+    for (const auto& message : std::views::reverse(shown->messages)) {
+        if (message.author_member_id == self && !message.deleted) {
+            start_edit(QString::fromStdString(message.id));
+            return;
+        }
+    }
+}
+
+} // namespace binguschat::ui

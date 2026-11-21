@@ -82,8 +82,7 @@ private:
     AccountInfo account_;
     QPointer<SettingsDialog> settings_;
 
-    // The guild to select once it appears, from the saved settings.
-    QString saved_guild_;
+    QString saved_tabs_;
 
     QAction* join_action_ = nullptr;
     QAction* settings_action_ = nullptr;

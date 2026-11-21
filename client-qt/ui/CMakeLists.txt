@@ -47,6 +47,8 @@ add_library(binguschat_ui STATIC
     src/avatar_cropper.hpp
     src/bridge.cpp
     src/bridge.hpp
+    src/channel_tab.cpp
+    src/channel_tab.hpp
     src/client_page.cpp
     src/client_page.hpp
     src/composer.cpp
@@ -77,6 +79,7 @@ add_library(binguschat_ui STATIC
     src/style.hpp)
 
 qt_add_resources(binguschat_ui "fonts"
+    BIG_RESOURCES
     PREFIX "/fonts"
     BASE "${adwaita_fonts_SOURCE_DIR}"
     FILES

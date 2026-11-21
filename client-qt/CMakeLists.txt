@@ -14,6 +14,34 @@ project(binguschat_client
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(BinguschatOptions)
 
+# Thin archives: a static library refers to its object files instead of holding copies of them.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(language C CXX)
+        set(CMAKE_${language}_ARCHIVE_CREATE "<CMAKE_AR> qcTS <TARGET> <LINK_FLAGS> <OBJECTS>")
+        set(CMAKE_${language}_ARCHIVE_APPEND "<CMAKE_AR> qTS <TARGET> <LINK_FLAGS> <OBJECTS>")
+        set(CMAKE_${language}_ARCHIVE_FINISH "<CMAKE_RANLIB> <TARGET>")
+    endforeach()
+endif()
+
+# No C++ modules: without this, CMake preprocesses every file to scan for them and keeps the output.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+# Compressed debug information, for our code and the dependencies alike.
+include(CheckCompilerFlag)
+include(CheckLinkerFlag)
+
+foreach(compression -gz=zstd -gz)
+    string(MAKE_C_IDENTIFIER "BINGUSCHAT_HAS${compression}" compression_variable)
+    check_compiler_flag(CXX ${compression} ${compression_variable}_CXX)
+    check_linker_flag(CXX ${compression} ${compression_variable}_LINK)
+
+    if(${compression_variable}_CXX AND ${compression_variable}_LINK)
+        add_compile_options(${compression})
+        add_link_options(${compression})
+        break()
+    endif()
+endforeach()
+
 # The core never depends on Qt; it builds and tests on machines without Qt installed.
 option(BINGUSCHAT_BUILD_UI "Build the Qt desktop application" ON)
 option(BINGUSCHAT_BUILD_TESTS "Build the test suites" ON)

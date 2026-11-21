@@ -44,6 +44,9 @@ public:
     [[nodiscard]] QString current_origin() const;
     void select(const QString& origin);
 
+    // Like select, without guild_selected.
+    void show_selected(const QString& origin);
+
     // Two letters for a guild's name: the first letters of its first two words.
     [[nodiscard]] static QString initials(const QString& name);
 
