@@ -8,6 +8,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Binguschat.Guild.Administration;
 using Binguschat.Guild.Database.Models;
+using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Attachments;
 using Binguschat.Guild.Services.Core;
@@ -176,9 +177,72 @@ public sealed class OperationsTests
         });
     }
 
+    [Fact]
+    public async Task Operators_create_list_and_revoke_invites_without_being_members()
+    {
+        CreatedInviteResponse created = null!;
+        CreatedInviteResponse revoked = null!;
+
+        await WithInvitesAsync(async invites =>
+        {
+            created = (await invites.CreateAsOperatorAsync(new CreateInviteRequest(2, 3600), CancellationToken.None)).Value!;
+            revoked = (await invites.CreateAsOperatorAsync(new CreateInviteRequest(null, null), CancellationToken.None)).Value!;
+
+            Assert.Equal(2, created.RemainingUses);
+            Assert.Equal(1, revoked.RemainingUses);
+            Assert.True((await invites.RevokeAsOperatorAsync(revoked.Id, CancellationToken.None)).Value);
+
+            var again = await invites.RevokeAsOperatorAsync(revoked.Id, CancellationToken.None);
+            Assert.Equal("invite_not_found", again.Failure?.Code);
+        });
+
+        await JoinWithAsync(created.Invite, HttpStatusCode.Created);
+        await JoinWithAsync(created.Invite, HttpStatusCode.Created);
+        await JoinWithAsync(created.Invite, HttpStatusCode.BadRequest, "invalid_invite");
+        await JoinWithAsync(revoked.Invite, HttpStatusCode.BadRequest, "invalid_invite");
+
+        await WithInvitesAsync(async invites =>
+        {
+            // The operator's list keeps used-up and revoked invites, unlike members' list.
+            var listed = new List<OperatorInviteResponse>();
+            Guid? after = null;
+
+            while (await invites.ListForOperatorAsync(after, CancellationToken.None) is { Count: > 0 } page)
+            {
+                Assert.True(page.Count <= InviteService.OperatorPageSize);
+                listed.AddRange(page);
+                after = page[^1].Id;
+            }
+
+            var used = Assert.Single(listed, invite => invite.Id == created.Id);
+            Assert.Equal((null, 0, null), (used.CreatedByMemberId, used.RemainingUses, used.RevokedAt));
+            Assert.NotNull(Assert.Single(listed, invite => invite.Id == revoked.Id).RevokedAt);
+        });
+
+        await App.WithDbAsync(async db =>
+        {
+            Assert.Equal(2, await db.AuditEntries.CountAsync(entry => entry.Action == "ctl.invite.create" && entry.ActorMemberId == null
+                && entry.CreatedAt >= DateTimeOffset.UtcNow.AddMinutes(-5)));
+            Assert.True(await db.AuditEntries.AnyAsync(entry => entry.Action == "ctl.invite.revoke"));
+        });
+    }
+
     private static async Task WithControlAsync(Func<ControlService, Task> action)
     {
         await using var scope = App.Application.Services.CreateAsyncScope();
         await action(ActivatorUtilities.CreateInstance<ControlService>(scope.ServiceProvider));
+    }
+
+    private static async Task WithInvitesAsync(Func<InviteService, Task> action)
+    {
+        await using var scope = App.Application.Services.CreateAsyncScope();
+        await action(scope.ServiceProvider.GetRequiredService<InviteService>());
+    }
+
+    private static async Task JoinWithAsync(string invite, HttpStatusCode status, string? code = null)
+    {
+        var issuer = App.Issuers.Create();
+        using var response = await App.CreateSessionAsync(issuer.Proof(Guid.NewGuid(), await App.ChallengeAsync()), invite);
+        await TestApplication.ExpectAsync(response, status, code);
     }
 }

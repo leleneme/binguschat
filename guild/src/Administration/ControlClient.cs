@@ -4,11 +4,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Binguschat.Guild.Configuration;
 using Binguschat.Guild.Models.Requests;
+using Binguschat.Guild.Services.Domain;
 
 namespace Binguschat.Guild.Administration;
 
@@ -62,6 +64,23 @@ public static class ControlClient
                 method = HttpMethod.Post;
                 route = $"control/channels/{id}/purge";
                 break;
+            case ["invites", "list"]:
+                method = HttpMethod.Get;
+                route = "control/invites";
+                break;
+            case ["invites", "list", "--after", var id] when Guid.TryParse(id, out _):
+                method = HttpMethod.Get;
+                route = $"control/invites?after={id}";
+                break;
+            case ["invites", "create", .. var flags] when TryInviteOptions(flags, out var invite):
+                method = HttpMethod.Post;
+                route = "control/invites";
+                body = invite;
+                break;
+            case ["invites", "revoke", var id] when Guid.TryParse(id, out _):
+                method = HttpMethod.Delete;
+                route = $"control/invites/{id}";
+                break;
             case ["issuers"]:
                 method = HttpMethod.Get;
                 route = "control/issuers";
@@ -78,6 +97,9 @@ public static class ControlClient
                       sessions revoke --member <member-id> | --all
                       channels deleted
                       channels purge <channel-id> --confirm
+                      invites list [--after <invite-id>]
+                      invites create [--uses <n>] [--expires-in-days <n>]
+                      invites revoke <invite-id>
                       issuers
                       diagnostics
                     """);
@@ -152,5 +174,43 @@ public static class ControlClient
             Console.Error.WriteLine($"Local control connection failed ({error.GetType().Name}). Is the server running as this user with the same control directory?");
             return 1;
         }
+    }
+
+    // Same flags as the ID server's ctl. Uses: 1–1000, default 1; days: 1–30, default 7 (checked by the server).
+    private static bool TryInviteOptions(string[] flags, out CreateInviteRequest request)
+    {
+        int uses = InviteService.DefaultUses;
+        int days = (int)InviteService.DefaultLifetime.TotalDays;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        request = new CreateInviteRequest(null, null);
+
+        if (flags.Length > 4 || flags.Length % 2 != 0)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < flags.Length; index += 2)
+        {
+            if (!seen.Add(flags[index]) ||
+                !int.TryParse(flags[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var value))
+            {
+                return false;
+            }
+
+            switch (flags[index])
+            {
+                case "--uses":
+                    uses = value;
+                    break;
+                case "--expires-in-days" when value <= 365:
+                    days = value;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        request = new CreateInviteRequest(uses, days * 24 * 3600);
+        return true;
     }
 }

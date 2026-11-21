@@ -11,13 +11,15 @@ using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
 
-public sealed class InviteService(GuildDbContext db, GuildAdministration administration)
+public sealed class InviteService(GuildDbContext db, GuildAdministration administration, EventLog events)
 {
     public const int MaxActive = 1000;
+    public const int OperatorPageSize = 100;
     public const int DefaultUses = 1;
     public static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(7);
 
@@ -33,27 +35,7 @@ public sealed class InviteService(GuildDbContext db, GuildAdministration adminis
                 return Outcome<CreatedInviteResponse>.Fail(GuildAdministration.MissingPermission);
             }
 
-            if (await Active(now).CountAsync(cancellationToken) >= MaxActive)
-            {
-                return Outcome<CreatedInviteResponse>.Fail(TooMany);
-            }
-
-            var secret = Secrets.Generate();
-            var lifetime = request.ExpiresInSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : DefaultLifetime;
-
-            var invite = new Invite
-            {
-                SecretHash = Secrets.Hash(secret),
-                CreatedByMemberId = actor.MemberId,
-                RemainingUses = request.MaxUses ?? DefaultUses,
-                CreatedAt = now,
-                ExpiresAt = now + lifetime
-            };
-
-            db.Invites.Add(invite);
-            administration.Audit(actor.MemberId, "invite.create", now);
-
-            return Outcome<CreatedInviteResponse>.Success(new CreatedInviteResponse(secret, invite.Id, invite.RemainingUses, invite.ExpiresAt));
+            return await IssueAsync(actor.MemberId, request, now, "invite.create", cancellationToken);
         }, cancellationToken);
 
     public async Task<Outcome<IReadOnlyList<InviteResponse>>> ListAsync(Guid actorId, CancellationToken cancellationToken)
@@ -81,15 +63,37 @@ public sealed class InviteService(GuildDbContext db, GuildAdministration adminis
                 return Outcome<bool>.Fail(GuildAdministration.MissingPermission);
             }
 
-            int revoked = await db.Invites.Where(invite => invite.Id == inviteId && invite.RevokedAt == null)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(invite => invite.RevokedAt, now), cancellationToken);
-
-            if (revoked == 0)
+            if (!await RevokeOneAsync(inviteId, now, cancellationToken))
             {
                 return Outcome<bool>.Fail(NotFound);
             }
 
             administration.Audit(actor.MemberId, "invite.revoke", now);
+            return Outcome<bool>.Success(true);
+        }, cancellationToken);
+
+    /// <summary>Creates an invite for the local operator; it has no creating member.</summary>
+    public Task<Outcome<CreatedInviteResponse>> CreateAsOperatorAsync(CreateInviteRequest request, CancellationToken cancellationToken) =>
+        events.RunAsync(now => IssueAsync(null, request, now, "ctl.invite.create", cancellationToken), cancellationToken);
+
+    /// <summary>Every invite still stored, revoked and used-up ones included, by ID; 100 per page.</summary>
+    public Task<List<OperatorInviteResponse>> ListForOperatorAsync(Guid? after, CancellationToken cancellationToken) =>
+        db.Invites.Where(invite => after == null || invite.Id.CompareTo(after.Value) > 0)
+            .OrderBy(invite => invite.Id)
+            .Take(OperatorPageSize)
+            .Select(invite => new OperatorInviteResponse(invite.Id, invite.CreatedByMemberId, invite.RemainingUses,
+                invite.CreatedAt, invite.ExpiresAt, invite.RevokedAt))
+            .ToListAsync(cancellationToken);
+
+    public Task<Outcome<bool>> RevokeAsOperatorAsync(Guid inviteId, CancellationToken cancellationToken) =>
+        events.RunAsync(async now =>
+        {
+            if (!await RevokeOneAsync(inviteId, now, cancellationToken))
+            {
+                return Outcome<bool>.Fail(NotFound);
+            }
+
+            administration.Audit(null, "ctl.invite.revoke", now);
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
@@ -103,6 +107,37 @@ public sealed class InviteService(GuildDbContext db, GuildAdministration adminis
 
         return consumed == 1;
     }
+
+    // Inside a write: the count and the insert are serialized, so the limit holds.
+    private async Task<Outcome<CreatedInviteResponse>> IssueAsync(
+        Guid? creatorId, CreateInviteRequest request, DateTimeOffset now, string action, CancellationToken cancellationToken)
+    {
+        if (await Active(now).CountAsync(cancellationToken) >= MaxActive)
+        {
+            return Outcome<CreatedInviteResponse>.Fail(TooMany);
+        }
+
+        var secret = Secrets.Generate();
+        var lifetime = request.ExpiresInSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : DefaultLifetime;
+
+        var invite = new Invite
+        {
+            SecretHash = Secrets.Hash(secret),
+            CreatedByMemberId = creatorId,
+            RemainingUses = request.MaxUses ?? DefaultUses,
+            CreatedAt = now,
+            ExpiresAt = now + lifetime
+        };
+
+        db.Invites.Add(invite);
+        administration.Audit(creatorId, action, now);
+
+        return Outcome<CreatedInviteResponse>.Success(new CreatedInviteResponse(secret, invite.Id, invite.RemainingUses, invite.ExpiresAt));
+    }
+
+    private async Task<bool> RevokeOneAsync(Guid inviteId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.Invites.Where(invite => invite.Id == inviteId && invite.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(invite => invite.RevokedAt, now), cancellationToken) == 1;
 
     private IQueryable<Invite> Active(DateTimeOffset now) => db.Invites.Where(invite =>
         invite.RevokedAt == null && invite.RemainingUses > 0 && invite.ExpiresAt > now);

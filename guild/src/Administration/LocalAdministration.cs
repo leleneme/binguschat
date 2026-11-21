@@ -13,6 +13,7 @@ using Binguschat.Guild.Models.Requests;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Events;
 using Serilog;
 
@@ -105,6 +106,8 @@ public sealed class LocalAdministration : IAsyncDisposable
 
         builder.Services.AddScoped<EventLog>();
         builder.Services.AddScoped<ControlService>();
+        builder.Services.AddScoped<GuildAdministration>();
+        builder.Services.AddScoped<InviteService>();
         builder.Services.AddSingleton(services.GetRequiredService<EventSignal>());
         builder.Services.AddSingleton(services.GetRequiredService<EventHub>());
         builder.Services.AddSingleton(services.GetRequiredService<EventDispatcher>());
@@ -112,6 +115,7 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddScoped(typeof(ValidationFilter<>));
         builder.Services.AddSingleton<IValidator<SetOwnerRequest>, SetOwnerRequestValidator>();
         builder.Services.AddSingleton<IValidator<RevokeSessionsRequest>, RevokeSessionsRequestValidator>();
+        builder.Services.AddSingleton<IValidator<CreateInviteRequest>, CreateInviteRequestValidator>();
 
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(true)))

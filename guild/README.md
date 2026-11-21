@@ -295,6 +295,26 @@ explicit `--replace` flag; left or banned members are ineligible. Ownership and
 an audit record commit atomically. The new owner does not inherit any secrets
 from the former owner. Only this local control host provides owner provisioning.
 
+## Invites from the command line
+
+The operator can manage invites without being a member, with the same commands
+as the ID server's `ctl`:
+
+```sh
+just guild-ctl invites create --uses 5 --expires-in-days 7
+just guild-ctl invites list
+just guild-ctl invites list --after <last-invite-id>
+just guild-ctl invites revoke <invite-id>
+```
+
+`--uses` is 1–1000 (default 1) and `--expires-in-days` 1–30 (default 7). The
+code is printed once, in the `invite` field of the creation response; the guild
+keeps only its hash. Listing shows at most 100 invites per page, ordered by ID,
+including used-up and revoked ones until retention removes them; it never shows
+codes. Operator invites have no creating member (`created_by_member_id` is null)
+and count toward the limit of 1000 usable invites. Creating and revoking are
+audited as `ctl.invite.create` and `ctl.invite.revoke`.
+
 Control uses a Unix socket, falling back to `127.0.0.1:9842` if unavailable.
 The default directory is `$XDG_RUNTIME_DIR/binguschat-guild/control`, or
 `~/.local/share/binguschat-guild/control` on Linux without that environment

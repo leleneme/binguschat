@@ -9,6 +9,7 @@ using Binguschat.Guild.Database;
 using Binguschat.Guild.Http;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
+using Binguschat.Guild.Services.Domain;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,7 @@ namespace Binguschat.Guild.Controllers;
 
 [ApiController]
 [Route("control")]
-public sealed class AdminController(GuildDbContext db, OwnerService owners, ControlService control) : ControllerBase
+public sealed class AdminController(GuildDbContext db, OwnerService owners, ControlService control, InviteService invites) : ControllerBase
 {
     [HttpGet("status")]
     public async Task<ActionResult<AdminStatusResponse>> StatusAsync(CancellationToken cancellationToken)
@@ -52,6 +53,26 @@ public sealed class AdminController(GuildDbContext db, OwnerService owners, Cont
     [HttpPost("channels/{id:guid}/purge")]
     public async Task<IActionResult> PurgeChannelAsync(Guid id, CancellationToken cancellationToken) =>
         await control.RequestPurgeAsync(id, cancellationToken) is { } failure ? ApiResults.Failure(HttpContext, failure) : NoContent();
+
+    [HttpGet("invites")]
+    public Task<List<OperatorInviteResponse>> InvitesAsync([FromQuery] Guid? after, CancellationToken cancellationToken) =>
+        invites.ListForOperatorAsync(after, cancellationToken);
+
+    /// <summary>The code appears only in this response.</summary>
+    [HttpPost("invites")]
+    [ServiceFilter<ValidationFilter<CreateInviteRequest>>]
+    public async Task<IActionResult> CreateInviteAsync(CreateInviteRequest request, CancellationToken cancellationToken)
+    {
+        var result = await invites.CreateAsOperatorAsync(request, cancellationToken);
+        return result.Failure is { } failure ? ApiResults.Failure(HttpContext, failure) : StatusCode(201, result.Value);
+    }
+
+    [HttpDelete("invites/{id:guid}")]
+    public async Task<IActionResult> RevokeInviteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await invites.RevokeAsOperatorAsync(id, cancellationToken);
+        return result.Failure is { } failure ? ApiResults.Failure(HttpContext, failure) : NoContent();
+    }
 
     [HttpGet("issuers")]
     public Task<IssuerPolicyResponse> IssuersAsync(CancellationToken cancellationToken) => control.IssuersAsync(cancellationToken);
