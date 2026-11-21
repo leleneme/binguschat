@@ -13,7 +13,9 @@
 #include "guild_store.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
+#include "notifications.hpp"
 
+#include <QActionGroup>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QFrame>
@@ -39,6 +41,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -547,6 +550,11 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     connect(message_view_, &MessageView::attachment_clicked, this, &ClientPage::open_attachment);
     connect(message_view_, &QWidget::customContextMenuRequested, this, &ClientPage::show_message_menu);
 
+    rail_->setContextMenuPolicy(Qt::CustomContextMenu);
+    channels_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(rail_, &QWidget::customContextMenuRequested, this, &ClientPage::show_guild_menu);
+    connect(channels_, &QWidget::customContextMenuRequested, this, &ClientPage::show_channel_menu);
+
     show_guild({ });
 }
 
@@ -812,6 +820,114 @@ void ClientPage::select_channel(const QString& channel_id)
     open_channel();
     update_notice();
     switch_draft();
+    emit channel_shown(origin_, channel_id_);
+}
+
+AvatarStore* ClientPage::avatars() const noexcept
+{
+    return avatars_;
+}
+
+void ClientPage::show_channel(const QString& origin, const QString& channel_id)
+{
+    if (store_.find(origin) == nullptr) {
+        return;
+    }
+
+    if (origin != origin_) {
+        rail_->select(origin);
+    }
+
+    for (int row = 0; row < channel_model_->rowCount(); ++row) {
+        if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
+            channels_->setCurrentIndex(channel_model_->index(row, 0));
+        }
+    }
+}
+
+void ClientPage::set_notifications(NotificationCenter* notifications)
+{
+    notifications_ = notifications;
+}
+
+namespace {
+
+    // The Notifications submenu: the levels as choices, with what Default means here.
+    void add_level_menu(QMenu& menu, NotifyLevel current, NotifyLevel inherited, const QString& default_label,
+        const std::function<void(NotifyLevel)>& choose)
+    {
+        QMenu* levels = menu.addMenu(ClientPage::tr("&Notifications"));
+        auto* group = new QActionGroup { levels };
+
+        auto level_text = [](NotifyLevel level) {
+            switch (level) {
+            case NotifyLevel::ALL:
+                return ClientPage::tr("All Messages");
+            case NotifyLevel::MENTIONS:
+                return ClientPage::tr("Only Mentions");
+            case NotifyLevel::NOTHING:
+                return ClientPage::tr("Nothing");
+            case NotifyLevel::DEFAULT:
+                break;
+            }
+
+            return QString { };
+        };
+
+        const std::array<std::pair<NotifyLevel, QString>, 4> choices = { {
+            { NotifyLevel::DEFAULT, default_label.arg(level_text(inherited)) },
+            { NotifyLevel::ALL, ClientPage::tr("&All Messages") },
+            { NotifyLevel::MENTIONS, ClientPage::tr("Only &Mentions") },
+            { NotifyLevel::NOTHING, ClientPage::tr("&Nothing") },
+        } };
+
+        for (const auto& [level, label] : choices) {
+            QAction* action = levels->addAction(label);
+            action->setCheckable(true);
+            action->setChecked(level == current);
+            group->addAction(action);
+            QObject::connect(action, &QAction::triggered, levels, [choose, level] { choose(level); });
+
+            if (level == NotifyLevel::DEFAULT) {
+                levels->addSeparator();
+            }
+        }
+    }
+
+} // namespace
+
+void ClientPage::show_guild_menu(QPoint position)
+{
+    QModelIndex index = rail_->indexAt(position);
+    QString origin = index.data(GuildRail::ORIGIN).toString();
+
+    if (origin.isEmpty() || notifications_ == nullptr) {
+        return;
+    }
+
+    QMenu menu { this };
+    add_level_menu(menu, notifications_->guild_level(origin), notifications_->default_level(), tr("&Default (%1)"),
+        [this, origin](NotifyLevel level) { notifications_->set_guild_level(origin, level); });
+    menu.exec(rail_->viewport()->mapToGlobal(position));
+}
+
+void ClientPage::show_channel_menu(QPoint position)
+{
+    QModelIndex index = channels_->indexAt(position);
+    QString channel_id = index.data(CHANNEL_ID).toString();
+
+    if (channel_id.isEmpty() || notifications_ == nullptr) {
+        return;
+    }
+
+    // What the guild's setting comes to, which the channel follows by default.
+    NotifyLevel guild = notifications_->guild_level(origin_);
+    NotifyLevel inherited = guild == NotifyLevel::DEFAULT ? notifications_->default_level() : guild;
+
+    QMenu menu { this };
+    add_level_menu(menu, notifications_->channel_level(origin_, channel_id), inherited, tr("Like the &Guild (%1)"),
+        [this, origin = origin_, channel_id](NotifyLevel level) { notifications_->set_channel_level(origin, channel_id, level); });
+    menu.exec(channels_->viewport()->mapToGlobal(position));
 }
 
 void ClientPage::update_notice()

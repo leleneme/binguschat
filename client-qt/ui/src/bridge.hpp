@@ -53,6 +53,18 @@ struct AccountInfo {
     [[nodiscard]] QString name() const;
 };
 
+// A new message, for notifications: from a guild's live events, or a mention background polling found.
+struct IncomingMessage {
+    QString id;
+    QString channel_id;
+    QString author_member_id;
+
+    // As written: mentions are <@member-id>.
+    QString content;
+    QStringList mentions;
+    QStringList attachments;
+};
+
 // One of the account's ID sessions (a signed-in device).
 struct IdSessionRow {
     QString id;
@@ -173,6 +185,12 @@ signals:
 
     // Background polling or the live socket saw new messages; `mentions` concern the user.
     void guild_activity(const QString& origin, const binguschat::ui::ChannelCounts& channels, int mentions);
+
+    // A new message in a guild: every one in an active guild, mentions in the others.
+    void message_received(const QString& origin, const binguschat::ui::IncomingMessage& message);
+
+    // Background polling counted new messages (no content) in a guild that is not active.
+    void messages_counted(const QString& origin, const binguschat::ui::ChannelCounts& channels);
 
     // An open channel's messages: loaded, a page of history, a live event, a send.
     void channel_messages_changed(const binguschat::ui::ChannelMessagesPtr& messages);

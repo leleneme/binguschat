@@ -149,6 +149,18 @@ namespace {
 
 } // namespace
 
+std::optional<Message> parse_message(const std::string& json)
+{
+    auto data = net::parse_json<net::guild_api::MessageData>(json);
+
+    if (!data) {
+        return std::nullopt;
+    }
+
+    auto message = to_message(std::move(*data));
+    return message ? std::optional { std::move(*message) } : std::nullopt;
+}
+
 void Coordinator::handle_open_channel(OpenChannel&& command)
 {
     if (!guilds_.contains(command.origin) || !is_uuid(command.channel_id)) {

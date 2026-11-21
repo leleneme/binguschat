@@ -8,6 +8,7 @@
 
 #include "avatar.hpp"
 #include "avatar_cropper.hpp"
+#include "notifications.hpp"
 
 #include <QBuffer>
 #include <QButtonGroup>
@@ -406,9 +407,11 @@ void show_recovery_code(QWidget* parent, const QString& code, const QString& int
     dialog->open();
 }
 
-SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, ThemeMode theme, bool member_list, QWidget* parent)
+SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
+    QWidget* parent)
     : QDialog { parent }
     , bridge_ { bridge }
+    , notifications_ { notifications }
 {
     setWindowTitle(tr("Settings"));
     setObjectName("settings");
@@ -469,6 +472,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     add_section(tr("Devices"), static_cast<int>(Page::DEVICES));
     add_caption(tr("App Settings"));
     add_section(tr("Appearance"), static_cast<int>(Page::APPEARANCE));
+    add_section(tr("Notifications"), static_cast<int>(Page::NOTIFICATIONS));
 
     auto* spacer = new QListWidgetItem { sections_ };
     spacer->setFlags(Qt::NoItemFlags);
@@ -494,6 +498,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     pages_->addWidget(build_profile_page());
     pages_->addWidget(build_devices_page());
     pages_->addWidget(build_appearance_page());
+    pages_->addWidget(build_notifications_page());
 
     // The window's own title bar closes it (and Escape); the page needs no button of its own.
     auto* content_layout = new QHBoxLayout { content };
@@ -937,6 +942,72 @@ QWidget* SettingsDialog::build_appearance_page()
     layout->addWidget(member_list_);
 
     return titled_page(tr("Appearance"), content, this);
+}
+
+QWidget* SettingsDialog::build_notifications_page()
+{
+    auto* content = new QWidget { this };
+    auto* layout = new QVBoxLayout { content };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+
+    if (notifications_ == nullptr || !notifications_->notifier().available()) {
+        layout->addWidget(muted_label(tr("Desktop notifications are not available on this system yet."), content));
+    }
+
+    if (notifications_ == nullptr) {
+        return titled_page(tr("Notifications"), content, this);
+    }
+
+    auto* enabled = new QCheckBox { tr("Show desktop notifications"), content };
+    enabled->setObjectName("notifications_enabled");
+    enabled->setChecked(notifications_->enabled());
+
+    auto* levels = new QWidget { content };
+    auto* levels_layout = new QVBoxLayout { levels };
+    levels_layout->setContentsMargins(0, 0, 0, 0);
+
+    auto* group = new QButtonGroup { levels };
+    group->setObjectName("notification_levels");
+
+    const std::array<std::pair<QString, NotifyLevel>, 3> choices = { {
+        { tr("All messages"), NotifyLevel::ALL },
+        { tr("Only mentions of me"), NotifyLevel::MENTIONS },
+        { tr("Nothing"), NotifyLevel::NOTHING },
+    } };
+
+    for (const auto& [label, level] : choices) {
+        auto* button = new QRadioButton { label, levels };
+        button->setChecked(notifications_->default_level() == level);
+        group->addButton(button, static_cast<int>(level));
+        levels_layout->addWidget(button);
+    }
+
+    auto* test = new QPushButton { tr("Send a Test Notification"), content };
+    test->setObjectName("test_notification");
+    test->setEnabled(notifications_->notifier().available());
+
+    layout->addWidget(enabled);
+    layout->addSpacing(12);
+    layout->addWidget(caption(tr("Notify me about"), content));
+    layout->addWidget(levels);
+    layout->addWidget(muted_label(tr("For every guild. Right-click a guild or a channel to choose differently there. Messages in the channel "
+                                     "you are looking at, and your own, never notify."),
+        content));
+    layout->addSpacing(12);
+    layout->addWidget(test, 0, Qt::AlignLeft);
+
+    levels->setEnabled(enabled->isChecked());
+
+    connect(enabled, &QCheckBox::toggled, this, [this, levels](bool on) {
+        notifications_->set_enabled(on);
+        levels->setEnabled(on);
+    });
+
+    connect(group, &QButtonGroup::idClicked, this, [this](int id) { notifications_->set_default_level(static_cast<NotifyLevel>(id)); });
+    connect(test, &QPushButton::clicked, this, [this] { notifications_->show_test(); });
+
+    return titled_page(tr("Notifications"), content, this);
 }
 
 void SettingsDialog::edit_username()

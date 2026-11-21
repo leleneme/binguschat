@@ -495,6 +495,10 @@ struct GuildNotice {
     std::optional<std::string> resource_id;
     std::optional<int> revision;
     std::string data;
+
+    // Message events: the message, read from `data` (unset when it no longer exists, or the guild
+    // sent something that is not a message).
+    std::optional<Message> message = std::nullopt;
 };
 
 struct ChannelActivity {

@@ -1912,7 +1912,11 @@ namespace {
 constexpr std::string_view MENTION_FRAME = R"({"v":1,"op":"event","cursor":"11","type":"message.created",)"
                                            R"("channel_id":"20000000-0000-4000-8000-000000000002",)"
                                            R"("resource_id":"40000000-0000-4000-8000-000000000001","revision":1,)"
-                                           R"("data":{"id":"40000000-0000-4000-8000-000000000001","content":"hey <@m1>"}})";
+                                           R"("data":{"id":"40000000-0000-4000-8000-000000000001","channel_id":"20000000-0000-4000-8000-000000000002",)"
+                                           R"("author_member_id":"30000000-0000-4000-8000-000000000009","client_message_id":"50000000-0000-4000-8000-000000000001",)"
+                                           R"("content":"hey <@30000000-0000-4000-8000-000000000001>","revision":1,"cursor":"11",)"
+                                           R"("created_at":"2026-11-18T10:00:00Z","edited_at":null,"deleted":false,"attachments":[],)"
+                                           R"("mentions":["30000000-0000-4000-8000-000000000001"]}})";
 
 constexpr std::string_view CHANNEL_COUNT = R"({"channel_id":"20000000-0000-4000-8000-000000000002","messages":3})";
 
@@ -1967,7 +1971,12 @@ TEST_CASE("background polls report mentions and activity, and keep their ranking
         CHECK(activity.notices[0].type == "message.created");
         CHECK(activity.notices[0].cursor == "11");
         CHECK(activity.notices[0].resource_id == "40000000-0000-4000-8000-000000000001");
-        CHECK(activity.notices[0].data.find("hey <@m1>") != std::string::npos);
+        CHECK(activity.notices[0].data.find("hey <@") != std::string::npos);
+
+        // The message itself, read, for notifications.
+        REQUIRE(activity.notices[0].message);
+        CHECK(activity.notices[0].message->author_member_id == "30000000-0000-4000-8000-000000000009");
+        CHECK(activity.notices[0].message->mentions == std::vector<std::string> { "30000000-0000-4000-8000-000000000001" });
 
         CHECK(reports[1].events == 3);
         CHECK(reports[1].notices.empty());
@@ -2101,6 +2110,9 @@ TEST_CASE("viewing a guild opens its socket after the state's cursor and applies
     CHECK(message.event.type == "message.created");
     CHECK(message.event.cursor == "3");
     CHECK(message.event.data.find("hi <@m1>") != std::string::npos);
+
+    // Not a whole message (no author, no time): nothing to read.
+    CHECK_FALSE(message.event.message);
 
     // The repeated cursor 3 was skipped; cursor 4 removed member 5.
     auto shrunk = joined.client.expect_skipping<GuildStateChanged, GuildActivity>().state;

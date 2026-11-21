@@ -28,6 +28,7 @@ class QTreeWidget;
 namespace binguschat::ui {
 
 class AvatarWidget;
+class NotificationCenter;
 
 // An image made ready for the ID server: square, at most 1024 pixels wide, as PNG, or JPEG when the
 // PNG would pass 5 MiB.
@@ -98,9 +99,12 @@ public:
         PROFILE,
         DEVICES,
         APPEARANCE,
+        NOTIFICATIONS,
     };
 
-    SettingsDialog(Bridge& bridge, const AccountInfo& account, ThemeMode theme, bool member_list, QWidget* parent = nullptr);
+    // Without `notifications`, the Notifications page only says they are not available.
+    SettingsDialog(Bridge& bridge, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
+        QWidget* parent = nullptr);
 
     void set_account(const AccountInfo& account);
     void show_page(Page page);
@@ -118,6 +122,7 @@ private:
     QWidget* build_profile_page();
     QWidget* build_devices_page();
     QWidget* build_appearance_page();
+    QWidget* build_notifications_page();
 
     void edit_username();
     void edit_email();
@@ -134,6 +139,7 @@ private:
     void show_sessions(const QList<IdSessionRow>& sessions);
 
     Bridge& bridge_;
+    NotificationCenter* notifications_ = nullptr;
     AccountInfo account_;
 
     QListWidget* sections_ = nullptr;

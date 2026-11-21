@@ -12,6 +12,7 @@
 #include <QMetaObject>
 #include <QTimeZone>
 
+#include <algorithm>
 #include <utility>
 #include <variant>
 
@@ -229,6 +230,28 @@ namespace {
         }
 
         return failure.message.empty() ? QString::fromStdString(failure.code) : QString::fromStdString(failure.message);
+    }
+
+    IncomingMessage incoming(const core::Message& message)
+    {
+        IncomingMessage result {
+            .id = QString::fromStdString(message.id),
+            .channel_id = QString::fromStdString(message.channel_id),
+            .author_member_id = QString::fromStdString(message.author_member_id),
+            .content = QString::fromStdString(message.content.value_or("")),
+            .mentions = { },
+            .attachments = { },
+        };
+
+        for (const auto& mention : message.mentions) {
+            result.mentions.push_back(QString::fromStdString(mention));
+        }
+
+        for (const auto& attachment : message.attachments) {
+            result.attachments.push_back(QString::fromStdString(attachment.filename));
+        }
+
+        return result;
     }
 
     QDateTime from_wall(core::WallTime time)
@@ -591,27 +614,36 @@ void Bridge::drain()
                            emit guild_session_lost(QString::fromStdString(lost.origin), guild_failure_message(lost.reason));
                        },
                        [this](core::GuildActivity& activity) {
+                           QString origin = QString::fromStdString(activity.origin);
                            ChannelCounts channels;
 
                            for (const auto& channel : activity.channels) {
                                channels.push_back({ QString::fromStdString(channel.channel_id), channel.messages });
                            }
 
-                           int mentions = 0;
+                           auto mentions = static_cast<int>(std::ranges::count(activity.notices, std::string { "message.created" }, &core::GuildNotice::type));
+                           emit guild_activity(origin, channels, mentions);
+
+                           // Counts first, then the mentions among them, which say more.
+                           emit messages_counted(origin, channels);
 
                            for (const auto& notice : activity.notices) {
-                               if (notice.type == "message.created") {
-                                   ++mentions;
+                               if (notice.type == "message.created" && notice.message) {
+                                   emit message_received(origin, incoming(*notice.message));
                                }
                            }
-
-                           emit guild_activity(QString::fromStdString(activity.origin), channels, mentions);
                        },
                        [this](core::GuildLiveEvent& live) {
+                           QString origin = QString::fromStdString(live.origin);
+
                            // New messages in an active guild count like polled ones; mentions arrive in
                            // the message itself, which the message view reads.
                            if (live.event.type == "message.created" && live.event.channel_id) {
-                               emit guild_activity(QString::fromStdString(live.origin), { { QString::fromStdString(*live.event.channel_id), 1 } }, 0);
+                               emit guild_activity(origin, { { QString::fromStdString(*live.event.channel_id), 1 } }, 0);
+
+                               if (live.event.message) {
+                                   emit message_received(origin, incoming(*live.event.message));
+                               }
                            }
                        },
                        [this](core::ChannelMessagesChanged& changed) { emit channel_messages_changed(changed.messages); },

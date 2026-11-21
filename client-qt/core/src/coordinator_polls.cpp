@@ -29,6 +29,8 @@ namespace {
 
     GuildNotice to_notice(net::guild_api::EventFrame&& frame)
     {
+        std::optional<Message> message = frame.type.starts_with("message.") ? parse_message(frame.data.str) : std::nullopt;
+
         return GuildNotice {
             .cursor = std::move(frame.cursor),
             .type = std::move(frame.type),
@@ -36,6 +38,7 @@ namespace {
             .resource_id = std::move(frame.resource_id),
             .revision = frame.revision,
             .data = std::move(frame.data.str),
+            .message = std::move(message),
         };
     }
 

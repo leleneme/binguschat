@@ -108,6 +108,13 @@ QString member_name(const core::Member& member)
     return QString::fromStdString(member.subject);
 }
 
+QString readable_text(const core::GuildState* state, const QString& content)
+{
+    MessageRow row;
+    render_text(state, content, row);
+    return row.text;
+}
+
 bool MessageRow::same_as(const MessageRow& other) const
 {
     MessageRow copy = *this;

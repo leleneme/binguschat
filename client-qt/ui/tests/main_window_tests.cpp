@@ -16,6 +16,7 @@
 #include "join_dialog.hpp"
 #include "login_page.hpp"
 #include "main_window.hpp"
+#include "notifications.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "settings_dialog.hpp"
@@ -30,6 +31,7 @@
 #include <QListView>
 #include <QCompleter>
 #include <QDialogButtonBox>
+#include <QCheckBox>
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -118,6 +120,41 @@ std::shared_ptr<binguschat::core::ChannelMessages> channel_messages(const QStrin
 {
     return std::make_shared<binguschat::core::ChannelMessages>(binguschat::core::ChannelMessages {
         .origin = origin.toStdString(), .channel_id = "c1", .messages = std::move(messages), .has_older = has_older, .cached = false, .pending = { } });
+}
+
+// Records what would be shown on the desktop.
+class FakeNotifier : public binguschat::ui::Notifier {
+public:
+    using Notifier::Notifier;
+
+    [[nodiscard]] bool available() const override
+    {
+        return true;
+    }
+
+    void show(const QString& key, const binguschat::ui::DesktopNotification& notification) override
+    {
+        shown.push_back({ key, notification });
+    }
+
+    void close(const QString& key) override
+    {
+        closed.push_back(key);
+    }
+
+    void click(const QString& key)
+    {
+        emit activated(key);
+    }
+
+    QList<QPair<QString, binguschat::ui::DesktopNotification>> shown;
+    QStringList closed;
+};
+
+binguschat::ui::IncomingMessage incoming(const char* channel, const char* author, const char* content, QStringList mentions = { })
+{
+    return { .id = QStringLiteral("x"), .channel_id = QString::fromLatin1(channel), .author_member_id = QString::fromLatin1(author),
+        .content = QString::fromUtf8(content), .mentions = std::move(mentions), .attachments = { } };
 }
 
 // The core's own startup event, which says no account is signed in. Tests that act out a signed-in
@@ -567,6 +604,103 @@ private slots:
 
         QTRY_VERIFY(has_red(client->members()->viewport()->grab().toImage()));
         QVERIFY(has_red(client->messages()->viewport()->grab().toImage()));
+    }
+
+    void notifications_follow_the_levels_and_never_cover_what_the_user_sees()
+    {
+        using binguschat::ui::NotifyLevel;
+
+        Bridge bridge;
+        FakeNotifier notifier;
+        MainWindow window { bridge, nullptr, &notifier };
+        window.show();
+        wait_for_core(bridge);
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+        QCOMPARE(window.client()->current_channel(), QStringLiteral("c1"));
+
+        auto& notifications = window.notifications();
+        const QString random = origin + QStringLiteral("\nc2");
+
+        // By default, mentions only: Henrique's mention in #random, with names for IDs.
+        emit bridge.message_received(origin, incoming("c2", "m2", "look <@m1>", { QStringLiteral("m1") }));
+        QCOMPARE(notifier.shown.size(), 1);
+        QCOMPARE(notifier.shown[0].first, random);
+        QCOMPARE(notifier.shown[0].second.summary, QStringLiteral("Henrique mentioned you (#random, Rômulo's Place)"));
+        QCOMPARE(notifier.shown[0].second.body, QStringLiteral("look @Lena"));
+        QVERIFY(notifier.shown[0].second.mention);
+
+        // Not a mention, or the user's own: nothing.
+        emit bridge.message_received(origin, incoming("c2", "m2", "anyone?"));
+        emit bridge.message_received(origin, incoming("c2", "m1", "me <@m1>", { QStringLiteral("m1") }));
+        QCOMPARE(notifier.shown.size(), 1);
+
+        // Every message in this guild: the channel's one notification grows.
+        notifications.set_guild_level(origin, NotifyLevel::ALL);
+        emit bridge.message_received(origin, incoming("c2", "m3", "hello"));
+        QCOMPARE(notifier.shown.size(), 2);
+        QCOMPARE(notifier.shown[1].first, random);
+        QCOMPARE(notifier.shown[1].second.summary, QStringLiteral("Emily (#random, Rômulo's Place)"));
+        QCOMPARE(notifier.shown[1].second.body, QStringLiteral("hello\nand 1 more"));
+
+        // Files alone say so.
+        auto file = incoming("c2", "m3", "");
+        file.attachments = { QStringLiteral("agenda.txt") };
+        emit bridge.message_received(origin, file);
+        QCOMPARE(notifier.shown.back().second.body, QStringLiteral("Sent a file: agenda.txt\nand 2 more"));
+
+        // A channel can say otherwise; so can the whole app.
+        notifications.set_channel_level(origin, QStringLiteral("c2"), NotifyLevel::NOTHING);
+        emit bridge.message_received(origin, incoming("c2", "m2", "<@m1>!", { QStringLiteral("m1") }));
+        QCOMPARE(notifier.shown.size(), 3);
+        QCOMPARE(notifications.effective_level(origin, QStringLiteral("c1")), NotifyLevel::ALL);
+        notifications.set_channel_level(origin, QStringLiteral("c2"), NotifyLevel::DEFAULT);
+
+        notifications.set_enabled(false);
+        emit bridge.message_received(origin, incoming("c2", "m2", "<@m1>!", { QStringLiteral("m1") }));
+        QCOMPARE(notifier.shown.size(), 3);
+        notifications.set_enabled(true);
+
+        // Background polling only counts: worth a notification only at All Messages.
+        emit bridge.messages_counted(origin, { { QStringLiteral("c2"), 4 } });
+        QCOMPARE(notifier.shown.size(), 4);
+        QVERIFY(notifier.shown.back().second.body.startsWith(QStringLiteral("4 new messages")));
+        notifications.set_guild_level(origin, NotifyLevel::DEFAULT);
+        emit bridge.messages_counted(origin, { { QStringLiteral("c2"), 4 } });
+        QCOMPARE(notifier.shown.size(), 4);
+
+        // The channel on screen in the active window never notifies.
+        window.activateWindow();
+
+        if (QTest::qWaitFor([&] { return window.isActiveWindow(); }, 2000)) {
+            emit bridge.message_received(origin, incoming("c1", "m2", "<@m1>", { QStringLiteral("m1") }));
+            QCOMPARE(notifier.shown.size(), 4);
+        }
+
+        // Clicking opens the channel, and reading it takes the notification away.
+        notifier.click(random);
+        QCOMPARE(window.client()->current_channel(), QStringLiteral("c2"));
+        QVERIFY(notifier.closed.contains(random));
+
+        // Saved settings come back at startup.
+        notifications.apply_settings({ { QStringLiteral("notify.level"), QStringLiteral("all") },
+            { QStringLiteral("notify.channel:%1 c1").arg(origin), QStringLiteral("nothing") } });
+        QCOMPARE(notifications.default_level(), NotifyLevel::ALL);
+        QCOMPARE(notifications.effective_level(origin, QStringLiteral("c1")), NotifyLevel::NOTHING);
+        QCOMPARE(notifications.effective_level(origin, QStringLiteral("c2")), NotifyLevel::ALL);
+        QVERIFY(notifications.enabled());
+
+        // The settings page changes the same settings.
+        window.open_settings();
+        window.settings()->show_page(binguschat::ui::SettingsDialog::Page::NOTIFICATIONS);
+        window.settings()->findChild<QCheckBox*>("notifications_enabled")->click();
+        QVERIFY(!notifications.enabled());
+        window.settings()->findChild<QPushButton*>("test_notification")->click();
+        QCOMPARE(notifier.shown.back().first, QStringLiteral("test"));
     }
 
     void small_avatars_average_the_picture_instead_of_sampling_it()

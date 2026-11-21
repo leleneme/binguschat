@@ -24,6 +24,7 @@ class QTreeView;
 namespace binguschat::ui {
 
 class AvatarStore;
+class NotificationCenter;
 class AvatarWidget;
 class Composer;
 class GuildRail;
@@ -53,6 +54,13 @@ public:
     [[nodiscard]] QListView* channels() const noexcept;
     [[nodiscard]] QTreeView* members() const noexcept;
     [[nodiscard]] MessageView* messages() const noexcept;
+    [[nodiscard]] AvatarStore* avatars() const noexcept;
+
+    // Selects a guild and one of its channels (from a notification).
+    void show_channel(const QString& origin, const QString& channel_id);
+
+    // For the Notifications entries of the guild and channel menus.
+    void set_notifications(NotificationCenter* notifications);
     [[nodiscard]] Composer* composer() const noexcept;
 
     // What the message area says instead of messages: nothing selected, loading, a failure.
@@ -69,6 +77,9 @@ signals:
 
     // The window title should follow: "#channel — Guild", or empty.
     void title_changed(const QString& title);
+
+    // The user is now looking at this channel.
+    void channel_shown(const QString& origin, const QString& channel_id);
 
     // A short notice for the status bar.
     void status_message(const QString& message);
@@ -87,6 +98,8 @@ private:
     void messages_changed(const ChannelMessagesPtr& messages);
     void messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
     void show_message_menu(QPoint position);
+    void show_guild_menu(QPoint position);
+    void show_channel_menu(QPoint position);
     void open_attachment(const QString& attachment_id, const QString& filename);
     void set_message_status(const QString& text);
 
@@ -156,6 +169,7 @@ private:
 
     // Everyone's avatars; the user's own member in this guild, whose row shows the account's picture.
     AvatarStore* avatars_ = nullptr;
+    NotificationCenter* notifications_ = nullptr;
     QString self_member_id_;
     QString self_avatar_file_;
     QLabel* members_partial_ = nullptr;

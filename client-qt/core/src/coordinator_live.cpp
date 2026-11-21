@@ -462,6 +462,8 @@ void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFr
         apply_message_event(origin, frame);
 
         // Also as it came, for notifications about channels that are not open.
+        std::optional<Message> message = parse_message(frame.data.str);
+
         outbox_->push(GuildLiveEvent { origin,
             GuildNotice {
                 .cursor = std::move(frame.cursor),
@@ -470,6 +472,7 @@ void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFr
                 .resource_id = std::move(frame.resource_id),
                 .revision = frame.revision,
                 .data = std::move(frame.data.str),
+                .message = std::move(message),
             } });
     }
 }

@@ -99,6 +99,9 @@ struct MessageRow {
 // A member's name as shown: display name, else username, else the identity's subject.
 [[nodiscard]] QString member_name(const core::Member& member);
 
+// A message's content as people read it: mentions (<@member-id>) as @Name.
+[[nodiscard]] QString readable_text(const core::GuildState* state, const QString& content);
+
 // The open channel's rows, oldest first. Each snapshot from the core replaces the rows, but rows
 // that stay keep their place: only the changed range is removed and inserted, so the view keeps its
 // selection and scroll position.

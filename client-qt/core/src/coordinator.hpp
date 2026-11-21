@@ -85,6 +85,9 @@ using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedC
     const std::string& url);
 [[nodiscard]] std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const Account& account);
 
+// A message as the guild's JSON describes it; unset if it is not one.
+[[nodiscard]] std::optional<Message> parse_message(const std::string& json);
+
 class Coordinator {
 public:
     // Starts from what storage restored, and sends every change back to it. An empty wall_clock

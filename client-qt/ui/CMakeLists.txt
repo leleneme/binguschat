@@ -13,6 +13,11 @@ project(binguschat_ui
 
 # Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
+
+# Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 6.8 COMPONENTS DBus)
+endif()
 qt_standard_project_setup(REQUIRES 6.8)
 
 # Phantom draws every widget the same way on every platform, like Fusion but with many fixes.
@@ -58,6 +63,8 @@ add_library(binguschat_ui STATIC
     src/message_model.hpp
     src/message_view.cpp
     src/message_view.hpp
+    src/notifications.cpp
+    src/notifications.hpp
     src/settings_dialog.cpp
     src/settings_dialog.hpp
     src/style.cpp
@@ -68,6 +75,11 @@ target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/
 target_link_libraries(binguschat_ui
     PUBLIC binguschat::core Qt6::Widgets
     PRIVATE phantomstyle::phantomstyle binguschat::options)
+
+if(TARGET Qt6::DBus)
+    target_link_libraries(binguschat_ui PRIVATE Qt6::DBus)
+    target_compile_definitions(binguschat_ui PRIVATE BINGUSCHAT_DBUS_NOTIFICATIONS)
+endif()
 
 qt_add_executable(binguschat src/main.cpp)
 target_link_libraries(binguschat PRIVATE binguschat_ui binguschat::options)

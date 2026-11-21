@@ -21,6 +21,8 @@ class ClientPage;
 class DebugWindow;
 class GuildStore;
 class LoginPage;
+class NotificationCenter;
+class Notifier;
 class SettingsDialog;
 
 // The application window: the login page until an account is signed in, then the client. A menu
@@ -29,7 +31,8 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(Bridge& bridge, QWidget* parent = nullptr);
+    // `notifier` shows desktop notifications; without one, the desktop's own.
+    explicit MainWindow(Bridge& bridge, QWidget* parent = nullptr, Notifier* notifier = nullptr);
 
     [[nodiscard]] bool showing_login() const;
 
@@ -49,6 +52,12 @@ public:
     void open_settings();
     [[nodiscard]] SettingsDialog* settings() const;
 
+    [[nodiscard]] NotificationCenter& notifications() const noexcept;
+
+protected:
+    // Coming back to the window reads the channel it shows.
+    void changeEvent(QEvent* event) override;
+
 private:
     void build_menus();
     void show_login(const QString& message);
@@ -67,6 +76,8 @@ private:
     LoginPage* login_ = nullptr;
     ClientPage* client_ = nullptr;
     DebugWindow* debug_ = nullptr;
+    Notifier* notifier_ = nullptr;
+    NotificationCenter* notifications_ = nullptr;
 
     AccountInfo account_;
     QPointer<SettingsDialog> settings_;

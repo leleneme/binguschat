@@ -13,12 +13,14 @@
 #include "guild_store.hpp"
 #include "join_dialog.hpp"
 #include "login_page.hpp"
+#include "notifications.hpp"
 #include "settings_dialog.hpp"
 #include "style.hpp"
 
 #include <QActionGroup>
 #include <array>
 #include <QApplication>
+#include <QEvent>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QStackedWidget>
@@ -38,9 +40,10 @@ namespace {
 
 } // namespace
 
-MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
+MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     : QMainWindow { parent }
     , bridge_ { bridge }
+    , notifier_ { notifier }
 {
     setWindowTitle(tr("Binguschat"));
 
@@ -60,6 +63,32 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
 
     // A separate top-level window, deleted with this one.
     debug_ = new DebugWindow { bridge_, this };
+
+    // Notifications, unless the user is looking at the channel already.
+    if (notifier_ == nullptr) {
+        notifier_ = make_desktop_notifier(this).release();
+    }
+
+    notifications_ = new NotificationCenter { bridge_, *guilds_, *client_->avatars(), *notifier_, this };
+    client_->set_notifications(notifications_);
+
+    notifications_->set_visible_check([this](const QString& origin, const QString& channel_id) {
+        return isActiveWindow() && !isMinimized() && pages_->currentWidget() == client_ && client_->current_origin() == origin
+            && client_->current_channel() == channel_id;
+    });
+
+    connect(notifications_, &NotificationCenter::open_channel, this, [this](const QString& origin, const QString& channel_id) {
+        if (isMinimized()) {
+            showNormal();
+        }
+
+        raise();
+        activateWindow();
+        client_->show_channel(origin, channel_id);
+    });
+
+    connect(notifications_, &NotificationCenter::notified, this, [this] { QApplication::alert(this); });
+    connect(client_, &ClientPage::channel_shown, notifications_, &NotificationCenter::channel_read);
 
     build_menus();
     statusBar()->setSizeGripEnabled(true);
@@ -281,7 +310,7 @@ void MainWindow::open_settings()
         return;
     }
 
-    settings_ = new SettingsDialog { bridge_, account_, theme_mode(), member_list_action_->isChecked(), this };
+    settings_ = new SettingsDialog { bridge_, account_, theme_mode(), member_list_action_->isChecked(), notifications_, this };
     settings_->setAttribute(Qt::WA_DeleteOnClose);
 
     connect(settings_, &SettingsDialog::theme_chosen, this, &MainWindow::apply_theme);
@@ -293,6 +322,21 @@ void MainWindow::open_settings()
 SettingsDialog* MainWindow::settings() const
 {
     return settings_;
+}
+
+NotificationCenter& MainWindow::notifications() const noexcept
+{
+    return *notifications_;
+}
+
+void MainWindow::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() && pages_->currentWidget() == client_
+        && !client_->current_channel().isEmpty()) {
+        notifications_->channel_read(client_->current_origin(), client_->current_channel());
+    }
 }
 
 void MainWindow::sign_out()
@@ -335,6 +379,7 @@ void MainWindow::apply_settings(const QHash<QString, QString>& settings)
     client_->set_member_list_shown(members);
 
     saved_guild_ = settings.value(GUILD_SETTING);
+    notifications_->apply_settings(settings);
 }
 
 } // namespace binguschat::ui

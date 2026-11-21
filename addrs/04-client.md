@@ -759,7 +759,29 @@ system or the Qt installer.
     pixels), initials until they arrive. Views ask for them while painting,
     so a long member list fetches only what is scrolled into view; each
     picture is asked for once per run.
-  - Not yet: notifications, the tray icon.
+  - Not yet: the tray icon (and closing to it).
+- **Notifications** (implemented). Desktop notifications for new messages,
+  through `org.freedesktop.Notifications` on D-Bus where there is one (Linux
+  and the BSDs; built with Qt D-Bus when it is found). Elsewhere there are
+  none yet, and the settings say so; the window still asks for attention.
+  - What arrives: every message of an active guild (its live events), and the
+    mentions background polling finds in the others, both with the message
+    read by the core (`GuildNotice::message`). For other messages, polling
+    has only counts, so a background guild at All Messages says "N new
+    messages" without content.
+  - Levels: All Messages, Only Mentions (the default) or Nothing, for every
+    guild in the settings (Notifications page), for one guild (right-click it
+    in the rail), and for one channel (right-click it), each following the
+    one above unless set. A switch turns them all off.
+  - Never for the user's own messages, nor for the channel the user is looking
+    at in the active window.
+  - One notification per channel: a new one replaces it, with "and N more".
+    It says who (and "mentioned you"), where ("#channel, Guild"), the text
+    with mentions as names (or the files sent), and shows the author's avatar
+    when it is downloaded. Clicking it raises the window on that channel;
+    opening the channel, or coming back to the window on it, takes it away.
+  - Settings: `notify.enabled`, `notify.level`, `notify.guild:<origin>` and
+    `notify.channel:<origin> <channel>`, in the core's settings store.
 - **Settings** (implemented). A window like Discord's settings: on the left the
   account (avatar, name, Edit Profile), then User Settings (My Account,
   Profile, Devices), App Settings (Appearance), and Log Out in red; on the right
