@@ -1617,6 +1617,40 @@ TEST_CASE("avatar URLs outside the ID server's avatars are not followed")
     CHECK_FALSE(detail::avatar_path(cache, account));
 }
 
+TEST_CASE("members' avatars download once into the cache, only from their ID server")
+{
+    Joined joined;
+    std::string issuer = joined.id->origin();
+    std::string url = issuer + "/avatars/0a1b2c.webp";
+
+    CHECK_FALSE(joined.client.core().cached_avatar(issuer, url));
+
+    // Two views asking at once: one download, both answered.
+    auto first = joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = url });
+    auto second = joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = url });
+
+    auto ready = joined.client.until<AvatarReady>();
+    auto also = joined.client.until<AvatarReady>();
+    CHECK(((ready.request == first && also.request == second) || (ready.request == second && also.request == first)));
+    CHECK(ready.path == also.path);
+    CHECK(joined.seen->avatar_downloads == 1);
+
+    // Asked again, this run answers from what it has; the next run finds the file itself.
+    joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = url });
+    CHECK(joined.client.until<AvatarReady>().path == ready.path);
+    CHECK(joined.seen->avatar_downloads == 1);
+    CHECK(joined.client.core().cached_avatar(issuer, url) == ready.path);
+
+    // Elsewhere than the member's own ID server: refused without a request.
+    joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = "https://tracker.example/avatars/0a1b2c.webp" });
+    CHECK(joined.client.until<AvatarFailed>().failure.code == "invalid_avatar");
+
+    joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = issuer + "/avatars/missing.webp" });
+    auto failed = joined.client.until<AvatarFailed>();
+    CHECK(failed.url == issuer + "/avatars/missing.webp");
+    CHECK(failed.failure.kind == FailureKind::SERVER);
+}
+
 TEST_CASE("changing the password gives a new recovery code and signs out, keeping guilds")
 {
     Joined joined;

@@ -505,6 +505,70 @@ private slots:
         QCOMPARE(dialog.cropped().size(), QSize(400, 400));
     }
 
+    void members_avatars_show_in_messages_and_the_member_list_once_they_arrive()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+        wait_for_core(bridge);
+
+        // Henrique has a picture on his ID server; Emily has none.
+        const QString origin = QStringLiteral("https://guild.example.org");
+        const QString issuer = QStringLiteral("https://id.example.org");
+        const QString url = issuer + QStringLiteral("/avatars/0a1b2c.webp");
+
+        auto state = std::make_shared<binguschat::core::GuildState>(*fake_state(origin));
+        state->members[1].issuer = issuer.toStdString();
+        state->members[1].avatar = url.toStdString();
+
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, state);
+        emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min), message("b", "m3", "hi", 1min) }, false));
+
+        auto* client = window.client();
+        auto rows = rows_of(*client->messages()->messages());
+        QCOMPARE(rows[1].author_avatar, url);
+        QCOMPARE(rows[1].author_issuer, issuer);
+        QVERIFY(rows[2].author_avatar.isEmpty());
+
+        // Until the picture is here, initials; this bridge has no cache directory, so nothing is on disk.
+        auto* avatars = client->findChild<binguschat::ui::AvatarStore*>();
+        QVERIFY(avatars != nullptr);
+        QVERIFY(avatars->file(issuer, url).isEmpty());
+
+        QTemporaryDir dir;
+        QString file = dir.filePath(QStringLiteral("0a1b2c.png"));
+        QImage picture { 64, 64, QImage::Format_RGB32 };
+        picture.fill(QColor { 255, 0, 0 });
+        QVERIFY(picture.save(file));
+
+        QSignalSpy changed { avatars, &binguschat::ui::AvatarStore::changed };
+        emit bridge.avatar_ready(url, file);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(avatars->file(issuer, url), file);
+
+        // The member list draws it beside Henrique.
+        auto has_red = [](const QImage& image) {
+            for (int y = 0; y < image.height(); ++y) {
+                for (int x = 0; x < image.width(); ++x) {
+                    QColor color = image.pixelColor(x, y);
+
+                    if (color.red() > 240 && color.green() < 20 && color.blue() < 20) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        };
+
+        QTRY_VERIFY(has_red(client->members()->viewport()->grab().toImage()));
+        QVERIFY(has_red(client->messages()->viewport()->grab().toImage()));
+    }
+
     void small_avatars_average_the_picture_instead_of_sampling_it()
     {
         // A 500×500 checkerboard of single pixels, like the ID server's output: every small size

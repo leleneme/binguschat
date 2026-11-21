@@ -23,6 +23,7 @@ class QTreeView;
 
 namespace binguschat::ui {
 
+class AvatarStore;
 class AvatarWidget;
 class Composer;
 class GuildRail;
@@ -152,6 +153,11 @@ private:
     QWidget* member_column_ = nullptr;
     QTreeView* members_ = nullptr;
     QStandardItemModel* member_model_ = nullptr;
+
+    // Everyone's avatars; the user's own member in this guild, whose row shows the account's picture.
+    AvatarStore* avatars_ = nullptr;
+    QString self_member_id_;
+    QString self_avatar_file_;
     QLabel* members_partial_ = nullptr;
 
     // Repeats ViewGuild while a guild stays selected, so its live socket stays open.

@@ -162,6 +162,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SaveDraft& draft) { handle_draft(std::move(draft)); },
                                       [this](FetchAttachment& fetch) { handle_fetch_attachment(std::move(fetch)); },
                                       [this](SignOut& sign_out) { handle_sign_out(std::move(sign_out)); },
+                                      [this](FetchAvatar& fetch) { handle_fetch_avatar(std::move(fetch)); },
                                       [this](UpdateProfile& update) {
                                           net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };
                                           start_account(update.request, { .kind = AccountFlow::Kind::PROFILE }, [&](const auto& issuer, const auto& token) {
@@ -641,6 +642,7 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const AccountFlow&) { account_failed(request, std::move(reason)); },
                    [&](const AvatarFlow& avatar) { avatar_failed(avatar); },
                    [](const RevokeFlow&) { },
+                   [&](const MemberAvatarFlow& avatar) { member_avatar_finished(avatar.url, std::move(reason)); },
                },
         flow);
 }

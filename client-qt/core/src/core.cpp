@@ -162,7 +162,8 @@ struct Core::Impl {
     }
 
     Impl(const Config& config, std::function<void()> wake, Opened opened)
-        : debug { config.debug_capture ? std::make_shared<detail::DebugLog>() : nullptr }
+        : cache_directory { config.cache_directory }
+        , debug { config.debug_capture ? std::make_shared<detail::DebugLog>() : nullptr }
         , outbox { std::make_shared<detail::Outbox>(config.outbox_capacity, std::move(wake), event_observer(debug)) }
         , http { net::HttpClientConfig { .debug = debug } }
         , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox } }
@@ -177,6 +178,9 @@ struct Core::Impl {
             outbox->push(StorageFailed { *opened.failure });
         }
     }
+
+    // For cached_avatar, on the UI thread.
+    std::optional<std::filesystem::path> cache_directory;
 
     // Null unless Config::debug_capture; shared with the outbox, the network thread and the coordinator.
     std::shared_ptr<detail::DebugLog> debug;
@@ -238,6 +242,17 @@ std::vector<Event> Core::drain()
 std::vector<DebugEntry> Core::debug_entries(std::uint64_t after) const
 {
     return impl_->debug ? impl_->debug->after(after) : std::vector<DebugEntry> { };
+}
+
+std::optional<std::filesystem::path> Core::cached_avatar(const std::string& issuer, const std::string& url) const
+{
+    if (!impl_->cache_directory) {
+        return std::nullopt;
+    }
+
+    auto path = detail::avatar_path(*impl_->cache_directory, issuer, url);
+    std::error_code error;
+    return path && std::filesystem::is_regular_file(*path, error) ? path : std::nullopt;
 }
 
 RequestId Core::next_request_id() noexcept

@@ -63,6 +63,10 @@ struct MessageRow {
     QString author_id;
     QString author;
     QColor author_color;
+
+    // The author's avatar: its URL and the ID server it is on (empty without one).
+    QString author_issuer;
+    QString author_avatar;
     QDateTime at;
     QDateTime edited_at;
 

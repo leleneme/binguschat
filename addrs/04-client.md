@@ -546,7 +546,16 @@ Every guild that is not active is polled in the background as described in
   by its content, so it never needs to be fetched again. `avatar_file` is set
   once it is there: at startup at once when an earlier run downloaded it, else
   in a second `AccountUpdated`. A failed download leaves initials until the next
-  account change. Other members' avatars are not fetched yet.
+  account change.
+- **Members' avatars.** `FetchAvatar` (an issuer and the member's avatar URL)
+  downloads one into the same folder, only from that issuer's own `/avatars/`
+  path (guilds require avatars on the issuer, and the client checks it again),
+  answered by `AvatarReady` or `AvatarFailed`. Requests for the same picture
+  share one download; at most four download at once and the rest wait their
+  turn. `Core::cached_avatar` finds pictures earlier runs downloaded, on the UI
+  thread, without a command. A member's avatar is what the guild last heard
+  from their ID server (at joining or revalidation), so it can lag behind the
+  account; the user's own messages and row show the account's.
 - **Settings commands**, each answered by `AccountActionDone` or
   `AccountActionFailed`: `UpdateProfile` (display name, bio), `SetAvatar` (the
   image bytes and type) and `RemoveAvatar`, `ChangeUsername`, `ChangeEmail`
@@ -569,7 +578,8 @@ Every guild that is not active is polled in the background as described in
   `requested`: guild sessions stay, and signing in with the new password
   picks them up. Drafts saved after signing out are ignored.
 - **Tests** run against the fake ID server: profile changes, avatar upload,
-  download, reuse after a restart and removal, unsafe avatar URLs, password
+  download, reuse after a restart and removal, unsafe avatar URLs, members'
+  avatars (one download for many requests, refused hosts, missing files), password
   change keeping guilds, session listing and revocation, signing out
   everywhere, deletion, and signing out with and without servers, checking a
   restarted core keeps only the settings.
@@ -745,7 +755,11 @@ system or the Qt installer.
     where drawing the 500×500 picture small would sample a few and turn fine
     patterns into noise. Each size is made once and kept in memory (the pixmap
     cache); the files on disk are only the ID server's.
-  - Not yet: notifications, the tray icon, other members' avatars.
+  - Members' avatars show beside their messages and in the member list (24
+    pixels), initials until they arrive. Views ask for them while painting,
+    so a long member list fetches only what is scrolled into view; each
+    picture is asked for once per run.
+  - Not yet: notifications, the tray icon.
 - **Settings** (implemented). A window like Discord's settings: on the left the
   account (avatar, name, Edit Profile), then User Settings (My Account,
   Profile, Devices), App Settings (Appearance), and Log Out in red; on the right

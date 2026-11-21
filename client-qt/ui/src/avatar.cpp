@@ -6,6 +6,7 @@
 
 #include "avatar.hpp"
 
+#include "bridge.hpp"
 #include "guild_rail.hpp"
 
 #include <QCache>
@@ -110,6 +111,52 @@ QPixmap avatar_pixmap(const QString& path, int side, qreal ratio)
 bool avatar_readable(const QString& path)
 {
     return !path.isEmpty() && !source(path).isNull();
+}
+
+AvatarStore::AvatarStore(Bridge& bridge, QObject* parent)
+    : QObject { parent }
+    , bridge_ { bridge }
+{
+    connect(&bridge_, &Bridge::avatar_ready, this, [this](const QString& url, const QString& path) {
+        files_.insert(url, path);
+        emit changed(url);
+    });
+
+    // Signing out deletes the downloaded pictures with the rest of the account's files.
+    connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
+        if (requested) {
+            files_.clear();
+            asked_.clear();
+        }
+    });
+}
+
+QString AvatarStore::file(const QString& issuer, const QString& url)
+{
+    if (url.isEmpty()) {
+        return { };
+    }
+
+    if (auto found = files_.constFind(url); found != files_.constEnd()) {
+        return *found;
+    }
+
+    if (asked_.contains(url)) {
+        return { };
+    }
+
+    // An earlier run may have it already.
+    if (QString cached = bridge_.cached_avatar(issuer, url); !cached.isEmpty()) {
+        files_.insert(url, cached);
+        return cached;
+    }
+
+    // A busy core is asked again on the next paint.
+    if (bridge_.fetch_avatar(issuer, url) != 0) {
+        asked_.insert(url);
+    }
+
+    return { };
 }
 
 AvatarWidget::AvatarWidget(int size, QWidget* parent)

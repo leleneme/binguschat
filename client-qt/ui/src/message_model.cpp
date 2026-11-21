@@ -86,6 +86,11 @@ namespace {
         row.author = author_name(state, id);
         row.author_color = role_color(state, find_member(state, id));
         row.own = state != nullptr && state->self.id == id;
+
+        if (const core::Member* member = find_member(state, id); member != nullptr && member->avatar) {
+            row.author_issuer = QString::fromStdString(member->issuer);
+            row.author_avatar = QString::fromStdString(*member->avatar);
+        }
     }
 
 } // namespace

@@ -17,6 +17,7 @@
 
 namespace binguschat::ui {
 
+class AvatarStore;
 class MessageModel;
 struct MessageRow;
 
@@ -40,6 +41,9 @@ public:
     // The user's own avatar file, for their messages; empty for initials.
     void set_self_avatar(const QString& file);
 
+    // Where everyone else's avatars come from.
+    void set_avatars(AvatarStore* avatars);
+
 private:
     // Measures a row, and paints it when `painter` is set. Returns the height.
     int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments) const;
@@ -53,6 +57,7 @@ private:
     QListView* view_;
     mutable QHash<QString, Height> heights_;
     QString self_avatar_;
+    AvatarStore* avatars_ = nullptr;
 };
 
 // The open channel's messages, newest at the bottom. It stays at the bottom while the user is there,
@@ -74,6 +79,9 @@ public:
 
     // The account's downloaded avatar, shown on the user's own messages; empty for initials.
     void set_self_avatar(const QString& file);
+
+    // Members' avatars, fetched as their messages come into view.
+    void set_avatars(AvatarStore* avatars);
 
     [[nodiscard]] bool at_bottom() const noexcept;
     void scroll_to_bottom();

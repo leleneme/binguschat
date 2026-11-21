@@ -117,6 +117,11 @@ public:
     // Downloads an attachment with the guild session; answered by attachment_ready or attachment_failed.
     quint64 fetch_attachment(const QString& origin, const QString& attachment_id);
 
+    // A member's avatar already on this device (empty if not), and asking for one: answered by
+    // avatar_ready or avatar_failed. Only pictures on the member's own ID server are fetched.
+    [[nodiscard]] QString cached_avatar(const QString& issuer, const QString& url) const;
+    quint64 fetch_avatar(const QString& issuer, const QString& url);
+
     // Account settings, answered by account_action_done or account_action_failed. Changes to the
     // account also come as account_changed.
     //
@@ -198,6 +203,9 @@ signals:
     // The whole account, whenever it is known or changes: restored, signed in, refreshed, edited,
     // or its avatar finished downloading.
     void account_changed(const binguschat::ui::AccountInfo& account);
+
+    void avatar_ready(const QString& url, const QString& path);
+    void avatar_failed(const QString& url);
 
     // `recovery_code` is set for password changes and new recovery codes; `email_sent` for email changes.
     void account_action_done(quint64 request, const QString& recovery_code, bool email_sent);

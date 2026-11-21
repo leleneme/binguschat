@@ -248,6 +248,16 @@ struct SaveDraft {
     Draft draft;
 };
 
+// Downloads a member's avatar, a public picture on their ID server (`issuer`), into the cache
+// directory: only from the issuer's own /avatars/ path. Answered by AvatarReady (at once when this
+// run already has it) or AvatarFailed. A few download at a time; the rest wait their turn.
+// Core::cached_avatar finds pictures earlier runs downloaded without asking.
+struct FetchAvatar {
+    RequestId request;
+    std::string issuer;
+    std::string url;
+};
+
 // Account commands (client spec §9, settings). Each is answered by AccountActionDone or
 // AccountActionFailed; changes to the account also come as AccountUpdated.
 
@@ -338,7 +348,7 @@ struct DeleteAccount {
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount>;
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -416,6 +426,18 @@ struct AccountUpdated {
 struct SignedOut {
     Failure reason;
     bool requested = false;
+};
+
+struct AvatarReady {
+    RequestId request;
+    std::string url;
+    std::filesystem::path path;
+};
+
+struct AvatarFailed {
+    RequestId request;
+    std::string url;
+    Failure failure;
 };
 
 struct AccountActionDone {
@@ -556,7 +578,7 @@ struct MessageActionFailed {
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed>;
+    IdSessionsListed, AvatarReady, AvatarFailed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;
@@ -604,6 +626,10 @@ public:
 
     // A fresh request ID for a command. Thread-safe.
     [[nodiscard]] RequestId next_request_id() noexcept;
+
+    // Where an avatar from `issuer` lives in the cache directory, if an earlier FetchAvatar (or
+    // run) put it there. For the UI thread: it only looks at the disk.
+    [[nodiscard]] std::optional<std::filesystem::path> cached_avatar(const std::string& issuer, const std::string& url) const;
 
     // Debug entries with an ID above `after`, oldest first; empty without Config::debug_capture.
     // Thread-safe.

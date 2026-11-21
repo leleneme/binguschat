@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -80,6 +81,8 @@ using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedC
 // Where an account's avatar is kept in the cache directory: one folder per ID server, the image under
 // its own (content-addressed) name. Unset when the account has no avatar, or its URL is not one of
 // the ID server's own avatars.
+[[nodiscard]] std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const std::string& issuer,
+    const std::string& url);
 [[nodiscard]] std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const Account& account);
 
 class Coordinator {
@@ -239,11 +242,16 @@ private:
         std::string url;
     };
 
+    // Downloading a member's avatar.
+    struct MemberAvatarFlow {
+        std::string url;
+    };
+
     // A revocation sent while signing out. Nothing waits for it, and nothing depends on its answer.
     struct RevokeFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, AccountFlow, AvatarFlow, RevokeFlow>;
+        DownloadFlow, MessageActionFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -366,6 +374,12 @@ private:
     void advance(RequestId request, RevokeFlow& flow, net::HttpResult&& result);
     void account_failed(RequestId request, Failure failure);
     void avatar_failed(const AvatarFlow& flow);
+
+    // Members' avatars.
+    void handle_fetch_avatar(FetchAvatar&& command);
+    void advance(RequestId request, MemberAvatarFlow& flow, net::HttpResult&& result);
+    void member_avatar_finished(const std::string& url, std::optional<Failure> failure);
+    void run_member_avatars();
 
     // Takes the ID server's description of the account (from /me or a profile change), saves it,
     // publishes it, and fetches a new avatar.
@@ -512,6 +526,19 @@ private:
 
     // The avatar URL being downloaded, if any.
     std::optional<std::string> avatar_downloading_;
+
+    // Members' avatars by URL: where they go, those this run has, the requests waiting for each,
+    // and the order they wait to start in.
+    struct MemberAvatar {
+        std::filesystem::path path;
+        std::vector<RequestId> waiting;
+        bool started = false;
+    };
+
+    std::map<std::string, MemberAvatar> member_avatars_;
+    std::set<std::string> member_avatars_done_;
+    std::deque<std::string> member_avatar_queue_;
+    int member_avatars_running_ = 0;
 
     // Events that arrived on a socket while its guild's state was loading; applied after the load.
     std::unordered_map<std::string, std::vector<net::guild_api::EventFrame>> buffered_;

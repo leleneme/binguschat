@@ -33,23 +33,24 @@ namespace {
 
 } // namespace
 
-std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const Account& account)
+std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const std::string& issuer, const std::string& url)
 {
-    if (!account.avatar) {
-        return std::nullopt;
-    }
-
     // Only the ID server's own avatars, as it publishes them.
-    std::string prefix = account.issuer + "/avatars/";
+    std::string prefix = issuer + "/avatars/";
 
-    if (!account.avatar->starts_with(prefix) || !safe_file_name(std::string_view { *account.avatar }.substr(prefix.size()))) {
+    if (issuer.empty() || !url.starts_with(prefix) || !safe_file_name(std::string_view { url }.substr(prefix.size()))) {
         return std::nullopt;
     }
 
-    std::string folder = account.issuer;
+    std::string folder = issuer;
     std::ranges::replace_if(folder, [](char c) { return !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'); }, '_');
 
-    return cache_directory / "avatars" / folder / account.avatar->substr(prefix.size());
+    return cache_directory / "avatars" / folder / url.substr(prefix.size());
+}
+
+std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const Account& account)
+{
+    return account.avatar ? avatar_path(cache_directory, account.issuer, *account.avatar) : std::nullopt;
 }
 
 void Coordinator::handle_sign_out(SignOut&&)
@@ -311,6 +312,91 @@ void Coordinator::avatar_failed(const AvatarFlow&)
     avatar_downloading_.reset();
 }
 
+void Coordinator::handle_fetch_avatar(FetchAvatar&& command)
+{
+    auto path = cache_directory_ ? avatar_path(*cache_directory_, command.issuer, command.url) : std::nullopt;
+
+    if (!path) {
+        outbox_->push(AvatarFailed { command.request, command.url,
+            Failure { .kind = FailureKind::INVALID_INPUT, .code = "invalid_avatar", .message = "not an avatar on its ID server, or no cache directory" } });
+        return;
+    }
+
+    if (member_avatars_done_.contains(command.url)) {
+        outbox_->push(AvatarReady { command.request, command.url, *path });
+        return;
+    }
+
+    auto [found, added] = member_avatars_.try_emplace(command.url);
+    found->second.path = *path;
+    found->second.waiting.push_back(command.request);
+
+    if (added) {
+        member_avatar_queue_.push_back(command.url);
+        run_member_avatars();
+    }
+}
+
+void Coordinator::run_member_avatars()
+{
+    // A guild's member list can name hundreds: a few at a time, so they never crowd out messages.
+    constexpr int MAX_RUNNING = 4;
+
+    while (member_avatars_running_ < MAX_RUNNING && !member_avatar_queue_.empty()) {
+        std::string url = std::move(member_avatar_queue_.front());
+        member_avatar_queue_.pop_front();
+
+        auto found = member_avatars_.find(url);
+
+        if (found == member_avatars_.end() || found->second.started) {
+            continue;
+        }
+
+        found->second.started = true;
+        ++member_avatars_running_;
+
+        RequestId request = internal_request();
+        flows_[request.value] = MemberAvatarFlow { url };
+        send(request, net::id_api::download_avatar(url, found->second.path));
+    }
+}
+
+void Coordinator::advance(RequestId request, MemberAvatarFlow& flow, net::HttpResult&& result)
+{
+    auto downloaded = net::decode_response<net::NoContent>(std::move(result));
+
+    if (!downloaded) {
+        fail(request, failure_from(downloaded.error()));
+        return;
+    }
+
+    std::string url = std::move(flow.url);
+    flows_.erase(request.value);
+    member_avatar_finished(url, std::nullopt);
+}
+
+void Coordinator::member_avatar_finished(const std::string& url, std::optional<Failure> failure)
+{
+    --member_avatars_running_;
+    auto done = member_avatars_.extract(url);
+
+    if (!failure) {
+        member_avatars_done_.insert(url);
+    }
+
+    if (!done.empty()) {
+        for (RequestId request : done.mapped().waiting) {
+            if (failure) {
+                outbox_->push(AvatarFailed { request, url, *failure });
+            } else {
+                outbox_->push(AvatarReady { request, url, done.mapped().path });
+            }
+        }
+    }
+
+    run_member_avatars();
+}
+
 void Coordinator::advance(RequestId request, RevokeFlow&, net::HttpResult&&)
 {
     flows_.erase(request.value);
@@ -357,6 +443,7 @@ void Coordinator::clear_account_state()
     unsent_.clear();
     reload_.clear();
     downloaded_.clear();
+    member_avatars_done_.clear();
 }
 
 } // namespace binguschat::core::detail

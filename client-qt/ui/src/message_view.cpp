@@ -150,6 +150,11 @@ void MessageDelegate::set_self_avatar(const QString& file)
     self_avatar_ = file;
 }
 
+void MessageDelegate::set_avatars(AvatarStore* avatars)
+{
+    avatars_ = avatars;
+}
+
 void MessageDelegate::clear_cache()
 {
     heights_.clear();
@@ -253,7 +258,11 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
 
             // Only the user's own picture is known so far; everyone else has initials.
             painter->setFont(bold(base));
-            QPixmap picture = row.own ? avatar_pixmap(self_avatar_, AVATAR, painter->device()->devicePixelRatioF()) : QPixmap { };
+            // The user's own picture is the account's, which is newer than what guilds were last told.
+            QString file = row.own && !self_avatar_.isEmpty() ? self_avatar_
+                : avatars_ != nullptr                         ? avatars_->file(row.author_issuer, row.author_avatar)
+                                                              : QString { };
+            QPixmap picture = avatar_pixmap(file, AVATAR, painter->device()->devicePixelRatioF());
             paint_avatar(*painter, avatar, picture, row.author, row.author_id);
 
             QString name = name_metrics.elidedText(row.author, Qt::ElideRight, text_width);
@@ -447,6 +456,12 @@ void MessageView::set_self_avatar(const QString& file)
 {
     delegate_->set_self_avatar(file);
     viewport()->update();
+}
+
+void MessageView::set_avatars(AvatarStore* avatars)
+{
+    delegate_->set_avatars(avatars);
+    connect(avatars, &AvatarStore::changed, viewport(), qOverload<>(&QWidget::update));
 }
 
 bool MessageView::at_bottom() const noexcept

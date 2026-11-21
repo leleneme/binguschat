@@ -25,6 +25,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPixmapCache>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QStyledItemDelegate>
@@ -39,6 +40,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <functional>
 #include <map>
 #include <ranges>
 
@@ -115,6 +118,75 @@ namespace {
             QSize size = QStyledItemDelegate::sizeHint(option, index);
             return { size.width() + 12, size.height() + 6 };
         }
+    };
+
+    // Member rows: who they are, for the avatar.
+    constexpr int MEMBER_ID = Qt::UserRole + 2;
+    constexpr int MEMBER_ISSUER = Qt::UserRole + 3;
+    constexpr int MEMBER_AVATAR = Qt::UserRole + 4;
+    constexpr int MEMBER_AVATAR_SIDE = 24;
+
+    // The member list: each member with their avatar (initials until it arrives). Pictures are asked
+    // for as rows are painted, so a long list fetches only what is scrolled into view.
+    class MemberDelegate : public RowDelegate {
+    public:
+        // `own_picture` gives the account's picture for the user's own member (empty for anyone
+        // else): it may be newer than the copy the guild has.
+        MemberDelegate(AvatarStore& avatars, std::function<QString(const QString&)> own_picture, QObject* parent)
+            : RowDelegate { parent }
+            , avatars_ { avatars }
+            , own_picture_ { std::move(own_picture) }
+        {
+        }
+
+        [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+        {
+            QSize size = RowDelegate::sizeHint(option, index);
+            return { size.width(), std::max(size.height(), MEMBER_AVATAR_SIDE + 10) };
+        }
+
+    protected:
+        void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override
+        {
+            RowDelegate::initStyleOption(option, index);
+
+            QString id = index.data(MEMBER_ID).toString();
+
+            if (id.isEmpty()) {
+                return;
+            }
+
+            QString file = own_picture_(id);
+
+            if (file.isEmpty()) {
+                file = avatars_.file(index.data(MEMBER_ISSUER).toString(), index.data(MEMBER_AVATAR).toString());
+            }
+
+            qreal ratio = option->widget != nullptr ? option->widget->devicePixelRatioF() : 1.0;
+            QString key = QStringLiteral("member-icon:%1:%2:%3:%4").arg(ratio).arg(id, file, option->text);
+            QPixmap icon;
+
+            if (!QPixmapCache::find(key, &icon)) {
+                int pixels = static_cast<int>(std::lround(MEMBER_AVATAR_SIDE * ratio));
+                icon = QPixmap { pixels, pixels };
+                icon.setDevicePixelRatio(ratio);
+                icon.fill(Qt::transparent);
+
+                QPainter painter { &icon };
+                paint_avatar(painter, QRectF { 0, 0, MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE }, avatar_pixmap(file, MEMBER_AVATAR_SIDE, ratio),
+                    option->text, id);
+                painter.end();
+                QPixmapCache::insert(key, icon);
+            }
+
+            option->features |= QStyleOptionViewItem::HasDecoration;
+            option->icon = QIcon { icon };
+            option->decorationSize = { MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE };
+        }
+
+    private:
+        AvatarStore& avatars_;
+        std::function<QString(const QString&)> own_picture_;
     };
 
     // Side columns share the window's tone; their lists draw no background of their own. Roles,
@@ -331,6 +403,14 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     members_->setUniformRowHeights(true);
     sidebar_list(members_);
 
+    // Everyone's pictures, shared by the member list and the messages.
+    avatars_ = new AvatarStore { bridge_, this };
+    message_view_->set_avatars(avatars_);
+    members_->setItemDelegate(new MemberDelegate { *avatars_,
+        [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; }, members_ });
+    members_->setIconSize({ MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE });
+    connect(avatars_, &AvatarStore::changed, members_->viewport(), qOverload<>(&QWidget::update));
+
     members_partial_ = muted_label(member_column_);
     members_partial_->setText(tr("Only some members are shown."));
     members_partial_->setWordWrap(true);
@@ -476,6 +556,9 @@ void ClientPage::set_account(const AccountInfo& account)
     account_name_->setText(account.name());
     account_handle_->setText(QStringLiteral("@") + account.username);
     message_view_->set_self_avatar(account.avatar_file);
+
+    self_avatar_file_ = account.avatar_file;
+    members_->viewport()->update();
 }
 
 bool ClientPage::member_list_shown() const
@@ -656,6 +739,7 @@ void ClientPage::fill_members()
     }
 
     const core::GuildState& state = *guild->state;
+    self_member_id_ = QString::fromStdString(state.self.id);
 
     // Roles are ordered from highest to lowest; each member goes under the first role they hold.
     std::map<std::size_t, std::vector<const core::Member*>> groups;
@@ -697,6 +781,9 @@ void ClientPage::fill_members()
 
         for (const core::Member* member : members) {
             auto* row = new QStandardItem { member_name(*member) };
+            row->setData(QString::fromStdString(member->id), MEMBER_ID);
+            row->setData(QString::fromStdString(member->issuer), MEMBER_ISSUER);
+            row->setData(member->avatar ? QString::fromStdString(*member->avatar) : QString { }, MEMBER_AVATAR);
             row->setEditable(false);
 
             QString tooltip = member->username ? QStringLiteral("@") + QString::fromStdString(*member->username) : QString::fromStdString(member->subject);

@@ -6,13 +6,38 @@
 
 #pragma once
 
+#include <QHash>
+#include <QObject>
 #include <QPixmap>
+#include <QSet>
 #include <QString>
 #include <QWidget>
 
 class QPainter;
 
 namespace binguschat::ui {
+
+class Bridge;
+
+// Members' avatar files, by URL. Views ask while they paint, so only members on screen are fetched;
+// each picture is asked for once per run (a failed one shows initials until the next run).
+class AvatarStore : public QObject {
+    Q_OBJECT
+
+public:
+    explicit AvatarStore(Bridge& bridge, QObject* parent = nullptr);
+
+    // The file when it is on this device; otherwise empty, and it is fetched: `changed` says when.
+    [[nodiscard]] QString file(const QString& issuer, const QString& url);
+
+signals:
+    void changed(const QString& url);
+
+private:
+    Bridge& bridge_;
+    QHash<QString, QString> files_;
+    QSet<QString> asked_;
+};
 
 // Pictures of people are rounded rectangles, like guild icons: the picture when there is one, else
 // initials on a color taken from `key` (a member or account ID), so it never changes between runs.

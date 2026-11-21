@@ -427,6 +427,17 @@ quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachmen
     return request.value;
 }
 
+QString Bridge::cached_avatar(const QString& issuer, const QString& url) const
+{
+    auto path = core_->cached_avatar(issuer.toStdString(), url.toStdString());
+    return path ? QString::fromStdU16String(path->generic_u16string()) : QString { };
+}
+
+quint64 Bridge::fetch_avatar(const QString& issuer, const QString& url)
+{
+    return submit(core::FetchAvatar { core_->next_request_id(), issuer.toStdString(), url.toStdString() });
+}
+
 void Bridge::sign_out()
 {
     static_cast<void>(core_->submit(core::SignOut { core_->next_request_id() }));
@@ -630,6 +641,10 @@ void Bridge::drain()
                        [this](core::SignedOut& signed_out) {
                            emit this->signed_out(signed_out_message(signed_out.reason, signed_out.requested), signed_out.requested);
                        },
+                       [this](core::AvatarReady& ready) {
+                           emit avatar_ready(QString::fromStdString(ready.url), QString::fromStdU16String(ready.path.generic_u16string()));
+                       },
+                       [this](core::AvatarFailed& failed) { emit avatar_failed(QString::fromStdString(failed.url)); },
                        [this](core::AccountActionDone& done) {
                            emit account_action_done(done.request.value, QString::fromStdString(done.recovery_code.value_or("")),
                                done.verification_email_sent);
