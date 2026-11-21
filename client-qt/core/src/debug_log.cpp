@@ -61,8 +61,32 @@ namespace {
 
 } // namespace
 
+bool DebugLog::recording() const noexcept
+{
+    return recording_.load(std::memory_order_relaxed);
+}
+
+void DebugLog::set_recording(bool recording)
+{
+    recording_.store(recording, std::memory_order_relaxed);
+
+    if (recording) {
+        return;
+    }
+
+    std::scoped_lock lock { mutex_ };
+    entries_.clear();
+    entries_.shrink_to_fit();
+    commands_.clear();
+    command_order_.clear();
+}
+
 std::uint64_t DebugLog::add(DebugEntry entry)
 {
+    if (!recording()) {
+        return 0;
+    }
+
     entry.at = std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now());
     cut(entry.raw);
 

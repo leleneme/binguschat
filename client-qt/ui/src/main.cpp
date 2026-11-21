@@ -24,7 +24,7 @@ int main(int argc, char* argv[])
     // Without user directories the core still runs, keeping everything in memory.
     binguschat::core::Config config;
 
-    // The debug window (F12) shows what the core recorded since startup.
+    // The debug window (F12) shows what the core records while it is open.
     config.debug_capture = true;
 
     if (auto directories = binguschat::core::user_directories()) {

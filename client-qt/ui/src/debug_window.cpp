@@ -295,6 +295,9 @@ DebugWindow::DebugWindow(Bridge& bridge, QWidget* parent)
         network_->set_filter(text);
         core_->set_filter(text);
     });
+
+    // Like a browser's console: nothing is recorded until the window opens.
+    bridge_.set_debug_recording(false);
 }
 
 DebugTab* DebugWindow::network() const noexcept
@@ -343,6 +346,7 @@ void DebugWindow::toggle()
 void DebugWindow::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    bridge_.set_debug_recording(true);
     refresh();
     timer_->start();
 }
@@ -350,7 +354,16 @@ void DebugWindow::showEvent(QShowEvent* event)
 void DebugWindow::hideEvent(QHideEvent* event)
 {
     QWidget::hideEvent(event);
+
+    // Minimized is still open; closed, the log (here and in the core) is let go.
+    if (isMinimized()) {
+        return;
+    }
+
     timer_->stop();
+    bridge_.set_debug_recording(false);
+    network_->clear();
+    core_->clear();
 }
 
 void DebugWindow::clear()

@@ -37,6 +37,10 @@ public:
     [[nodiscard]] int attachment_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
     void clear_cache();
+    void forget(const QString& key);
+
+    // How many rows' heights are kept, for tests.
+    [[nodiscard]] std::size_t cached_heights() const noexcept;
 
     // The user's own avatar file, for their messages; empty for initials.
     void set_self_avatar(const QString& file);
@@ -84,6 +88,8 @@ public:
     void set_avatars(AvatarStore* avatars);
 
     [[nodiscard]] bool at_bottom() const noexcept;
+
+    [[nodiscard]] MessageDelegate* delegate() const noexcept;
     void scroll_to_bottom();
 
     // The selected messages as text: one message alone, or "[time] Author: text" lines.
@@ -100,6 +106,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void changeEvent(QEvent* event) override;
     void dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right, const QList<int>& roles = { }) override;
+    void rowsAboutToBeRemoved(const QModelIndex& parent, int start, int end) override;
 
 private:
     void check_older();

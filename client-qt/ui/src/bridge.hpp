@@ -158,6 +158,9 @@ public:
     quint64 sign_out_everywhere(const QString& password);
     quint64 delete_account(const QString& password);
 
+    // Whether the core's debug log records: only while the debug window is open. Stopping forgets it.
+    void set_debug_recording(bool recording);
+
     // What the core recorded after the record with ID `after` (core::Config::debug_capture).
     [[nodiscard]] std::vector<DebugRecord> debug_records(quint64 after) const;
 

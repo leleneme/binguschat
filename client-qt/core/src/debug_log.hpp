@@ -8,6 +8,7 @@
 
 #include "binguschat/core/debug.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <mutex>
@@ -23,8 +24,17 @@ namespace binguschat::core::detail {
 // coordinator and the UI thread all write to it.
 class DebugLog {
 public:
-    // Stamps the entry with its ID and time, cuts its raw data, and returns the ID.
+    // Stamps the entry with its ID and time, cuts its raw data, and returns the ID. While not
+    // recording, drops it and returns 0.
     std::uint64_t add(DebugEntry entry);
+
+    // Whether entries are kept now. Callers check it before building an entry, which costs (a
+    // channel's whole message list as JSON, say).
+    [[nodiscard]] bool recording() const noexcept;
+
+    // Like a browser's console, the log keeps only what happens while it is looked at: stopping
+    // forgets every entry. IDs keep counting up, so a reader's "after" stays valid.
+    void set_recording(bool recording);
 
     // Entries with an ID above `id`, oldest first.
     [[nodiscard]] std::vector<DebugEntry> after(std::uint64_t id) const;
@@ -34,6 +44,7 @@ public:
     [[nodiscard]] std::optional<std::uint64_t> command_entry(std::uint64_t request) const;
 
 private:
+    std::atomic<bool> recording_ { true };
     mutable std::mutex mutex_;
     std::deque<DebugEntry> entries_;
     std::uint64_t next_id_ = 1;

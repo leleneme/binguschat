@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "settings_dialog.hpp"
+#include "style.hpp"
 
 #include "avatar.hpp"
 #include "avatar_cropper.hpp"
@@ -81,7 +82,7 @@ namespace {
         QLabel* label = plain_label(text, parent);
         QFont font = label->font();
         font.setBold(true);
-        font.setPointSizeF(font.pointSizeF() * scale);
+        font = scaled_font(font, scale);
         label->setFont(font);
         return label;
     }
@@ -92,7 +93,7 @@ namespace {
         QLabel* label = muted_label(text.toUpper(), parent);
         QFont font = label->font();
         font.setBold(true);
-        font.setPointSizeF(font.pointSizeF() * 0.85);
+        font = scaled_font(font, 0.85);
         label->setFont(font);
         return label;
     }
@@ -382,7 +383,7 @@ void show_recovery_code(QWidget* parent, const QString& code, const QString& int
     field->setObjectName("recovery_code");
     field->setReadOnly(true);
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    mono.setPointSizeF(mono.pointSizeF() * 1.2);
+    mono = scaled_font(mono, 1.2);
     field->setFont(mono);
 
     auto* copy = new QPushButton { SettingsDialog::tr("Copy"), dialog };
@@ -450,7 +451,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
 
     QFont section_font = sections_->font();
     section_font.setBold(true);
-    section_font.setPointSizeF(section_font.pointSizeF() * 0.8);
+    section_font = scaled_font(section_font, 0.8);
 
     auto add_caption = [&](const QString& text) {
         auto* item = new QListWidgetItem { text.toUpper(), sections_ };

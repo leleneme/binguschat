@@ -193,7 +193,7 @@ void Coordinator::open_socket(const std::string& origin)
         return;
     }
 
-    if (debug_) {
+    if (debug_ && debug_->recording()) {
         debug_->add(DebugEntry { .id = 0,
             .at = { },
             .channel = DebugChannel::NETWORK,
@@ -226,7 +226,7 @@ void Coordinator::open_socket(const std::string& origin)
 
 void Coordinator::handle_socket(SocketReport&& report)
 {
-    if (debug_) {
+    if (debug_ && debug_->recording()) {
         record_socket(report);
     }
 

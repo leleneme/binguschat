@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "login_page.hpp"
+#include "style.hpp"
 
 #include "bridge.hpp"
 #include "build_config.hpp"
@@ -35,7 +36,7 @@ LoginPage::LoginPage(Bridge& bridge, QWidget* parent)
 
     auto* title = new QLabel { tr("Sign in to Binguschat"), column };
     QFont title_font = title->font();
-    title_font.setPointSizeF(title_font.pointSizeF() * 1.4);
+    title_font = scaled_font(title_font, 1.4);
     title_font.setBold(true);
     title->setFont(title_font);
 

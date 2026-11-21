@@ -604,7 +604,8 @@ struct Config {
     std::function<WallTime()> wall_clock;
 
     // Keeps a log of commands, events and network traffic for a developer console
-    // (Core::debug_entries). Secrets are redacted, but message contents are kept in memory.
+    // (Core::debug_entries). Secrets are redacted, but message contents are kept in memory. It
+    // records from the start until Core::set_debug_recording(false).
     bool debug_capture = false;
 };
 
@@ -634,6 +635,11 @@ public:
     // Where an avatar from `issuer` lives in the cache directory, if an earlier FetchAvatar (or
     // run) put it there. For the UI thread: it only looks at the disk.
     [[nodiscard]] std::optional<std::filesystem::path> cached_avatar(const std::string& issuer, const std::string& url) const;
+
+    // With Config::debug_capture: whether the log records. A console records only while it is open,
+    // since the log holds copies of what passes (whole message lists among them); stopping forgets
+    // what was recorded.
+    void set_debug_recording(bool recording);
 
     // Debug entries with an ID above `after`, oldest first; empty without Config::debug_capture.
     // Thread-safe.

@@ -128,7 +128,11 @@ namespace {
             return nullptr;
         }
 
-        return [debug](const Event& event) { debug->add(debug_entry(event, DebugDirection::RECEIVED, *debug)); };
+        return [debug](const Event& event) {
+            if (debug->recording()) {
+                debug->add(debug_entry(event, DebugDirection::RECEIVED, *debug));
+            }
+        };
     }
 
     Restored restored_event(const storage::StoredState& state)
@@ -207,7 +211,7 @@ Core::~Core() = default;
 
 std::expected<void, QueueError> Core::submit(Command command)
 {
-    if (!impl_->debug) {
+    if (!impl_->debug || !impl_->debug->recording()) {
         return impl_->coordinator.address().send(detail::CoordinatorMessage { std::move(command) });
     }
 
@@ -215,7 +219,11 @@ std::expected<void, QueueError> Core::submit(Command command)
     DebugEntry entry = debug_entry(command, DebugDirection::SENT, *impl_->debug);
     std::uint64_t request = std::visit([](const auto& value) { return value.request.value; }, command);
     std::uint64_t id = impl_->debug->add(std::move(entry));
-    impl_->debug->command_sent(request, id);
+
+    // Zero when recording stopped meanwhile: nothing to point at.
+    if (id != 0) {
+        impl_->debug->command_sent(request, id);
+    }
 
     auto sent = impl_->coordinator.address().send(detail::CoordinatorMessage { std::move(command) });
 
@@ -237,6 +245,13 @@ std::expected<void, QueueError> Core::submit(Command command)
 std::vector<Event> Core::drain()
 {
     return impl_->outbox->drain();
+}
+
+void Core::set_debug_recording(bool recording)
+{
+    if (impl_->debug) {
+        impl_->debug->set_recording(recording);
+    }
 }
 
 std::vector<DebugEntry> Core::debug_entries(std::uint64_t after) const

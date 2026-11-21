@@ -1083,6 +1083,19 @@ public:
         return core_;
     }
 
+    [[nodiscard]] Core& core()
+    {
+        return core_;
+    }
+
+    // Takes whatever events are ready, without waiting, and forgets them: for tests that only look
+    // at what happened elsewhere, so the core never waits on a full queue.
+    void discard_ready()
+    {
+        static_cast<void>(core_.drain());
+        pending_.clear();
+    }
+
     void sign_in(const std::string& issuer)
     {
         submit(SignIn { .request = { }, .issuer = issuer, .login = "lena", .password = "correct horse" });
@@ -1353,9 +1366,12 @@ struct Joined {
 
     // Downloads go to a temporary directory.
     TemporaryDatabase files;
-    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function(), .cache = files.directory / "cache" } };
+    Client client;
 
-    Joined()
+    // `debug`: record the debug log, as the application does.
+    explicit Joined(bool debug = false)
+        : client { ClientOptions {
+              .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function(), .cache = files.directory / "cache", .debug = debug } }
     {
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
@@ -2341,6 +2357,51 @@ TEST_CASE("transient failures and slowmode are retried with the same client mess
     REQUIRE(advance_until(joined.clock, [&] { return joined.seen->sent().size() >= 4; }));
     CHECK(joined.client.until<MessageSent>().client_message_id == queued.client_message_id);
     CHECK(joined.seen->sent() == std::vector<std::string>(4, queued.client_message_id));
+}
+
+TEST_CASE("the debug log keeps nothing while it is not recording, and lets go when it stops")
+{
+    Joined joined { true };
+    seed_messages(*joined.seen, 50);
+    open_channel(joined);
+
+    // Recording from the start (as Config::debug_capture says): the join and the channel are there.
+    auto before = joined.client.core().debug_entries(0);
+    REQUIRE_FALSE(before.empty());
+
+    // Stopped, as when the debug window closes: what was recorded is gone, and sends with retries
+    // (each publishing the whole channel) leave nothing behind.
+    joined.client.core().set_debug_recording(false);
+    CHECK(joined.client.core().debug_entries(0).empty());
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->send_failures = std::deque<int>(3, 429);
+    }
+
+    for (int i = 0; i < 20; ++i) {
+        joined.client.submit(send_text(joined, std::format("message {}", i)));
+    }
+
+    REQUIRE(advance_until(joined.clock, [&] {
+        joined.client.discard_ready();
+        return joined.seen->sent().size() >= 23;
+    }, 10s));
+
+    CHECK(joined.client.core().debug_entries(0).empty());
+
+    // Recording again: new entries only, with IDs after the old ones.
+    joined.client.core().set_debug_recording(true);
+    joined.client.submit(send_text(joined, "watched"));
+    REQUIRE(advance_until(joined.clock, [&] {
+        joined.client.discard_ready();
+        return joined.seen->sent().size() >= 24;
+    }));
+
+    auto after = joined.client.core().debug_entries(0);
+    REQUIRE_FALSE(after.empty());
+    CHECK(after.front().id > before.back().id);
+    CHECK(std::ranges::any_of(after, [](const DebugEntry& entry) { return entry.summary.starts_with("SendMessage"); }));
 }
 
 TEST_CASE("a refused message waits for the user, who may retry it")

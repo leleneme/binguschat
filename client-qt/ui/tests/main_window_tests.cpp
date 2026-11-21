@@ -200,7 +200,11 @@ private slots:
     {
         // Run the window under the same style as the application.
         binguschat::ui::install_style(*qApp);
+#if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
+        QVERIFY(QApplication::style()->inherits("oclero::qlementine::QlementineStyle"));
+#else
         QVERIFY(QApplication::style()->inherits("PhantomStyle"));
+#endif
     }
 
     void with_no_account_the_login_page_shows()
@@ -316,11 +320,25 @@ private slots:
         QVERIFY(debug->isWindow());
         QVERIFY(!debug->isVisible());
 
+        // Closed, the log records nothing, like a browser's console.
+        bridge.ping(QStringLiteral("unseen"));
+        QSignalSpy pongs { &bridge, &Bridge::pong };
+        QVERIFY(pongs.wait(5000));
+        QVERIFY(bridge.debug_records(0).empty());
+
         QTest::keyClick(&window, Qt::Key_F12);
         QTRY_VERIFY(debug->isVisible());
 
+        // Open, it does.
+        bridge.ping(QStringLiteral("seen"));
+        QVERIFY(pongs.wait(5000));
+        QTRY_VERIFY(!bridge.debug_records(0).empty());
+
+        // Closed again: the core lets go of what it recorded, and so does the window.
         QTest::keyClick(debug, Qt::Key_F12);
         QTRY_VERIFY(!debug->isVisible());
+        QVERIFY(bridge.debug_records(0).empty());
+        QCOMPARE(debug->core()->findChild<QTableView*>()->model()->rowCount(), 0);
     }
 
     void the_debug_window_lists_commands_and_events_and_shows_their_details()
@@ -333,14 +351,15 @@ private slots:
         QVERIFY(bridge.sign_in(QStringLiteral("https://127.0.0.1:1"), QStringLiteral("marcos"), QStringLiteral("secret")) != 0);
 
         auto* core = debug.core();
-        QTRY_VERIFY_WITH_TIMEOUT(core->model().rowCount() >= 3, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(core->model().rowCount() >= 2, 10000);
 
-        // Restored, the SignIn command, and the failure that answers it.
+        // The SignIn command and the failure that answers it; not Restored, which came before the
+        // window opened.
         const auto& model = core->model();
-        QCOMPARE(model.data(model.index(0, binguschat::ui::DebugModel::SUMMARY)).toString(), QStringLiteral("Restored"));
-        QCOMPARE(model.data(model.index(0, binguschat::ui::DebugModel::DIRECTION)).toString(), QStringLiteral("←"));
-        QVERIFY(model.data(model.index(1, binguschat::ui::DebugModel::SUMMARY)).toString().startsWith(QStringLiteral("SignIn #")));
-        QCOMPARE(model.data(model.index(1, binguschat::ui::DebugModel::DIRECTION)).toString(), QStringLiteral("→"));
+        QVERIFY(model.data(model.index(0, binguschat::ui::DebugModel::SUMMARY)).toString().startsWith(QStringLiteral("SignIn #")));
+        QCOMPARE(model.data(model.index(0, binguschat::ui::DebugModel::DIRECTION)).toString(), QStringLiteral("→"));
+        QVERIFY(model.data(model.index(1, binguschat::ui::DebugModel::SUMMARY)).toString().startsWith(QStringLiteral("SignInFailed")));
+        QCOMPARE(model.data(model.index(1, binguschat::ui::DebugModel::DIRECTION)).toString(), QStringLiteral("←"));
 
         // The network tab has the request and its failure.
         QTRY_VERIFY_WITH_TIMEOUT(debug.network()->model().rowCount() >= 2, 10000);
@@ -348,13 +367,13 @@ private slots:
         // Clicking a row opens the details: metadata, then the raw data, password redacted.
         QVERIFY(!core->details_shown());
         auto* view = core->view();
-        view->selectRow(1);
+        view->selectRow(0);
         QVERIFY(core->details_shown());
         QVERIFY(core->details_fields().contains(QStringLiteral("Direction: Sent")));
         QVERIFY(core->details_raw().contains(QStringLiteral("\"password\": \"<redacted>\"")));
         QVERIFY(!core->details_raw().contains(QStringLiteral("secret")));
 
-        view->selectRow(2);
+        view->selectRow(1);
         QVERIFY(core->details_fields().filter(QStringLiteral("In reply to: #")).size() == 1);
     }
 
@@ -1018,6 +1037,40 @@ private slots:
         QModelIndex same = view->model()->index(view->messages()->find(key), 0);
         QCOMPARE(view->visualRect(same).top(), y);
         QVERIFY(!view->at_bottom());
+    }
+
+    void another_channel_lets_go_of_the_last_ones_row_heights()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        std::vector<binguschat::core::Message> many;
+
+        for (int i = 0; i < 30; ++i) {
+            many.push_back(message(std::format("m{}", i), "m2", std::format("message {}", i), std::chrono::minutes { i }));
+        }
+
+        emit bridge.channel_messages_changed(channel_messages(origin, many, false));
+        auto* view = window.client()->messages();
+        QTRY_VERIFY(view->delegate()->cached_heights() > 0);
+
+        // A deleted message's row leaves, and its height with it.
+        std::size_t kept = view->delegate()->cached_heights();
+        many.erase(many.begin() + 10, many.begin() + 20);
+        emit bridge.channel_messages_changed(channel_messages(origin, many, false));
+        QVERIFY(view->delegate()->cached_heights() < kept);
+
+        // Another channel starts from nothing.
+        window.client()->channels()->setCurrentIndex(window.client()->channels()->model()->index(1, 0));
+        QCOMPARE(view->delegate()->cached_heights(), std::size_t { 0 });
     }
 
     void a_channel_that_cannot_load_says_why_and_offers_to_try_again()

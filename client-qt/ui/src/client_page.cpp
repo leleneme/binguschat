@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "client_page.hpp"
+#include "style.hpp"
 
 #include "bridge.hpp"
 #include "avatar.hpp"
@@ -770,7 +771,7 @@ void ClientPage::fill_members()
 
     QFont section_font = members_->font();
     section_font.setBold(true);
-    section_font.setPointSizeF(section_font.pointSizeF() * 0.85);
+    section_font = scaled_font(section_font, 0.85);
 
     for (auto& [group, members] : groups) {
         std::ranges::sort(members, [](const core::Member* a, const core::Member* b) {

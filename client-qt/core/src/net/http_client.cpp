@@ -695,7 +695,7 @@ std::expected<HttpRequestId, QueueError> HttpClient::start(HttpRequest request, 
     HttpRequestId id { impl_->next_id.fetch_add(1, std::memory_order_relaxed) };
 
     // Recorded before it is sent; the outcome is recorded before the caller sees it.
-    if (impl_->debug) {
+    if (impl_->debug && impl_->debug->recording()) {
         std::uint64_t entry = impl_->debug->add(request_entry(request, impl_->user_agent));
         std::string summary = std::format("{} {}", method_name(request.method), request.url);
 

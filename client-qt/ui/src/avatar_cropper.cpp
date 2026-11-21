@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "avatar_cropper.hpp"
+#include "style.hpp"
 
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -246,7 +247,7 @@ AvatarCropDialog::AvatarCropDialog(QImage image, QWidget* parent)
     auto* smaller = new QLabel { QStringLiteral("−"), this };
     auto* larger = new QLabel { QStringLiteral("+"), this };
     QFont big = larger->font();
-    big.setPointSizeF(big.pointSizeF() * 1.4);
+    big = scaled_font(big, 1.4);
     smaller->setFont(big);
     larger->setFont(big);
 

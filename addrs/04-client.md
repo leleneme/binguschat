@@ -596,6 +596,7 @@ Every guild that is not active is polled in the background as described in
 | Keychain | `hrantzsch/keychain`, or thin wrappers over libsecret, macOS Keychain and Windows Credential Manager | Secrets only. |
 | Tests | doctest or Catch2 | Plus sanitizers (section 11). |
 | Widget style | Phantom (LGPL-2.1), vendored with a Qt 6 port | Draws every widget the same on every platform, with our own light and dark palettes, so the desktop's Qt style and color theme don't change the look. Upstream is Qt 5 only, hence vendoring (`ui/third_party/phantomstyle`). |
+| Other widget style | qlementine 1.5.2 (MIT), FetchContent, pinned by hash | A modern style with its own light and dark themes, kept as an option: `BINGUSCHAT_STYLE` in `ui/src/style.hpp` picks it instead of Phantom. Both are always built and linked, so switching is an edit and a rebuild. Needs Qt Svg. |
 
 Dependencies other than Qt come through CMake's FetchContent, pinned by archive
 URL and SHA-256, so every platform builds the same versions. Qt comes from the
@@ -820,18 +821,32 @@ system or the Qt installer.
   core's events). Each row has → for sent and ← for received; selecting one opens
   a panel on the right with metadata (time, kind, status, duration, what it
   answers) and then the raw data, pretty-printed when it is JSON. A filter
-  matches every column; Clear empties the view only.
+  matches every column; Clear empties the view only. Like a browser's
+  console, it records only while it is open (minimized counts as open):
+  closing it stops the core's log and lets go of everything recorded, there
+  and in the window.
 - **Debug capture.** With `Config::debug_capture`, the core keeps the last 5000
-  entries (`Core::debug_entries`), each cut at 256 KiB. Events are recorded as
+  entries (`Core::debug_entries`), each cut at 256 KiB, while it records
+  (`Core::set_debug_recording`; from the start until switched off). Recording
+  costs: a channel's whole message list is written out again with every
+  change, so 5000 entries can reach hundreds of megabytes. Stopping forgets
+  every entry, and nothing is built while it is off; IDs keep counting up. Events are recorded as
   the core produces them, so they sit in order with what caused them, and a
   response or event names the request or command it answers. Secrets are
-  redacted before anything is kept: `password`, `token` and `proof` values in
-  JSON, and `Authorization` headers. Message contents are kept in memory. The
-  desktop app turns capture on; it is off by default.
-- **Look.** The Phantom style is set in code at startup (not loaded as a style
-  plugin), with our own palettes. Only the light/dark choice follows the system
-  color scheme, including changes while the app runs; the user can also pick
-  one. The font is still the system's.
+  redacted before anything is kept: `password`, `current_password`,
+  `new_password`, `recovery_code`, `token` and `proof` values in JSON (and
+  `image`, an avatar's bytes), and `Authorization` headers. Message contents are kept in memory. The
+  desktop app turns capture on (it is off by default) and records only while
+  the debug window is open.
+- **Look.** The style is set in code at startup (not loaded as a style
+  plugin): Phantom with our own palettes, or qlementine with its own light and
+  dark themes, as `BINGUSCHAT_STYLE` in `ui/src/style.hpp` says (Phantom by
+  default). Only the light/dark choice follows the system color scheme,
+  including changes while the app runs; the user can also pick one. With
+  Phantom the font is the system's; qlementine brings its own (sized in
+  pixels, so the UI scales fonts with `scaled_font`, never by point size
+  alone). With qlementine, icons keep their own colors (no automatic tint), so
+  avatars stay pictures.
 - Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
 - Qt is used under the LGPL with dynamic linking.

@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "message_view.hpp"
+#include "style.hpp"
 
 #include "avatar.hpp"
 
@@ -45,8 +46,7 @@ namespace {
 
     QFont scaled(QFont font, double factor)
     {
-        font.setPointSizeF(font.pointSizeF() * factor);
-        return font;
+        return scaled_font(std::move(font), factor);
     }
 
     QFont bold(QFont font)
@@ -153,6 +153,16 @@ void MessageDelegate::set_self_avatar(const QString& file)
 void MessageDelegate::set_avatars(AvatarStore* avatars)
 {
     avatars_ = avatars;
+}
+
+void MessageDelegate::forget(const QString& key)
+{
+    heights_.remove(key);
+}
+
+std::size_t MessageDelegate::cached_heights() const noexcept
+{
+    return static_cast<std::size_t>(heights_.size());
 }
 
 void MessageDelegate::clear_cache()
@@ -303,7 +313,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
                 format.setBackground(alpha(palette.color(QPalette::Link), 36));
             } else {
                 format.setForeground(palette.color(QPalette::PlaceholderText));
-                format.setFontPointSize(small.pointSizeF());
+                format.setFont(small, QTextCharFormat::FontPropertiesSpecifiedOnly);
             }
 
             formats.push_back({ .start = span.start, .length = span.length, .format = format });
@@ -405,6 +415,19 @@ void MessageView::clear_messages()
 {
     model_->clear();
     stick_ = true;
+
+    // Heights are kept per message; another channel has other messages.
+    delegate_->clear_cache();
+}
+
+void MessageView::rowsAboutToBeRemoved(const QModelIndex& parent, int start, int end)
+{
+    // Rows leaving the model (deleted messages, history trimmed) take their heights with them.
+    for (int row = start; row <= end; ++row) {
+        delegate_->forget(model_->row(row).key);
+    }
+
+    QListView::rowsAboutToBeRemoved(parent, start, end);
 }
 
 void MessageView::set_guild(const GuildStatePtr& state)
@@ -462,6 +485,11 @@ void MessageView::set_avatars(AvatarStore* avatars)
 {
     delegate_->set_avatars(avatars);
     connect(avatars, &AvatarStore::changed, viewport(), qOverload<>(&QWidget::update));
+}
+
+MessageDelegate* MessageView::delegate() const noexcept
+{
+    return delegate_;
 }
 
 bool MessageView::at_bottom() const noexcept

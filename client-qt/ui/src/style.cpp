@@ -6,16 +6,27 @@
 
 #include "style.hpp"
 
+#if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
+#include <oclero/qlementine/style/QlementineStyle.hpp>
+#include <oclero/qlementine/style/Theme.hpp>
+#elif BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_PHANTOM
 #include <phantomstyle.h>
+#else
+#error "BINGUSCHAT_STYLE must be BINGUSCHAT_STYLE_PHANTOM or BINGUSCHAT_STYLE_QLEMENTINE"
+#endif
 
 #include <QApplication>
 #include <QPalette>
 #include <QStyleHints>
 
+#include <algorithm>
+#include <cmath>
+
 namespace binguschat::ui {
 
 namespace {
 
+#if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_PHANTOM
     struct ThemeColors {
         QColor window;
         QColor button;
@@ -86,6 +97,7 @@ namespace {
 
         return palette;
     }
+#endif
 
     // Only touched on the UI thread, like every widget.
     bool installed = false;
@@ -105,13 +117,23 @@ namespace {
         return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
     }
 
+#if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
+    // Owned by the application once set.
+    oclero::qlementine::QlementineStyle* qlementine = nullptr;
+#endif
+
     void apply_theme()
     {
         if (!installed) {
             return;
         }
 
+#if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
+        // qlementine draws from its theme, and sets the application's palette from it.
+        qlementine->setTheme(wants_dark(current_mode) ? oclero::qlementine::Theme::makeDark() : oclero::qlementine::Theme::makeLight());
+#else
         QApplication::setPalette(make_palette(wants_dark(current_mode) ? DARK_COLORS : LIGHT_COLORS));
+#endif
     }
 
 } // namespace
@@ -119,7 +141,15 @@ namespace {
 void install_style(QApplication& application)
 {
     // QApplication::setStyle takes ownership of the style.
+#if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
+    qlementine = new oclero::qlementine::QlementineStyle { &application };
+    qlementine->setAnimationsEnabled(true);
+    // Icons keep their own colors: avatars are pictures, not symbols to tint.
+    qlementine->setAutoIconColor(oclero::qlementine::AutoIconColor::None);
+    QApplication::setStyle(qlementine);
+#else
     QApplication::setStyle(new PhantomStyle);
+#endif
 
     installed = true;
     current_mode = ThemeMode::SYSTEM;
@@ -136,6 +166,17 @@ void set_theme_mode(ThemeMode mode)
 {
     current_mode = mode;
     apply_theme();
+}
+
+QFont scaled_font(QFont font, double factor)
+{
+    if (font.pointSizeF() > 0) {
+        font.setPointSizeF(font.pointSizeF() * factor);
+    } else if (font.pixelSize() > 0) {
+        font.setPixelSize(std::max(1, static_cast<int>(std::lround(font.pixelSize() * factor))));
+    }
+
+    return font;
 }
 
 ThemeMode theme_mode() noexcept

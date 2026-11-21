@@ -528,6 +528,11 @@ quint64 Bridge::submit(core::Command command)
     return core_->submit(std::move(command)) ? request : 0;
 }
 
+void Bridge::set_debug_recording(bool recording)
+{
+    core_->set_debug_recording(recording);
+}
+
 std::vector<DebugRecord> Bridge::debug_records(quint64 after) const
 {
     std::vector<DebugRecord> records;
