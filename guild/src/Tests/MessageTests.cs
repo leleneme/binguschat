@@ -133,7 +133,7 @@ public sealed class MessageTests
             await TestApplication.ExpectAsync(exempt, HttpStatusCode.Created);
         }
 
-        // Burst limit: five messages in five seconds, across all channels.
+        // Burst limit: ten messages in five seconds, across all channels.
         var open = await App.ChannelAsync("burst");
         var sender = await App.JoinAsync();
 
@@ -145,10 +145,14 @@ public sealed class MessageTests
 
         using var limited = await App.SendAsync(sender.Token, open, "too fast");
         await TestApplication.ExpectAsync(limited, HttpStatusCode.TooManyRequests, "rate_limited");
+
+        // Retry-After is when the oldest of those leaves the window, never more than the window.
+        Assert.InRange(limited.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, MessageLimits.Window.TotalSeconds);
     }
 
     private static class MessageLimits
     {
         public const int Burst = Binguschat.Guild.Services.Domain.MessageService.BurstMessages;
+        public static readonly TimeSpan Window = Binguschat.Guild.Services.Domain.MessageService.BurstWindow;
     }
 }

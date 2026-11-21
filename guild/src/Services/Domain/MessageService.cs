@@ -25,7 +25,7 @@ public sealed partial class MessageService(
     public const int MaxPageSize = 100;
 
     // Every member, in every channel: at most BurstMessages within BurstWindow.
-    public const int BurstMessages = 5;
+    public const int BurstMessages = 10;
     public static readonly TimeSpan BurstWindow = TimeSpan.FromSeconds(5);
 
     public static readonly ApiFailure NotFound = new(404, "message_not_found", "Message not found");
@@ -259,13 +259,19 @@ public sealed partial class MessageService(
             }
         }
 
-        var windowStart = now - BurstWindow;
-        int recent = await db.Messages.CountAsync(message => message.AuthorMemberId == actor.MemberId && message.CreatedAt > windowStart,
-            cancellationToken);
+        // The member's latest BurstMessages: if the oldest of them is still inside the window, the
+        // next message must wait until it leaves.
+        var latest = await db.Messages.Where(message => message.AuthorMemberId == actor.MemberId)
+            .OrderByDescending(message => message.CreatedAt).Select(message => message.CreatedAt)
+            .Take(BurstMessages).ToListAsync(cancellationToken);
 
-        return recent >= BurstMessages
-            ? new ApiFailure(429, "rate_limited", "You are sending messages too quickly", RetryAfter: (int)BurstWindow.TotalSeconds)
-            : null;
+        if (latest.Count < BurstMessages || latest[^1] <= now - BurstWindow)
+        {
+            return null;
+        }
+
+        int retry = (int)Math.Ceiling((latest[^1] + BurstWindow - now).TotalSeconds);
+        return new ApiFailure(429, "rate_limited", "You are sending messages too quickly", RetryAfter: Math.Max(retry, 1));
     }
 
     /// <summary>Builds responses with attachments and mentions, loaded in two queries for the whole list.</summary>
