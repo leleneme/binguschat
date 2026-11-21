@@ -12,34 +12,13 @@ project(binguschat_ui
     LANGUAGES CXX)
 
 # Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
-# Svg is qlementine's; found here too, so the executables that link it see the target.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Svg)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
 
 # Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
 if(UNIX AND NOT APPLE)
     find_package(Qt6 6.8 COMPONENTS DBus)
 endif()
 qt_standard_project_setup(REQUIRES 6.8)
-
-# Phantom draws every widget the same way on every platform, like Fusion but with many fixes.
-# Upstream is Qt 5 only, so it is vendored with a Qt 6 port (third_party/phantomstyle/README.md).
-# Our own palettes go with it, so the desktop's Qt style and color theme don't change the look.
-add_subdirectory(third_party/phantomstyle)
-
-# qlementine (MIT), a modern QStyle with its own light and dark themes: the other style the app can
-# use. Which one is a define in src/style.hpp (BINGUSCHAT_STYLE); both are always built, so
-# switching needs no reconfigure. Pinned by archive hash, like the core's dependencies.
-include(FetchContent)
-
-FetchContent_Declare(qlementine
-    URL https://github.com/oclero/qlementine/archive/refs/tags/v1.5.2.tar.gz
-    URL_HASH SHA256=e59107e4ea2d70393dddec0c246d59fe30bd4b20360255ae56cf793ac45187d8
-    SYSTEM
-    EXCLUDE_FROM_ALL)
-
-set(QLEMENTINE_SANDBOX OFF CACHE BOOL "" FORCE)
-set(QLEMENTINE_SHOWCASE OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(qlementine)
 
 # The ID server the login screen offers until the user picks another under Advanced. Builds for a
 # public deployment set it to that deployment's ID server; the default is the local development one
@@ -48,6 +27,17 @@ set(BINGUSCHAT_DEFAULT_ID_SERVER "https://id.binguschat.localhost:8443"
     CACHE STRING "ID server the login screen uses by default")
 
 configure_file(src/build_config.hpp.in generated/build_config.hpp @ONLY)
+
+# Adwaita Sans and Adwaita Mono (SIL Open Font License 1.1), compiled into the application.
+include(FetchContent)
+
+FetchContent_Declare(adwaita_fonts
+    URL https://download.gnome.org/sources/adwaita-fonts/51/adwaita-fonts-51.0.tar.xz
+    URL_HASH SHA256=fa104ae2c1b96580d322f563ffe8b2dfca5296b0eca4971efd2d8011405123d2
+    SOURCE_SUBDIR none
+    EXCLUDE_FROM_ALL)
+
+FetchContent_MakeAvailable(adwaita_fonts)
 
 # Everything except main(), so the tests use the same code as the application.
 add_library(binguschat_ui STATIC
@@ -86,11 +76,22 @@ add_library(binguschat_ui STATIC
     src/style.cpp
     src/style.hpp)
 
+qt_add_resources(binguschat_ui "fonts"
+    PREFIX "/fonts"
+    BASE "${adwaita_fonts_SOURCE_DIR}"
+    FILES
+        "${adwaita_fonts_SOURCE_DIR}/sans/AdwaitaSans-Regular.ttf"
+        "${adwaita_fonts_SOURCE_DIR}/sans/AdwaitaSans-Italic.ttf"
+        "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-Regular.ttf"
+        "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-Italic.ttf"
+        "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-Bold.ttf"
+        "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-BoldItalic.ttf")
+
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(binguschat_ui
     PUBLIC binguschat::core Qt6::Widgets
-    PRIVATE phantomstyle::phantomstyle qlementine::qlementine binguschat::options)
+    PRIVATE binguschat::options)
 
 if(TARGET Qt6::DBus)
     target_link_libraries(binguschat_ui PRIVATE Qt6::DBus)

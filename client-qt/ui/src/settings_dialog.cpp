@@ -17,7 +17,6 @@
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QFileDialog>
-#include <QFontDatabase>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGuiApplication>
@@ -382,7 +381,7 @@ void show_recovery_code(QWidget* parent, const QString& code, const QString& int
     auto* field = new QLineEdit { code, dialog };
     field->setObjectName("recovery_code");
     field->setReadOnly(true);
-    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    QFont mono = monospace_font();
     mono = scaled_font(mono, 1.2);
     field->setFont(mono);
 

@@ -32,6 +32,8 @@
 #include <QCompleter>
 #include <QAction>
 #include <QDialogButtonBox>
+#include <QFile>
+#include <QFontInfo>
 #include <QCheckBox>
 #include <QLabel>
 #include <QListWidget>
@@ -201,11 +203,19 @@ private slots:
     {
         // Run the window under the same style as the application.
         binguschat::ui::install_style(*qApp);
-#if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
-        QVERIFY(QApplication::style()->inherits("oclero::qlementine::QlementineStyle"));
-#else
-        QVERIFY(QApplication::style()->inherits("PhantomStyle"));
-#endif
+        QVERIFY(QApplication::style()->inherits("QFusionStyle"));
+    }
+
+    void the_application_uses_the_bundled_adwaita_fonts()
+    {
+        for (const char* file : { ":/fonts/sans/AdwaitaSans-Regular.ttf", ":/fonts/mono/AdwaitaMono-Regular.ttf" }) {
+            QVERIFY2(QFile::exists(QString::fromLatin1(file)), file);
+        }
+
+        QCOMPARE(QFontInfo { QApplication::font() }.family(), QStringLiteral("Adwaita Sans"));
+        QCOMPARE(QFontInfo { QApplication::font() }.pixelSize(), 14);
+        QCOMPARE(QFontInfo { binguschat::ui::monospace_font() }.family(), QStringLiteral("Adwaita Mono"));
+        QVERIFY(QFontInfo { binguschat::ui::monospace_font() }.fixedPitch());
     }
 
     void with_no_account_the_login_page_shows()

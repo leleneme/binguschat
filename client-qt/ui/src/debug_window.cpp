@@ -5,10 +5,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "debug_window.hpp"
+#include "style.hpp"
 
 #include "bridge.hpp"
 
-#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -113,7 +113,7 @@ DebugTab::DebugTab(QWidget* parent)
     raw_->setObjectName("raw");
     raw_->setReadOnly(true);
     raw_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    raw_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    raw_->setFont(monospace_font());
 
     // Metadata takes what it needs, up to a third; the raw data gets the rest.
     auto* details_splitter = new QSplitter { Qt::Vertical, details_ };

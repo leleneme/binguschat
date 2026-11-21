@@ -595,8 +595,8 @@ Every guild that is not active is polled in the background as described in
 | SQLite | SQLite 3.54 amalgamation, built from source, behind our own RAII wrapper | Small wrapper for connections, statements and transactions; one connection, owned by the storage thread. |
 | Keychain | `hrantzsch/keychain`, or thin wrappers over libsecret, macOS Keychain and Windows Credential Manager | Secrets only. |
 | Tests | doctest or Catch2 | Plus sanitizers (section 11). |
-| Widget style | Phantom (LGPL-2.1), vendored with a Qt 6 port | Draws every widget the same on every platform, with our own light and dark palettes, so the desktop's Qt style and color theme don't change the look. Upstream is Qt 5 only, hence vendoring (`ui/third_party/phantomstyle`). |
-| Other widget style | qlementine 1.5.2 (MIT), FetchContent, pinned by hash | A modern style with its own light and dark themes, the one in use for now: `BINGUSCHAT_STYLE` in `ui/src/style.hpp` picks it or Phantom. Both are always built and linked, so switching is an edit and a rebuild. Needs Qt Svg. |
+| Widget style | Fusion (Qt's own) | The same on every desktop, light and dark included, with nothing to vendor or fetch. Our own look comes later as style sheets (QSS) on top of it; Phantom and qlementine were tried and set aside. |
+| Fonts | Adwaita Sans and Adwaita Mono 51.0 (SIL OFL 1.1), FetchContent, pinned by hash | Compiled into the binary as Qt resources and registered at startup, so the app looks the same whatever fonts the system has. About 7.6 MB. |
 
 Dependencies other than Qt come through CMake's FetchContent, pinned by archive
 URL and SHA-256, so every platform builds the same versions. Qt comes from the
@@ -740,8 +740,7 @@ system or the Qt installer.
     list; View → Member List (Ctrl+U) and dragging the divider closed do the
     same, and all stay in step. The list has no title: its role headings say
     what it is.
-  - Text is 14 pixels throughout, chat included (12 for qlementine's small
-    captions).
+  - Text is 14 pixels throughout, chat included.
   - The composer's attach button (a plus drawn by the client) is one line of
     text tall and shares the text's top, so it lines up with the first line;
     the box has even room around them.
@@ -848,15 +847,14 @@ system or the Qt installer.
   `image`, an avatar's bytes), and `Authorization` headers. Message contents are kept in memory. The
   desktop app turns capture on (it is off by default) and records only while
   the debug window is open.
-- **Look.** The style is set in code at startup (not loaded as a style
-  plugin): Phantom with our own palettes, or qlementine with its own light and
-  dark themes, as `BINGUSCHAT_STYLE` in `ui/src/style.hpp` says (qlementine
-  for now; Phantom is kept, and may come back). Only the light/dark choice follows the system color scheme,
-  including changes while the app runs; the user can also pick one. With
-  Phantom the font is the system's; qlementine brings its own (sized in
-  pixels, so the UI scales fonts with `scaled_font`, never by point size
-  alone). With qlementine, icons keep their own colors (no automatic tint), so
-  avatars stay pictures.
+- **Look.** Qt's Fusion style, set in code at startup. Light or dark is the
+  color scheme Qt is asked for (`QStyleHints::setColorScheme`), which Fusion and
+  the platform's palette follow: the system's while the user has not picked
+  one. Text is Adwaita Sans at 14 pixels; monospace text (the debug window,
+  recovery codes) is Adwaita Mono. Both are bundled, never taken from the
+  system; characters they lack (emoji, CJK) fall back to the system's fonts.
+  The gear, members and attach icons are drawn by the client in the palette's
+  colors.
 - Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
 - Qt is used under the LGPL with dynamic linking.
@@ -940,7 +938,6 @@ client-qt/
 - [ID Service and Guild Authentication](01-id-service.md): identity protocol, freshness and outage policy.
 - [Guild Service](03-guild-service.md): canonical origins, admission, messages and live events.
 - [Qt Widgets](https://doc.qt.io/qt-6/qtwidgets-index.html).
-- [Phantom](https://github.com/randrew/phantomstyle): the widget style.
 - [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) and [TDLib](https://github.com/tdlib/td): a Qt Widgets client and a shared C++ core.
 - [libcurl WebSocket API](https://curl.se/libcurl/c/libcurl-ws.html).
 - [Glaze](https://github.com/stephenberry/glaze).

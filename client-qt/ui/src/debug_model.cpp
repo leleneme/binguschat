@@ -5,10 +5,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "debug_model.hpp"
+#include "style.hpp"
 
 #include <QApplication>
 #include <QFont>
-#include <QFontDatabase>
 #include <QPalette>
 
 #include <utility>
@@ -115,7 +115,7 @@ QVariant DebugModel::data(const QModelIndex& index, int role) const
     }
 
     if (role == Qt::FontRole && index.column() == TIME) {
-        return QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        return monospace_font();
     }
 
     if (role == Qt::TextAlignmentRole && index.column() == DIRECTION) {
