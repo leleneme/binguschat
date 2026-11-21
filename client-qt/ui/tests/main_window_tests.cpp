@@ -30,6 +30,7 @@
 #include <QTreeView>
 #include <QListView>
 #include <QCompleter>
+#include <QAction>
 #include <QDialogButtonBox>
 #include <QCheckBox>
 #include <QLabel>
@@ -1071,6 +1072,79 @@ private slots:
         // Another channel starts from nothing.
         window.client()->channels()->setCurrentIndex(window.client()->channels()->model()->index(1, 0));
         QCOMPARE(view->delegate()->cached_heights(), std::size_t { 0 });
+    }
+
+    void the_member_list_collapses_from_the_header_and_the_view_menu_alike()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto* client = window.client();
+        auto* button = client->findChild<QToolButton*>("toggle_members");
+        QAction* menu = nullptr;
+
+        for (QAction* action : window.findChildren<QAction*>()) {
+            if (action->text() == QStringLiteral("&Member List")) {
+                menu = action;
+            }
+        }
+
+        QVERIFY(menu != nullptr);
+        QVERIFY(client->member_list_shown() && button->isChecked() && menu->isChecked());
+
+        // No title over the list: its role headings say what it is.
+        for (QLabel* label : client->findChildren<QLabel*>()) {
+            QVERIFY(label->text() != QStringLiteral("Members"));
+        }
+
+        // The header's button hides it, and the menu follows.
+        button->click();
+        QVERIFY(!client->member_list_shown());
+        QVERIFY(!menu->isChecked());
+        QVERIFY(!client->members()->isVisible());
+
+        // The menu shows it again, and the button follows.
+        menu->trigger();
+        QVERIFY(client->member_list_shown());
+        QVERIFY(button->isChecked());
+        QVERIFY(client->members()->isVisible());
+    }
+
+    void the_attach_button_lines_up_with_the_first_line_of_text()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto* composer = window.client()->composer();
+        auto* editor = composer->editor();
+        auto* attach = composer->findChild<QToolButton*>("attach");
+        QTRY_VERIFY(editor->isVisible());
+
+        // One line: the same height and the same top, so their middles meet.
+        QCOMPARE(attach->height(), editor->height());
+        QCOMPARE(attach->y(), editor->y());
+        QCOMPARE(attach->height(), editor->line_height());
+
+        // More lines: the box grows below; the button stays with the first.
+        editor->setPlainText(QStringLiteral("one\ntwo\nthree"));
+        QTRY_VERIFY(editor->height() > attach->height());
+        QCOMPARE(attach->y(), editor->y());
     }
 
     void a_channel_that_cannot_load_says_why_and_offers_to_try_again()

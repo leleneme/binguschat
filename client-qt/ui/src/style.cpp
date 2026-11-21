@@ -117,9 +117,28 @@ namespace {
         return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
     }
 
+    // The text size for the whole application, chat included.
+    constexpr int FONT_PIXELS = 14;
+
 #if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
+    // qlementine's small text (captions), a step below.
+    constexpr int SMALL_FONT_PIXELS = 12;
+
     // Owned by the application once set.
     oclero::qlementine::QlementineStyle* qlementine = nullptr;
+
+    // qlementine's theme at our text size (its own is 12 pixels).
+    oclero::qlementine::Theme sized(oclero::qlementine::Theme theme)
+    {
+        theme.fontSize = FONT_PIXELS;
+        theme.fontSizeMonospace = FONT_PIXELS;
+        theme.fontSizeS1 = SMALL_FONT_PIXELS;
+        theme.fontRegular.setPixelSize(FONT_PIXELS);
+        theme.fontBold.setPixelSize(FONT_PIXELS);
+        theme.fontMonospace.setPixelSize(FONT_PIXELS);
+        theme.fontCaption.setPixelSize(SMALL_FONT_PIXELS);
+        return theme;
+    }
 #endif
 
     void apply_theme()
@@ -130,7 +149,7 @@ namespace {
 
 #if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
         // qlementine draws from its theme, and sets the application's palette from it.
-        qlementine->setTheme(wants_dark(current_mode) ? oclero::qlementine::Theme::makeDark() : oclero::qlementine::Theme::makeLight());
+        qlementine->setTheme(sized(wants_dark(current_mode) ? oclero::qlementine::Theme::makeDark() : oclero::qlementine::Theme::makeLight()));
 #else
         QApplication::setPalette(make_palette(wants_dark(current_mode) ? DARK_COLORS : LIGHT_COLORS));
 #endif
@@ -143,12 +162,16 @@ void install_style(QApplication& application)
     // QApplication::setStyle takes ownership of the style.
 #if BINGUSCHAT_STYLE == BINGUSCHAT_STYLE_QLEMENTINE
     qlementine = new oclero::qlementine::QlementineStyle { &application };
-    qlementine->setAnimationsEnabled(true);
+    qlementine->setAnimationsEnabled(false);
     // Icons keep their own colors: avatars are pictures, not symbols to tint.
     qlementine->setAutoIconColor(oclero::qlementine::AutoIconColor::None);
     QApplication::setStyle(qlementine);
 #else
     QApplication::setStyle(new PhantomStyle);
+
+    QFont font = QApplication::font();
+    font.setPixelSize(FONT_PIXELS);
+    QApplication::setFont(font);
 #endif
 
     installed = true;

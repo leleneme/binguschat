@@ -596,7 +596,7 @@ Every guild that is not active is polled in the background as described in
 | Keychain | `hrantzsch/keychain`, or thin wrappers over libsecret, macOS Keychain and Windows Credential Manager | Secrets only. |
 | Tests | doctest or Catch2 | Plus sanitizers (section 11). |
 | Widget style | Phantom (LGPL-2.1), vendored with a Qt 6 port | Draws every widget the same on every platform, with our own light and dark palettes, so the desktop's Qt style and color theme don't change the look. Upstream is Qt 5 only, hence vendoring (`ui/third_party/phantomstyle`). |
-| Other widget style | qlementine 1.5.2 (MIT), FetchContent, pinned by hash | A modern style with its own light and dark themes, kept as an option: `BINGUSCHAT_STYLE` in `ui/src/style.hpp` picks it instead of Phantom. Both are always built and linked, so switching is an edit and a rebuild. Needs Qt Svg. |
+| Other widget style | qlementine 1.5.2 (MIT), FetchContent, pinned by hash | A modern style with its own light and dark themes, the one in use for now: `BINGUSCHAT_STYLE` in `ui/src/style.hpp` picks it or Phantom. Both are always built and linked, so switching is an edit and a rebuild. Needs Qt Svg. |
 
 Dependencies other than Qt come through CMake's FetchContent, pinned by archive
 URL and SHA-256, so every platform builds the same versions. Qt comes from the
@@ -735,6 +735,16 @@ system or the Qt installer.
   Guild: Refresh; Help) and a status bar
   for notices. Left to right: the guild rail, the selected guild's channels with
   the account at the bottom, the message area, and the member list (hideable).
+  - The channel's header (name and topic) spans the messages and the member
+    list, with a members button at its right that collapses and expands the
+    list; View → Member List (Ctrl+U) and dragging the divider closed do the
+    same, and all stay in step. The list has no title: its role headings say
+    what it is.
+  - Text is 14 pixels throughout, chat included (12 for qlementine's small
+    captions).
+  - The composer's attach button (a plus drawn by the client) is one line of
+    text tall and shares the text's top, so it lines up with the first line;
+    the box has even room around them.
   - Guild icons are rounded rectangles (not circles) with the guild's initials on
     a color taken from its ID; faded until the guild has a state. A pill beside an
     icon marks the selected guild (tall) or unread messages (short); a red badge
@@ -840,8 +850,8 @@ system or the Qt installer.
   the debug window is open.
 - **Look.** The style is set in code at startup (not loaded as a style
   plugin): Phantom with our own palettes, or qlementine with its own light and
-  dark themes, as `BINGUSCHAT_STYLE` in `ui/src/style.hpp` says (Phantom by
-  default). Only the light/dark choice follows the system color scheme,
+  dark themes, as `BINGUSCHAT_STYLE` in `ui/src/style.hpp` says (qlementine
+  for now; Phantom is kept, and may come back). Only the light/dark choice follows the system color scheme,
   including changes while the app runs; the user can also pick one. With
   Phantom the font is the system's; qlementine brings its own (sized in
   pixels, so the UI scales fonts with `scaled_font`, never by point size

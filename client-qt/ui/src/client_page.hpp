@@ -19,7 +19,7 @@ class QSplitter;
 class QStackedWidget;
 class QStandardItemModel;
 class QTimer;
-class QTreeView;
+class QToolButton;
 
 namespace binguschat::ui {
 
@@ -52,7 +52,7 @@ public:
 
     [[nodiscard]] GuildRail* rail() const noexcept;
     [[nodiscard]] QListView* channels() const noexcept;
-    [[nodiscard]] QTreeView* members() const noexcept;
+    [[nodiscard]] QListView* members() const noexcept;
     [[nodiscard]] MessageView* messages() const noexcept;
     [[nodiscard]] AvatarStore* avatars() const noexcept;
 
@@ -74,6 +74,9 @@ signals:
 
     // The gear beside the account: open the settings.
     void settings_requested();
+
+    // The user showed or hid the member list here (the header's button, or dragging it closed).
+    void member_list_toggled(bool shown);
 
     // The window title should follow: "#channel — Guild", or empty.
     void title_changed(const QString& title);
@@ -122,6 +125,8 @@ private:
 
     GuildRail* rail_ = nullptr;
     QSplitter* splitter_ = nullptr;
+    QSplitter* content_splitter_ = nullptr;
+    QToolButton* members_button_ = nullptr;
 
     QLabel* guild_name_ = nullptr;
     QLabel* guild_status_ = nullptr;
@@ -164,7 +169,7 @@ private:
     QSet<quint64> deletes_;
 
     QWidget* member_column_ = nullptr;
-    QTreeView* members_ = nullptr;
+    QListView* members_ = nullptr;
     QStandardItemModel* member_model_ = nullptr;
 
     // Everyone's avatars; the user's own member in this guild, whose row shows the account's picture.

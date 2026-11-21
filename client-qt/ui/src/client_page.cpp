@@ -17,7 +17,9 @@
 #include "notifications.hpp"
 
 #include <QActionGroup>
+#include <QApplication>
 #include <QClipboard>
+#include <QEvent>
 #include <QDesktopServices>
 #include <QFrame>
 #include <QGuiApplication>
@@ -37,7 +39,6 @@
 #include <QStandardItemModel>
 #include <QTimer>
 #include <QToolButton>
-#include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -156,7 +157,9 @@ namespace {
 
             QString id = index.data(MEMBER_ID).toString();
 
+            // A role heading: muted, in the colors of the theme as it is now.
             if (id.isEmpty()) {
+                option->palette.setColor(QPalette::Text, option->palette.color(QPalette::PlaceholderText));
                 return;
             }
 
@@ -247,6 +250,53 @@ namespace {
         }
     };
 
+    // Shows and hides the member list: two people, drawn here like the gear, brighter while the list
+    // is shown.
+    class MembersButton : public QToolButton {
+    public:
+        using QToolButton::QToolButton;
+
+        [[nodiscard]] QSize sizeHint() const override
+        {
+            int side = fontMetrics().height() + 12;
+            return { side, side };
+        }
+
+    protected:
+        void paintEvent(QPaintEvent* event) override
+        {
+            QToolButton::paintEvent(event);
+
+            QPainter painter { this };
+            painter.setRenderHint(QPainter::Antialiasing);
+
+            double unit = std::min(width(), height()) / 24.0;
+            QPointF middle = QRectF { rect() }.center();
+
+            // One person: a head and the shoulders below it.
+            auto person = [&](QPointF at, double scale) {
+                QPainterPath shape;
+                shape.addEllipse(at + QPointF { 0, -3.5 * unit * scale }, 2.6 * unit * scale, 2.6 * unit * scale);
+
+                QPainterPath body;
+                QRectF shoulders { at.x() - 4.6 * unit * scale, at.y() + 0.2 * unit * scale, 9.2 * unit * scale, 9 * unit * scale };
+                body.moveTo(shoulders.left(), shoulders.top() + shoulders.height() / 2);
+                body.arcTo(shoulders, 180, -180);
+                body.closeSubpath();
+                shape.addPath(body);
+                return shape;
+            };
+
+            QColor color = palette().color(isChecked() || underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText);
+
+            // The one behind, then the one in front, with a gap between them in the background's color.
+            painter.fillPath(person(middle + QPointF { 3.2 * unit, -0.6 * unit }, 0.85), color);
+            painter.setPen(QPen { palette().color(QPalette::Base), 1.6 * unit });
+            painter.setBrush(color);
+            painter.drawPath(person(middle + QPointF { -2.2 * unit, 0.8 * unit }, 1.0));
+        }
+    };
+
 } // namespace
 
 ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
@@ -322,21 +372,36 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channel_layout->addWidget(separator(channel_column));
     channel_layout->addWidget(account);
 
-    // Messages: the channel's name and topic, then (for now) a notice in the middle.
-    // The message area stands apart from the side columns, like a document beside its sidebars.
-    auto* message_column = new QWidget { splitter_ };
-    message_column->setMinimumWidth(240);
-    message_column->setAutoFillBackground(true);
-    message_column->setBackgroundRole(QPalette::Base);
+    // Right of the channels: the channel's name and topic across the top, with the button for the
+    // member list; below, the messages beside the members, which can be collapsed.
+    auto* content_column = new QWidget { splitter_ };
+    content_column->setMinimumWidth(240);
 
-    auto* channel_header = new QWidget { message_column };
+    auto* channel_header = new QWidget { content_column };
     channel_title_ = bold_label(channel_header);
     channel_topic_ = muted_label(channel_header);
+
+    members_button_ = new MembersButton { channel_header };
+    members_button_->setObjectName("toggle_members");
+    members_button_->setAutoRaise(true);
+    members_button_->setCheckable(true);
+    members_button_->setChecked(true);
+    members_button_->setToolTip(tr("Member List (Ctrl+U)"));
 
     auto* channel_header_layout = new QHBoxLayout { channel_header };
     channel_header_layout->setContentsMargins(0, 0, 0, 0);
     channel_header_layout->addWidget(channel_title_);
     channel_header_layout->addWidget(channel_topic_, 1);
+    channel_header_layout->addWidget(members_button_);
+
+    content_splitter_ = new QSplitter { Qt::Horizontal, content_column };
+    content_splitter_->setHandleWidth(1);
+
+    // The message area stands apart from the side columns, like a document beside its sidebars.
+    auto* message_column = new QWidget { content_splitter_ };
+    message_column->setMinimumWidth(240);
+    message_column->setAutoFillBackground(true);
+    message_column->setBackgroundRole(QPalette::Base);
 
     // Saved messages shown while loading, or why loading failed; above the messages.
     message_status_ = muted_label(message_column);
@@ -379,32 +444,24 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     auto* message_layout = new QVBoxLayout { message_column };
     message_layout->setContentsMargins(0, 0, 0, 0);
     message_layout->setSpacing(0);
-    message_layout->addWidget(header(message_column, channel_header));
-    message_layout->addWidget(separator(message_column));
     message_layout->addWidget(message_status_);
     message_layout->addWidget(message_stack_, 1);
     message_layout->addWidget(composer_);
 
-    // Members, grouped by their highest role.
-    member_column_ = new QWidget { splitter_ };
+    // Members, grouped by their highest role. No title: the role headings say what it is.
+    member_column_ = new QWidget { content_splitter_ };
     member_column_->setMinimumWidth(150);
 
-    auto* members_title = bold_label(member_column_);
-    members_title->setText(tr("Members"));
-
     member_model_ = new QStandardItemModel { this };
-    members_ = new QTreeView { member_column_ };
+    // A flat list, like the channels: a tree view's rows get the style's own background.
+    members_ = new QListView { member_column_ };
     members_->setObjectName("members");
     members_->setModel(member_model_);
-    members_->setHeaderHidden(true);
-    members_->setRootIsDecorated(false);
-    members_->setItemsExpandable(false);
     members_->setFrameShape(QFrame::NoFrame);
     members_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     members_->setSelectionMode(QAbstractItemView::NoSelection);
     members_->setFocusPolicy(Qt::NoFocus);
-    members_->setIndentation(0);
-    members_->setUniformRowHeights(true);
+    members_->setUniformItemSizes(true);
     sidebar_list(members_);
 
     // Everyone's pictures, shared by the member list and the messages.
@@ -424,18 +481,48 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     auto* member_layout = new QVBoxLayout { member_column_ };
     member_layout->setContentsMargins(0, 0, 0, 0);
     member_layout->setSpacing(0);
-    member_layout->addWidget(header(member_column_, members_title));
-    member_layout->addWidget(separator(member_column_));
+    member_layout->addSpacing(6);
     member_layout->addWidget(members_, 1);
     member_layout->addWidget(members_partial_);
 
+    content_splitter_->addWidget(message_column);
+    content_splitter_->addWidget(member_column_);
+    content_splitter_->setStretchFactor(0, 1);
+    content_splitter_->setStretchFactor(1, 0);
+    content_splitter_->setCollapsible(0, false);
+    content_splitter_->setSizes({ 600, 200 });
+
+    // The header has the message area's tone, so it reads as the top of the conversation.
+    auto* header_box = header(content_column, channel_header);
+    header_box->setAutoFillBackground(true);
+    header_box->setBackgroundRole(QPalette::Base);
+
+    auto* content_layout = new QVBoxLayout { content_column };
+    content_layout->setContentsMargins(0, 0, 0, 0);
+    content_layout->setSpacing(0);
+    content_layout->addWidget(header_box);
+    content_layout->addWidget(separator(content_column));
+    content_layout->addWidget(content_splitter_, 1);
+
     splitter_->addWidget(channel_column);
-    splitter_->addWidget(message_column);
-    splitter_->addWidget(member_column_);
+    splitter_->addWidget(content_column);
     splitter_->setStretchFactor(0, 0);
     splitter_->setStretchFactor(1, 1);
-    splitter_->setStretchFactor(2, 0);
-    splitter_->setSizes({ 220, 600, 200 });
+    splitter_->setSizes({ 220, 800 });
+
+    // The button, the View menu and dragging the divider all show or hide the same list.
+    connect(members_button_, &QToolButton::toggled, this, [this](bool shown) {
+        set_member_list_shown(shown);
+        emit member_list_toggled(shown);
+    });
+
+    connect(content_splitter_, &QSplitter::splitterMoved, this, [this] {
+        if (content_splitter_->sizes().value(1) == 0 && member_list_shown()) {
+            set_member_list_shown(false);
+            emit member_list_toggled(false);
+        }
+    });
+
 
     auto* rail_line = new QFrame { this };
     rail_line->setFrameShape(QFrame::VLine);
@@ -578,6 +665,15 @@ bool ClientPage::member_list_shown() const
 void ClientPage::set_member_list_shown(bool shown)
 {
     member_column_->setVisible(shown);
+
+    QSignalBlocker blocker { members_button_ };
+    members_button_->setChecked(shown);
+
+    // Collapsed by dragging, it comes back at its usual width.
+    if (shown && content_splitter_->sizes().value(1) == 0) {
+        int total = content_splitter_->width();
+        content_splitter_->setSizes({ std::max(240, total - 200), 200 });
+    }
 }
 
 void ClientPage::select_guild(const QString& origin)
@@ -609,7 +705,7 @@ QListView* ClientPage::channels() const noexcept
     return channels_;
 }
 
-QTreeView* ClientPage::members() const noexcept
+QListView* ClientPage::members() const noexcept
 {
     return members_;
 }
@@ -781,7 +877,6 @@ void ClientPage::fill_members()
         QString title = group == everyone ? tr("Members") : QString::fromStdString(state.roles[group].name);
         auto* section = new QStandardItem { QStringLiteral("%1 — %2").arg(title.toUpper()).arg(members.size()) };
         section->setFont(section_font);
-        section->setForeground(palette().color(QPalette::PlaceholderText));
         section->setEditable(false);
         section->setSelectable(false);
         member_model_->appendRow(section);

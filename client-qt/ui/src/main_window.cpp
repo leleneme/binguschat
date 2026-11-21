@@ -138,6 +138,9 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     connect(client_, &ClientPage::join_requested, this, &MainWindow::join_guild);
     connect(client_, &ClientPage::settings_requested, this, &MainWindow::open_settings);
 
+    // The header's button and the View menu stay in step; the action saves the setting.
+    connect(client_, &ClientPage::member_list_toggled, this, [this](bool shown) { member_list_action_->setChecked(shown); });
+
     connect(client_, &ClientPage::status_message, this, [this](const QString& message) {
         statusBar()->showMessage(message, NOTICE_MS);
     });

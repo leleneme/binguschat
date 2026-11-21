@@ -13,11 +13,13 @@
 #include <QCompleter>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
+#include <QPainter>
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QScrollBar>
@@ -76,6 +78,30 @@ namespace {
         return Composer::tr("%n second(s)", nullptr, seconds);
     }
 
+    // Attach: a plus drawn here in the text color, sized to the button (a text "+" disappears into
+    // some styles' padding, and icon themes differ).
+    class AttachButton : public QToolButton {
+    public:
+        using QToolButton::QToolButton;
+
+    protected:
+        void paintEvent(QPaintEvent* event) override
+        {
+            QToolButton::paintEvent(event);
+
+            QPainter painter { this };
+            painter.setRenderHint(QPainter::Antialiasing);
+
+            QColor color = palette().color(isEnabled() ? (underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText) : QPalette::PlaceholderText);
+            double arm = std::min(width(), height()) * 0.24;
+            QPointF middle = QRectF { rect() }.center();
+
+            painter.setPen(QPen { color, std::max(1.5, arm * 0.28), Qt::SolidLine, Qt::RoundCap });
+            painter.drawLine(middle - QPointF { arm, 0 }, middle + QPointF { arm, 0 });
+            painter.drawLine(middle - QPointF { 0, arm }, middle + QPointF { 0, arm });
+        }
+    };
+
 } // namespace
 
 ComposeEdit::ComposeEdit(QWidget* parent)
@@ -117,17 +143,37 @@ void ComposeEdit::resizeEvent(QResizeEvent* event)
     fit();
 }
 
+void ComposeEdit::changeEvent(QEvent* event)
+{
+    QPlainTextEdit::changeEvent(event);
+
+    // Another font (a theme change) has other metrics.
+    if (event->type() == QEvent::FontChange) {
+        fit();
+    }
+}
+
 void ComposeEdit::fit()
 {
-    // Measured the way the editor decides whether to scroll: the laid-out blocks, plus the
-    // document's margins and one pixel.
+    // The laid-out lines' own heights. (A block's bounding rectangle is no use here: the last one
+    // also holds the document's bottom margin, which would count twice.)
     qreal text = 0;
     int lines = 0;
 
     for (QTextBlock block = document()->firstBlock(); block.isValid(); block = block.next()) {
-        text += blockBoundingRect(block).height();
-        lines += std::max(1, block.layout() != nullptr ? block.layout()->lineCount() : 1);
+        QTextLayout* layout = block.layout();
+
+        if (layout == nullptr || layout->lineCount() == 0) {
+            text += QFontMetricsF { font() }.lineSpacing();
+            ++lines;
+            continue;
+        }
+
+        text += layout->boundingRect().height();
+        lines += layout->lineCount();
     }
+
+    lines = std::max(lines, 1);
 
     // Past the last line shown, the box stops growing and scrolls.
     bool fits = lines <= MAX_LINES;
@@ -138,12 +184,27 @@ void ComposeEdit::fit()
 
     setVerticalScrollBarPolicy(fits ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
 
+    // The document's margin above and below, and the pixel the editor keeps before it scrolls.
     QMargins margins = contentsMargins();
-    int height = static_cast<int>(std::ceil(text + 2 * document()->documentMargin())) + 1 + 2 * frameWidth() + margins.top() + margins.bottom();
+    int chrome = static_cast<int>(std::ceil(2 * document()->documentMargin())) + 1 + 2 * frameWidth() + margins.top() + margins.bottom();
+    int height = static_cast<int>(std::ceil(text)) + chrome;
+
+    // One line's height: what the buttons beside the text match, so they line up with its first line.
+    int line = static_cast<int>(std::ceil(text / std::min(lines, MAX_LINES))) + chrome;
+
+    if (line != line_height_) {
+        line_height_ = line;
+        emit line_height_changed(line);
+    }
 
     if (height != this->height()) {
         setFixedHeight(height);
     }
+}
+
+int ComposeEdit::line_height() const noexcept
+{
+    return line_height_;
 }
 
 Composer::Composer(QWidget* parent)
@@ -181,15 +242,10 @@ Composer::Composer(QWidget* parent)
     frame->setBackgroundRole(QPalette::Base);
     box_ = frame;
 
-    attach_ = new QToolButton { box_ };
+    attach_ = new AttachButton { box_ };
     attach_->setObjectName("attach");
     attach_->setAutoRaise(true);
     attach_->setToolTip(tr("Attach Files"));
-    attach_->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::MailAttachment));
-
-    if (attach_->icon().isNull()) {
-        attach_->setText(QStringLiteral("+"));
-    }
 
     edit_ = new ComposeEdit { box_ };
     edit_->setObjectName("composer");
@@ -198,12 +254,18 @@ Composer::Composer(QWidget* parent)
     counter_->setObjectName("counter");
     counter_->hide();
 
+    // The text and the attach button share the box's top, at one line's height each, with even room
+    // around them: one line sits in the middle, and the button stays by the first line as it grows.
     auto* box_layout = new QHBoxLayout { box_ };
-    box_layout->setContentsMargins(4, 2, 6, 2);
+    box_layout->setContentsMargins(4, 4, 8, 4);
     box_layout->setSpacing(4);
     box_layout->addWidget(attach_, 0, Qt::AlignTop);
-    box_layout->addWidget(edit_, 1);
+    box_layout->addWidget(edit_, 1, Qt::AlignTop);
     box_layout->addWidget(counter_, 0, Qt::AlignBottom);
+
+    auto match_line = [this](int line) { attach_->setFixedSize(line, line); };
+    connect(edit_, &ComposeEdit::line_height_changed, this, match_line);
+    match_line(edit_->line_height());
 
     blocked_ = new QLabel { this };
     blocked_->setObjectName("composer_blocked");

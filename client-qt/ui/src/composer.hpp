@@ -31,16 +31,23 @@ public:
 
     explicit ComposeEdit(QWidget* parent = nullptr);
 
+    // The height of one line of text, with the box's margins: what sits beside it lines up with it.
+    [[nodiscard]] int line_height() const noexcept;
+
 signals:
     void files_dropped(const QStringList& paths);
+    void line_height_changed(int height);
 
 protected:
     [[nodiscard]] bool canInsertFromMimeData(const QMimeData* source) const override;
     void insertFromMimeData(const QMimeData* source) override;
     void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     void fit();
+
+    int line_height_ = 0;
 };
 
 // Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
