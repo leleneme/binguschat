@@ -56,12 +56,39 @@ struct Failure {
     std::optional<std::chrono::seconds> retry_after = std::nullopt;
 };
 
+// The signed-in ID account, as the ID server last described it (`GET /api/v1/me`).
 struct Account {
     std::string id;
     std::string issuer;
     std::string username;
     std::string display_name;
     bool email_verified = false;
+
+    // The public profile: up to 300 characters of bio, the avatar's public URL on the ID server
+    // (a 500×500 WebP), and a version raised by every public change.
+    std::string bio = { };
+    std::optional<std::string> avatar = std::nullopt;
+    std::int64_t profile_version = 0;
+
+    // Private: the verified address (or the one awaiting verification), and whether the account
+    // still waits for its first verification.
+    std::string email = { };
+    bool activation_pending = false;
+
+    // The avatar downloaded on this device (Config::cache_directory), once it is there. Unset
+    // without an avatar, without a cache directory, or until the download finishes.
+    std::optional<std::filesystem::path> avatar_file = std::nullopt;
+};
+
+// One of the account's ID sessions, as the ID server lists them. No secrets.
+struct IdSessionInfo {
+    std::string id;
+    WallTime created_at;
+    WallTime last_activity_at;
+    WallTime expires_at;
+
+    // The session this client signed in with.
+    bool current = false;
 };
 
 // A guild this client holds a session with, under its canonical origin.
@@ -221,8 +248,97 @@ struct SaveDraft {
     Draft draft;
 };
 
+// Account commands (client spec §9, settings). Each is answered by AccountActionDone or
+// AccountActionFailed; changes to the account also come as AccountUpdated.
+
+// Ends this device's sign-in: the ID session and every guild session are revoked (best effort, in
+// the background), and this account's guilds, cached history, unsent messages and drafts are
+// forgotten. Answered by SignedOut with `requested` set, at once, whether or not the servers
+// could be reached.
+struct SignOut {
+    RequestId request;
+};
+
+// Changes the public profile; unset fields stay as they are. A display name needs visible text
+// (at most 64 characters); an empty bio clears it (at most 300).
+struct UpdateProfile {
+    RequestId request;
+    std::optional<std::string> display_name = std::nullopt;
+    std::optional<std::string> bio = std::nullopt;
+};
+
+// Replaces the avatar with a square PNG, JPEG or WebP image of at most 5 MiB and 16 megapixels;
+// the ID server stores it as a 500×500 WebP.
+struct SetAvatar {
+    RequestId request;
+    std::string image;
+
+    // "image/png", "image/jpeg" or "image/webp".
+    std::string content_type;
+};
+
+struct RemoveAvatar {
+    RequestId request;
+};
+
+// 2–32 characters from a–z, 0–9 and _, at most once every 30 days. Needs the password.
+struct ChangeUsername {
+    RequestId request;
+    std::string username;
+    std::string password;
+};
+
+// Sends a confirmation link to the new address; the current one stays until it is confirmed
+// (AccountActionDone::verification_email_sent says whether the mail went out).
+struct ChangeEmail {
+    RequestId request;
+    std::string email;
+    std::string password;
+};
+
+// Changes the password. The ID server ends every ID session, this one included: after
+// AccountActionDone (with the new recovery code) comes SignedOut, and the user signs in again with
+// the new password. Guild sessions stay.
+struct ChangePassword {
+    RequestId request;
+    std::string current_password;
+    std::string new_password;
+};
+
+// Replaces the recovery code; AccountActionDone carries the new one. Sessions stay.
+struct RegenerateRecoveryCode {
+    RequestId request;
+    std::string password;
+};
+
+// Answered by IdSessionsListed or AccountActionFailed.
+struct ListIdSessions {
+    RequestId request;
+};
+
+// Ends one of the account's ID sessions. Ending this device's own works like SignOut.
+struct RevokeIdSession {
+    RequestId request;
+    std::string session_id;
+};
+
+// Ends every ID session of the account, on every device, then signs out here like SignOut.
+struct SignOutEverywhere {
+    RequestId request;
+    std::string password;
+};
+
+// Deletes the account for good, then signs out here like SignOut. Guilds keep the member's
+// messages under the deleted identity.
+struct DeleteAccount {
+    RequestId request;
+    std::string password;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting, ViewGuild, OpenChannel,
-    CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment>;
+    CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
+    SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
+    RevokeIdSession, SignOutEverywhere, DeleteAccount>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -286,16 +402,41 @@ struct GuildJoinFailed {
     Failure failure;
 };
 
-// The ID session was refreshed (the daily keep-alive): new expiry, and the account as it is now.
+// The account changed: the daily keep-alive, a settings change, or its avatar finished
+// downloading. The account as it is now, and when the ID session expires.
 struct AccountUpdated {
     Account account;
     WallTime session_expires_at;
 };
 
-// The ID session ended: it expired, or the server no longer accepts it. Guild sessions are kept;
-// revalidating them needs signing in again.
+// The ID session ended. Without `requested`, it expired or the server stopped accepting it (a
+// password change ends it too): guild sessions are kept, and revalidating them needs signing in
+// again. With `requested`, the user signed out (SignOut, SignOutEverywhere, DeleteAccount, or
+// revoking this session): this account's guilds and data on the device are gone.
 struct SignedOut {
     Failure reason;
+    bool requested = false;
+};
+
+struct AccountActionDone {
+    RequestId request;
+
+    // ChangePassword and RegenerateRecoveryCode: the new recovery code, shown once.
+    std::optional<std::string> recovery_code = std::nullopt;
+
+    // ChangeEmail: whether the confirmation mail was handed to the mail server.
+    bool verification_email_sent = false;
+};
+
+struct AccountActionFailed {
+    RequestId request;
+    Failure failure;
+};
+
+// The account's ID sessions, most recently active first.
+struct IdSessionsListed {
+    RequestId request;
+    std::vector<IdSessionInfo> sessions;
 };
 
 // A guild session was renewed or revalidated: new deadlines.
@@ -414,7 +555,8 @@ struct MessageActionFailed {
 
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
-    GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed>;
+    GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
+    IdSessionsListed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

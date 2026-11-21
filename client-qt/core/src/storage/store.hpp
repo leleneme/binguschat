@@ -75,6 +75,9 @@ public:
     // Forgets the ID session but keeps guild sessions: they stay valid until their own deadlines.
     DbResult<void> clear_id_session();
 
+    // The ID session and all of the account's data; settings stay.
+    DbResult<void> forget_account();
+
     DbResult<void> remove_guild(std::string_view origin);
 
     DbResult<void> save_setting(std::string_view key, std::string_view value);

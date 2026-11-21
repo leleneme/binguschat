@@ -6,18 +6,22 @@
 
 #pragma once
 
+#include "bridge.hpp"
+#include "style.hpp"
+
 #include <QMainWindow>
+#include <QPointer>
 
 class QAction;
 class QStackedWidget;
 
 namespace binguschat::ui {
 
-class Bridge;
 class ClientPage;
 class DebugWindow;
 class GuildStore;
 class LoginPage;
+class SettingsDialog;
 
 // The application window: the login page until an account is signed in, then the client. A menu
 // bar holds the commands, a status bar the notices.
@@ -41,12 +45,18 @@ public:
     // Opens the Join a Guild dialog.
     void join_guild();
 
+    // Opens the settings, or brings them forward; null while signed out.
+    void open_settings();
+    [[nodiscard]] SettingsDialog* settings() const;
+
 private:
     void build_menus();
     void show_login(const QString& message);
-    void show_signed_in(const QString& username, const QString& display_name);
-    void set_account(const QString& username, const QString& display_name);
+    void show_signed_in();
+    void set_account(const AccountInfo& account);
     void apply_settings(const QHash<QString, QString>& settings);
+    void apply_theme(ThemeMode mode);
+    void sign_out();
 
     Bridge& bridge_;
     GuildStore* guilds_ = nullptr;
@@ -58,13 +68,15 @@ private:
     ClientPage* client_ = nullptr;
     DebugWindow* debug_ = nullptr;
 
-    QString username_;
-    QString display_name_;
+    AccountInfo account_;
+    QPointer<SettingsDialog> settings_;
 
     // The guild to select once it appears, from the saved settings.
     QString saved_guild_;
 
     QAction* join_action_ = nullptr;
+    QAction* settings_action_ = nullptr;
+    QAction* sign_out_action_ = nullptr;
     QAction* refresh_action_ = nullptr;
     QAction* member_list_action_ = nullptr;
 };

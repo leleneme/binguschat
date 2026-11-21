@@ -65,6 +65,18 @@ namespace {
             return fallback(std::format("cannot read {}: {}", config.database_path->string(), state.error().message));
         }
 
+        // The avatar an earlier run downloaded shows at once. Reading the disk is fine here: the
+        // core's threads have not started.
+        if (state->id_session && config.cache_directory) {
+            Account& account = state->id_session->account;
+            auto path = detail::avatar_path(*config.cache_directory, account);
+            std::error_code error;
+
+            if (path && std::filesystem::is_regular_file(*path, error)) {
+                account.avatar_file = path;
+            }
+        }
+
         return Opened { std::move(*store), std::move(*state), std::nullopt };
     }
 

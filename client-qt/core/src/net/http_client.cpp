@@ -604,8 +604,14 @@ namespace {
             entry.metadata.push_back({ "Saves to", request.response_file->string() });
         }
 
+        // Binary bodies (an avatar) are described, not copied.
+        auto type = std::ranges::find_if(request.headers, [](const HttpHeader& header) { return header.name == "Content-Type"; });
+        bool binary = type != request.headers.end() && type->value.starts_with("image/");
+
         if (request.body_file) {
             entry.raw += std::format("\n<the contents of {}>", request.body_file->string());
+        } else if (binary) {
+            entry.raw += std::format("\n<{} bytes of {}>", request.body.size(), type->value);
         } else {
             entry.raw += body_text(request.body);
         }

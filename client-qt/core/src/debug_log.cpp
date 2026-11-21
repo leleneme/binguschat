@@ -20,7 +20,10 @@ namespace {
     // Commands remembered for pairing events with them; an answer comes long before this many more.
     constexpr std::size_t MAX_REMEMBERED_COMMANDS = 1000;
 
-    constexpr std::array SECRET_MEMBERS = { std::string_view { "password" }, std::string_view { "token" }, std::string_view { "proof" } };
+    // Secrets, and the avatar image a SetAvatar command carries (megabytes of escaped bytes).
+    constexpr std::array SECRET_MEMBERS = { std::string_view { "password" }, std::string_view { "current_password" },
+        std::string_view { "new_password" }, std::string_view { "recovery_code" }, std::string_view { "token" }, std::string_view { "proof" },
+        std::string_view { "image" } };
 
     constexpr std::string_view REDACTED = "\"<redacted>\"";
 

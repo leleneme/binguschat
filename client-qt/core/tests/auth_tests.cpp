@@ -7,6 +7,7 @@
 #include "test_server.hpp"
 
 #include "binguschat/core/core.hpp"
+#include "coordinator.hpp"
 #include "net/json.hpp"
 #include "net/protocol.hpp"
 #include "net/timestamp.hpp"
@@ -49,6 +50,25 @@ struct Seen {
     std::vector<std::optional<std::string>> invites;
     std::vector<std::string> renew_bearers;
     std::atomic<int> me_calls = 0;
+
+    // The account as the fake ID server holds it, and what the client ended there: "logout",
+    // "session <id>", "logout-all", "deleted", and on the guild "guild <session> <bearer>".
+    struct FakeProfile {
+        std::string display_name = "Lena";
+        std::string bio;
+        std::optional<std::string> avatar;
+        std::int64_t version = 1;
+    };
+
+    FakeProfile profile;
+    std::vector<std::string> ended;
+    std::atomic<int> avatar_downloads = 0;
+
+    [[nodiscard]] std::vector<std::string> ends()
+    {
+        std::scoped_lock lock { mutex };
+        return ended;
+    }
 
     // Behavior switches for upkeep tests.
     std::atomic<bool> reject_me = false;
@@ -256,12 +276,139 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
                 return;
             }
 
-            response.set_content(std::format(R"({{"id":"u1","issuer":"{}","username":"lena","display_name":"Lena",)"
-                                             R"("bio":"","avatar":null,"profile_version":1,"email":"a@example.com",)"
+            std::scoped_lock lock { seen->mutex };
+            const auto& profile = seen->profile;
+
+            response.set_content(std::format(R"({{"id":"u1","issuer":"{}","username":"lena","display_name":"{}",)"
+                                             R"("bio":"{}","avatar":{},"profile_version":{},"email":"a@example.com",)"
                                              R"("email_verified":true,"activation_pending":false,"session_id":"s1",)"
                                              R"("expires_at":"2026-12-18T00:00:00+00:00"}})",
-                                     issuer.value_or(origin)),
+                                     issuer.value_or(origin), profile.display_name, profile.bio,
+                                     profile.avatar ? std::format(R"("{}")", *profile.avatar) : "null", profile.version),
                 "application/json");
+        });
+
+        // Account settings. Each needs the session; the password ones need "correct horse".
+        auto authorized = [](const httplib::Request& request, httplib::Response& response) {
+            if (request.get_header_value("Authorization") == "Bearer id-token") {
+                return true;
+            }
+
+            response.status = 401;
+            response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
+            return false;
+        };
+
+        auto password_ok = [](const std::string& body, std::string_view member, httplib::Response& response) {
+            if (body.contains(std::format(R"("{}":"correct horse")", member))) {
+                return true;
+            }
+
+            response.status = 400;
+            response.set_content(std::format(ERROR_BODY, "invalid_credentials", "Wrong password"), "application/json");
+            return false;
+        };
+
+        auto profile_body = [seen] {
+            const auto& profile = seen->profile;
+            return std::format(R"({{"username":"lena","display_name":"{}","bio":"{}","avatar":{},"profile_version":{}}})", profile.display_name,
+                profile.bio, profile.avatar ? std::format(R"("{}")", *profile.avatar) : "null", profile.version);
+        };
+
+        server.Post("/api/v1/auth/logout", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (authorized(request, response)) {
+                std::scoped_lock lock { seen->mutex };
+                seen->ended.push_back("logout");
+                response.status = 204;
+            }
+        });
+
+        server.Post("/api/v1/auth/logout-all", [seen, authorized, password_ok](const httplib::Request& request, httplib::Response& response) {
+            if (authorized(request, response) && password_ok(request.body, "password", response)) {
+                std::scoped_lock lock { seen->mutex };
+                seen->ended.push_back("logout-all");
+                response.status = 204;
+            }
+        });
+
+        server.Patch("/api/v1/me", [seen, authorized, profile_body](const httplib::Request& request, httplib::Response& response) {
+            auto body = net::parse_json<net::id_api::ProfileBody>(request.body);
+
+            if (!authorized(request, response) || !body) {
+                return;
+            }
+
+            std::scoped_lock lock { seen->mutex };
+            seen->profile.display_name = body->display_name.value_or(seen->profile.display_name);
+            seen->profile.bio = body->bio.value_or(seen->profile.bio);
+            ++seen->profile.version;
+            response.set_content(profile_body(), "application/json");
+        });
+
+        server.Put("/api/v1/me/avatar", [seen, origin, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (!authorized(request, response)) {
+                return;
+            }
+
+            if (request.get_header_value("Content-Type") != "image/png" || request.body != "png bytes") {
+                response.status = 415;
+                response.set_content(std::format(ERROR_BODY, "unsupported_image", "No"), "application/json");
+                return;
+            }
+
+            std::scoped_lock lock { seen->mutex };
+            seen->profile.avatar = origin + "/avatars/0a1b2c.webp";
+            ++seen->profile.version;
+            response.set_content(std::format(R"({{"avatar":"{}","profile_version":{}}})", *seen->profile.avatar, seen->profile.version),
+                "application/json");
+        });
+
+        server.Delete("/api/v1/me/avatar", [seen, authorized, profile_body](const httplib::Request& request, httplib::Response& response) {
+            if (authorized(request, response)) {
+                std::scoped_lock lock { seen->mutex };
+                seen->profile.avatar.reset();
+                ++seen->profile.version;
+                response.set_content(profile_body(), "application/json");
+            }
+        });
+
+        server.Get("/avatars/0a1b2c.webp", [seen](const httplib::Request&, httplib::Response& response) {
+            ++seen->avatar_downloads;
+            response.set_content("RIFF webp bytes", "image/webp");
+        });
+
+        server.Post("/api/v1/me/password", [seen, authorized, password_ok](const httplib::Request& request, httplib::Response& response) {
+            if (authorized(request, response) && password_ok(request.body, "current_password", response)) {
+                std::scoped_lock lock { seen->mutex };
+                seen->ended.push_back("password");
+                response.set_content(R"({"recovery_code":"NEW-RECOVERY-CODE"})", "application/json");
+            }
+        });
+
+        server.Get("/api/v1/me/sessions", [authorized](const httplib::Request& request, httplib::Response& response) {
+            if (authorized(request, response)) {
+                response.set_content(R"([{"session_id":"s0","created_at":"2026-10-01T00:00:00Z","last_activity_at":"2026-11-01T00:00:00Z",)"
+                                     R"("expires_at":"2026-12-01T00:00:00Z","current":false},)"
+                                     R"({"session_id":"s1","created_at":"2026-11-18T00:00:00Z","last_activity_at":"2026-11-18T00:00:00Z",)"
+                                     R"("expires_at":"2026-12-18T00:00:00Z","current":true}])",
+                    "application/json");
+            }
+        });
+
+        server.Delete(R"(/api/v1/me/sessions/([a-z0-9]+))", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
+            if (authorized(request, response)) {
+                std::scoped_lock lock { seen->mutex };
+                seen->ended.push_back("session " + std::string { request.matches[1] });
+                response.status = 204;
+            }
+        });
+
+        server.Delete("/api/v1/me", [seen, authorized, password_ok](const httplib::Request& request, httplib::Response& response) {
+            if (authorized(request, response) && password_ok(request.body, "password", response)) {
+                std::scoped_lock lock { seen->mutex };
+                seen->ended.push_back("deleted");
+                response.status = 204;
+            }
         });
 
         server.Post("/api/v1/auth/guild-admission", [seen](const httplib::Request& request, httplib::Response& response) {
@@ -400,6 +547,12 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
 
             return true;
         };
+
+        server.Delete(R"(/api/v1/auth/sessions/([a-z0-9]+))", [seen](const httplib::Request& request, httplib::Response& response) {
+            std::scoped_lock lock { seen->mutex };
+            seen->ended.push_back(std::format("guild {} {}", std::string { request.matches[1] }, request.get_header_value("Authorization")));
+            response.status = 204;
+        });
 
         server.Post("/api/v1/auth/sessions/renew", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
             {
@@ -1320,6 +1473,216 @@ TEST_CASE("a rejected ID session signs out but keeps guild sessions")
     // The guild session is still renewed afterwards.
     joined.clock.set("2026-11-20T02:00:00Z");
     static_cast<void>(joined.client.expect_skipping<GuildUpdated>());
+}
+
+TEST_CASE("signing out ends every session and forgets the account's data, but not the settings")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    auto guild = guild_server(seen);
+    TemporaryDatabase database;
+
+    {
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        client.sign_in(id->origin());
+        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
+        static_cast<void>(client.expect<GuildJoined>());
+        client.submit(SetSetting { .request = { }, .setting = { "theme", "dark" } });
+        client.submit(SaveDraft { .request = { }, .draft = { guild->origin(), "c1", "half a thought" } });
+
+        client.submit(SignOut { .request = { } });
+        auto signed_out = client.until<SignedOut>();
+
+        CHECK(signed_out.requested);
+        CHECK(signed_out.reason.code == "signed_out");
+
+        // Account commands need an account again.
+        client.submit(UpdateProfile { .request = { }, .display_name = "Lena", .bio = std::nullopt });
+        CHECK(client.until<AccountActionFailed>().failure.kind == FailureKind::NOT_SIGNED_IN);
+    }
+
+    // The servers were told, each with its own session (in the background, so maybe after the event).
+    for (int i = 0; i < 50 && seen->ends().size() < 2; ++i) {
+        std::this_thread::sleep_for(20ms);
+    }
+
+    auto ended = seen->ends();
+    CHECK(std::ranges::contains(ended, std::string { "logout" }));
+    CHECK(std::ranges::contains(ended, std::string { "guild gs1 Bearer guild-token" }));
+
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+
+    CHECK_FALSE(restarted.restored.account);
+    CHECK(restarted.restored.guilds.empty());
+    CHECK(restarted.restored.drafts.empty());
+    REQUIRE(restarted.restored.settings.size() == 1);
+}
+
+TEST_CASE("signing out works when no server can be reached")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    Client client;
+    client.sign_in(id->origin());
+    id.reset();
+
+    client.submit(SignOut { .request = { } });
+    CHECK(client.until<SignedOut>().requested);
+}
+
+TEST_CASE("profile changes are saved on the ID server and published")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    Client client;
+    client.sign_in(id->origin());
+
+    auto request = client.submit(UpdateProfile { .request = { }, .display_name = std::nullopt, .bio = "Plays the cello" });
+    auto updated = client.until<AccountUpdated>();
+
+    CHECK(updated.account.display_name == "Lena");
+    CHECK(updated.account.bio == "Plays the cello");
+    CHECK(updated.account.profile_version == 2);
+    CHECK(client.until<AccountActionDone>().request == request);
+}
+
+TEST_CASE("an avatar is uploaded, downloaded into the cache, and removed")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    TemporaryDatabase files;
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = { }, .cache = files.directory } };
+    client.sign_in(id->origin());
+
+    client.submit(SetAvatar { .request = { }, .image = "png bytes", .content_type = "image/png" });
+
+    // First the new URL, then the same account with the file once it is downloaded.
+    auto changed = client.until<AccountUpdated>();
+    REQUIRE(changed.account.avatar);
+    CHECK(changed.account.avatar->ends_with("/avatars/0a1b2c.webp"));
+    CHECK_FALSE(changed.account.avatar_file);
+    static_cast<void>(client.until<AccountActionDone>());
+
+    auto shown = client.until<AccountUpdated>([](const AccountUpdated& update) { return update.account.avatar_file.has_value(); });
+    REQUIRE(shown.account.avatar_file);
+    CHECK(shown.account.avatar_file->string().starts_with(files.directory.string()));
+
+    std::ifstream file { *shown.account.avatar_file, std::ios::binary };
+    std::string bytes { std::istreambuf_iterator<char> { file }, { } };
+    CHECK(bytes == "RIFF webp bytes");
+
+    client.submit(RemoveAvatar { .request = { } });
+    auto removed = client.until<AccountUpdated>();
+    CHECK_FALSE(removed.account.avatar);
+    CHECK_FALSE(removed.account.avatar_file);
+    CHECK(seen->avatar_downloads == 1);
+}
+
+TEST_CASE("a restarted core shows the avatar it downloaded without fetching it again")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    seen->profile.avatar = id->origin() + "/avatars/0a1b2c.webp";
+
+    TemporaryDatabase files;
+    ClientOptions options { .allow_loopback_http = true, .database = files.path(), .clock = { }, .cache = files.directory / "cache" };
+
+    {
+        Client client { options };
+        client.sign_in(id->origin());
+        static_cast<void>(client.until<AccountUpdated>([](const AccountUpdated& update) { return update.account.avatar_file.has_value(); }));
+    }
+
+    Client restarted { options };
+    REQUIRE(restarted.restored.account);
+    CHECK(restarted.restored.account->avatar_file);
+    CHECK(seen->avatar_downloads == 1);
+}
+
+TEST_CASE("avatar URLs outside the ID server's avatars are not followed")
+{
+    Account account { .id = "u1", .issuer = "https://id.example", .username = "lena", .display_name = "Lena" };
+    std::filesystem::path cache = "/cache";
+
+    account.avatar = "https://id.example/avatars/0a1b2c.webp";
+    CHECK(detail::avatar_path(cache, account) == cache / "avatars" / "https___id.example" / "0a1b2c.webp");
+
+    account.avatar = "https://elsewhere.example/avatars/0a1b2c.webp";
+    CHECK_FALSE(detail::avatar_path(cache, account));
+
+    account.avatar = "https://id.example/avatars/../secret";
+    CHECK_FALSE(detail::avatar_path(cache, account));
+
+    account.avatar = "https://id.example/avatars/a/b.webp";
+    CHECK_FALSE(detail::avatar_path(cache, account));
+}
+
+TEST_CASE("changing the password gives a new recovery code and signs out, keeping guilds")
+{
+    Joined joined;
+
+    joined.client.submit(ChangePassword { .request = { }, .current_password = "wrong", .new_password = "new horse battery" });
+    CHECK(joined.client.until<AccountActionFailed>().failure.code == "invalid_credentials");
+
+    joined.client.submit(ChangePassword { .request = { }, .current_password = "correct horse", .new_password = "new horse battery" });
+    CHECK(joined.client.until<AccountActionDone>().recovery_code == "NEW-RECOVERY-CODE");
+
+    auto signed_out = joined.client.until<SignedOut>();
+    CHECK_FALSE(signed_out.requested);
+    CHECK(signed_out.reason.code == "password_changed");
+
+    // The guild session still works.
+    joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
+    static_cast<void>(joined.client.until<GuildStateChanged>());
+}
+
+TEST_CASE("ID sessions are listed newest first; ending this one signs out")
+{
+    Joined joined;
+
+    auto request = joined.client.submit(ListIdSessions { .request = { } });
+    auto listed = joined.client.until<IdSessionsListed>();
+
+    CHECK(listed.request == request);
+    REQUIRE(listed.sessions.size() == 2);
+    CHECK(listed.sessions[0].id == "s1");
+    CHECK(listed.sessions[0].current);
+    CHECK(listed.sessions[1].id == "s0");
+
+    // Another device's session: nothing changes here.
+    joined.client.submit(RevokeIdSession { .request = { }, .session_id = "s0" });
+    static_cast<void>(joined.client.until<AccountActionDone>());
+
+    joined.client.submit(RevokeIdSession { .request = { }, .session_id = "s1" });
+    static_cast<void>(joined.client.until<AccountActionDone>());
+    CHECK(joined.client.until<SignedOut>().requested);
+
+    auto ended = joined.seen->ends();
+    CHECK(std::ranges::contains(ended, std::string { "session s0" }));
+    CHECK(std::ranges::contains(ended, std::string { "session s1" }));
+}
+
+TEST_CASE("signing out everywhere and deleting the account need the password")
+{
+    {
+        Joined joined;
+
+        joined.client.submit(SignOutEverywhere { .request = { }, .password = "wrong" });
+        CHECK(joined.client.until<AccountActionFailed>().failure.code == "invalid_credentials");
+
+        joined.client.submit(SignOutEverywhere { .request = { }, .password = "correct horse" });
+        static_cast<void>(joined.client.until<AccountActionDone>());
+        CHECK(joined.client.until<SignedOut>().reason.code == "signed_out_everywhere");
+    }
+
+    Joined joined;
+    joined.client.submit(DeleteAccount { .request = { }, .password = "correct horse" });
+    static_cast<void>(joined.client.until<AccountActionDone>());
+
+    auto signed_out = joined.client.until<SignedOut>();
+    CHECK(signed_out.requested);
+    CHECK(signed_out.reason.code == "account_deleted");
+    CHECK(std::ranges::contains(joined.seen->ends(), std::string { "deleted" }));
 }
 
 TEST_CASE("a Binguschat-Revalidation-Due header on any guild response starts revalidation")

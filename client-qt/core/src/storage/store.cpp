@@ -358,7 +358,8 @@ DbResult<StoredState> Store::load()
     }
 
     auto session = database_.prepare(R"sql(
-        SELECT issuer, account_id, username, display_name, email_verified, session_id, token, expires_at
+        SELECT issuer, account_id, username, display_name, email_verified, session_id, token, expires_at,
+            bio, avatar, profile_version, email, activation_pending
         FROM id_session)sql");
 
     if (!session) {
@@ -378,6 +379,12 @@ DbResult<StoredState> Store::load()
                 .username = session->column_text(2),
                 .display_name = session->column_text(3),
                 .email_verified = session->column_bool(4),
+                .bio = session->column_text(8),
+                .avatar = optional_text(*session, 9),
+                .profile_version = session->column_int(10),
+                .email = session->column_text(11),
+                .activation_pending = session->column_bool(12),
+                .avatar_file = std::nullopt,
             },
         };
     }
@@ -507,10 +514,12 @@ DbResult<void> Store::save_id_session(const IdSessionRecord& session)
 
     auto saved = database_.run(R"sql(
         INSERT OR REPLACE INTO id_session
-            (singleton, issuer, account_id, username, display_name, email_verified, session_id, token, expires_at)
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?))sql",
+            (singleton, issuer, account_id, username, display_name, email_verified, session_id, token, expires_at,
+             bio, avatar, profile_version, email, activation_pending)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))sql",
         session.account.issuer, session.account.id, session.account.username, session.account.display_name,
-        session.account.email_verified, session.session_id, session.token, to_db(session.expires_at));
+        session.account.email_verified, session.session_id, session.token, to_db(session.expires_at), session.account.bio,
+        session.account.avatar, session.account.profile_version, session.account.email, session.account.activation_pending);
 
     if (!saved) {
         return saved;
@@ -575,6 +584,23 @@ DbResult<void> Store::save_poll_stats(std::string_view origin, const detail::Pol
 DbResult<void> Store::clear_id_session()
 {
     return database_.run("DELETE FROM id_session");
+}
+
+DbResult<void> Store::forget_account()
+{
+    auto transaction = Transaction::begin(database_);
+
+    if (!transaction) {
+        return failed(transaction);
+    }
+
+    for (std::string_view table : { "id_session", "guilds", "guild_state", "outbox", "drafts", "message_cache" }) {
+        if (auto cleared = database_.run(std::format("DELETE FROM {}", table)); !cleared) {
+            return cleared;
+        }
+    }
+
+    return transaction->commit();
 }
 
 DbResult<void> Store::remove_guild(std::string_view origin)

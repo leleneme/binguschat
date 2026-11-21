@@ -14,10 +14,13 @@
 #include <QList>
 #include <QObject>
 #include <QPair>
+#include <QByteArray>
+#include <QDateTime>
 #include <QString>
 #include <QStringList>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace binguschat::ui {
@@ -30,6 +33,34 @@ using ChannelMessagesPtr = std::shared_ptr<const core::ChannelMessages>;
 
 // New messages since the last report, per channel ID.
 using ChannelCounts = QList<QPair<QString, quint64>>;
+
+// The signed-in account, as the ID server last described it.
+struct AccountInfo {
+    QString id;
+    QString issuer;
+    QString username;
+    QString display_name;
+    QString bio;
+    QString email;
+    bool email_verified = false;
+    bool activation_pending = false;
+    qint64 profile_version = 0;
+
+    // The avatar downloaded on this device; empty without one, or until it is downloaded.
+    QString avatar_file;
+
+    // The name to show: the display name, else the username.
+    [[nodiscard]] QString name() const;
+};
+
+// One of the account's ID sessions (a signed-in device).
+struct IdSessionRow {
+    QString id;
+    QDateTime created_at;
+    QDateTime last_activity_at;
+    QDateTime expires_at;
+    bool current = false;
+};
 
 // The only place the UI touches the core (client spec §5). It submits commands, and when the core
 // wakes it, drains events on the UI thread and turns them into Qt signals. Core commands and events
@@ -86,6 +117,30 @@ public:
     // Downloads an attachment with the guild session; answered by attachment_ready or attachment_failed.
     quint64 fetch_attachment(const QString& origin, const QString& attachment_id);
 
+    // Account settings, answered by account_action_done or account_action_failed. Changes to the
+    // account also come as account_changed.
+    //
+    // Signing out answers with signed_out (requested) at once, even offline: the sessions are
+    // ended in the background and this account's data on the device is forgotten.
+    void sign_out();
+    quint64 update_profile(const std::optional<QString>& display_name, const std::optional<QString>& bio);
+
+    // A square PNG, JPEG or WebP image; `content_type` names which.
+    quint64 set_avatar(const QByteArray& image, const QString& content_type);
+    quint64 remove_avatar();
+    quint64 change_username(const QString& username, const QString& password);
+    quint64 change_email(const QString& email, const QString& password);
+
+    // The ID server ends every session: account_action_done (with the recovery code), then signed_out.
+    quint64 change_password(const QString& current_password, const QString& new_password);
+    quint64 regenerate_recovery_code(const QString& password);
+
+    // Answered by sessions_listed or account_action_failed.
+    quint64 list_sessions();
+    quint64 revoke_session(const QString& session_id);
+    quint64 sign_out_everywhere(const QString& password);
+    quint64 delete_account(const QString& password);
+
     // What the core recorded after the record with ID `after` (core::Config::debug_capture).
     [[nodiscard]] std::vector<DebugRecord> debug_records(quint64 after) const;
 
@@ -140,17 +195,31 @@ signals:
     // The ID server's current view of the account: at startup, then about once a day.
     void account_updated(const QString& username, const QString& display_name);
 
+    // The whole account, whenever it is known or changes: restored, signed in, refreshed, edited,
+    // or its avatar finished downloading.
+    void account_changed(const binguschat::ui::AccountInfo& account);
+
+    // `recovery_code` is set for password changes and new recovery codes; `email_sent` for email changes.
+    void account_action_done(quint64 request, const QString& recovery_code, bool email_sent);
+    void account_action_failed(quint64 request, const QString& message);
+    void sessions_listed(quint64 request, const QList<binguschat::ui::IdSessionRow>& sessions);
+
     // `message` is ready to show to the user.
     void sign_in_failed(quint64 request, const QString& message);
 
-    // The ID session ended (revoked or expired); guild sessions stay until their own deadlines.
-    void signed_out(const QString& message);
+    // The ID session ended. `requested`: the user signed out, and this account's guilds and data on
+    // the device are gone. Otherwise it expired or was revoked (or the password changed), and
+    // guild sessions stay until their own deadlines.
+    void signed_out(const QString& message, bool requested);
 
     // Events were lost while the UI was not draining; views must reload their state.
     void events_dropped(quint64 count);
 
 private:
     void drain();
+
+    // Submits a command; its request ID, or 0 if the core refused it.
+    quint64 submit(core::Command command);
 
     std::unique_ptr<core::Core> core_;
 };

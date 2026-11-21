@@ -77,6 +77,11 @@ using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedC
 // Guilds the user is viewing are active (client spec §6, guild connections): each has a live event
 // socket on its own thread, and its events are applied to the published state. Every other guild
 // is polled in the background, at a pace set by its ranking tier.
+// Where an account's avatar is kept in the cache directory: one folder per ID server, the image under
+// its own (content-addressed) name. Unset when the account has no avatar, or its URL is not one of
+// the ID server's own avatars.
+[[nodiscard]] std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const Account& account);
+
 class Coordinator {
 public:
     // Starts from what storage restored, and sends every change back to it. An empty wall_clock
@@ -208,8 +213,37 @@ private:
         bool deleting = false;
     };
 
+    // An account command the user gave, against the ID server.
+    struct AccountFlow {
+        enum class Kind {
+            PROFILE,
+            AVATAR,
+            USERNAME,
+            EMAIL,
+            PASSWORD,
+            RECOVERY_CODE,
+            SESSIONS,
+            REVOKE,
+            EVERYWHERE,
+            DELETE,
+        };
+
+        Kind kind = Kind::PROFILE;
+
+        // REVOKE: the session it ends.
+        std::string session_id = { };
+    };
+
+    // Downloading the account's avatar into the cache directory.
+    struct AvatarFlow {
+        std::string url;
+    };
+
+    // A revocation sent while signing out. Nothing waits for it, and nothing depends on its answer.
+    struct RevokeFlow { };
+
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow>;
+        DownloadFlow, MessageActionFlow, AccountFlow, AvatarFlow, RevokeFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -323,6 +357,29 @@ private:
     void advance(RequestId request, UploadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result);
+
+    // The account, in coordinator_account.cpp.
+    void handle_sign_out(SignOut&& command);
+    void start_account(RequestId request, AccountFlow flow, const std::function<net::HttpRequest(const std::string&, const std::string&)>& build);
+    void advance(RequestId request, AccountFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, AvatarFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, RevokeFlow& flow, net::HttpResult&& result);
+    void account_failed(RequestId request, Failure failure);
+    void avatar_failed(const AvatarFlow& flow);
+
+    // Takes the ID server's description of the account (from /me or a profile change), saves it,
+    // publishes it, and fetches a new avatar.
+    void apply_me(net::id_api::MeResponse&& me);
+    void apply_profile(net::id_api::ProfileResponse&& profile);
+    void account_changed();
+    void fetch_avatar();
+
+    // Signing out on request: revokes the sessions in the background, forgets the account's data and
+    // tells the UI (SignedOut with `requested`).
+    void forget_account(Failure reason, bool revoke_id_session);
+
+    // Everything held for the signed-in account's guilds, in memory.
+    void clear_account_state();
 
     void discovered(RequestId request, JoinFlow& flow, net::guild_api::Discovery&& discovery);
     void request_challenge(RequestId request, JoinFlow& flow);
@@ -452,6 +509,9 @@ private:
     std::shared_ptr<DebugLog> debug_;
     std::set<ChannelKey> downloaded_;
     std::map<ChannelKey, std::vector<RequestId>> downloading_;
+
+    // The avatar URL being downloaded, if any.
+    std::optional<std::string> avatar_downloading_;
 
     // Events that arrived on a socket while its guild's state was loading; applied after the load.
     std::unordered_map<std::string, std::vector<net::guild_api::EventFrame>> buffered_;

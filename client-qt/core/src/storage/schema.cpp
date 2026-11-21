@@ -115,6 +115,16 @@ namespace {
                 data TEXT NOT NULL
             ) STRICT;
         )sql" },
+
+        // Version 6: the rest of the account for the settings window: public profile (bio, avatar
+        // URL, version) and the private email. Filled in by the next GET /api/v1/me.
+        std::string_view { R"sql(
+            ALTER TABLE id_session ADD COLUMN bio TEXT NOT NULL DEFAULT '';
+            ALTER TABLE id_session ADD COLUMN avatar TEXT;
+            ALTER TABLE id_session ADD COLUMN profile_version INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE id_session ADD COLUMN email TEXT NOT NULL DEFAULT '';
+            ALTER TABLE id_session ADD COLUMN activation_pending INTEGER NOT NULL DEFAULT 0;
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

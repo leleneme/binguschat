@@ -10,6 +10,7 @@
 
 #include <QHash>
 #include <QListView>
+#include <QPixmap>
 #include <QStyledItemDelegate>
 
 #include <vector>
@@ -36,6 +37,9 @@ public:
 
     void clear_cache();
 
+    // The user's own avatar file, for their messages; empty for initials.
+    void set_self_avatar(const QString& file);
+
 private:
     // Measures a row, and paints it when `painter` is set. Returns the height.
     int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments) const;
@@ -48,6 +52,7 @@ private:
 
     QListView* view_;
     mutable QHash<QString, Height> heights_;
+    QString self_avatar_;
 };
 
 // The open channel's messages, newest at the bottom. It stays at the bottom while the user is there,
@@ -66,6 +71,9 @@ public:
 
     void set_guild(const GuildStatePtr& state);
     void set_messages(const ChannelMessagesPtr& messages);
+
+    // The account's downloaded avatar, shown on the user's own messages; empty for initials.
+    void set_self_avatar(const QString& file);
 
     [[nodiscard]] bool at_bottom() const noexcept;
     void scroll_to_bottom();

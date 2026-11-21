@@ -415,12 +415,7 @@ void Coordinator::advance(RequestId request, KeepAliveFlow&, net::HttpResult&& r
     }
 
     id_session_->expires_at = *expires_at;
-    id_session_->account.username = std::move(me->username);
-    id_session_->account.display_name = std::move(me->display_name);
-    id_session_->account.email_verified = me->email_verified;
-
-    save(storage::SaveIdSession { *id_session_ });
-    outbox_->push(AccountUpdated { id_session_->account, *expires_at });
+    apply_me(std::move(*me));
 
     keep_alive_.failures = 0;
     keep_alive_.next_attempt = wall_now() + KEEP_ALIVE_INTERVAL + jitter(KEEP_ALIVE_JITTER);

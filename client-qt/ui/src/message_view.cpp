@@ -6,6 +6,8 @@
 
 #include "message_view.hpp"
 
+#include "avatar.hpp"
+
 #include "guild_rail.hpp"
 #include "message_model.hpp"
 
@@ -143,6 +145,11 @@ int MessageDelegate::attachment_at(const QStyleOptionViewItem& option, const QMo
     return -1;
 }
 
+void MessageDelegate::set_self_avatar(const QString& file)
+{
+    self_avatar_ = file;
+}
+
 void MessageDelegate::clear_cache()
 {
     heights_.clear();
@@ -243,17 +250,11 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
 
         if (painter != nullptr) {
             QRectF avatar { static_cast<double>(rect.left() + LEFT), static_cast<double>(y), AVATAR, AVATAR };
-            double radius = AVATAR * 0.25;
 
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(GuildRail::color_for(row.author_id));
-            painter->drawRoundedRect(avatar, radius, radius);
-
-            QFont letters = bold(base);
-            letters.setPixelSize(AVATAR * 2 / 5);
-            painter->setFont(letters);
-            painter->setPen(Qt::white);
-            painter->drawText(avatar, Qt::AlignCenter, GuildRail::initials(row.author));
+            // Only the user's own picture is known so far; everyone else has initials.
+            painter->setFont(bold(base));
+            QPixmap picture = row.own ? avatar_pixmap(self_avatar_, AVATAR, painter->device()->devicePixelRatioF()) : QPixmap { };
+            paint_avatar(*painter, avatar, picture, row.author, row.author_id);
 
             QString name = name_metrics.elidedText(row.author, Qt::ElideRight, text_width);
             painter->setFont(name_font);
@@ -440,6 +441,12 @@ void MessageView::set_messages(const ChannelMessagesPtr& messages)
     }
 
     check_older();
+}
+
+void MessageView::set_self_avatar(const QString& file)
+{
+    delegate_->set_self_avatar(file);
+    viewport()->update();
 }
 
 bool MessageView::at_bottom() const noexcept

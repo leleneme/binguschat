@@ -8,6 +8,7 @@
 
 #include <binguschat/core/overloaded.hpp>
 
+#include <QHash>
 #include <QMetaObject>
 #include <QTimeZone>
 
@@ -161,13 +162,94 @@ namespace {
         return guild_failure_message(failure);
     }
 
-    QString signed_out_message(const core::Failure& failure)
+    QString signed_out_message(const core::Failure& failure, bool requested)
     {
+        if (failure.code == "account_deleted") {
+            return Bridge::tr("Your account was deleted.");
+        }
+
+        if (failure.code == "signed_out_everywhere") {
+            return Bridge::tr("You signed out on every device.");
+        }
+
+        // The user's own choice needs no explanation.
+        if (requested) {
+            return { };
+        }
+
+        if (failure.code == "password_changed") {
+            return Bridge::tr("Your password was changed. Sign in with the new one.");
+        }
+
         if (failure.kind == core::FailureKind::EXPIRED) {
             return Bridge::tr("Your session expired. Sign in again.");
         }
 
         return Bridge::tr("You were signed out. Sign in again.");
+    }
+
+    // Account settings: what went wrong, in the settings' own words.
+    QString account_message(const core::Failure& failure)
+    {
+        static const QHash<QString, const char*> MESSAGES = {
+            { QStringLiteral("invalid_credentials"), QT_TRANSLATE_NOOP("Bridge", "The password is not right.") },
+            { QStringLiteral("username_conflict"), QT_TRANSLATE_NOOP("Bridge", "That username is not available.") },
+            { QStringLiteral("username_cooldown"), QT_TRANSLATE_NOOP("Bridge", "Your username can change only once every 30 days.") },
+            { QStringLiteral("email_conflict"), QT_TRANSLATE_NOOP("Bridge", "That email address cannot be used.") },
+            { QStringLiteral("email_rate_limited"), QT_TRANSLATE_NOOP("Bridge", "Too many emails were sent to this account. Try again later.") },
+            { QStringLiteral("image_not_square"), QT_TRANSLATE_NOOP("Bridge", "The picture must be square.") },
+            { QStringLiteral("image_too_large"), QT_TRANSLATE_NOOP("Bridge", "The picture can have at most 16 megapixels.") },
+            { QStringLiteral("request_too_large"), QT_TRANSLATE_NOOP("Bridge", "The picture can be at most 5 MiB.") },
+            { QStringLiteral("animated_image"), QT_TRANSLATE_NOOP("Bridge", "Animated pictures are not supported.") },
+            { QStringLiteral("invalid_image"), QT_TRANSLATE_NOOP("Bridge", "That file is not a picture the ID server can read.") },
+            { QStringLiteral("unsupported_media_type"), QT_TRANSLATE_NOOP("Bridge", "Use a PNG, JPEG or WebP picture.") },
+            { QStringLiteral("invalid_session"), QT_TRANSLATE_NOOP("Bridge", "Your session ended. Sign in again.") },
+            { QStringLiteral("not_signed_in"), QT_TRANSLATE_NOOP("Bridge", "You are not signed in.") },
+        };
+
+        if (auto found = MESSAGES.constFind(QString::fromStdString(failure.code)); found != MESSAGES.constEnd()) {
+            return Bridge::tr(*found);
+        }
+
+        // Validation: "display_name must contain …" reads as "Display name must contain …".
+        if (failure.code == "validation_failed" && !failure.message.empty()) {
+            QString message = QString::fromStdString(failure.message).replace(u'_', u' ');
+            message[0] = message[0].toUpper();
+            return message.endsWith(u'.') ? message : message + u'.';
+        }
+
+        switch (failure.kind) {
+        case core::FailureKind::NETWORK:
+        case core::FailureKind::TIMEOUT:
+            return Bridge::tr("The ID server could not be reached.");
+        case core::FailureKind::TLS:
+            return Bridge::tr("No secure connection to the ID server.");
+        default:
+            break;
+        }
+
+        return failure.message.empty() ? QString::fromStdString(failure.code) : QString::fromStdString(failure.message);
+    }
+
+    QDateTime from_wall(core::WallTime time)
+    {
+        return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count(), QTimeZone::UTC);
+    }
+
+    AccountInfo account_info(const core::Account& account)
+    {
+        return AccountInfo {
+            .id = QString::fromStdString(account.id),
+            .issuer = QString::fromStdString(account.issuer),
+            .username = QString::fromStdString(account.username),
+            .display_name = QString::fromStdString(account.display_name),
+            .bio = QString::fromStdString(account.bio),
+            .email = QString::fromStdString(account.email),
+            .email_verified = account.email_verified,
+            .activation_pending = account.activation_pending,
+            .profile_version = account.profile_version,
+            .avatar_file = account.avatar_file ? QString::fromStdU16String(account.avatar_file->generic_u16string()) : QString { },
+        };
     }
 
 } // namespace
@@ -179,6 +261,11 @@ Bridge::Bridge(core::Config config, QObject* parent)
     core_ = std::make_unique<core::Core>(config, [this] {
         QMetaObject::invokeMethod(this, &Bridge::drain, Qt::QueuedConnection);
     });
+}
+
+QString AccountInfo::name() const
+{
+    return display_name.isEmpty() ? username : display_name;
 }
 
 Bridge::~Bridge()
@@ -340,6 +427,73 @@ quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachmen
     return request.value;
 }
 
+void Bridge::sign_out()
+{
+    static_cast<void>(core_->submit(core::SignOut { core_->next_request_id() }));
+}
+
+quint64 Bridge::update_profile(const std::optional<QString>& display_name, const std::optional<QString>& bio)
+{
+    auto to_std = [](const std::optional<QString>& value) { return value ? std::optional { value->toStdString() } : std::nullopt; };
+    return submit(core::UpdateProfile { core_->next_request_id(), to_std(display_name), to_std(bio) });
+}
+
+quint64 Bridge::set_avatar(const QByteArray& image, const QString& content_type)
+{
+    return submit(core::SetAvatar { core_->next_request_id(), image.toStdString(), content_type.toStdString() });
+}
+
+quint64 Bridge::remove_avatar()
+{
+    return submit(core::RemoveAvatar { core_->next_request_id() });
+}
+
+quint64 Bridge::change_username(const QString& username, const QString& password)
+{
+    return submit(core::ChangeUsername { core_->next_request_id(), username.toStdString(), password.toStdString() });
+}
+
+quint64 Bridge::change_email(const QString& email, const QString& password)
+{
+    return submit(core::ChangeEmail { core_->next_request_id(), email.toStdString(), password.toStdString() });
+}
+
+quint64 Bridge::change_password(const QString& current_password, const QString& new_password)
+{
+    return submit(core::ChangePassword { core_->next_request_id(), current_password.toStdString(), new_password.toStdString() });
+}
+
+quint64 Bridge::regenerate_recovery_code(const QString& password)
+{
+    return submit(core::RegenerateRecoveryCode { core_->next_request_id(), password.toStdString() });
+}
+
+quint64 Bridge::list_sessions()
+{
+    return submit(core::ListIdSessions { core_->next_request_id() });
+}
+
+quint64 Bridge::revoke_session(const QString& session_id)
+{
+    return submit(core::RevokeIdSession { core_->next_request_id(), session_id.toStdString() });
+}
+
+quint64 Bridge::sign_out_everywhere(const QString& password)
+{
+    return submit(core::SignOutEverywhere { core_->next_request_id(), password.toStdString() });
+}
+
+quint64 Bridge::delete_account(const QString& password)
+{
+    return submit(core::DeleteAccount { core_->next_request_id(), password.toStdString() });
+}
+
+quint64 Bridge::submit(core::Command command)
+{
+    quint64 request = std::visit([](const auto& value) { return value.request.value; }, command);
+    return core_->submit(std::move(command)) ? request : 0;
+}
+
 std::vector<DebugRecord> Bridge::debug_records(quint64 after) const
 {
     std::vector<DebugRecord> records;
@@ -377,6 +531,11 @@ void Bridge::drain()
                        [this](core::EventsDropped& dropped) { emit events_dropped(dropped.count); },
                        [this](core::Restored& restored) {
                            const auto& account = restored.account;
+
+                           // The account first, so whoever shows the client already knows it.
+                           if (account) {
+                               emit account_changed(account_info(*account));
+                           }
 
                            emit this->restored(account.has_value(), account ? QString::fromStdString(account->username) : QString { },
                                account ? QString::fromStdString(account->display_name) : QString { });
@@ -458,15 +617,37 @@ void Bridge::drain()
                        },
                        [this](core::StorageFailed& failed) { emit storage_failed(QString::fromStdString(failed.message)); },
                        [this](core::SignedIn& signed_in) {
+                           emit account_changed(account_info(signed_in.account));
                            emit this->signed_in(signed_in.request.value, QString::fromStdString(signed_in.account.username),
                                QString::fromStdString(signed_in.account.display_name));
                        },
                        [this](core::AccountUpdated& updated) {
+                           emit account_changed(account_info(updated.account));
                            emit account_updated(QString::fromStdString(updated.account.username),
                                QString::fromStdString(updated.account.display_name));
                        },
                        [this](core::SignInFailed& failed) { emit sign_in_failed(failed.request.value, sign_in_message(failed.failure)); },
-                       [this](core::SignedOut& signed_out) { emit this->signed_out(signed_out_message(signed_out.reason)); },
+                       [this](core::SignedOut& signed_out) {
+                           emit this->signed_out(signed_out_message(signed_out.reason, signed_out.requested), signed_out.requested);
+                       },
+                       [this](core::AccountActionDone& done) {
+                           emit account_action_done(done.request.value, QString::fromStdString(done.recovery_code.value_or("")),
+                               done.verification_email_sent);
+                       },
+                       [this](core::AccountActionFailed& failed) { emit account_action_failed(failed.request.value, account_message(failed.failure)); },
+                       [this](core::IdSessionsListed& listed) {
+                           QList<IdSessionRow> sessions;
+
+                           for (const auto& session : listed.sessions) {
+                               sessions.push_back({ .id = QString::fromStdString(session.id),
+                                   .created_at = from_wall(session.created_at),
+                                   .last_activity_at = from_wall(session.last_activity_at),
+                                   .expires_at = from_wall(session.expires_at),
+                                   .current = session.current });
+                           }
+
+                           emit sessions_listed(listed.request.value, sessions);
+                       },
                        // Sends show through the channel's messages (ChannelMessagesChanged).
                        [](auto&) { },
                    },

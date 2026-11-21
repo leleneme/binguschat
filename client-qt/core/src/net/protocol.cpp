@@ -52,10 +52,105 @@ namespace id_api {
         return api_request(HttpMethod::POST, issuer + "/api/v1/auth/login", body);
     }
 
+    HttpRequest logout(const std::string& issuer, const std::string& token)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, issuer + "/api/v1/auth/logout");
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest logout_all(const std::string& issuer, const std::string& token, const PasswordBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, issuer + "/api/v1/auth/logout-all", body);
+        authorize(request, token);
+        return request;
+    }
+
     HttpRequest me(const std::string& issuer, const std::string& token)
     {
         HttpRequest request = api_request(HttpMethod::GET, issuer + "/api/v1/me");
         authorize(request, token);
+        return request;
+    }
+
+    HttpRequest update_profile(const std::string& issuer, const std::string& token, const ProfileBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::PATCH, issuer + "/api/v1/me", body);
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest set_avatar(const std::string& issuer, const std::string& token, std::string image, const std::string& content_type)
+    {
+        HttpRequest request = api_request(HttpMethod::PUT, issuer + "/api/v1/me/avatar");
+        request.headers.push_back({ "Content-Type", content_type });
+        request.body = std::move(image);
+        request.timeout = FILE_TIMEOUT;
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest remove_avatar(const std::string& issuer, const std::string& token)
+    {
+        HttpRequest request = api_request(HttpMethod::DELETE_, issuer + "/api/v1/me/avatar");
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest change_username(const std::string& issuer, const std::string& token, const UsernameBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::PATCH, issuer + "/api/v1/me/username", body);
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest change_email(const std::string& issuer, const std::string& token, const EmailBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, issuer + "/api/v1/me/email-change", body);
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest change_password(const std::string& issuer, const std::string& token, const PasswordChangeBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, issuer + "/api/v1/me/password", body);
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest regenerate_recovery_code(const std::string& issuer, const std::string& token, const PasswordBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, issuer + "/api/v1/me/recovery-code/regenerate", body);
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest sessions(const std::string& issuer, const std::string& token)
+    {
+        HttpRequest request = api_request(HttpMethod::GET, issuer + "/api/v1/me/sessions");
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest revoke_session(const std::string& issuer, const std::string& token, const std::string& session_id)
+    {
+        HttpRequest request = api_request(HttpMethod::DELETE_, std::format("{}/api/v1/me/sessions/{}", issuer, session_id));
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest delete_account(const std::string& issuer, const std::string& token, const PasswordBody& body)
+    {
+        HttpRequest request = api_request(HttpMethod::DELETE_, issuer + "/api/v1/me", body);
+        authorize(request, token);
+        return request;
+    }
+
+    HttpRequest download_avatar(const std::string& url, const std::filesystem::path& destination)
+    {
+        HttpRequest request = api_request(HttpMethod::GET, url);
+        request.response_file = destination;
+        request.timeout = FILE_TIMEOUT;
         return request;
     }
 
@@ -108,6 +203,11 @@ namespace guild_api {
     HttpRequest renew_session(const std::string& origin)
     {
         return api_request(HttpMethod::POST, origin + "/api/v1/auth/sessions/renew");
+    }
+
+    HttpRequest end_session(const std::string& origin, const std::string& session_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/auth/sessions/{}", origin, session_id));
     }
 
     HttpRequest revalidate_session(const std::string& origin, const ProofBody& body)

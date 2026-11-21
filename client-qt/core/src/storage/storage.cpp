@@ -8,6 +8,7 @@
 
 #include "binguschat/core/overloaded.hpp"
 
+#include <filesystem>
 #include <format>
 #include <utility>
 
@@ -41,6 +42,18 @@ void Storage::handle(StorageMessage&& message)
                                     return { };
                                 },
                                 [this](ClearIdSession&) { return store_.clear_id_session(); },
+                                [this](ForgetAccount& forget) {
+                                    auto forgotten = store_.forget_account();
+
+                                    // Files are best effort: whatever cannot be removed now is only a cache.
+                                    if (forget.cache_directory) {
+                                        std::error_code ignored;
+                                        std::filesystem::remove_all(*forget.cache_directory / "attachments", ignored);
+                                        std::filesystem::remove_all(*forget.cache_directory / "avatars", ignored);
+                                    }
+
+                                    return forgotten;
+                                },
                                 [this](RemoveGuild& remove) { return store_.remove_guild(remove.origin); },
                                 [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },
                             },

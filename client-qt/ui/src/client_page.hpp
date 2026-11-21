@@ -23,6 +23,7 @@ class QTreeView;
 
 namespace binguschat::ui {
 
+class AvatarWidget;
 class Composer;
 class GuildRail;
 class GuildStore;
@@ -36,7 +37,7 @@ class ClientPage : public QWidget {
 public:
     ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent = nullptr);
 
-    void set_account(const QString& username, const QString& display_name);
+    void set_account(const AccountInfo& account);
 
     [[nodiscard]] bool member_list_shown() const;
     void set_member_list_shown(bool shown);
@@ -61,6 +62,9 @@ public:
 
 signals:
     void join_requested();
+
+    // The gear beside the account: open the settings.
+    void settings_requested();
 
     // The window title should follow: "#channel — Guild", or empty.
     void title_changed(const QString& title);
@@ -109,6 +113,7 @@ private:
     QLabel* guild_status_ = nullptr;
     QListView* channels_ = nullptr;
     QStandardItemModel* channel_model_ = nullptr;
+    AvatarWidget* account_avatar_ = nullptr;
     QLabel* account_name_ = nullptr;
     QLabel* account_handle_ = nullptr;
 

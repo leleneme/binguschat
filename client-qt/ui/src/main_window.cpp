@@ -13,6 +13,7 @@
 #include "guild_store.hpp"
 #include "join_dialog.hpp"
 #include "login_page.hpp"
+#include "settings_dialog.hpp"
 #include "style.hpp"
 
 #include <QActionGroup>
@@ -63,30 +64,30 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
     build_menus();
     statusBar()->setSizeGripEnabled(true);
 
-    connect(&bridge_, &Bridge::restored, this, [this](bool signed_in, const QString& username, const QString& display_name) {
+    // The account comes before restored and signed_in, so the client shows it from the start.
+    connect(&bridge_, &Bridge::account_changed, this, &MainWindow::set_account);
+
+    connect(&bridge_, &Bridge::restored, this, [this](bool signed_in, const QString&, const QString&) {
         if (signed_in) {
-            show_signed_in(username, display_name);
+            show_signed_in();
         } else {
             show_login({ });
         }
     });
 
     connect(&bridge_, &Bridge::settings_restored, this, &MainWindow::apply_settings);
-
-    connect(&bridge_, &Bridge::signed_in, this, [this](quint64, const QString& username, const QString& display_name) {
-        show_signed_in(username, display_name);
-    });
-
-    // Names change on the ID server; the restored ones are only what was saved last time.
-    connect(&bridge_, &Bridge::account_updated, this, &MainWindow::set_account);
+    connect(&bridge_, &Bridge::signed_in, this, &MainWindow::show_signed_in);
     connect(&bridge_, &Bridge::signed_out, this, &MainWindow::show_login);
 
     connect(&bridge_, &Bridge::storage_failed, this, [this](const QString& message) {
         statusBar()->showMessage(tr("Could not save: %1").arg(message), NOTICE_MS);
     });
 
+    // Without a reason the user left on purpose (signing out), and needs no notice.
     connect(guilds_, &GuildStore::guild_removed, this, [this](const QString& origin, const QString& reason) {
-        statusBar()->showMessage(tr("Left %1: %2").arg(origin, reason), NOTICE_MS);
+        if (!reason.isEmpty()) {
+            statusBar()->showMessage(tr("Left %1: %2").arg(origin, reason), NOTICE_MS);
+        }
     });
 
     // The saved guild is selected as soon as it is known.
@@ -106,6 +107,7 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
     });
 
     connect(client_, &ClientPage::join_requested, this, &MainWindow::join_guild);
+    connect(client_, &ClientPage::settings_requested, this, &MainWindow::open_settings);
 
     connect(client_, &ClientPage::status_message, this, [this](const QString& message) {
         statusBar()->showMessage(message, NOTICE_MS);
@@ -127,7 +129,7 @@ QString MainWindow::account_text() const
         return { };
     }
 
-    return QStringLiteral("%1 (@%2)").arg(display_name_.isEmpty() ? username_ : display_name_, username_);
+    return QStringLiteral("%1 (@%2)").arg(account_.name(), account_.username);
 }
 
 ClientPage* MainWindow::client() const noexcept
@@ -164,6 +166,16 @@ void MainWindow::build_menus()
     join_action_->setEnabled(false);
 
     file->addSeparator();
+
+    settings_action_ = file->addAction(tr("&Settings…"), this, &MainWindow::open_settings);
+    settings_action_->setShortcut(QKeySequence { Qt::CTRL | Qt::Key_Comma });
+    settings_action_->setMenuRole(QAction::PreferencesRole);
+    settings_action_->setEnabled(false);
+
+    sign_out_action_ = file->addAction(tr("&Log Out…"), this, &MainWindow::sign_out);
+    sign_out_action_->setEnabled(false);
+
+    file->addSeparator();
     QAction* quit = file->addAction(tr("&Quit"), qApp, &QApplication::quit);
     quit->setShortcut(QKeySequence::Quit);
     quit->setMenuRole(QAction::QuitRole);
@@ -196,12 +208,7 @@ void MainWindow::build_menus()
         action->setData(static_cast<int>(mode));
         themes->addAction(action);
 
-        connect(action, &QAction::triggered, this, [this, mode] {
-            set_theme_mode(mode);
-            bridge_.save_setting(THEME_SETTING, mode == ThemeMode::LIGHT ? QStringLiteral("light")
-                    : mode == ThemeMode::DARK                            ? QStringLiteral("dark")
-                                                                         : QStringLiteral("system"));
-        });
+        connect(action, &QAction::triggered, this, [this, mode] { apply_theme(mode); });
     }
 
     view->addSeparator();
@@ -230,26 +237,84 @@ void MainWindow::build_menus()
 
 void MainWindow::show_login(const QString& message)
 {
-    username_.clear();
-    display_name_.clear();
+    // Whatever the settings were doing ended with the session.
+    if (settings_) {
+        settings_->close();
+    }
+
+    account_ = { };
     join_action_->setEnabled(false);
+    settings_action_->setEnabled(false);
+    sign_out_action_->setEnabled(false);
     login_->show_message(message);
     pages_->setCurrentWidget(login_);
     login_->setFocus();
 }
 
-void MainWindow::show_signed_in(const QString& username, const QString& display_name)
+void MainWindow::show_signed_in()
 {
-    set_account(username, display_name);
     join_action_->setEnabled(true);
+    settings_action_->setEnabled(true);
+    sign_out_action_->setEnabled(true);
     pages_->setCurrentWidget(client_);
 }
 
-void MainWindow::set_account(const QString& username, const QString& display_name)
+void MainWindow::set_account(const AccountInfo& account)
 {
-    username_ = username;
-    display_name_ = display_name;
-    client_->set_account(username, display_name);
+    account_ = account;
+    client_->set_account(account);
+
+    if (settings_) {
+        settings_->set_account(account);
+    }
+}
+
+void MainWindow::open_settings()
+{
+    if (pages_->currentWidget() != client_) {
+        return;
+    }
+
+    if (settings_) {
+        settings_->raise();
+        settings_->activateWindow();
+        return;
+    }
+
+    settings_ = new SettingsDialog { bridge_, account_, theme_mode(), member_list_action_->isChecked(), this };
+    settings_->setAttribute(Qt::WA_DeleteOnClose);
+
+    connect(settings_, &SettingsDialog::theme_chosen, this, &MainWindow::apply_theme);
+    connect(settings_, &SettingsDialog::member_list_chosen, member_list_action_, &QAction::setChecked);
+
+    settings_->open();
+}
+
+SettingsDialog* MainWindow::settings() const
+{
+    return settings_;
+}
+
+void MainWindow::sign_out()
+{
+    if (ask_to_sign_out(this)) {
+        bridge_.sign_out();
+    }
+}
+
+void MainWindow::apply_theme(ThemeMode mode)
+{
+    set_theme_mode(mode);
+
+    for (QAction* action : menuBar()->findChildren<QAction*>()) {
+        if (action->isCheckable() && action->data().isValid() && action->data().toInt() == static_cast<int>(mode)) {
+            action->setChecked(true);
+        }
+    }
+
+    bridge_.save_setting(THEME_SETTING, mode == ThemeMode::LIGHT ? QStringLiteral("light")
+            : mode == ThemeMode::DARK                            ? QStringLiteral("dark")
+                                                                 : QStringLiteral("system"));
 }
 
 void MainWindow::apply_settings(const QHash<QString, QString>& settings)

@@ -66,6 +66,19 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
         }
     });
 
+    // Signing out on purpose leaves every guild on this device; the reason goes unsaid.
+    connect(&bridge, &Bridge::signed_out, this, [this](const QString&, bool requested) {
+        if (!requested) {
+            return;
+        }
+
+        for (const QString& origin : QStringList { origins_ }) {
+            guilds_.remove(origin);
+            origins_.removeAll(origin);
+            emit guild_removed(origin, { });
+        }
+    });
+
     connect(&bridge, &Bridge::guild_session_lost, this, [this](const QString& origin, const QString& message) {
         if (guilds_.remove(origin) > 0) {
             origins_.removeAll(origin);

@@ -1,0 +1,140 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "avatar.hpp"
+
+#include "guild_rail.hpp"
+
+#include <QCache>
+#include <QImageReader>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmapCache>
+
+#include <algorithm>
+#include <cmath>
+
+namespace binguschat::ui {
+
+void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture, const QString& name, const QString& key)
+{
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    double radius = rect.width() * 0.25;
+
+    if (!picture.isNull()) {
+        QPainterPath shape;
+        shape.addRoundedRect(rect, radius, radius);
+        painter.setClipPath(shape);
+        painter.drawPixmap(rect, picture, picture.rect());
+        painter.restore();
+        return;
+    }
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(GuildRail::color_for(key));
+    painter.drawRoundedRect(rect, radius, radius);
+
+    QFont letters = painter.font();
+    letters.setBold(true);
+    letters.setPixelSize(std::max(8, static_cast<int>(rect.height() * 0.4)));
+    painter.setFont(letters);
+    painter.setPen(Qt::white);
+    painter.drawText(rect, Qt::AlignCenter, GuildRail::initials(name));
+    painter.restore();
+}
+
+namespace {
+
+    // The pictures as read, a few at a time: each size is made from them once.
+    QImage source(const QString& path)
+    {
+        static QCache<QString, QImage> sources { 8 };
+
+        if (const QImage* found = sources.object(path)) {
+            return *found;
+        }
+
+        QImageReader reader { path };
+        QImage image = reader.read();
+
+        if (image.isNull()) {
+            return { };
+        }
+
+        // Averaging needs premultiplied alpha, or transparent pixels bleed their color into edges.
+        image.convertTo(QImage::Format_ARGB32_Premultiplied);
+        sources.insert(path, new QImage { image });
+        return image;
+    }
+
+} // namespace
+
+QPixmap avatar_pixmap(const QString& path, int side, qreal ratio)
+{
+    if (path.isEmpty() || side <= 0) {
+        return { };
+    }
+
+    int pixels = std::max(1, static_cast<int>(std::lround(side * ratio)));
+    QString key = QStringLiteral("avatar:%1:%2").arg(pixels).arg(path);
+    QPixmap picture;
+
+    // Avatar files never change: each picture has its own name.
+    if (QPixmapCache::find(key, &picture)) {
+        return picture;
+    }
+
+    QImage image = source(path);
+
+    if (image.isNull()) {
+        return { };
+    }
+
+    // Qt's smooth scaling averages the area each new pixel covers when making a picture smaller.
+    if (image.width() != pixels || image.height() != pixels) {
+        image = image.scaled(pixels, pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+
+    picture = QPixmap::fromImage(std::move(image));
+    picture.setDevicePixelRatio(ratio);
+    QPixmapCache::insert(key, picture);
+    return picture;
+}
+
+bool avatar_readable(const QString& path)
+{
+    return !path.isEmpty() && !source(path).isNull();
+}
+
+AvatarWidget::AvatarWidget(int size, QWidget* parent)
+    : QWidget { parent }
+{
+    setFixedSize(size, size);
+}
+
+void AvatarWidget::set_avatar(const QString& file, const QString& name, const QString& key)
+{
+    file_ = avatar_readable(file) ? file : QString { };
+    name_ = name;
+    key_ = key;
+    update();
+}
+
+bool AvatarWidget::has_picture() const
+{
+    return !file_.isEmpty();
+}
+
+void AvatarWidget::paintEvent(QPaintEvent*)
+{
+    QPainter painter { this };
+    paint_avatar(painter, QRectF { rect() }, avatar_pixmap(file_, width(), devicePixelRatioF()), name_, key_);
+}
+
+} // namespace binguschat::ui

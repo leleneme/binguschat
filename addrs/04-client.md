@@ -534,6 +534,46 @@ Every guild that is not active is polled in the background as described in
   revisions, tombstones, live events and a lost send answer settled by the
   socket.
 
+### Implemented: the account
+
+- **The account** (`Account`) is what `GET /api/v1/me` says: username, display
+  name, bio, avatar URL and profile version, and the private email with its
+  verification state. Sign-in, the daily refresh and every change publish it
+  as `AccountUpdated`, and it is saved with the ID session.
+- **Avatar.** The account's avatar is downloaded into the cache directory
+  (`avatars/<issuer>/<hash>.webp`), only from the ID server's own
+  `/avatars/` path and with a file name of plain characters; the file is named
+  by its content, so it never needs to be fetched again. `avatar_file` is set
+  once it is there: at startup at once when an earlier run downloaded it, else
+  in a second `AccountUpdated`. A failed download leaves initials until the next
+  account change. Other members' avatars are not fetched yet.
+- **Settings commands**, each answered by `AccountActionDone` or
+  `AccountActionFailed`: `UpdateProfile` (display name, bio), `SetAvatar` (the
+  image bytes and type) and `RemoveAvatar`, `ChangeUsername`, `ChangeEmail`
+  (a confirmation link; the current address stays), `ChangePassword` and
+  `RegenerateRecoveryCode` (the new recovery code comes in the answer, once),
+  `ListIdSessions` (answered by `IdSessionsListed`, most recently active
+  first), `RevokeIdSession`, `SignOutEverywhere` and `DeleteAccount`. Those
+  that need the password send it only to the ID server; the debug log redacts
+  passwords, recovery codes and avatar bytes. An `invalid_session` answer
+  signs out as the refresh would.
+- **Signing out.** `SignOut` answers at once with `SignedOut` (`requested`),
+  whether or not any server can be reached: in the background it ends the ID
+  session (`POST /api/v1/auth/logout`) and each guild session
+  (`DELETE /api/v1/auth/sessions/{id}`, with that guild's token), and then
+  forgets the account on the device: guild sessions and states, cached
+  history, unsent messages, drafts, downloaded attachments and avatars.
+  Settings stay. Ending this device's own session from the list,
+  `SignOutEverywhere` and `DeleteAccount` end the same way. A password change
+  ends every ID session on the server, so the client signs out without
+  `requested`: guild sessions stay, and signing in with the new password
+  picks them up. Drafts saved after signing out are ignored.
+- **Tests** run against the fake ID server: profile changes, avatar upload,
+  download, reuse after a restart and removal, unsafe avatar URLs, password
+  change keeping guilds, session listing and revocation, signing out
+  everywhere, deletion, and signing out with and without servers, checking a
+  restarted core keeps only the settings.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |
@@ -599,6 +639,9 @@ system or the Qt installer.
   published state as JSON, keyed by origin with its guild ID. It is rewritten on
   every change (a load, a member event); it is read only with a guild stored
   under the same origin and ID, and goes with the guild or the account.
+- **The account's profile** (schema version 6): `id_session` also holds the
+  bio, avatar URL, profile version, email and whether activation is pending,
+  filled in by the next `GET /api/v1/me` after an upgrade.
 - Deleting the cache tables loses nothing the servers have. Unsent messages and drafts are not cache: they live
   only here.
 
@@ -676,8 +719,9 @@ system or the Qt installer.
   message, shown as plain text. A restored account skips the login page; the
   window shows nothing until the core says which it is.
 - **Main window** (implemented: layout, guilds, channels, members). Laid out like
-  Discord, kept compact and traditional: a menu bar (File: Join Guild…, Quit;
-  View: Member List, Theme, Debug Console; Guild: Refresh; Help) and a status bar
+  Discord, kept compact and traditional: a menu bar (File: Join Guild…,
+  Settings… (Ctrl+,), Log Out…, Quit; View: Member List, Theme, Debug Console;
+  Guild: Refresh; Help) and a status bar
   for notices. Left to right: the guild rail, the selected guild's channels with
   the account at the bottom, the message area, and the member list (hideable).
   - Guild icons are rounded rectangles (not circles) with the guild's initials on
@@ -691,7 +735,49 @@ system or the Qt installer.
   - Join Guild takes an address and an optional invite, asks before following a
     guild to another address, and explains refusals in plain words.
   - The theme, the member list and the selected guild are saved as settings.
-  - Not yet: notifications, the tray icon, sign-out.
+  - The account at the bottom of the channels shows the avatar (a rounded
+    rectangle, initials until it is downloaded), the name and @username, and a
+    gear that opens the settings. The user's own messages show the avatar too.
+    The gear is drawn by the client in the text color: icon themes name it
+    differently, and a fallback could be any icon.
+  - Avatars are made the size they are shown at, in device pixels, before they
+    are drawn: Qt's smooth scaling averages every pixel a small one covers,
+    where drawing the 500×500 picture small would sample a few and turn fine
+    patterns into noise. Each size is made once and kept in memory (the pixmap
+    cache); the files on disk are only the ID server's.
+  - Not yet: notifications, the tray icon, other members' avatars.
+- **Settings** (implemented). A window like Discord's settings: on the left the
+  account (avatar, name, Edit Profile), then User Settings (My Account,
+  Profile, Devices), App Settings (Appearance), and Log Out in red; on the right
+  the page, scrolling on its own. The window's title bar and Escape close it;
+  there is no close button of its own.
+  - My Account: a card with the avatar, name and @username, and the display
+    name, username and email (masked as `l••••@example.com` until Show), each
+    with Edit. Then Change Password…, Generate New Recovery Code…, and Delete
+    Account… (typing the username to confirm).
+  - Changes that need the password open a small form that stays open while the
+    ID server answers and shows why it refused (wrong password, a taken
+    username, the 30-day cooldown, server validation, in the client's words).
+    A new recovery code is shown once, with Copy, above whatever comes next (a
+    password change returns to the login page, which says why).
+  - Profile: the avatar with Change Avatar… and Remove Avatar, display name and
+    About Me (with a count to 300). A picked picture opens Edit Image: the
+    picture under a fixed frame in the avatar's shape, with what is cut away
+    dimmed. Dragging or the arrow keys move it, the wheel, the slider, + and −
+    zoom it (up to 5×), and it always covers the frame. Apply uploads the
+    square inside the frame, made at most 1024 pixels (PNG, or JPEG above
+    5 MiB); Cancel changes nothing. Animated pictures are refused. Save Changes sends only what changed;
+    an account update while typing leaves the form alone.
+  - Devices: the account's ID sessions (this device first, in bold) with when
+    each signed in, was last active and expires; Log Out Device for one, Log
+    Out Everywhere… (password) for all.
+  - Appearance: the theme and the member list, the same settings as the View
+    menu.
+  - Log Out (and File → Log Out…) asks first, explaining that the device leaves
+    every guild and forgets unsent messages and drafts; then the window shows
+    the login page at once, with no message, even offline.
+  - Avatars are WebP: the Qt image formats plugin (`qt6-imageformats`) is
+    required to show them.
 - **Debug window** (implemented). F12 shows and hides a separate window, a
   developer console with two tabs: **Network** (HTTP requests and responses,
   WebSocket connects, frames and closes) and **Core** (the UI's commands and the

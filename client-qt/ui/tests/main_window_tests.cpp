@@ -7,6 +7,8 @@
 #include "bridge.hpp"
 #include "build_config.hpp"
 #include "client_page.hpp"
+#include "avatar.hpp"
+#include "avatar_cropper.hpp"
 #include "composer.hpp"
 #include "debug_window.hpp"
 #include "guild_rail.hpp"
@@ -16,6 +18,7 @@
 #include "main_window.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
+#include "settings_dialog.hpp"
 #include "style.hpp"
 
 #include <QApplication>
@@ -28,8 +31,13 @@
 #include <QCompleter>
 #include <QDialogButtonBox>
 #include <QLabel>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include <QTimer>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
@@ -110,6 +118,28 @@ std::shared_ptr<binguschat::core::ChannelMessages> channel_messages(const QStrin
 {
     return std::make_shared<binguschat::core::ChannelMessages>(binguschat::core::ChannelMessages {
         .origin = origin.toStdString(), .channel_id = "c1", .messages = std::move(messages), .has_older = has_older, .cached = false, .pending = { } });
+}
+
+// The core's own startup event, which says no account is signed in. Tests that act out a signed-in
+// account wait for it first, so it cannot arrive later and sign them out.
+void wait_for_core(Bridge& bridge)
+{
+    QSignalSpy restored { &bridge, &Bridge::restored };
+    QVERIFY(restored.wait(5000));
+}
+
+binguschat::ui::AccountInfo account(const char* username, const char* display_name)
+{
+    return binguschat::ui::AccountInfo { .id = QStringLiteral("u-") + QString::fromLatin1(username),
+        .issuer = QStringLiteral("https://id.example.org"),
+        .username = QString::fromLatin1(username),
+        .display_name = QString::fromLatin1(display_name),
+        .bio = { },
+        .email = QString::fromLatin1(username) + QStringLiteral("@example.com"),
+        .email_verified = true,
+        .activation_pending = false,
+        .profile_version = 1,
+        .avatar_file = { } };
 }
 
 QList<MessageRow> rows_of(const binguschat::ui::MessageModel& model)
@@ -298,11 +328,246 @@ private slots:
         window.show();
 
         // As restored from the database, then as the ID server answers at startup.
+        emit bridge.account_changed(account("marcos", "Old name"));
         emit bridge.restored(true, QStringLiteral("marcos"), QStringLiteral("Old name"));
         QCOMPARE(window.account_text(), QStringLiteral("Old name (@marcos)"));
 
-        emit bridge.account_updated(QStringLiteral("marcos"), QStringLiteral("New name"));
+        auto* bar = window.client()->findChild<QWidget*>("account_bar");
+        QVERIFY(bar->isVisible());
+
+        emit bridge.account_changed(account("marcos", "New name"));
         QCOMPARE(window.account_text(), QStringLiteral("New name (@marcos)"));
+
+        // No picture yet: initials. Once the avatar is downloaded, the picture.
+        auto* avatar = window.client()->findChild<binguschat::ui::AvatarWidget*>("account_avatar");
+        QVERIFY(!avatar->has_picture());
+
+        QTemporaryDir dir;
+        QString file = dir.filePath(QStringLiteral("avatar.png"));
+        QImage picture { 64, 64, QImage::Format_RGB32 };
+        picture.fill(Qt::darkCyan);
+        QVERIFY(picture.save(file));
+
+        auto with_picture = account("marcos", "New name");
+        with_picture.avatar_file = file;
+        emit bridge.account_changed(with_picture);
+        QVERIFY(avatar->has_picture());
+    }
+
+    void settings_show_the_account_and_explain_refusals()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+        wait_for_core(bridge);
+
+        emit bridge.account_changed(account("emily", "Emily"));
+        emit bridge.restored(true, QStringLiteral("emily"), QStringLiteral("Emily"));
+
+        // The gear beside the account opens the settings at My Account.
+        QTest::mouseClick(window.client()->findChild<QToolButton*>("open_settings"), Qt::LeftButton);
+        QPointer<binguschat::ui::SettingsDialog> settings = window.settings();
+        QVERIFY(settings);
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(settings->page(), binguschat::ui::SettingsDialog::Page::ACCOUNT);
+
+        // The email is masked until asked for.
+        auto* email = settings->findChild<QLabel*>("email_value");
+        QCOMPARE(email->text(), QStringLiteral("e\u2022\u2022\u2022\u2022@example.com"));
+        QTest::mouseClick(settings->findChild<QPushButton*>("reveal_email"), Qt::LeftButton);
+        QCOMPARE(email->text(), QStringLiteral("emily@example.com"));
+
+        // The profile saves only once something changed. This bridge has no account, so the core
+        // refuses, and the page says why.
+        settings->show_page(binguschat::ui::SettingsDialog::Page::PROFILE);
+        auto* save = settings->findChild<QPushButton*>("save_profile");
+        auto* bio = settings->findChild<QPlainTextEdit*>("bio");
+        QVERIFY(!save->isEnabled());
+
+        bio->setPlainText(QStringLiteral("Plays the cello"));
+        QVERIFY(save->isEnabled());
+        save->click();
+
+        auto* status = settings->findChild<QLabel*>("profile_status");
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), QStringLiteral("You are not signed in."), 5000);
+        QVERIFY(save->isEnabled());
+
+        // A newer account from the ID server leaves what the user is typing alone.
+        emit bridge.account_changed(account("emily", "Emily R."));
+        QCOMPARE(bio->toPlainText(), QStringLiteral("Plays the cello"));
+        QCOMPARE(settings->findChild<QLineEdit*>("display_name")->text(), QStringLiteral("Emily"));
+
+        // Forms that need the password stay open and say why they were refused.
+        binguschat::ui::AccountForm form { bridge, QStringLiteral("Change Your Username"), { }, settings };
+        QLineEdit* username = form.add_field(QStringLiteral("Username"), false, QStringLiteral("emily"));
+        QLineEdit* password = form.add_field(QStringLiteral("Password"), true);
+        form.set_submit(
+            QStringLiteral("Change"), [&] { return username->text().isEmpty() ? QStringLiteral("Needs a name.") : QString { }; },
+            [&] { return bridge.change_username(username->text(), password->text()); });
+        form.show();
+
+        username->clear();
+        QTest::mouseClick(form.findChild<QPushButton*>("form_submit"), Qt::LeftButton);
+        QCOMPARE(form.error(), QStringLiteral("Needs a name."));
+
+        username->setText(QStringLiteral("emily_r"));
+        QTest::mouseClick(form.findChild<QPushButton*>("form_submit"), Qt::LeftButton);
+        QTRY_COMPARE_WITH_TIMEOUT(form.error(), QStringLiteral("You are not signed in."), 5000);
+        QVERIFY(form.isVisible());
+    }
+
+    void logging_out_from_settings_asks_first_then_leaves_every_guild()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+        wait_for_core(bridge);
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+        QCOMPARE(window.guilds().origins().size(), 1);
+
+        window.open_settings();
+        QPointer<binguschat::ui::SettingsDialog> settings = window.settings();
+        QVERIFY(settings);
+
+        auto* sections = settings->findChild<QListWidget*>("sections");
+        auto log_out = sections->findItems(QStringLiteral("Log Out"), Qt::MatchExactly);
+        QCOMPARE(log_out.size(), 1);
+
+        // Cancelling changes nothing.
+        QTimer::singleShot(0, [] { QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Escape); });
+        sections->setCurrentItem(log_out.front());
+        QVERIFY(!window.showing_login());
+        QCOMPARE(settings->page(), binguschat::ui::SettingsDialog::Page::ACCOUNT);
+
+        // Confirming signs out: even offline, the window goes back to the login page at once,
+        // without a reason (the user chose it), and every guild is gone.
+        QTimer::singleShot(0, [] {
+            QTest::mouseClick(QApplication::activeModalWidget()->findChild<QPushButton*>("confirm_sign_out_button"), Qt::LeftButton);
+        });
+        sections->setCurrentItem(log_out.front());
+
+        QTRY_VERIFY_WITH_TIMEOUT(window.showing_login(), 5000);
+        QVERIFY(window.guilds().origins().isEmpty());
+        QVERIFY(window.client()->rail()->current_origin().isEmpty());
+        QTRY_VERIFY(!settings);
+    }
+
+    void the_avatar_cropper_moves_and_zooms_the_picture_under_the_frame()
+    {
+        // 800×400: at zoom 1 the frame holds the middle 400×400.
+        QImage picture { 800, 400, QImage::Format_RGB32 };
+        picture.fill(Qt::white);
+        binguschat::ui::AvatarCropDialog dialog { picture };
+        dialog.resize(440, 520);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+
+        auto* view = dialog.view();
+        QCOMPARE(view->crop(), QRect(200, 0, 400, 400));
+
+        // Dragging right shows more of the left; never past the edge.
+        auto drag = [view](QPointF from, QPointF to) {
+            QMouseEvent press { QEvent::MouseButtonPress, from, view->mapToGlobal(from), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier };
+            QMouseEvent move { QEvent::MouseMove, to, view->mapToGlobal(to), Qt::NoButton, Qt::LeftButton, Qt::NoModifier };
+            QMouseEvent release { QEvent::MouseButtonRelease, to, view->mapToGlobal(to), Qt::LeftButton, Qt::NoButton, Qt::NoModifier };
+            QApplication::sendEvent(view, &press);
+            QApplication::sendEvent(view, &move);
+            QApplication::sendEvent(view, &release);
+        };
+
+        QPointF middle = view->frame().center();
+        drag(middle, middle + QPointF { view->frame().width() / 4, 0 });
+        QCOMPARE(view->crop(), QRect(100, 0, 400, 400));
+
+        drag(middle, middle + QPointF { 10'000, 10'000 });
+        QCOMPARE(view->crop(), QRect(0, 0, 400, 400));
+
+        // The slider zooms around the frame's middle: half the side, the same middle.
+        auto* zoom = dialog.findChild<QSlider*>("crop_zoom");
+        zoom->setValue(200);
+        QCOMPARE(view->zoom(), 2.0);
+        QCOMPARE(view->crop(), QRect(100, 100, 200, 200));
+
+        // Keys move and zoom too; zooming out keeps the picture over the frame.
+        view->setFocus();
+        QTest::keyClick(view, Qt::Key_Minus);
+        QCOMPARE(zoom->value(), static_cast<int>(std::lround(view->zoom() * 100)));
+        view->set_zoom(1.0);
+        QCOMPARE(view->crop().height(), 400);
+        QVERIFY(view->crop().left() >= 0);
+
+        // Apply gives the square that was chosen.
+        QCOMPARE(dialog.cropped().size(), QSize(400, 400));
+    }
+
+    void small_avatars_average_the_picture_instead_of_sampling_it()
+    {
+        // A 500×500 checkerboard of single pixels, like the ID server's output: every small size
+        // should come out an even grey, not a scatter of black and white.
+        QTemporaryDir dir;
+        QString file = dir.filePath(QStringLiteral("checker.png"));
+        QImage checker { 500, 500, QImage::Format_RGB32 };
+
+        for (int y = 0; y < 500; ++y) {
+            for (int x = 0; x < 500; ++x) {
+                checker.setPixel(x, y, (x + y) % 2 == 0 ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+            }
+        }
+
+        QVERIFY(checker.save(file));
+        QVERIFY(binguschat::ui::avatar_readable(file));
+
+        for (auto [side, ratio] : { std::pair { 32, 1.0 }, std::pair { 40, 2.0 }, std::pair { 80, 1.25 } }) {
+            QPixmap picture = binguschat::ui::avatar_pixmap(file, side, ratio);
+            int pixels = static_cast<int>(std::lround(side * ratio));
+
+            // Made for the screen: exactly the device pixels it covers, so drawing does not scale it again.
+            QCOMPARE(picture.size(), QSize(pixels, pixels));
+            QCOMPARE(picture.devicePixelRatio(), ratio);
+
+            QImage image = picture.toImage();
+            int darkest = 255;
+            int lightest = 0;
+
+            for (int y = 2; y < pixels - 2; ++y) {
+                for (int x = 2; x < pixels - 2; ++x) {
+                    int grey = qGray(image.pixel(x, y));
+                    darkest = std::min(darkest, grey);
+                    lightest = std::max(lightest, grey);
+                }
+            }
+
+            QVERIFY2(darkest > 100 && lightest < 155, qPrintable(QStringLiteral("%1 px: %2–%3").arg(pixels).arg(darkest).arg(lightest)));
+        }
+
+        QVERIFY(!binguschat::ui::avatar_readable(dir.filePath(QStringLiteral("missing.png"))));
+        QVERIFY(binguschat::ui::avatar_pixmap(QString { }, 32, 1.0).isNull());
+    }
+
+    void avatars_are_cropped_square_and_kept_small()
+    {
+        QTemporaryDir dir;
+        QString wide = dir.filePath(QStringLiteral("wide.png"));
+        QImage image { 2400, 1200, QImage::Format_RGB32 };
+        image.fill(Qt::darkMagenta);
+        QVERIFY(image.save(wide));
+
+        auto prepared = binguschat::ui::prepare_avatar(wide);
+        QVERIFY(prepared.has_value());
+        QCOMPARE(prepared->content_type, QStringLiteral("image/png"));
+
+        QImage sent = QImage::fromData(prepared->image);
+        QCOMPARE(sent.size(), QSize(1024, 1024));
+
+        QVERIFY(!binguschat::ui::prepare_avatar(dir.filePath(QStringLiteral("missing.png"))).has_value());
+
+        QCOMPARE(binguschat::ui::masked_email(QStringLiteral("jo@example.com")), QStringLiteral("j\u2022\u2022\u2022\u2022@example.com"));
+        QCOMPARE(binguschat::ui::masked_email(QStringLiteral("not an address")), QStringLiteral("not an address"));
     }
 
     void guilds_show_in_the_rail_with_their_channels_and_members()

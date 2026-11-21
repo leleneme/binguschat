@@ -815,7 +815,8 @@ void Coordinator::advance(RequestId request, MessageActionFlow& flow, net::HttpR
 
 void Coordinator::handle_draft(SaveDraft&& command)
 {
-    if (command.draft.origin.empty() || command.draft.channel_id.empty()) {
+    // Signed out: a draft written just before belonged to the account that is gone.
+    if (!id_session_ || command.draft.origin.empty() || command.draft.channel_id.empty()) {
         return;
     }
 

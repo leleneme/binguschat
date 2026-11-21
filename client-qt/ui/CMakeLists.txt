@@ -30,6 +30,10 @@ configure_file(src/build_config.hpp.in generated/build_config.hpp @ONLY)
 
 # Everything except main(), so the tests use the same code as the application.
 add_library(binguschat_ui STATIC
+    src/avatar.cpp
+    src/avatar.hpp
+    src/avatar_cropper.cpp
+    src/avatar_cropper.hpp
     src/bridge.cpp
     src/bridge.hpp
     src/client_page.cpp
@@ -54,6 +58,8 @@ add_library(binguschat_ui STATIC
     src/message_model.hpp
     src/message_view.cpp
     src/message_view.hpp
+    src/settings_dialog.cpp
+    src/settings_dialog.hpp
     src/style.cpp
     src/style.hpp)
 

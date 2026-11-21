@@ -68,6 +68,16 @@ Failure failure_from(const net::ApiFailure& api_failure)
                           [](const net::ApiProblem& problem) {
                               Failure reason = failure(FailureKind::SERVER, problem.error.code, problem.error.message);
                               reason.retry_after = problem.retry_after;
+
+                              // Which fields were refused, and why: "display_name must contain ...".
+                              if (!problem.error.details.empty()) {
+                                  reason.message.clear();
+
+                                  for (const auto& issue : problem.error.details) {
+                                      reason.message += std::format("{}{} {}", reason.message.empty() ? "" : "; ", issue.field, issue.message);
+                                  }
+                              }
+
                               return reason;
                           },
                           [](const net::JsonError& error) {
@@ -124,6 +134,9 @@ void Coordinator::on_start(Address<CoordinatorMessage> self)
     for (const auto& [origin, record] : guilds_) {
         load_guild(origin);
     }
+
+    // The avatar, unless an earlier run already downloaded it.
+    fetch_avatar();
 }
 
 void Coordinator::handle(CoordinatorMessage&& message)
@@ -148,6 +161,68 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](DeleteMessage& remove) { handle_delete(std::move(remove)); },
                                       [this](SaveDraft& draft) { handle_draft(std::move(draft)); },
                                       [this](FetchAttachment& fetch) { handle_fetch_attachment(std::move(fetch)); },
+                                      [this](SignOut& sign_out) { handle_sign_out(std::move(sign_out)); },
+                                      [this](UpdateProfile& update) {
+                                          net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };
+                                          start_account(update.request, { .kind = AccountFlow::Kind::PROFILE }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::update_profile(issuer, token, body);
+                                          });
+                                      },
+                                      [this](SetAvatar& avatar) {
+                                          start_account(avatar.request, { .kind = AccountFlow::Kind::AVATAR }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::set_avatar(issuer, token, std::move(avatar.image), avatar.content_type);
+                                          });
+                                      },
+                                      [this](RemoveAvatar& remove) {
+                                          start_account(remove.request, { .kind = AccountFlow::Kind::PROFILE },
+                                              [](const auto& issuer, const auto& token) { return net::id_api::remove_avatar(issuer, token); });
+                                      },
+                                      [this](ChangeUsername& change) {
+                                          net::id_api::UsernameBody body { std::move(change.username), std::move(change.password) };
+                                          start_account(change.request, { .kind = AccountFlow::Kind::USERNAME }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::change_username(issuer, token, body);
+                                          });
+                                      },
+                                      [this](ChangeEmail& change) {
+                                          net::id_api::EmailBody body { std::move(change.email), std::move(change.password) };
+                                          start_account(change.request, { .kind = AccountFlow::Kind::EMAIL }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::change_email(issuer, token, body);
+                                          });
+                                      },
+                                      [this](ChangePassword& change) {
+                                          net::id_api::PasswordChangeBody body { std::move(change.current_password), std::move(change.new_password) };
+                                          start_account(change.request, { .kind = AccountFlow::Kind::PASSWORD }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::change_password(issuer, token, body);
+                                          });
+                                      },
+                                      [this](RegenerateRecoveryCode& regenerate) {
+                                          net::id_api::PasswordBody body { std::move(regenerate.password) };
+                                          start_account(regenerate.request, { .kind = AccountFlow::Kind::RECOVERY_CODE }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::regenerate_recovery_code(issuer, token, body);
+                                          });
+                                      },
+                                      [this](ListIdSessions& list) {
+                                          start_account(list.request, { .kind = AccountFlow::Kind::SESSIONS },
+                                              [](const auto& issuer, const auto& token) { return net::id_api::sessions(issuer, token); });
+                                      },
+                                      [this](RevokeIdSession& revoke) {
+                                          std::string id = revoke.session_id;
+                                          start_account(revoke.request, { .kind = AccountFlow::Kind::REVOKE, .session_id = id }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::revoke_session(issuer, token, id);
+                                          });
+                                      },
+                                      [this](SignOutEverywhere& everywhere) {
+                                          net::id_api::PasswordBody body { std::move(everywhere.password) };
+                                          start_account(everywhere.request, { .kind = AccountFlow::Kind::EVERYWHERE }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::logout_all(issuer, token, body);
+                                          });
+                                      },
+                                      [this](DeleteAccount& remove) {
+                                          net::id_api::PasswordBody body { std::move(remove.password) };
+                                          start_account(remove.request, { .kind = AccountFlow::Kind::DELETE }, [&](const auto& issuer, const auto& token) {
+                                              return net::id_api::delete_account(issuer, token, body);
+                                          });
+                                      },
                                   },
                            command);
                    },
@@ -299,19 +374,18 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
             .username = std::move(me->username),
             .display_name = std::move(me->display_name),
             .email_verified = me->email_verified,
+            .bio = std::move(me->bio),
+            .avatar = std::move(me->avatar),
+            .profile_version = me->profile_version,
+            .email = std::move(me->email),
+            .activation_pending = me->activation_pending,
+            .avatar_file = std::nullopt,
         };
 
         // Another account's guild sessions, unsent messages and drafts are not this one's; storage
         // drops them the same way.
         if (id_session_ && (id_session_->account.id != account.id || id_session_->account.issuer != account.issuer)) {
-            guilds_.clear();
-            upkeep_.clear();
-            polls_.clear();
-            live_.clear();
-            buffered_.clear();
-            states_.clear();
-            windows_.clear();
-            unsent_.clear();
+            clear_account_state();
         }
 
         id_session_ = storage::IdSessionRecord { std::move(me->session_id), std::move(flow.token), *expires_at, account };
@@ -319,6 +393,7 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
         flows_.erase(request.value);
         signed_in();
         outbox_->push(SignedIn { request, std::move(account), *expires_at });
+        fetch_avatar();
         return;
     }
     }
@@ -563,6 +638,9 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const UploadFlow& upload) { send_failed(SendFlow { upload.origin, upload.client_message_id }, reason); },
                    [&](const DownloadFlow& download) { download_finished(download, std::move(reason)); },
                    [&](const MessageActionFlow&) { outbox_->push(MessageActionFailed { request, std::move(reason) }); },
+                   [&](const AccountFlow&) { account_failed(request, std::move(reason)); },
+                   [&](const AvatarFlow& avatar) { avatar_failed(avatar); },
+                   [](const RevokeFlow&) { },
                },
         flow);
 }

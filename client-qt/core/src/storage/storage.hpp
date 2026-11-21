@@ -9,7 +9,9 @@
 #include "outbox.hpp"
 #include "storage/store.hpp"
 
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <functional>
 #include <string>
 #include <vector>
@@ -71,6 +73,13 @@ struct LoadCachedChannel {
 
 struct ClearIdSession { };
 
+// Signing out: the ID session and everything this account had on the device (guild sessions and
+// states, cached history, unsent messages, drafts, and the downloaded attachments and avatars under
+// `cache_directory`). Settings stay.
+struct ForgetAccount {
+    std::optional<std::filesystem::path> cache_directory;
+};
+
 struct RemoveGuild {
     std::string origin;
 };
@@ -81,7 +90,7 @@ struct SaveSetting {
 };
 
 using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SaveGuildState, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
-    LoadCachedChannel, ClearIdSession, RemoveGuild, SaveSetting>;
+    LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SaveSetting>;
 
 // The storage thread's behavior: it owns the store and applies writes in the order they arrive.
 // Writes still queued when it stops are applied rather than dropped. A failed write is reported to

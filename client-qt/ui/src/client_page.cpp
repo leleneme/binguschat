@@ -7,6 +7,7 @@
 #include "client_page.hpp"
 
 #include "bridge.hpp"
+#include "avatar.hpp"
 #include "composer.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
@@ -24,12 +25,14 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -122,6 +125,52 @@ namespace {
         view->setItemDelegate(new RowDelegate { view });
     }
 
+    // The settings button: a gear drawn here, in the text color, since icon themes name and draw
+    // it differently (some have none, and a fallback could be anything).
+    class GearButton : public QToolButton {
+    public:
+        using QToolButton::QToolButton;
+
+        [[nodiscard]] QSize sizeHint() const override
+        {
+            int side = fontMetrics().height() + 10;
+            return { side, side };
+        }
+
+    protected:
+        void paintEvent(QPaintEvent* event) override
+        {
+            QToolButton::paintEvent(event);
+
+            QPainter painter { this };
+            painter.setRenderHint(QPainter::Antialiasing);
+
+            QPointF middle = QRectF { rect() }.center();
+            double outer = std::min(width(), height()) * 0.34;
+            double body = outer * 0.74;
+
+            QPainterPath gear;
+            gear.addEllipse(middle, body, body);
+
+            // Eight teeth around the body.
+            for (int tooth = 0; tooth < 8; ++tooth) {
+                QPainterPath shape;
+                shape.addRoundedRect(QRectF { -outer * 0.19, -outer, outer * 0.38, outer - body * 0.6 }, 1, 1);
+
+                QTransform turn;
+                turn.translate(middle.x(), middle.y());
+                turn.rotate(tooth * 45.0);
+                gear = gear.united(turn.map(shape));
+            }
+
+            QPainterPath hole;
+            hole.addEllipse(middle, outer * 0.3, outer * 0.3);
+
+            QColor color = palette().color(underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText);
+            painter.fillPath(gear.subtracted(hole), color);
+        }
+    };
+
 } // namespace
 
 ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
@@ -161,15 +210,32 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channels_->setUniformItemSizes(true);
     sidebar_list(channels_);
 
+    // The account: avatar, name and handle, and the gear for the settings.
     auto* account = new QWidget { channel_column };
+    account->setObjectName("account_bar");
+    account_avatar_ = new AvatarWidget { 32, account };
+    account_avatar_->setObjectName("account_avatar");
     account_name_ = bold_label(account);
     account_handle_ = muted_label(account);
 
-    auto* account_layout = new QVBoxLayout { account };
-    account_layout->setContentsMargins(10, 6, 10, 6);
-    account_layout->setSpacing(0);
-    account_layout->addWidget(account_name_);
-    account_layout->addWidget(account_handle_);
+    auto* settings = new GearButton { account };
+    settings->setObjectName("open_settings");
+    settings->setAutoRaise(true);
+    settings->setToolTip(tr("User Settings"));
+
+    auto* account_names = new QVBoxLayout;
+    account_names->setSpacing(0);
+    account_names->addWidget(account_name_);
+    account_names->addWidget(account_handle_);
+
+    auto* account_layout = new QHBoxLayout { account };
+    account_layout->setContentsMargins(8, 6, 6, 6);
+    account_layout->setSpacing(8);
+    account_layout->addWidget(account_avatar_);
+    account_layout->addLayout(account_names, 1);
+    account_layout->addWidget(settings);
+
+    connect(settings, &QToolButton::clicked, this, &ClientPage::settings_requested);
 
     auto* channel_layout = new QVBoxLayout { channel_column };
     channel_layout->setContentsMargins(0, 0, 0, 0);
@@ -319,6 +385,18 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     connect(composer_, &Composer::notice, this, &ClientPage::status_message);
     connect(&bridge_, &Bridge::draft_restored, this, &ClientPage::draft_restored);
 
+    // Signing out on purpose forgets the drafts too.
+    connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
+        if (requested) {
+            composer_->cancel_edit();
+            composer_->set_draft({ });
+            composer_->clear_files();
+            drafts_.clear();
+            draft_files_.clear();
+            draft_timer_->stop();
+        }
+    });
+
     connect(rail_, &GuildRail::guild_selected, this, &ClientPage::show_guild);
     connect(rail_, &GuildRail::add_requested, this, &ClientPage::join_requested);
     connect(&store_, &GuildStore::guild_changed, this, &ClientPage::guild_changed);
@@ -392,10 +470,12 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     show_guild({ });
 }
 
-void ClientPage::set_account(const QString& username, const QString& display_name)
+void ClientPage::set_account(const AccountInfo& account)
 {
-    account_name_->setText(display_name.isEmpty() ? username : display_name);
-    account_handle_->setText(QStringLiteral("@") + username);
+    account_avatar_->set_avatar(account.avatar_file, account.name(), account.id);
+    account_name_->setText(account.name());
+    account_handle_->setText(QStringLiteral("@") + account.username);
+    message_view_->set_self_avatar(account.avatar_file);
 }
 
 bool ClientPage::member_list_shown() const

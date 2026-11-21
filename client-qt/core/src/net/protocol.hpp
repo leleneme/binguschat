@@ -56,8 +56,78 @@ struct AdmissionResponse {
     std::string proof;
 };
 
+// Profile patches, avatar removal and username changes answer with the public profile.
+struct ProfileResponse {
+    std::string username;
+    std::string display_name;
+    std::string bio;
+    std::optional<std::string> avatar;
+    std::int64_t profile_version = 0;
+};
+
+struct AvatarResponse {
+    std::string avatar;
+    std::int64_t profile_version = 0;
+};
+
+// Unset members are left out of the JSON, so the server leaves them as they are.
+struct ProfileBody {
+    std::optional<std::string> display_name;
+    std::optional<std::string> bio;
+};
+
+struct UsernameBody {
+    std::string username;
+    std::string password;
+};
+
+struct EmailBody {
+    std::string email;
+    std::string password;
+};
+
+struct PasswordChangeBody {
+    std::string current_password;
+    std::string new_password;
+};
+
+struct PasswordBody {
+    std::string password;
+};
+
+struct RecoveryCodeResponse {
+    std::string recovery_code;
+};
+
+struct EmailChangeResponse {
+    bool verification_email_sent = false;
+};
+
+struct SessionData {
+    std::string session_id;
+    std::string created_at;
+    std::string last_activity_at;
+    std::string expires_at;
+    bool current = false;
+};
+
 [[nodiscard]] HttpRequest login(const std::string& issuer, const LoginBody& body);
+[[nodiscard]] HttpRequest logout(const std::string& issuer, const std::string& token);
+[[nodiscard]] HttpRequest logout_all(const std::string& issuer, const std::string& token, const PasswordBody& body);
 [[nodiscard]] HttpRequest me(const std::string& issuer, const std::string& token);
+[[nodiscard]] HttpRequest update_profile(const std::string& issuer, const std::string& token, const ProfileBody& body);
+[[nodiscard]] HttpRequest set_avatar(const std::string& issuer, const std::string& token, std::string image, const std::string& content_type);
+[[nodiscard]] HttpRequest remove_avatar(const std::string& issuer, const std::string& token);
+[[nodiscard]] HttpRequest change_username(const std::string& issuer, const std::string& token, const UsernameBody& body);
+[[nodiscard]] HttpRequest change_email(const std::string& issuer, const std::string& token, const EmailBody& body);
+[[nodiscard]] HttpRequest change_password(const std::string& issuer, const std::string& token, const PasswordChangeBody& body);
+[[nodiscard]] HttpRequest regenerate_recovery_code(const std::string& issuer, const std::string& token, const PasswordBody& body);
+[[nodiscard]] HttpRequest sessions(const std::string& issuer, const std::string& token);
+[[nodiscard]] HttpRequest revoke_session(const std::string& issuer, const std::string& token, const std::string& session_id);
+[[nodiscard]] HttpRequest delete_account(const std::string& issuer, const std::string& token, const PasswordBody& body);
+
+// A public avatar image (no session), saved to `destination`.
+[[nodiscard]] HttpRequest download_avatar(const std::string& url, const std::filesystem::path& destination);
 [[nodiscard]] HttpRequest guild_admission(const std::string& issuer, const std::string& token, const AdmissionBody& body);
 
 } // namespace binguschat::core::net::id_api
@@ -200,6 +270,9 @@ inline constexpr int MEMBER_PAGE_SIZE = 200;
 
 // Extends the session's inactivity deadline.
 [[nodiscard]] HttpRequest renew_session(const std::string& origin);
+
+// Ends one of the member's guild sessions (signing out ends this client's own).
+[[nodiscard]] HttpRequest end_session(const std::string& origin, const std::string& session_id);
 
 // Resets identity freshness with a fresh proof; may return a replacement token.
 [[nodiscard]] HttpRequest revalidate_session(const std::string& origin, const ProofBody& body);
