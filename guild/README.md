@@ -208,7 +208,8 @@ granted by another. Examples:
 | `PATCH`/`DELETE /api/v1/channels/{id}/messages/{messageId}` | Edit (with `expected_revision`) or delete |
 
 Channels can set `slowmode_seconds`; members with `manage_messages` there are
-exempt. Everyone is limited to five messages per five seconds. Mention members
+exempt. Everyone is limited to ten messages per five seconds
+(across channels); `Retry-After` says when the next one is allowed. Mention members
 by writing `<@member-id>`; mentioned members are returned in `mentions`.
 
 ## Attachments

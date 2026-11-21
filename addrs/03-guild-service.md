@@ -357,7 +357,7 @@ retention separately from messages. No general promise of anonymity or automatic
 erasure follows from an ID account deletion.
 
 Reuse the same-binary `ctl` approach with private local control transport for
-owner provisioning, issuer policy, emergency session revocation and diagnostics.
+owner provisioning, issuer policy, emergency session revocation, invites and diagnostics.
 Keep public administrative permissions separate from OS-level operator access.
 Provide liveness/readiness checks, explicit trusted-proxy configuration, bounded
 resource use and reverse-proxy request limits. An ID outage is different from a
@@ -507,7 +507,11 @@ recorded in `audit_entries` with actor, target member or role, action and time.
 | `POST /api/v1/invites` | `manage_invites` | `max_uses` (1–1000, default 1), `expires_in_seconds` (5 min–30 days, default 7 days); code shown once |
 | `DELETE /api/v1/invites/{id}` | `manage_invites` | Revoke |
 
-Invites can never grant roles. At most 1000 invites are usable at once.
+Invites can never grant roles. At most 1000 invites are usable at once. The
+local operator can also create, list and revoke invites through `ctl invites`
+(`create [--uses <n>] [--expires-in-days <n>]`, `list [--after <id>]`,
+`revoke <id>`); those invites have no creating member, and the operator's list,
+100 per page by ID, includes used-up and revoked invites.
 
 Integration tests (`just guild-test`) run the real application and migrations on
 a throwaway PostgreSQL database (the `postgres-guild` Compose service by default,
@@ -558,7 +562,8 @@ It returns `201`, or `200` with the original for a retry with the same ID and
 content (`409 message_conflict` otherwise). The creation event's sequence is the
 message's `cursor`. Slowmode (`429 slowmode`, with `Retry-After`) applies per
 member and channel unless the member has `manage_messages` there; every member is
-also limited to five messages per five seconds (`429 rate_limited`). `PATCH
+also limited to ten messages per five seconds across channels (`429 rate_limited`,
+with `Retry-After` until the oldest of them leaves the window). `PATCH
 /{messageId}` edits the author's own message with `expected_revision`
 (`409 revision_conflict`, `403 not_message_author`). `DELETE /{messageId}` leaves a
 tombstone (no content, `deleted: true`, revision incremented) and is allowed to

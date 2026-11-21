@@ -7,15 +7,35 @@
 #include "main_window.hpp"
 
 #include "bridge.hpp"
+#include "client_page.hpp"
 #include "debug_window.hpp"
+#include "guild_rail.hpp"
+#include "guild_store.hpp"
+#include "join_dialog.hpp"
 #include "login_page.hpp"
+#include "style.hpp"
 
-#include <QLabel>
-#include <QShortcut>
+#include <QActionGroup>
+#include <array>
+#include <QApplication>
+#include <QMenuBar>
+#include <QMessageBox>
 #include <QStackedWidget>
-#include <QVBoxLayout>
+#include <QStatusBar>
 
 namespace binguschat::ui {
+
+namespace {
+
+    // Settings the window keeps through the core's settings store.
+    const QString THEME_SETTING = QStringLiteral("ui.theme");
+    const QString MEMBER_LIST_SETTING = QStringLiteral("ui.member_list");
+    const QString GUILD_SETTING = QStringLiteral("ui.guild");
+
+    // How long notices stay in the status bar.
+    constexpr int NOTICE_MS = 10'000;
+
+} // namespace
 
 MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
     : QMainWindow { parent }
@@ -24,24 +44,24 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
     setWindowTitle(tr("Binguschat"));
 
     // Widgets are owned by their Qt parents, which delete them with the window.
+    guilds_ = new GuildStore { bridge_, this };
     pages_ = new QStackedWidget { this };
 
     starting_ = new QWidget { pages_ };
     login_ = new LoginPage { bridge_, pages_ };
-
-    signed_in_ = new QWidget { pages_ };
-    account_ = new QLabel { signed_in_ };
-    account_->setTextFormat(Qt::PlainText);
-    account_->setAlignment(Qt::AlignCenter);
-
-    auto* signed_in_layout = new QVBoxLayout { signed_in_ };
-    signed_in_layout->addWidget(account_);
+    client_ = new ClientPage { bridge_, *guilds_, pages_ };
 
     pages_->addWidget(starting_);
     pages_->addWidget(login_);
-    pages_->addWidget(signed_in_);
+    pages_->addWidget(client_);
     setCentralWidget(pages_);
-    resize(960, 640);
+    resize(1100, 700);
+
+    // A separate top-level window, deleted with this one.
+    debug_ = new DebugWindow { bridge_, this };
+
+    build_menus();
+    statusBar()->setSizeGripEnabled(true);
 
     connect(&bridge_, &Bridge::restored, this, [this](bool signed_in, const QString& username, const QString& display_name) {
         if (signed_in) {
@@ -51,27 +71,49 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent)
         }
     });
 
+    connect(&bridge_, &Bridge::settings_restored, this, &MainWindow::apply_settings);
+
     connect(&bridge_, &Bridge::signed_in, this, [this](quint64, const QString& username, const QString& display_name) {
         show_signed_in(username, display_name);
     });
 
     // Names change on the ID server; the restored ones are only what was saved last time.
-    connect(&bridge_, &Bridge::account_updated, this, [this](const QString& username, const QString& display_name) {
-        set_account(username, display_name);
-    });
-
+    connect(&bridge_, &Bridge::account_updated, this, &MainWindow::set_account);
     connect(&bridge_, &Bridge::signed_out, this, &MainWindow::show_login);
 
-    // A separate top-level window, deleted with this one. The shortcut works from either window.
-    debug_ = new DebugWindow { bridge_, this };
-    auto* toggle_debug = new QShortcut { QKeySequence { Qt::Key_F12 }, this };
-    toggle_debug->setContext(Qt::ApplicationShortcut);
-    connect(toggle_debug, &QShortcut::activated, debug_, &DebugWindow::toggle);
-}
+    connect(&bridge_, &Bridge::storage_failed, this, [this](const QString& message) {
+        statusBar()->showMessage(tr("Could not save: %1").arg(message), NOTICE_MS);
+    });
 
-DebugWindow* MainWindow::debug_window() const noexcept
-{
-    return debug_;
+    connect(guilds_, &GuildStore::guild_removed, this, [this](const QString& origin, const QString& reason) {
+        statusBar()->showMessage(tr("Left %1: %2").arg(origin, reason), NOTICE_MS);
+    });
+
+    // The saved guild is selected as soon as it is known.
+    connect(guilds_, &GuildStore::guild_added, this, [this](const QString& origin) {
+        if (origin == saved_guild_) {
+            client_->select_guild(origin);
+        }
+    });
+
+    connect(client_->rail(), &GuildRail::guild_selected, this, [this](const QString& origin) {
+        refresh_action_->setEnabled(!origin.isEmpty());
+
+        if (!origin.isEmpty() && origin != saved_guild_) {
+            saved_guild_ = origin;
+            bridge_.save_setting(GUILD_SETTING, origin);
+        }
+    });
+
+    connect(client_, &ClientPage::join_requested, this, &MainWindow::join_guild);
+
+    connect(client_, &ClientPage::status_message, this, [this](const QString& message) {
+        statusBar()->showMessage(message, NOTICE_MS);
+    });
+
+    connect(client_, &ClientPage::title_changed, this, [this](const QString& title) {
+        setWindowTitle(title.isEmpty() ? tr("Binguschat") : tr("%1 — Binguschat").arg(title));
+    });
 }
 
 bool MainWindow::showing_login() const
@@ -81,11 +123,116 @@ bool MainWindow::showing_login() const
 
 QString MainWindow::account_text() const
 {
-    return pages_->currentWidget() == signed_in_ ? account_->text() : QString { };
+    if (pages_->currentWidget() != client_) {
+        return { };
+    }
+
+    return QStringLiteral("%1 (@%2)").arg(display_name_.isEmpty() ? username_ : display_name_, username_);
+}
+
+ClientPage* MainWindow::client() const noexcept
+{
+    return client_;
+}
+
+GuildStore& MainWindow::guilds() const noexcept
+{
+    return *guilds_;
+}
+
+DebugWindow* MainWindow::debug_window() const noexcept
+{
+    return debug_;
+}
+
+void MainWindow::join_guild()
+{
+    JoinDialog dialog { bridge_, this };
+
+    if (dialog.exec() == QDialog::Accepted && !dialog.joined_origin().isEmpty()) {
+        client_->select_guild(dialog.joined_origin());
+        statusBar()->showMessage(tr("Joined %1.").arg(dialog.joined_origin()), NOTICE_MS);
+    }
+}
+
+void MainWindow::build_menus()
+{
+    QMenu* file = menuBar()->addMenu(tr("&File"));
+
+    join_action_ = file->addAction(tr("&Join Guild…"), this, &MainWindow::join_guild);
+    join_action_->setShortcut(QKeySequence { Qt::CTRL | Qt::Key_J });
+    join_action_->setEnabled(false);
+
+    file->addSeparator();
+    QAction* quit = file->addAction(tr("&Quit"), qApp, &QApplication::quit);
+    quit->setShortcut(QKeySequence::Quit);
+    quit->setMenuRole(QAction::QuitRole);
+
+    QMenu* view = menuBar()->addMenu(tr("&View"));
+
+    member_list_action_ = view->addAction(tr("&Member List"));
+    member_list_action_->setCheckable(true);
+    member_list_action_->setChecked(true);
+    member_list_action_->setShortcut(QKeySequence { Qt::CTRL | Qt::Key_U });
+
+    connect(member_list_action_, &QAction::toggled, this, [this](bool shown) {
+        client_->set_member_list_shown(shown);
+        bridge_.save_setting(MEMBER_LIST_SETTING, shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
+    });
+
+    QMenu* theme = view->addMenu(tr("&Theme"));
+    auto* themes = new QActionGroup { this };
+
+    const std::array<std::pair<QString, ThemeMode>, 3> modes = { {
+        { tr("&System"), ThemeMode::SYSTEM },
+        { tr("&Light"), ThemeMode::LIGHT },
+        { tr("&Dark"), ThemeMode::DARK },
+    } };
+
+    for (const auto& [label, mode] : modes) {
+        QAction* action = theme->addAction(label);
+        action->setCheckable(true);
+        action->setChecked(theme_mode() == mode);
+        action->setData(static_cast<int>(mode));
+        themes->addAction(action);
+
+        connect(action, &QAction::triggered, this, [this, mode] {
+            set_theme_mode(mode);
+            bridge_.save_setting(THEME_SETTING, mode == ThemeMode::LIGHT ? QStringLiteral("light")
+                    : mode == ThemeMode::DARK                            ? QStringLiteral("dark")
+                                                                         : QStringLiteral("system"));
+        });
+    }
+
+    view->addSeparator();
+
+    // Works from the debug window too, so it can close itself.
+    QAction* debug = view->addAction(tr("&Debug Console"), debug_, &DebugWindow::toggle);
+    debug->setShortcut(QKeySequence { Qt::Key_F12 });
+    debug->setShortcutContext(Qt::ApplicationShortcut);
+
+    QMenu* guild = menuBar()->addMenu(tr("&Guild"));
+
+    refresh_action_ = guild->addAction(tr("&Refresh"), this, [this] {
+        if (!client_->current_origin().isEmpty()) {
+            bridge_.refresh_guild(client_->current_origin());
+        }
+    });
+    refresh_action_->setShortcut(QKeySequence::Refresh);
+    refresh_action_->setEnabled(false);
+
+    QMenu* help = menuBar()->addMenu(tr("&Help"));
+    QAction* about = help->addAction(tr("&About Binguschat"), this, [this] {
+        QMessageBox::about(this, tr("About Binguschat"), tr("Binguschat %1\nA federated chat client.").arg(QApplication::applicationVersion()));
+    });
+    about->setMenuRole(QAction::AboutRole);
 }
 
 void MainWindow::show_login(const QString& message)
 {
+    username_.clear();
+    display_name_.clear();
+    join_action_->setEnabled(false);
     login_->show_message(message);
     pages_->setCurrentWidget(login_);
     login_->setFocus();
@@ -94,12 +241,35 @@ void MainWindow::show_login(const QString& message)
 void MainWindow::show_signed_in(const QString& username, const QString& display_name)
 {
     set_account(username, display_name);
-    pages_->setCurrentWidget(signed_in_);
+    join_action_->setEnabled(true);
+    pages_->setCurrentWidget(client_);
 }
 
 void MainWindow::set_account(const QString& username, const QString& display_name)
 {
-    account_->setText(tr("Signed in as %1 (@%2)").arg(display_name, username));
+    username_ = username;
+    display_name_ = display_name;
+    client_->set_account(username, display_name);
+}
+
+void MainWindow::apply_settings(const QHash<QString, QString>& settings)
+{
+    QString theme = settings.value(THEME_SETTING);
+    ThemeMode mode = theme == QStringLiteral("light") ? ThemeMode::LIGHT : theme == QStringLiteral("dark") ? ThemeMode::DARK : ThemeMode::SYSTEM;
+    set_theme_mode(mode);
+
+    for (QAction* action : menuBar()->findChildren<QAction*>()) {
+        if (action->isCheckable() && action->data().isValid() && action->data().toInt() == static_cast<int>(mode)) {
+            action->setChecked(true);
+        }
+    }
+
+    bool members = settings.value(MEMBER_LIST_SETTING) != QStringLiteral("hidden");
+    QSignalBlocker blocker { member_list_action_ };
+    member_list_action_->setChecked(members);
+    client_->set_member_list_shown(members);
+
+    saved_guild_ = settings.value(GUILD_SETTING);
 }
 
 } // namespace binguschat::ui

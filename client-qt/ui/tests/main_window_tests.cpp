@@ -6,9 +6,16 @@
 
 #include "bridge.hpp"
 #include "build_config.hpp"
+#include "client_page.hpp"
+#include "composer.hpp"
 #include "debug_window.hpp"
+#include "guild_rail.hpp"
+#include "guild_store.hpp"
+#include "join_dialog.hpp"
 #include "login_page.hpp"
 #include "main_window.hpp"
+#include "message_model.hpp"
+#include "message_view.hpp"
 #include "style.hpp"
 
 #include <QApplication>
@@ -16,12 +23,24 @@
 #include <QPushButton>
 #include <QStyle>
 #include <QTableView>
+#include <QTreeView>
+#include <QListView>
+#include <QCompleter>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QScrollBar>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
 
 using binguschat::ui::Bridge;
 using binguschat::ui::LoginPage;
+using binguschat::ui::GuildEntry;
+using binguschat::ui::GuildRail;
+using binguschat::ui::GuildStore;
 using binguschat::ui::MainWindow;
+using binguschat::ui::MessageRow;
 
 namespace {
 
@@ -30,6 +49,78 @@ binguschat::core::Config debug_config()
     binguschat::core::Config config;
     config.debug_capture = true;
     return config;
+}
+
+binguschat::ui::GuildStatePtr fake_state(const QString& origin, bool cached = false)
+{
+    using namespace binguschat::core;
+
+    auto member = [](std::string id, std::string name, std::vector<std::string> roles) {
+        return Member { .id = std::move(id), .issuer = "i", .subject = "s", .username = name, .display_name = name, .bio = std::nullopt,
+            .avatar = std::nullopt, .profile_version = 1, .joined_at = std::nullopt, .is_owner = false, .role_ids = std::move(roles) };
+    };
+
+    // #general lets the user write; #random does not.
+    auto channel = [](std::string id, std::string name, int position, bool send) {
+        return Channel { .id = std::move(id), .name = std::move(name), .topic = std::nullopt, .position = position, .slowmode_seconds = 0,
+            .permissions = { .view_channel = true, .read_history = true, .send_messages = send, .manage_messages = false }, .overrides = { } };
+    };
+
+    auto role = [](std::string id, std::string name, int position, bool everyone) {
+        return Role { .id = std::move(id), .name = std::move(name), .color = 0, .position = position, .is_everyone = everyone, .permissions = { } };
+    };
+
+    auto state = std::make_shared<GuildState>(GuildState {
+        .origin = origin.toStdString(),
+        .guild_id = "10000000-0000-4000-8000-000000000001",
+        .name = "Rômulo's Place",
+        .membership_mode = "open",
+        .owner_member_id = std::nullopt,
+        .self = member("m1", "Lena", { }),
+        .permissions = { },
+        .top_role_position = 0,
+        .channels = { channel("c1", "general", 0, true), channel("c2", "random", 1, false) },
+        .roles = { role("r2", "Mods", 2, false), role("r0", "@everyone", 0, true) },
+        .members = { member("m1", "Lena", { }), member("m2", "Henrique", { "r2" }), member("m3", "Emily", { }) },
+        .members_complete = true,
+        .cursor = "1",
+        .cached = cached,
+    });
+
+    return state;
+}
+
+using namespace std::chrono_literals;
+
+// Noon (UTC) on 19 November 2026, plus `offset`: days apart stay apart in every time zone.
+binguschat::core::WallTime at(std::chrono::minutes offset)
+{
+    using namespace std::chrono;
+    return time_point_cast<milliseconds>(sys_days { 2026y / November / 19 } + 12h + offset);
+}
+
+binguschat::core::Message message(std::string id, std::string author, std::string content, std::chrono::minutes offset)
+{
+    return binguschat::core::Message { .id = id, .channel_id = "c1", .author_member_id = std::move(author), .client_message_id = "",
+        .content = std::move(content), .revision = 1, .cursor = id, .created_at = at(offset), .edited_at = std::nullopt, .deleted = false,
+        .attachments = { }, .mentions = { } };
+}
+
+std::shared_ptr<binguschat::core::ChannelMessages> channel_messages(const QString& origin, std::vector<binguschat::core::Message> messages, bool has_older)
+{
+    return std::make_shared<binguschat::core::ChannelMessages>(binguschat::core::ChannelMessages {
+        .origin = origin.toStdString(), .channel_id = "c1", .messages = std::move(messages), .has_older = has_older, .cached = false, .pending = { } });
+}
+
+QList<MessageRow> rows_of(const binguschat::ui::MessageModel& model)
+{
+    QList<MessageRow> rows;
+
+    for (int row = 0; row < model.rowCount(); ++row) {
+        rows.push_back(model.row(row));
+    }
+
+    return rows;
 }
 
 } // namespace
@@ -208,10 +299,509 @@ private slots:
 
         // As restored from the database, then as the ID server answers at startup.
         emit bridge.restored(true, QStringLiteral("marcos"), QStringLiteral("Old name"));
-        QCOMPARE(window.account_text(), QStringLiteral("Signed in as Old name (@marcos)"));
+        QCOMPARE(window.account_text(), QStringLiteral("Old name (@marcos)"));
 
         emit bridge.account_updated(QStringLiteral("marcos"), QStringLiteral("New name"));
-        QCOMPARE(window.account_text(), QStringLiteral("Signed in as New name (@marcos)"));
+        QCOMPARE(window.account_text(), QStringLiteral("New name (@marcos)"));
+    }
+
+    void guilds_show_in_the_rail_with_their_channels_and_members()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+
+        auto* client = window.client();
+        auto* rail = client->rail();
+
+        // The new guild, then the add button; the first guild is selected and still loading.
+        QCOMPARE(rail->model()->rowCount(), 2);
+        QCOMPARE(client->current_origin(), origin);
+        QVERIFY(rail->model()->index(0, 0).data(GuildRail::UNAVAILABLE).toBool());
+        QVERIFY(rail->model()->index(1, 0).data(GuildRail::ADD_BUTTON).toBool());
+        QVERIFY(client->notice_text().startsWith(QStringLiteral("Loading guild.example.org")));
+
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        QModelIndex icon = rail->model()->index(0, 0);
+        QCOMPARE(icon.data(Qt::DisplayRole).toString(), QStringLiteral("Rômulo's Place"));
+        QCOMPARE(icon.data(GuildRail::INITIALS).toString(), QStringLiteral("RP"));
+        QVERIFY(!icon.data(GuildRail::UNAVAILABLE).toBool());
+
+        // Channels in order, the first selected.
+        auto* channels = client->channels();
+        QCOMPARE(channels->model()->rowCount(), 2);
+        QCOMPARE(channels->model()->index(0, 0).data().toString(), QStringLiteral("# general"));
+        QCOMPARE(client->current_channel(), QStringLiteral("c1"));
+        QCOMPARE(window.windowTitle(), QStringLiteral("#general — Rômulo's Place — Binguschat"));
+
+        // Members under their highest role, then everyone else, by name.
+        auto* members = client->members()->model();
+        QStringList rows;
+
+        for (int row = 0; row < members->rowCount(); ++row) {
+            rows.push_back(members->index(row, 0).data().toString());
+        }
+
+        QCOMPARE(rows, (QStringList { QStringLiteral("MODS — 1"), QStringLiteral("Henrique"), QStringLiteral("MEMBERS — 2"), QStringLiteral("Emily"), QStringLiteral("Lena") }));
+
+        // New messages elsewhere mark the channel and the guild; the open channel stays read.
+        emit bridge.guild_activity(origin, { { QStringLiteral("c1"), 3 }, { QStringLiteral("c2"), 2 } }, 1);
+        QCOMPARE(channels->model()->index(1, 0).data().toString(), QStringLiteral("# random  (2)"));
+        QCOMPARE(channels->model()->index(0, 0).data().toString(), QStringLiteral("# general"));
+        QVERIFY(rail->model()->index(0, 0).data(GuildRail::UNREAD).toBool());
+        QCOMPARE(rail->model()->index(0, 0).data(GuildRail::MENTIONS).toInt(), 1);
+
+        // Opening it reads it, and with nothing else unread the mention goes too.
+        channels->setCurrentIndex(channels->model()->index(1, 0));
+        QCOMPARE(client->current_channel(), QStringLiteral("c2"));
+        QVERIFY(!rail->model()->index(0, 0).data(GuildRail::UNREAD).toBool());
+        QCOMPARE(rail->model()->index(0, 0).data(GuildRail::MENTIONS).toInt(), 0);
+
+        // A lost session takes the guild away and says why.
+        emit bridge.guild_session_lost(origin, QStringLiteral("You were banned."));
+        QCOMPARE(rail->model()->rowCount(), 1);
+        QVERIFY(client->current_origin().isEmpty());
+        QVERIFY(client->notice_text().contains(QStringLiteral("not joined any guild")));
+    }
+
+    void a_cached_guild_is_shown_until_its_own_state_loads_and_a_failed_load_says_why()
+    {
+        Bridge bridge;
+        GuildStore store { bridge };
+        const QString origin = QStringLiteral("https://guild.example.org");
+
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin, true));
+        QCOMPARE(store.find(origin)->status, GuildEntry::Status::CACHED);
+
+        emit bridge.guild_load_failed(origin, QStringLiteral("The guild could not be reached."));
+        QCOMPARE(store.find(origin)->status, GuildEntry::Status::FAILED);
+        QVERIFY(store.find(origin)->state);
+
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+        QCOMPARE(store.find(origin)->status, GuildEntry::Status::READY);
+        QVERIFY(store.find(origin)->failure.isEmpty());
+    }
+
+    void the_open_channel_shows_its_messages_grouped_by_author_and_day()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto* client = window.client();
+        QCOMPARE(client->notice_text(), QStringLiteral("Loading messages…"));
+
+        // Henrique twice in a row, Emily the next day with an edit, a deleted message, and one of
+        // Lena's that failed to send; saved messages, shown while the guild answers.
+        auto first = message("a", "m2", "hi <@m1> and <@m9>", 0min);
+        first.mentions = { "m1" };
+
+        auto edited = message("c", "m3", "tomorrow", 24h);
+        edited.edited_at = at(24h + 5min);
+        edited.attachments = { { .id = "f1", .filename = "notes.txt", .size = 2048, .url = "", .width = std::nullopt, .height = std::nullopt, .content_type = "text/plain" } };
+
+        auto deleted = message("d", "m3", "", 24h + 1min);
+        deleted.content = std::nullopt;
+        deleted.deleted = true;
+
+        auto snapshot = channel_messages(origin, { first, message("b", "m2", "second", 1min), edited, deleted }, true);
+        snapshot->cached = true;
+        snapshot->pending = { { .client_message_id = "p1", .origin = origin.toStdString(), .channel_id = "c1", .content = "unsent", .attachments = { },
+            .created_at = at(24h + 2min), .state = binguschat::core::PendingState::FAILED, .attempts = 5, .failure_code = "missing_permission",
+            .failure_message = "You cannot send messages here" } };
+
+        emit bridge.channel_messages_changed(snapshot);
+
+        auto* view = client->messages();
+        auto rows = rows_of(*view->messages());
+        QVERIFY(client->notice_text().isEmpty());
+        QVERIFY(view->isVisible());
+        QVERIFY(client->message_status().contains(QStringLiteral("saved messages")));
+        QCOMPARE(rows.size(), 6);
+
+        QCOMPARE(rows[0].kind, MessageRow::Kind::OLDER);
+
+        // Mentions read as names; the user's own mention marks the message.
+        QCOMPARE(rows[1].author, QStringLiteral("Henrique"));
+        QCOMPARE(rows[1].text, QStringLiteral("hi @Lena and @Unknown member"));
+        QCOMPARE(rows[1].spans.size(), 2);
+        QVERIFY(rows[1].mentions_me && rows[1].group_start && rows[1].day_start);
+
+        // The same author a minute later continues the group.
+        QVERIFY(!rows[2].group_start && !rows[2].mentions_me);
+
+        // A new day starts a new group.
+        QVERIFY(rows[3].day_start && rows[3].group_start);
+        QCOMPARE(rows[3].text, QStringLiteral("tomorrow (edited)"));
+        QCOMPARE(rows[3].attachments.size(), 1);
+        QVERIFY(rows[4].deleted && rows[4].text.isEmpty() && !rows[4].group_start);
+
+        QCOMPARE(rows[5].kind, MessageRow::Kind::PENDING);
+        QVERIFY(rows[5].own && rows[5].failed);
+        QCOMPARE(rows[5].author, QStringLiteral("Lena"));
+        QCOMPARE(rows[5].failure, QStringLiteral("You cannot send messages here"));
+
+        // Copying leaves out the edit marker; several messages become lines with author and time.
+        view->selectionModel()->select(view->model()->index(3, 0), QItemSelectionModel::ClearAndSelect);
+        QCOMPARE(view->selected_text(), QStringLiteral("tomorrow\nnotes.txt"));
+        view->selectionModel()->select(view->model()->index(2, 0), QItemSelectionModel::Select);
+        QVERIFY(view->selected_text().contains(QStringLiteral("Henrique: second\n")));
+        QVERIFY(view->selected_text().endsWith(QStringLiteral("Emily: tomorrow\nnotes.txt")));
+
+        // The guild's own messages replace the saved ones; a new message only adds its row.
+        QSignalSpy inserted { view->model(), &QAbstractItemModel::rowsInserted };
+        QSignalSpy removed { view->model(), &QAbstractItemModel::rowsRemoved };
+
+        auto live = channel_messages(origin, { first, message("b", "m2", "second", 1min), edited, deleted, message("e", "m1", "new", 24h + 3min) }, true);
+        live->pending = snapshot->pending;
+        emit bridge.channel_messages_changed(live);
+
+        QVERIFY(client->message_status().isEmpty());
+        QCOMPARE(view->model()->rowCount(), 7);
+        QCOMPARE(removed.count(), 0);
+        QCOMPARE(inserted.count(), 1);
+        QCOMPARE(inserted[0][1].toInt(), 5);
+        QCOMPARE(inserted[0][2].toInt(), 5);
+        QVERIFY(view->selectionModel()->isRowSelected(3));
+
+        // Older history goes in above; with nothing older left, the channel's start is shown.
+        inserted.clear();
+        auto older = message("z", "m3", "first ever", -1440min);
+        emit bridge.channel_messages_changed(channel_messages(origin, { older, first, message("b", "m2", "second", 1min), edited, deleted,
+            message("e", "m1", "new", 24h + 3min) }, false));
+
+        rows = rows_of(*view->messages());
+        QCOMPARE(rows[0].kind, MessageRow::Kind::START);
+        QCOMPARE(rows[0].text, QStringLiteral("general"));
+        QCOMPARE(rows[1].text, QStringLiteral("first ever"));
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(inserted.count(), 1);
+
+        // Another channel starts empty, until its messages come.
+        client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));
+        QCOMPARE(view->model()->rowCount(), 0);
+        QCOMPARE(client->notice_text(), QStringLiteral("Loading messages…"));
+
+        // Messages for a channel no longer open are ignored.
+        emit bridge.channel_messages_changed(live);
+        QCOMPARE(view->model()->rowCount(), 0);
+    }
+
+    void a_long_channel_stays_at_the_bottom_and_keeps_its_place_when_history_loads()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 500);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        std::vector<binguschat::core::Message> messages;
+
+        for (int i = 0; i < 60; ++i) {
+            messages.push_back(message("n" + std::to_string(100 + i), i % 2 == 0 ? "m2" : "m3", "message " + std::to_string(i), std::chrono::minutes { i * 10 }));
+        }
+
+        auto* view = window.client()->messages();
+        emit bridge.channel_messages_changed(channel_messages(origin, messages, true));
+
+        QScrollBar* bar = view->verticalScrollBar();
+        QVERIFY(bar->maximum() > 0);
+        QCOMPARE(bar->value(), bar->maximum());
+
+        // A new message keeps the bottom in view.
+        messages.push_back(message("n999", "m2", std::string(40, 'x') + " latest, long enough to wrap when the window gets narrow " + std::string(40, 'y'), 700min));
+        emit bridge.channel_messages_changed(channel_messages(origin, messages, true));
+        QCOMPARE(bar->value(), bar->maximum());
+
+        // Narrower, the long message wraps onto more lines; rows are measured again and the bottom stays.
+        QModelIndex last = view->model()->index(view->model()->rowCount() - 1, 0);
+        int wide = view->visualRect(last).height();
+        window.resize(700, 500);
+        QTRY_VERIFY(view->visualRect(last).height() > wide);
+        QCOMPARE(bar->value(), bar->maximum());
+
+        // Scrolled up, a page of history above leaves the first visible message where it was.
+        bar->setValue(bar->maximum() / 2);
+        QModelIndex top = view->indexAt({ 10, 40 });
+        QString key = top.data(binguschat::ui::MessageModel::KEY).toString();
+        int y = view->visualRect(top).top();
+
+        std::vector<binguschat::core::Message> page;
+
+        for (int i = 0; i < 20; ++i) {
+            page.push_back(message("o" + std::to_string(100 + i), "m3", "older " + std::to_string(i), std::chrono::minutes { -2000 + i * 10 }));
+        }
+
+        page.insert(page.end(), messages.begin(), messages.end());
+        emit bridge.channel_messages_changed(channel_messages(origin, page, true));
+
+        QModelIndex same = view->model()->index(view->messages()->find(key), 0);
+        QCOMPARE(view->visualRect(same).top(), y);
+        QVERIFY(!view->at_bottom());
+    }
+
+    void a_channel_that_cannot_load_says_why_and_offers_to_try_again()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto* client = window.client();
+        emit bridge.channel_messages_failed(0, origin, QStringLiteral("c1"), QStringLiteral("The guild could not be reached."));
+        QCOMPARE(client->notice_text(), QStringLiteral("Could not load messages.\nThe guild could not be reached."));
+
+        auto* again = client->findChild<QPushButton*>("notice_button");
+        QVERIFY(again->isVisible());
+        QCOMPARE(again->text(), QStringLiteral("Try Again"));
+
+        // Trying again loads it from the start; once messages come, they replace the notice.
+        QTest::mouseClick(again, Qt::LeftButton);
+        QCOMPARE(client->notice_text(), QStringLiteral("Loading messages…"));
+
+        emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min) }, false));
+        QVERIFY(client->notice_text().isEmpty());
+
+        // With messages on screen, a later failure is a note above them.
+        emit bridge.channel_messages_failed(0, origin, QStringLiteral("c1"), QStringLiteral("The guild could not be reached."));
+        QCOMPARE(client->messages()->model()->rowCount(), 2);
+        QVERIFY(client->message_status().contains(QStringLiteral("could not be reached")));
+    }
+
+    void the_composer_sends_with_mentions_and_attachments()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+        emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min) }, false));
+
+        auto* client = window.client();
+        auto* composer = client->composer();
+        auto* editor = composer->editor();
+        QVERIFY(composer->isVisible());
+        QVERIFY(editor->isVisible());
+        QCOMPARE(editor->placeholderText(), QStringLiteral("Message #general"));
+
+        QSignalSpy sends { composer, &binguschat::ui::Composer::send_requested };
+
+        // "@" and a few letters offer the members; Enter picks one, a second Enter sends.
+        editor->setFocus();
+        QTest::keyClicks(editor, QStringLiteral("hi @Hen"));
+        QTRY_VERIFY(composer->findChild<QCompleter*>()->popup()->isVisible());
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(editor->toPlainText(), QStringLiteral("hi @Henrique "));
+        QCOMPARE(sends.size(), 0);
+
+        QTest::keyClicks(editor, QStringLiteral("there"));
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(sends.size(), 1);
+        QCOMPARE(sends[0][0].toString(), QStringLiteral("hi <@m2> there"));
+        QVERIFY(sends[0][1].toStringList().isEmpty());
+        QVERIFY(editor->toPlainText().isEmpty());
+
+        // The box grows with its text and scrolls only past ten lines.
+        int one_line = editor->height();
+        editor->setPlainText(QStringLiteral("1\n2\n3"));
+        QVERIFY(editor->height() > one_line);
+        QCOMPARE(editor->verticalScrollBar()->maximum(), 0);
+        editor->setPlainText(QStringLiteral("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"));
+        QVERIFY(editor->verticalScrollBar()->maximum() > 0);
+        editor->clear();
+        QCOMPARE(editor->height(), one_line);
+        QCOMPARE(editor->verticalScrollBar()->maximum(), 0);
+
+        // Shift+Enter is a new line; a name typed out in full is a mention too, but not inside a word.
+        QTest::keyClicks(editor, QStringLiteral("@Emily look"));
+        QTest::keyClick(editor, Qt::Key_Return, Qt::ShiftModifier);
+        QTest::keyClicks(editor, QStringLiteral("lena@Emilyx"));
+        QTest::keyClick(editor, Qt::Key_Escape);
+        QCOMPARE(editor->toPlainText(), QStringLiteral("@Emily look\nlena@Emilyx"));
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(sends.size(), 2);
+        QCOMPARE(sends[1][0].toString(), QStringLiteral("<@m3> look\nlena@Emilyx"));
+
+        // Blank text sends nothing.
+        QTest::keyClicks(editor, QStringLiteral("   "));
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(sends.size(), 2);
+        editor->clear();
+
+        // Near the limit a counter shows; over it, nothing is sent and the status bar says why.
+        auto* counter = composer->findChild<QLabel*>("counter");
+        QVERIFY(!counter->isVisible());
+        editor->setPlainText(QString { binguschat::ui::Composer::MAX_LENGTH + 1, u'x' });
+        QVERIFY(counter->isVisible());
+        QCOMPARE(counter->text(), QStringLiteral("-1"));
+
+        QSignalSpy notices { composer, &binguschat::ui::Composer::notice };
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(sends.size(), 2);
+        QCOMPARE(notices.size(), 1);
+        editor->clear();
+
+        // Files: empty ones are refused; a file alone is a message.
+        QTemporaryDir dir;
+        QFile file { dir.filePath(QStringLiteral("agenda.txt")) };
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("monday\n");
+        file.close();
+
+        QFile empty { dir.filePath(QStringLiteral("empty.txt")) };
+        QVERIFY(empty.open(QIODevice::WriteOnly));
+        empty.close();
+
+        composer->add_files({ file.fileName(), empty.fileName() });
+        QCOMPARE(composer->files(), QStringList { file.fileName() });
+        QCOMPARE(notices.size(), 2);
+        QCOMPARE(composer->findChildren<QToolButton*>("attachment_chip").size(), 1);
+
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(sends.size(), 3);
+        QVERIFY(sends[2][0].toString().isEmpty());
+        QCOMPARE(sends[2][1].toStringList(), QStringList { file.fileName() });
+        QVERIFY(composer->files().isEmpty());
+
+        // A channel the user cannot write in says so instead.
+        client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));
+        QVERIFY(!editor->isVisible());
+        QCOMPARE(composer->findChild<QLabel*>("composer_blocked")->text(), QStringLiteral("You do not have permission to send messages in #random."));
+    }
+
+    void the_composer_edits_the_users_messages_and_keeps_drafts_per_channel()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(1000, 700);
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+
+        // Saved by an earlier run; mentions read as names.
+        emit bridge.draft_restored(origin, QStringLiteral("c1"), QStringLiteral("ask <@m3> about it"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto mine = message("a", "m1", "first for <@m2>", 0min);
+        mine.revision = 3;
+        auto later = message("c", "m1", "gone", 2min);
+        later.content = std::nullopt;
+        later.deleted = true;
+
+        emit bridge.channel_messages_changed(channel_messages(origin, { mine, message("b", "m2", "reply", 1min), later }, false));
+
+        auto* client = window.client();
+        auto* composer = client->composer();
+        auto* editor = composer->editor();
+        QCOMPARE(editor->toPlainText(), QStringLiteral("ask @Emily about it"));
+        QCOMPARE(composer->draft(), QStringLiteral("ask <@m3> about it"));
+
+        // Up does nothing while there is text.
+        editor->setFocus();
+        QTest::keyClick(editor, Qt::Key_Up);
+        QVERIFY(!composer->editing());
+
+        // In an empty box, Up edits the user's last message that still exists; Escape gives the draft back.
+        editor->clear();
+        QTest::keyClick(editor, Qt::Key_Up);
+        QVERIFY(composer->editing());
+        QCOMPARE(composer->editing_id(), QStringLiteral("a"));
+        QCOMPARE(editor->toPlainText(), QStringLiteral("first for @Henrique"));
+        QVERIFY(composer->findChild<QWidget*>("editing_bar")->isVisible());
+
+        QTest::keyClick(editor, Qt::Key_Escape);
+        QVERIFY(!composer->editing());
+        QVERIFY(editor->toPlainText().isEmpty());
+        QVERIFY(!composer->findChild<QWidget*>("editing_bar")->isVisible());
+
+        // Saving sends the edit with the revision that was edited.
+        QSignalSpy edits { composer, &binguschat::ui::Composer::edit_requested };
+        QTest::keyClicks(editor, QStringLiteral("half-written"));
+        editor->clear();
+        QTest::keyClick(editor, Qt::Key_Up);
+        QTest::keyClicks(editor, QStringLiteral("!"));
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(edits.size(), 1);
+        QCOMPARE(edits[0][0].toString(), QStringLiteral("a"));
+        QCOMPARE(edits[0][1].toString(), QStringLiteral("first for <@m2>!"));
+        QCOMPARE(edits[0][2].toInt(), 3);
+        QVERIFY(!composer->editing());
+
+        // Unchanged, or emptied, nothing is sent.
+        QTest::keyClick(editor, Qt::Key_Up);
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTest::keyClick(editor, Qt::Key_Up);
+        editor->clear();
+        QTest::keyClick(editor, Qt::Key_Return);
+        QCOMPARE(edits.size(), 1);
+        QVERIFY(composer->editing());
+        QTest::keyClick(editor, Qt::Key_Escape);
+
+        // Each channel keeps its own text; leaving one stops an edit.
+        QTest::keyClicks(editor, QStringLiteral("for general"));
+        composer->start_edit(QStringLiteral("a"), QStringLiteral("first"), 3);
+        QVERIFY(composer->editing());
+        client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));
+        QVERIFY(composer->draft().isEmpty());
+
+        client->channels()->setCurrentIndex(client->channels()->model()->index(0, 0));
+        QCOMPARE(editor->toPlainText(), QStringLiteral("for general"));
+        QVERIFY(!composer->editing());
+    }
+
+    void guild_icons_use_initials_and_stable_colors()
+    {
+        QCOMPARE(GuildRail::initials(QStringLiteral("Marcos and friends")), QStringLiteral("MA"));
+        QCOMPARE(GuildRail::initials(QStringLiteral("guild.example.org")), QStringLiteral("GE"));
+        QCOMPARE(GuildRail::initials(QStringLiteral("   ")), QStringLiteral("?"));
+        QCOMPARE(GuildRail::color_for(QStringLiteral("a")), GuildRail::color_for(QStringLiteral("a")));
+    }
+
+    void joining_an_unreachable_guild_says_why_in_the_dialog()
+    {
+        Bridge bridge;
+        binguschat::ui::JoinDialog dialog { bridge };
+        dialog.show();
+
+        auto* join = dialog.findChild<QPushButton*>("join");
+        QVERIFY(!join->isEnabled());
+
+        // Not signed in: the core refuses at once.
+        QTest::keyClicks(dialog.findChild<QLineEdit*>("address"), QStringLiteral("guild.example.org"));
+        QVERIFY(join->isEnabled());
+        QTest::mouseClick(join, Qt::LeftButton);
+
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog.message().isEmpty(), 5000);
+        QCOMPARE(dialog.message(), QStringLiteral("Sign in before joining a guild."));
+        QVERIFY(join->isEnabled());
+        QVERIFY(dialog.isVisible());
     }
 };
 

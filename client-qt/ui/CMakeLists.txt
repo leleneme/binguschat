@@ -32,14 +32,28 @@ configure_file(src/build_config.hpp.in generated/build_config.hpp @ONLY)
 add_library(binguschat_ui STATIC
     src/bridge.cpp
     src/bridge.hpp
+    src/client_page.cpp
+    src/client_page.hpp
+    src/composer.cpp
+    src/composer.hpp
     src/debug_model.cpp
     src/debug_model.hpp
     src/debug_window.cpp
     src/debug_window.hpp
+    src/guild_rail.cpp
+    src/guild_rail.hpp
+    src/guild_store.cpp
+    src/guild_store.hpp
+    src/join_dialog.cpp
+    src/join_dialog.hpp
     src/login_page.cpp
     src/login_page.hpp
     src/main_window.cpp
     src/main_window.hpp
+    src/message_model.cpp
+    src/message_model.hpp
+    src/message_view.cpp
+    src/message_view.hpp
     src/style.cpp
     src/style.hpp)
 

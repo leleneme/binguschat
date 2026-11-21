@@ -1,0 +1,756 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "composer.hpp"
+
+#include "message_model.hpp"
+
+#include <QAbstractItemView>
+#include <QAbstractTextDocumentLayout>
+#include <QCompleter>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLocale>
+#include <QMimeData>
+#include <QRegularExpression>
+#include <QScrollBar>
+#include <QStringListModel>
+#include <QStyle>
+#include <QTextBlock>
+#include <QTextLayout>
+#include <QToolButton>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
+
+namespace binguschat::ui {
+
+namespace {
+
+    // The counter shows once the message comes this close to the limit.
+    constexpr int COUNTER_FROM = 200;
+
+    QStringList local_files(const QMimeData* source)
+    {
+        QStringList paths;
+
+        if (source == nullptr || !source->hasUrls()) {
+            return paths;
+        }
+
+        for (const QUrl& url : source->urls()) {
+            if (!url.isLocalFile()) {
+                return { };
+            }
+
+            paths.push_back(url.toLocalFile());
+        }
+
+        return paths;
+    }
+
+    bool word_character(QChar c)
+    {
+        return c.isLetterOrNumber() || c == u'_';
+    }
+
+    QString seconds_text(int seconds)
+    {
+        if (seconds % 3600 == 0) {
+            return Composer::tr("%n hour(s)", nullptr, seconds / 3600);
+        }
+
+        if (seconds % 60 == 0) {
+            return Composer::tr("%n minute(s)", nullptr, seconds / 60);
+        }
+
+        return Composer::tr("%n second(s)", nullptr, seconds);
+    }
+
+} // namespace
+
+ComposeEdit::ComposeEdit(QWidget* parent)
+    : QPlainTextEdit { parent }
+{
+    setFrameShape(QFrame::NoFrame);
+    setTabChangesFocus(true);
+    setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+    // The box around it has the field's tone; the editor draws none of its own.
+    viewport()->setAutoFillBackground(false);
+
+    connect(document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, this, &ComposeEdit::fit);
+    fit();
+}
+
+bool ComposeEdit::canInsertFromMimeData(const QMimeData* source) const
+{
+    return !local_files(source).isEmpty() || QPlainTextEdit::canInsertFromMimeData(source);
+}
+
+void ComposeEdit::insertFromMimeData(const QMimeData* source)
+{
+    // Files become attachments, not their paths as text.
+    if (QStringList files = local_files(source); !files.isEmpty()) {
+        emit files_dropped(files);
+        return;
+    }
+
+    QPlainTextEdit::insertFromMimeData(source);
+}
+
+void ComposeEdit::resizeEvent(QResizeEvent* event)
+{
+    QPlainTextEdit::resizeEvent(event);
+    fit();
+}
+
+void ComposeEdit::fit()
+{
+    // Measured the way the editor decides whether to scroll: the laid-out blocks, plus the
+    // document's margins and one pixel.
+    qreal text = 0;
+    int lines = 0;
+
+    for (QTextBlock block = document()->firstBlock(); block.isValid(); block = block.next()) {
+        text += blockBoundingRect(block).height();
+        lines += std::max(1, block.layout() != nullptr ? block.layout()->lineCount() : 1);
+    }
+
+    // Past the last line shown, the box stops growing and scrolls.
+    bool fits = lines <= MAX_LINES;
+
+    if (!fits) {
+        text = text * MAX_LINES / lines;
+    }
+
+    setVerticalScrollBarPolicy(fits ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+
+    QMargins margins = contentsMargins();
+    int height = static_cast<int>(std::ceil(text + 2 * document()->documentMargin())) + 1 + 2 * frameWidth() + margins.top() + margins.bottom();
+
+    if (height != this->height()) {
+        setFixedHeight(height);
+    }
+}
+
+Composer::Composer(QWidget* parent)
+    : QWidget { parent }
+{
+    // Editing: what the box is doing, and how to stop.
+    editing_bar_ = new QWidget { this };
+    editing_bar_->setObjectName("editing_bar");
+
+    auto* editing_label = new QLabel { tr("Editing message — Enter to save, Escape to cancel"), editing_bar_ };
+    editing_label->setForegroundRole(QPalette::PlaceholderText);
+
+    auto* editing_cancel = new QToolButton { editing_bar_ };
+    editing_cancel->setText(tr("Cancel"));
+    editing_cancel->setAutoRaise(true);
+
+    auto* editing_layout = new QHBoxLayout { editing_bar_ };
+    editing_layout->setContentsMargins(0, 0, 0, 0);
+    editing_layout->addWidget(editing_label, 1);
+    editing_layout->addWidget(editing_cancel);
+    editing_bar_->hide();
+
+    // Files to send, each with a button to take it off.
+    files_box_ = new QWidget { this };
+    files_layout_ = new QHBoxLayout { files_box_ };
+    files_layout_->setContentsMargins(0, 0, 0, 0);
+    files_layout_->setSpacing(4);
+    files_box_->hide();
+
+    // The field: attach, the text, and how much room is left near the limit.
+    auto* frame = new QFrame { this };
+    frame->setFrameShape(QFrame::StyledPanel);
+    frame->setFrameShadow(QFrame::Sunken);
+    frame->setAutoFillBackground(true);
+    frame->setBackgroundRole(QPalette::Base);
+    box_ = frame;
+
+    attach_ = new QToolButton { box_ };
+    attach_->setObjectName("attach");
+    attach_->setAutoRaise(true);
+    attach_->setToolTip(tr("Attach Files"));
+    attach_->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::MailAttachment));
+
+    if (attach_->icon().isNull()) {
+        attach_->setText(QStringLiteral("+"));
+    }
+
+    edit_ = new ComposeEdit { box_ };
+    edit_->setObjectName("composer");
+
+    counter_ = new QLabel { box_ };
+    counter_->setObjectName("counter");
+    counter_->hide();
+
+    auto* box_layout = new QHBoxLayout { box_ };
+    box_layout->setContentsMargins(4, 2, 6, 2);
+    box_layout->setSpacing(4);
+    box_layout->addWidget(attach_, 0, Qt::AlignTop);
+    box_layout->addWidget(edit_, 1);
+    box_layout->addWidget(counter_, 0, Qt::AlignBottom);
+
+    blocked_ = new QLabel { this };
+    blocked_->setObjectName("composer_blocked");
+    blocked_->setTextFormat(Qt::PlainText);
+    blocked_->setForegroundRole(QPalette::PlaceholderText);
+    blocked_->setAlignment(Qt::AlignCenter);
+    blocked_->setWordWrap(true);
+    blocked_->hide();
+
+    auto* layout = new QVBoxLayout { this };
+    layout->setContentsMargins(16, 4, 16, 12);
+    layout->setSpacing(4);
+    layout->addWidget(editing_bar_);
+    layout->addWidget(files_box_);
+    layout->addWidget(box_);
+    layout->addWidget(blocked_);
+
+    // "@" and the start of a name: the members it could be.
+    names_ = new QStringListModel { this };
+    completer_ = new QCompleter { names_, this };
+    completer_->setWidget(edit_);
+    completer_->setCaseSensitivity(Qt::CaseInsensitive);
+    completer_->setCompletionMode(QCompleter::PopupCompletion);
+    completer_->setModelSorting(QCompleter::CaseInsensitivelySortedModel);
+    completer_->setMaxVisibleItems(8);
+
+    edit_->installEventFilter(this);
+
+    connect(completer_, qOverload<const QString&>(&QCompleter::activated), this, &Composer::complete);
+    connect(editing_cancel, &QToolButton::clicked, this, &Composer::cancel_edit);
+    connect(edit_, &ComposeEdit::files_dropped, this, &Composer::add_files);
+
+    connect(attach_, &QToolButton::clicked, this, [this] {
+        QStringList paths = QFileDialog::getOpenFileNames(this, tr("Attach Files"));
+        add_files(paths);
+        edit_->setFocus();
+    });
+
+    connect(edit_, &QPlainTextEdit::textChanged, this, [this] {
+        update_state();
+        update_completion();
+
+        if (!loading_ && !editing()) {
+            emit draft_changed();
+        }
+    });
+
+    update_state();
+}
+
+ComposeEdit* Composer::editor() const noexcept
+{
+    return edit_;
+}
+
+void Composer::set_channel(const GuildStatePtr& state, const QString& channel_id)
+{
+    const core::Channel* channel = nullptr;
+
+    if (state) {
+        auto found = std::ranges::find(state->channels, channel_id.toStdString(), &core::Channel::id);
+        channel = found == state->channels.end() ? nullptr : &*found;
+    }
+
+    // Names picked from the list belong to the guild they were picked in.
+    QString origin = state ? QString::fromStdString(state->origin) : QString { };
+
+    if (origin != origin_) {
+        picked_.clear();
+        origin_ = origin;
+    }
+
+    members_.clear();
+    names_by_id_.clear();
+
+    QStringList names;
+
+    if (state) {
+        auto add = [&](const core::Member& member) {
+            QString name = member_name(member);
+            QString id = QString::fromStdString(member.id);
+
+            names_by_id_.insert(id, name);
+
+            if (!members_.contains(name)) {
+                members_.insert(name, id);
+                names.push_back(name);
+            }
+        };
+
+        for (const auto& member : state->members) {
+            add(member);
+        }
+
+        if (!names_by_id_.contains(QString::fromStdString(state->self.id))) {
+            add(state->self);
+        }
+    }
+
+    names.sort(Qt::CaseInsensitive);
+    names_->setStringList(names);
+
+    channel_name_ = channel ? QString::fromStdString(channel->name) : QString { };
+
+    QString placeholder = tr("Message #%1").arg(channel_name_);
+
+    if (channel && channel->slowmode_seconds > 0 && !channel->permissions.manage_messages) {
+        placeholder += tr(" — slowmode: one message every %1").arg(seconds_text(channel->slowmode_seconds));
+    }
+
+    edit_->setPlaceholderText(placeholder);
+
+    bool can_send = channel != nullptr && channel->permissions.send_messages;
+    blocked_->setText(channel ? tr("You do not have permission to send messages in #%1.").arg(channel_name_) : QString { });
+    box_->setVisible(can_send);
+    blocked_->setVisible(!can_send);
+
+    if (!can_send) {
+        cancel_edit();
+    }
+
+    update_state();
+}
+
+QString Composer::draft() const
+{
+    return editing() ? stashed_draft_ : to_wire(edit_->toPlainText());
+}
+
+void Composer::set_draft(const QString& content)
+{
+    if (editing()) {
+        stashed_draft_ = content;
+        return;
+    }
+
+    loading_ = true;
+    edit_->setPlainText(from_wire(content));
+    edit_->moveCursor(QTextCursor::End);
+    loading_ = false;
+}
+
+QStringList Composer::files() const
+{
+    return editing() ? stashed_files_ : files_;
+}
+
+void Composer::clear_files()
+{
+    if (editing()) {
+        stashed_files_.clear();
+        return;
+    }
+
+    files_.clear();
+    rebuild_files();
+    update_state();
+}
+
+void Composer::add_files(const QStringList& paths)
+{
+    if (paths.isEmpty()) {
+        return;
+    }
+
+    if (editing()) {
+        emit notice(tr("Files cannot be added to a message already sent."));
+        return;
+    }
+
+    for (const QString& path : paths) {
+        QFileInfo info { path };
+
+        if (!info.isFile() || !info.isReadable()) {
+            emit notice(tr("%1 cannot be read.").arg(info.fileName()));
+            continue;
+        }
+
+        if (info.size() == 0) {
+            emit notice(tr("%1 is empty; empty files cannot be sent.").arg(info.fileName()));
+            continue;
+        }
+
+        QString absolute = info.absoluteFilePath();
+
+        if (files_.contains(absolute)) {
+            continue;
+        }
+
+        if (files_.size() >= MAX_FILES) {
+            emit notice(tr("At most %n file(s) go with one message.", nullptr, MAX_FILES));
+            break;
+        }
+
+        files_.push_back(absolute);
+    }
+
+    rebuild_files();
+    update_state();
+}
+
+void Composer::start_edit(const QString& message_id, const QString& content, int revision)
+{
+    if (!editing()) {
+        stashed_draft_ = to_wire(edit_->toPlainText());
+        stashed_files_ = files_;
+        files_.clear();
+    }
+
+    editing_id_ = message_id;
+    editing_revision_ = revision;
+    editing_original_ = content;
+
+    loading_ = true;
+    edit_->setPlainText(from_wire(content));
+    edit_->moveCursor(QTextCursor::End);
+    loading_ = false;
+
+    rebuild_files();
+    update_state();
+    edit_->setFocus();
+}
+
+void Composer::cancel_edit()
+{
+    if (!editing()) {
+        return;
+    }
+
+    editing_id_.clear();
+    editing_revision_ = 0;
+    editing_original_.clear();
+    files_ = std::exchange(stashed_files_, { });
+
+    loading_ = true;
+    edit_->setPlainText(from_wire(std::exchange(stashed_draft_, { })));
+    edit_->moveCursor(QTextCursor::End);
+    loading_ = false;
+
+    rebuild_files();
+    update_state();
+}
+
+bool Composer::editing() const noexcept
+{
+    return !editing_id_.isEmpty();
+}
+
+QString Composer::editing_id() const
+{
+    return editing_id_;
+}
+
+QString Composer::to_wire(const QString& text) const
+{
+    if (!text.contains(u'@')) {
+        return text;
+    }
+
+    // Longest names first, so "@Lena M" wins over "@Lena"; picked names over others like them.
+    QList<QPair<QString, QString>> names;
+
+    for (auto it = picked_.begin(); it != picked_.end(); ++it) {
+        names.push_back({ it.key(), it.value() });
+    }
+
+    for (auto it = members_.begin(); it != members_.end(); ++it) {
+        if (!picked_.contains(it.key())) {
+            names.push_back({ it.key(), it.value() });
+        }
+    }
+
+    std::ranges::stable_sort(names, [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+
+    QString wire;
+    qsizetype i = 0;
+
+    while (i < text.size()) {
+        bool starts = text[i] == u'@' && (i == 0 || !word_character(text[i - 1]));
+        bool replaced = false;
+
+        if (starts) {
+            for (const auto& [name, id] : names) {
+                qsizetype end = i + 1 + name.size();
+
+                if (QStringView { text }.mid(i + 1, name.size()) == name && (end >= text.size() || !word_character(text[end]))) {
+                    wire += QStringLiteral("<@") + id + QStringLiteral(">");
+                    i = end;
+                    replaced = true;
+                    break;
+                }
+            }
+        }
+
+        if (!replaced) {
+            wire += text[i];
+            ++i;
+        }
+    }
+
+    return wire;
+}
+
+QString Composer::from_wire(const QString& content)
+{
+    static const QRegularExpression MENTION { QStringLiteral("<@([0-9A-Za-z-]{1,64})>") };
+
+    QString text;
+    qsizetype from = 0;
+
+    for (const auto& match : MENTION.globalMatch(content)) {
+        auto name = names_by_id_.find(match.captured(1));
+
+        // Unknown members stay as they were, so editing keeps the mention.
+        if (name == names_by_id_.end()) {
+            continue;
+        }
+
+        text += content.mid(from, match.capturedStart() - from);
+        text += QStringLiteral("@") + *name;
+        picked_.insert(*name, match.captured(1));
+        from = match.capturedEnd();
+    }
+
+    text += content.mid(from);
+    return text;
+}
+
+bool Composer::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched != edit_ || event->type() != QEvent::KeyPress) {
+        return QWidget::eventFilter(watched, event);
+    }
+
+    auto* key = static_cast<QKeyEvent*>(event);
+    bool plain = (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+
+    // The name list takes its own keys.
+    if (completer_->popup()->isVisible()) {
+        switch (key->key()) {
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+        case Qt::Key_Tab:
+        case Qt::Key_Escape:
+            if (QModelIndex current = completer_->popup()->currentIndex(); current.isValid() && key->key() != Qt::Key_Escape) {
+                complete(current.data().toString());
+            }
+
+            completer_->popup()->hide();
+            return true;
+        default:
+            break;
+        }
+    }
+
+    switch (key->key()) {
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        // Shift+Enter (or any other modifier) is a new line.
+        if (plain) {
+            submit();
+            return true;
+        }
+
+        if (key->modifiers() & Qt::ShiftModifier) {
+            edit_->textCursor().insertText(QStringLiteral("\n"));
+            return true;
+        }
+
+        break;
+    case Qt::Key_Escape:
+        if (editing()) {
+            cancel_edit();
+            return true;
+        }
+
+        break;
+    case Qt::Key_Up:
+        if (plain && !editing() && edit_->document()->isEmpty()) {
+            emit edit_last_requested();
+            return true;
+        }
+
+        break;
+    default:
+        break;
+    }
+
+    return QWidget::eventFilter(watched, event);
+}
+
+void Composer::submit()
+{
+    // No permission to send here.
+    if (!box_->isVisibleTo(this)) {
+        return;
+    }
+
+    QString text = edit_->toPlainText();
+
+    // Trailing blanks are dropped; leading ones may be indentation.
+    while (!text.isEmpty() && text.back().isSpace()) {
+        text.chop(1);
+    }
+
+    QString wire = to_wire(text);
+    qsizetype length = wire.toUcs4().size();
+
+    if (length > MAX_LENGTH) {
+        emit notice(tr("The message is %n character(s) too long.", nullptr, static_cast<int>(length - MAX_LENGTH)));
+        return;
+    }
+
+    if (editing()) {
+        if (text.trimmed().isEmpty()) {
+            emit notice(tr("A message cannot be empty. To remove it, delete it instead."));
+            return;
+        }
+
+        if (wire != editing_original_) {
+            emit edit_requested(editing_id_, wire, editing_revision_);
+        }
+
+        cancel_edit();
+        return;
+    }
+
+    if (text.trimmed().isEmpty() && files_.isEmpty()) {
+        return;
+    }
+
+    emit send_requested(text.trimmed().isEmpty() ? QString { } : wire, files_);
+
+    files_.clear();
+    rebuild_files();
+    edit_->clear();
+}
+
+void Composer::update_state()
+{
+    qsizetype remaining = MAX_LENGTH - to_wire(edit_->toPlainText()).toUcs4().size();
+
+    counter_->setText(QString::number(remaining));
+    counter_->setVisible(remaining < COUNTER_FROM);
+    counter_->setToolTip(remaining < 0 ? tr("Too long by %n character(s)", nullptr, static_cast<int>(-remaining))
+                                       : tr("%n character(s) left", nullptr, static_cast<int>(remaining)));
+
+    QPalette palette = counter_->palette();
+    palette.setColor(QPalette::WindowText, remaining < 0 ? QColor { 0xd8, 0x3c, 0x3e } : this->palette().color(QPalette::PlaceholderText));
+    counter_->setPalette(palette);
+
+    editing_bar_->setVisible(editing());
+    attach_->setEnabled(!editing() && files_.size() < MAX_FILES);
+    files_box_->setVisible(!files_.isEmpty());
+}
+
+void Composer::update_completion()
+{
+    QTextCursor cursor = edit_->textCursor();
+    QString before = cursor.block().text().left(cursor.positionInBlock());
+    qsizetype at = before.lastIndexOf(u'@');
+
+    // "@" at the start of a word, and no space typed since.
+    bool mention = at >= 0 && (at == 0 || !word_character(before[at - 1])) && !before.mid(at + 1).contains(QRegularExpression { QStringLiteral("\\s") });
+
+    if (!mention || names_->rowCount() == 0) {
+        completer_->popup()->hide();
+        return;
+    }
+
+    QString prefix = before.mid(at + 1);
+
+    if (prefix != completer_->completionPrefix()) {
+        completer_->setCompletionPrefix(prefix);
+    }
+
+    if (completer_->completionCount() == 0) {
+        completer_->popup()->hide();
+        return;
+    }
+
+    completer_->popup()->setCurrentIndex(completer_->completionModel()->index(0, 0));
+
+    QRect rect = edit_->cursorRect();
+    QAbstractItemView* popup = completer_->popup();
+    rect.setWidth(std::max(160, popup->sizeHintForColumn(0) + popup->verticalScrollBar()->sizeHint().width() + 8));
+    completer_->complete(rect);
+}
+
+void Composer::complete(const QString& name)
+{
+    QTextCursor cursor = edit_->textCursor();
+    QString before = cursor.block().text().left(cursor.positionInBlock());
+    qsizetype at = before.lastIndexOf(u'@');
+
+    if (at < 0) {
+        return;
+    }
+
+    cursor.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, static_cast<int>(before.size() - at));
+    cursor.insertText(QStringLiteral("@") + name + QStringLiteral(" "));
+    edit_->setTextCursor(cursor);
+
+    if (auto id = members_.find(name); id != members_.end()) {
+        picked_.insert(name, *id);
+    }
+
+    completer_->popup()->hide();
+}
+
+void Composer::remove_file(const QString& path)
+{
+    files_.removeAll(path);
+    rebuild_files();
+    update_state();
+    edit_->setFocus();
+}
+
+void Composer::rebuild_files()
+{
+    while (QLayoutItem* item = files_layout_->takeAt(0)) {
+        if (QWidget* widget = item->widget()) {
+            widget->deleteLater();
+        }
+
+        delete item;
+    }
+
+    QLocale locale;
+
+    for (const QString& path : files_) {
+        QFileInfo info { path };
+
+        auto* chip = new QToolButton { files_box_ };
+        chip->setObjectName("attachment_chip");
+        chip->setText(QStringLiteral("%1 (%2)").arg(info.fileName(), locale.formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat)));
+        chip->setToolTip(tr("Remove %1").arg(path));
+        chip->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
+        chip->setIconSize({ 10, 10 });
+        chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        chip->setLayoutDirection(Qt::RightToLeft);
+
+        connect(chip, &QToolButton::clicked, this, [this, path] { remove_file(path); });
+        files_layout_->addWidget(chip);
+    }
+
+    files_layout_->addStretch();
+}
+
+} // namespace binguschat::ui

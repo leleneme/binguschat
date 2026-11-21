@@ -606,9 +606,66 @@ system or the Qt installer.
 
 - Qt 6 (6.8 LTS or newer), Widgets, C++26. The UI holds view state only: what is
   selected, scrolled, being typed.
-- **Message view.** A custom virtualized view: lay out and paint only the visible
-  messages, cache measured heights, and load history as the user scrolls. One
-  widget per message does not scale to large channels.
+- **Message view** (implemented). A custom virtualized view: lay out
+  and paint only the visible messages, cache measured heights, and load history
+  as the user scrolls. One widget per message does not scale to large channels.
+  - A `QListView` over a model of the open channel's snapshot, with a delegate
+    that both measures and paints each row (so hit-testing matches the drawing).
+    Heights are cached per row version and width. Each snapshot replaces the
+    rows, but only the range that changed (matched by message or client message
+    ID) is removed and inserted, so selection and scrolling survive updates.
+  - Selecting a channel opens it (`OpenChannel`) and closes the previous one;
+    "Loading messages…" shows until its first snapshot. Saved messages show at
+    once with a note above them until the guild's own arrive. A failure with
+    nothing shown offers Try Again; with messages shown, it is a note above them.
+    Lost events (`EventsDropped`) reopen the channel.
+  - Rows: the channel's start ("Welcome to #channel") when nothing older exists,
+    else "Loading older messages…", which loads the previous page as it comes
+    near the view. A line with the date starts each day. Messages from one author
+    less than 7 minutes apart form a group: the first shows a rounded-rectangle
+    avatar with initials (colored from the member ID), the name in its highest
+    colored role's color, and the time; the others show their time in the margin
+    on hover.
+  - Mentions (`<@member-id>`) read as @Name in the link color; a message that
+    mentions the user is tinted, with a bar at the left. Edited messages end in a
+    muted "(edited)"; deleted ones say so. Unsent messages are muted, and failed
+    ones say why in red.
+  - Attachments are boxes with name and size; clicking one downloads it through
+    the core (`FetchAttachment`) and opens it with the desktop's handler.
+  - The view stays at the bottom while the user is there, including through
+    resizes, and keeps the first visible message in place when history loads
+    above it.
+  - Selection is extended; Ctrl+C copies one message's text, or several as
+    "[time] Author: text" lines. The context menu has Copy Text, Open for each
+    attachment, Retry Sending and Discard (or Cancel Sending) for unsent
+    messages, Copy Message ID, Edit Message for the user's own, and Delete
+    Message… (after a confirmation) for the user's own messages or with
+    `manage_messages`.
+- **Composer** (implemented). Below the messages of the selected channel, shown
+  as soon as a channel is, so the user can write while it loads.
+  - A plain text box that grows to ten lines, then scrolls. Enter sends,
+    Shift+Enter starts a new line; trailing blanks are dropped and blank text
+    sends nothing. Near the 4000 code point limit a counter shows what is left;
+    over it, nothing is sent and the status bar says why.
+  - Mentions are written as @Name and sent as `<@member-id>`. "@" at the start of
+    a word offers the guild's members by name; a name typed out in full is a
+    mention too, but not inside a word ("lena@Emily"). Unknown IDs stay as typed.
+  - Files come from the attach button, or are dropped or pasted on the box (a
+    path is never inserted as text). Up to 10, each shown with a button to take
+    it off; unreadable and empty files are refused. A file alone is a message.
+  - Without `send_messages` in the channel, the composer says so instead. With
+    slowmode (and no `manage_messages`), the placeholder says how often.
+  - Up in an empty box, or Edit Message, edits the user's latest message that
+    still exists: the draft is put aside, a bar says Enter saves and Escape
+    cancels, and the message stays selected. Saving sends `EditMessage` with the
+    revision that was edited; unchanged text sends nothing, and empty text is
+    refused (delete instead). Leaving the channel cancels the edit.
+  - Drafts are per channel: saved (`SaveDraft`) a second after typing stops and
+    when the selection changes, and restored from `Restored`. Attached files are
+    kept per channel in memory only. A draft typed in the last second before
+    quitting may be lost, as the core drops queued commands when it stops.
+  - Sends, edits and deletes the core refuses outright are reported in the
+    status bar; a send's own failures show on the unsent message.
 - Member and channel lists use item models over core snapshots.
 - **Login** (implemented). Shown when no account is signed in, or after one is
   signed out (with the reason). Email or username and password; the ID server is
@@ -618,6 +675,23 @@ system or the Qt installer.
   Errors are our own wording where we know the code; otherwise the server's
   message, shown as plain text. A restored account skips the login page; the
   window shows nothing until the core says which it is.
+- **Main window** (implemented: layout, guilds, channels, members). Laid out like
+  Discord, kept compact and traditional: a menu bar (File: Join Guild…, Quit;
+  View: Member List, Theme, Debug Console; Guild: Refresh; Help) and a status bar
+  for notices. Left to right: the guild rail, the selected guild's channels with
+  the account at the bottom, the message area, and the member list (hideable).
+  - Guild icons are rounded rectangles (not circles) with the guild's initials on
+    a color taken from its ID; faded until the guild has a state. A pill beside an
+    icon marks the selected guild (tall) or unread messages (short); a red badge
+    counts mentions. The last item, "+", opens Join Guild.
+  - Unread channels are bold with their count, like folders in a mail client;
+    the open channel is always read. Counts come from background polls and live
+    events and are kept in memory only.
+  - Members are grouped under their highest role, then the rest, by name.
+  - Join Guild takes an address and an optional invite, asks before following a
+    guild to another address, and explains refusals in plain words.
+  - The theme, the member list and the selected guild are saved as settings.
+  - Not yet: notifications, the tray icon, sign-out.
 - **Debug window** (implemented). F12 shows and hides a separate window, a
   developer console with two tabs: **Network** (HTTP requests and responses,
   WebSocket connects, frames and closes) and **Core** (the UI's commands and the

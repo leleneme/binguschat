@@ -1,0 +1,599 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "message_view.hpp"
+
+#include "guild_rail.hpp"
+#include "message_model.hpp"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QKeyEvent>
+#include <QLocale>
+#include <QPainter>
+#include <QScrollBar>
+#include <QTextLayout>
+
+#include <algorithm>
+#include <cmath>
+
+namespace binguschat::ui {
+
+namespace {
+
+    // Columns: the avatar at the left, the text beside it.
+    constexpr int LEFT = 16;
+    constexpr int AVATAR = 32;
+    constexpr int TEXT_X = LEFT + AVATAR + 12;
+    constexpr int RIGHT = 16;
+
+    // Space above a group's first message, and above a message continuing a group.
+    constexpr int GROUP_TOP = 8;
+    constexpr int CONTINUE_TOP = 1;
+    constexpr int BOTTOM = 2;
+
+    // How close to the top before older history is asked for, in pixels.
+    constexpr int OLDER_MARGIN = 300;
+
+    // Mentions of the user, in both themes: a warm tint with a bar at the left.
+    const QColor MENTION_TINT { 0xf0, 0xb2, 0x32 };
+
+    QFont scaled(QFont font, double factor)
+    {
+        font.setPointSizeF(font.pointSizeF() * factor);
+        return font;
+    }
+
+    QFont bold(QFont font)
+    {
+        font.setBold(true);
+        return font;
+    }
+
+    QColor alpha(QColor color, int value)
+    {
+        color.setAlpha(value);
+        return color;
+    }
+
+    bool is_message(const MessageRow& row)
+    {
+        return row.kind == MessageRow::Kind::MESSAGE || row.kind == MessageRow::Kind::PENDING;
+    }
+
+    // Lays text out within `width`; returns its height.
+    qreal lay_out(QTextLayout& text, int width)
+    {
+        QTextOption option;
+        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        text.setTextOption(option);
+
+        qreal height = 0;
+        text.beginLayout();
+
+        for (QTextLine line = text.createLine(); line.isValid(); line = text.createLine()) {
+            line.setLineWidth(width);
+            line.setPosition({ 0, height });
+            height += line.height();
+        }
+
+        text.endLayout();
+        return height;
+    }
+
+    QString attachment_label(const AttachmentRow& attachment)
+    {
+        if (attachment.size <= 0) {
+            return attachment.filename;
+        }
+
+        return QStringLiteral("%1  ·  %2").arg(attachment.filename, QLocale().formattedDataSize(attachment.size));
+    }
+
+} // namespace
+
+MessageDelegate::MessageDelegate(QListView* view)
+    : QStyledItemDelegate { view }
+    , view_ { view }
+{
+}
+
+void MessageDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    layout(painter, option, model->row(index.row()), option.rect, nullptr);
+    painter->restore();
+}
+
+QSize MessageDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    const MessageRow& row = model->row(index.row());
+    int width = view_->viewport()->width();
+
+    // Measuring lays text out; do it once per row version and width.
+    auto cached = heights_.constFind(row.key);
+
+    if (cached != heights_.cend() && cached->version == row.version && cached->width == width) {
+        return { width, cached->height };
+    }
+
+    int height = layout(nullptr, option, row, QRect { 0, 0, width, 0 }, nullptr);
+    heights_.insert(row.key, { row.version, width, height });
+    return { width, height };
+}
+
+int MessageDelegate::attachment_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    std::vector<QRect> rects;
+    layout(nullptr, option, model->row(index.row()), option.rect, &rects);
+
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+        if (rects[i].contains(point)) {
+            return static_cast<int>(i);
+        }
+    }
+
+    return -1;
+}
+
+void MessageDelegate::clear_cache()
+{
+    heights_.clear();
+}
+
+int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments) const
+{
+    const QPalette& palette = option.palette;
+    const QFont& base = option.font;
+    QFontMetrics metrics { base };
+    QFont small = scaled(base, 0.85);
+    QFontMetrics small_metrics { small };
+    int text_left = rect.left() + TEXT_X;
+    int text_width = std::max(60, rect.width() - TEXT_X - RIGHT);
+    int y = rect.top();
+
+    if (row.kind == MessageRow::Kind::OLDER) {
+        int height = metrics.height() * 2 + 8;
+
+        if (painter != nullptr) {
+            painter->setFont(base);
+            painter->setPen(palette.color(QPalette::PlaceholderText));
+            painter->drawText(QRect { rect.left(), y, rect.width(), height }, Qt::AlignCenter, MessageView::tr("Loading older messages…"));
+        }
+
+        return height;
+    }
+
+    if (row.kind == MessageRow::Kind::START) {
+        QFont title = bold(scaled(base, 1.5));
+        QFontMetrics title_metrics { title };
+        QString name = row.text.isEmpty() ? QString { } : QStringLiteral("#") + row.text;
+        int top = y + 20;
+
+        if (painter != nullptr) {
+            painter->setFont(title);
+            painter->setPen(palette.color(QPalette::Text));
+            painter->drawText(QPoint { rect.left() + LEFT, top + title_metrics.ascent() },
+                name.isEmpty() ? MessageView::tr("The beginning of this channel") : MessageView::tr("Welcome to %1").arg(name));
+
+            painter->setFont(base);
+            painter->setPen(palette.color(QPalette::PlaceholderText));
+            painter->drawText(QPoint { rect.left() + LEFT, top + title_metrics.height() + 4 + metrics.ascent() },
+                name.isEmpty() ? MessageView::tr("There are no older messages.") : MessageView::tr("This is the start of the %1 channel.").arg(name));
+        }
+
+        return 20 + title_metrics.height() + 4 + metrics.height() + 12;
+    }
+
+    // A line with the date when a new day starts.
+    if (row.day_start) {
+        int band = small_metrics.height() + 16;
+
+        if (painter != nullptr) {
+            QString date = QLocale().toString(row.at.date(), QLocale::LongFormat);
+            int label = small_metrics.horizontalAdvance(date) + 16;
+            int middle = y + band / 2;
+            QColor line = palette.color(QPalette::Mid);
+
+            painter->setPen(line);
+            painter->drawLine(rect.left() + LEFT, middle, rect.center().x() - label / 2, middle);
+            painter->drawLine(rect.center().x() + label / 2, middle, rect.right() - RIGHT, middle);
+
+            painter->setFont(bold(small));
+            painter->setPen(palette.color(QPalette::PlaceholderText));
+            painter->drawText(QRect { rect.center().x() - label / 2, y, label, band }, Qt::AlignCenter, date);
+        }
+
+        y += band;
+    }
+
+    // The message's own area: tinted when it mentions the user, selected or hovered.
+    if (painter != nullptr) {
+        QRect area { rect.left(), y, rect.width(), rect.bottom() - y + 1 };
+        bool selected = option.state.testFlag(QStyle::State_Selected);
+        bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+
+        if (row.mentions_me) {
+            painter->fillRect(area, alpha(MENTION_TINT, 38));
+            painter->fillRect(QRect { area.left(), area.top(), 2, area.height() }, MENTION_TINT);
+        }
+
+        if (selected) {
+            painter->fillRect(area, alpha(palette.color(QPalette::Highlight), 55));
+        } else if (hovered) {
+            painter->fillRect(area, alpha(palette.color(QPalette::Text), 12));
+        }
+    }
+
+    y += row.group_start ? GROUP_TOP : CONTINUE_TOP;
+    int avatar_bottom = y;
+
+    // A group's first message: avatar, then the name and the time.
+    if (row.group_start) {
+        QFont name_font = bold(base);
+        QFontMetrics name_metrics { name_font };
+        avatar_bottom = y + AVATAR;
+
+        if (painter != nullptr) {
+            QRectF avatar { static_cast<double>(rect.left() + LEFT), static_cast<double>(y), AVATAR, AVATAR };
+            double radius = AVATAR * 0.25;
+
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(GuildRail::color_for(row.author_id));
+            painter->drawRoundedRect(avatar, radius, radius);
+
+            QFont letters = bold(base);
+            letters.setPixelSize(AVATAR * 2 / 5);
+            painter->setFont(letters);
+            painter->setPen(Qt::white);
+            painter->drawText(avatar, Qt::AlignCenter, GuildRail::initials(row.author));
+
+            QString name = name_metrics.elidedText(row.author, Qt::ElideRight, text_width);
+            painter->setFont(name_font);
+            painter->setPen(row.author_color.isValid() ? row.author_color : palette.color(QPalette::Text));
+            painter->drawText(QPoint { text_left, y + name_metrics.ascent() }, name);
+
+            int time_left = text_left + name_metrics.horizontalAdvance(name) + 8;
+            painter->setFont(small);
+            painter->setPen(palette.color(QPalette::PlaceholderText));
+            painter->drawText(QPoint { time_left, y + name_metrics.ascent() }, QLocale().toString(row.at.time(), QLocale::ShortFormat));
+        }
+
+        y += name_metrics.height() + 2;
+    } else if (painter != nullptr && option.state.testFlag(QStyle::State_MouseOver)) {
+        // A continuing message shows its time in the margin when hovered.
+        painter->setFont(small);
+        painter->setPen(palette.color(QPalette::PlaceholderText));
+        painter->drawText(QRect { rect.left() + 4, y, TEXT_X - 10, metrics.height() }, Qt::AlignRight | Qt::AlignVCenter,
+            QLocale().toString(row.at.time(), QLocale::ShortFormat));
+    }
+
+    // The text: a deleted message says so; unsent messages are muted until the guild has them.
+    QString text = row.deleted ? MessageView::tr("This message was deleted.") : row.text;
+    QFont text_font = base;
+    text_font.setItalic(row.deleted);
+
+    if (!text.isEmpty()) {
+        QTextLayout content { text, text_font };
+        QList<QTextLayout::FormatRange> formats;
+
+        for (const TextSpan& span : row.deleted ? QList<TextSpan> { } : row.spans) {
+            QTextCharFormat format;
+
+            if (span.kind == TextSpan::Kind::MENTION) {
+                format.setFontWeight(QFont::DemiBold);
+                format.setForeground(palette.color(QPalette::Link));
+                format.setBackground(alpha(palette.color(QPalette::Link), 36));
+            } else {
+                format.setForeground(palette.color(QPalette::PlaceholderText));
+                format.setFontPointSize(small.pointSizeF());
+            }
+
+            formats.push_back({ .start = span.start, .length = span.length, .format = format });
+        }
+
+        content.setFormats(formats);
+        qreal height = lay_out(content, text_width);
+
+        if (painter != nullptr) {
+            bool muted = row.deleted || row.kind == MessageRow::Kind::PENDING;
+            painter->setPen(palette.color(muted ? QPalette::PlaceholderText : QPalette::Text));
+            content.draw(painter, QPointF { static_cast<double>(text_left), static_cast<double>(y) });
+        }
+
+        y += static_cast<int>(std::ceil(height));
+    }
+
+    // Attachments: boxes with the file's name and size; clicking one opens it.
+    if (!row.deleted) {
+        for (const AttachmentRow& attachment : row.attachments) {
+            QString label = attachment_label(attachment);
+            int width = std::min(text_width, metrics.horizontalAdvance(label) + 24);
+            QRect box { text_left, y + 3, width, metrics.height() + 10 };
+
+            if (attachments != nullptr) {
+                attachments->push_back(box);
+            }
+
+            if (painter != nullptr) {
+                painter->setPen(palette.color(QPalette::Mid));
+                painter->setBrush(palette.color(QPalette::AlternateBase));
+                painter->drawRoundedRect(QRectF { box }.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+
+                painter->setFont(base);
+                painter->setPen(palette.color(attachment.id.isEmpty() ? QPalette::PlaceholderText : QPalette::Link));
+                painter->drawText(box.adjusted(10, 0, -10, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                    metrics.elidedText(label, Qt::ElideMiddle, box.width() - 20));
+            }
+
+            y = box.bottom() + 1;
+        }
+    }
+
+    // Unsent messages: why the last attempt failed, and what can be done.
+    if (!row.failure.isEmpty()) {
+        QString status = row.failed ? MessageView::tr("Not sent: %1. Right-click to retry or discard.").arg(row.failure) : row.failure;
+
+        if (painter != nullptr) {
+            painter->setFont(small);
+            painter->setPen(row.failed ? QColor { 0xd9, 0x3b, 0x3b } : palette.color(QPalette::PlaceholderText));
+            painter->drawText(QRect { text_left, y + 2, text_width, small_metrics.height() }, Qt::AlignLeft | Qt::AlignVCenter,
+                small_metrics.elidedText(status, Qt::ElideRight, text_width));
+        }
+
+        y += small_metrics.height() + 2;
+    }
+
+    y = std::max(y, avatar_bottom) + BOTTOM;
+    return y - rect.top();
+}
+
+MessageView::MessageView(QWidget* parent)
+    : QListView { parent }
+{
+    model_ = new MessageModel { this };
+    delegate_ = new MessageDelegate { this };
+
+    setModel(model_);
+    setItemDelegate(delegate_);
+
+    setFrameShape(QFrame::NoFrame);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    setResizeMode(QListView::Adjust);
+    setLayoutMode(QListView::SinglePass);
+    setSelectionMode(QAbstractItemView::ExtendedSelection);
+    setEditTriggers(QAbstractItemView::NoEditTriggers);
+    setUniformItemSizes(false);
+
+    // Heights depend on the width: QListView lays rows out again on width changes only with this.
+    setWordWrap(true);
+    setMouseTracking(true);
+    setSpacing(0);
+    setContextMenuPolicy(Qt::CustomContextMenu);
+    verticalScrollBar()->setSingleStep(24);
+
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        stick_ = value >= verticalScrollBar()->maximum() - 4;
+        check_older();
+    });
+}
+
+MessageModel* MessageView::messages() const noexcept
+{
+    return model_;
+}
+
+void MessageView::clear_messages()
+{
+    model_->clear();
+    stick_ = true;
+}
+
+void MessageView::set_guild(const GuildStatePtr& state)
+{
+    model_->set_guild(state);
+}
+
+void MessageView::set_messages(const ChannelMessagesPtr& messages)
+{
+    // Keep what the user is looking at: the bottom, or the first visible message where it is.
+    bool stick = stick_;
+    QString anchor;
+    int offset = 0;
+
+    if (!stick) {
+        for (int row = std::max(0, indexAt({ 0, 0 }).row()); row < model_->rowCount(); ++row) {
+            QRect rect = visualRect(model_->index(row));
+
+            if (rect.top() > viewport()->height()) {
+                break;
+            }
+
+            if (rect.bottom() >= 0 && is_message(model_->row(row))) {
+                anchor = model_->row(row).key;
+                offset = rect.top();
+                break;
+            }
+        }
+    }
+
+    model_->set_messages(messages);
+    doItemsLayout();
+
+    int row = anchor.isEmpty() ? -1 : model_->find(anchor);
+
+    if (stick || row < 0) {
+        if (stick) {
+            scroll_to_bottom();
+        }
+    } else {
+        QRect rect = visualRect(model_->index(row));
+        verticalScrollBar()->setValue(verticalScrollBar()->value() + rect.top() - offset);
+    }
+
+    check_older();
+}
+
+bool MessageView::at_bottom() const noexcept
+{
+    return stick_;
+}
+
+void MessageView::scroll_to_bottom()
+{
+    stick_ = true;
+    verticalScrollBar()->setValue(verticalScrollBar()->maximum());
+}
+
+QString MessageView::selected_text() const
+{
+    QModelIndexList selected = selectionModel()->selectedRows();
+    std::ranges::sort(selected, { }, &QModelIndex::row);
+
+    QStringList lines;
+
+    auto text_of = [](const MessageRow& row) {
+        QString text = row.text;
+
+        // Without the " (edited)" marker.
+        for (const TextSpan& span : row.spans) {
+            if (span.kind == TextSpan::Kind::EDITED) {
+                text.truncate(span.start);
+            }
+        }
+
+        for (const AttachmentRow& attachment : row.attachments) {
+            text += (text.isEmpty() ? QString { } : QStringLiteral("\n")) + attachment.filename;
+        }
+
+        return text;
+    };
+
+    for (const QModelIndex& index : selected) {
+        const MessageRow& row = model_->row(index.row());
+
+        if (!is_message(row) || row.deleted) {
+            continue;
+        }
+
+        if (selected.size() == 1) {
+            return text_of(row);
+        }
+
+        lines.push_back(QStringLiteral("[%1] %2: %3").arg(QLocale().toString(row.at, QLocale::ShortFormat), row.author, text_of(row)));
+    }
+
+    return lines.join(QLatin1Char('\n'));
+}
+
+void MessageView::updateGeometries()
+{
+    QListView::updateGeometries();
+
+    // Layout changes (new rows, another width) keep the bottom in view when the user was there.
+    if (stick_) {
+        verticalScrollBar()->setValue(verticalScrollBar()->maximum());
+    }
+}
+
+void MessageView::keyPressEvent(QKeyEvent* event)
+{
+    if (event->matches(QKeySequence::Copy)) {
+        QString text = selected_text();
+
+        if (!text.isEmpty()) {
+            QApplication::clipboard()->setText(text);
+        }
+
+        event->accept();
+        return;
+    }
+
+    QListView::keyPressEvent(event);
+}
+
+void MessageView::mouseMoveEvent(QMouseEvent* event)
+{
+    QListView::mouseMoveEvent(event);
+
+    if (attachment_under(event->position().toPoint(), nullptr) >= 0) {
+        viewport()->setCursor(Qt::PointingHandCursor);
+    } else {
+        viewport()->unsetCursor();
+    }
+}
+
+void MessageView::mouseReleaseEvent(QMouseEvent* event)
+{
+    QModelIndex index;
+    int attachment = event->button() == Qt::LeftButton ? attachment_under(event->position().toPoint(), &index) : -1;
+
+    QListView::mouseReleaseEvent(event);
+
+    if (attachment >= 0) {
+        const AttachmentRow& file = model_->row(index.row()).attachments.at(attachment);
+
+        // Unsent files have no ID yet; there is nothing to fetch.
+        if (!file.id.isEmpty()) {
+            emit attachment_clicked(file.id, file.filename);
+        }
+    }
+}
+
+void MessageView::changeEvent(QEvent* event)
+{
+    QListView::changeEvent(event);
+
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+        delegate_->clear_cache();
+        scheduleDelayedItemsLayout();
+    }
+}
+
+void MessageView::dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right, const QList<int>& roles)
+{
+    QListView::dataChanged(top_left, bottom_right, roles);
+
+    // Changed rows may be taller or shorter now.
+    scheduleDelayedItemsLayout();
+}
+
+void MessageView::check_older()
+{
+    if (model_->rowCount() == 0 || model_->row(0).kind != MessageRow::Kind::OLDER) {
+        return;
+    }
+
+    if (visualRect(model_->index(0)).bottom() >= -OLDER_MARGIN) {
+        emit older_requested();
+    }
+}
+
+int MessageView::attachment_under(QPoint point, QModelIndex* index) const
+{
+    QModelIndex found = indexAt(point);
+
+    if (!found.isValid() || model_->row(found.row()).attachments.isEmpty()) {
+        return -1;
+    }
+
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(found);
+
+    if (index != nullptr) {
+        *index = found;
+    }
+
+    return delegate_->attachment_at(option, found, point);
+}
+
+} // namespace binguschat::ui

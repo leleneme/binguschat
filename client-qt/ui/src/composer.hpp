@@ -1,0 +1,139 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "bridge.hpp"
+
+#include <QHash>
+#include <QPlainTextEdit>
+#include <QStringList>
+#include <QWidget>
+
+class QCompleter;
+class QHBoxLayout;
+class QLabel;
+class QStringListModel;
+class QToolButton;
+
+namespace binguschat::ui {
+
+// The text box: grows with its text, and takes local files dropped or pasted on it as attachments.
+class ComposeEdit : public QPlainTextEdit {
+    Q_OBJECT
+
+public:
+    // At most this many lines show; longer text scrolls.
+    static constexpr int MAX_LINES = 10;
+
+    explicit ComposeEdit(QWidget* parent = nullptr);
+
+signals:
+    void files_dropped(const QStringList& paths);
+
+protected:
+    [[nodiscard]] bool canInsertFromMimeData(const QMimeData* source) const override;
+    void insertFromMimeData(const QMimeData* source) override;
+    void resizeEvent(QResizeEvent* event) override;
+
+private:
+    void fit();
+};
+
+// Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
+// new line, "@" completes member names, Up in an empty box edits the user's last message, and
+// Escape stops editing. Mentions are written as @Name and sent as <@member-id>.
+class Composer : public QWidget {
+    Q_OBJECT
+
+public:
+    // The guild's limit on a message's length, in code points; and on files per message.
+    static constexpr int MAX_LENGTH = 4000;
+    static constexpr int MAX_FILES = 10;
+
+    explicit Composer(QWidget* parent = nullptr);
+
+    // The channel messages go to: its name, whether the user may send there, and the guild's members
+    // for mentions. Without send_messages, the composer says so instead.
+    void set_channel(const GuildStatePtr& state, const QString& channel_id);
+
+    [[nodiscard]] ComposeEdit* editor() const noexcept;
+
+    // The text as it would be sent (mentions as <@member-id>). While editing, the draft put aside.
+    [[nodiscard]] QString draft() const;
+    void set_draft(const QString& content);
+
+    // Files to send with the message; while editing, those put aside with the draft.
+    [[nodiscard]] QStringList files() const;
+    void add_files(const QStringList& paths);
+    void clear_files();
+
+    // Puts the draft aside and edits a message; saving or Escape brings the draft back.
+    void start_edit(const QString& message_id, const QString& content, int revision);
+    void cancel_edit();
+    [[nodiscard]] bool editing() const noexcept;
+    [[nodiscard]] QString editing_id() const;
+
+    // Writes a mention to the member as @Name; sent as <@member-id>.
+    [[nodiscard]] QString to_wire(const QString& text) const;
+    [[nodiscard]] QString from_wire(const QString& content);
+
+signals:
+    void send_requested(const QString& content, const QStringList& files);
+    void edit_requested(const QString& message_id, const QString& content, int revision);
+
+    // Up in an empty box: the page finds the user's last message and calls start_edit.
+    void edit_last_requested();
+
+    // The text changed; the page saves it as a draft after a pause.
+    void draft_changed();
+
+    // Something the user should know, for the status bar.
+    void notice(const QString& message);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    void submit();
+    void update_state();
+    void update_completion();
+    void complete(const QString& name);
+    void remove_file(const QString& path);
+    void rebuild_files();
+
+    ComposeEdit* edit_ = nullptr;
+    QToolButton* attach_ = nullptr;
+    QWidget* box_ = nullptr;
+    QWidget* files_box_ = nullptr;
+    QHBoxLayout* files_layout_ = nullptr;
+    QWidget* editing_bar_ = nullptr;
+    QLabel* counter_ = nullptr;
+    QLabel* blocked_ = nullptr;
+
+    QCompleter* completer_ = nullptr;
+    QStringListModel* names_ = nullptr;
+
+    // Member names and their IDs, for mentions; names the user picked win over others with the same name.
+    QHash<QString, QString> members_;
+    QHash<QString, QString> picked_;
+    QHash<QString, QString> names_by_id_;
+
+    QString origin_;
+    QString channel_name_;
+    QStringList files_;
+
+    QString editing_id_;
+    int editing_revision_ = 0;
+    QString editing_original_;
+
+    // Text set by the program, not typed: no draft to save.
+    bool loading_ = false;
+    QString stashed_draft_;
+    QStringList stashed_files_;
+};
+
+} // namespace binguschat::ui

@@ -1,0 +1,136 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "bridge.hpp"
+
+#include <QAbstractListModel>
+#include <QColor>
+#include <QDateTime>
+#include <QList>
+#include <QString>
+
+#include <vector>
+
+namespace binguschat::ui {
+
+// A part of a message's text drawn differently from the rest.
+struct TextSpan {
+    enum class Kind {
+        // <@member-id>, shown as @Name.
+        MENTION,
+        // " (edited)" after the content.
+        EDITED,
+    };
+
+    Kind kind = Kind::MENTION;
+    int start = 0;
+    int length = 0;
+
+    bool operator==(const TextSpan&) const = default;
+};
+
+struct AttachmentRow {
+    QString id;
+    QString filename;
+    qint64 size = 0;
+
+    bool operator==(const AttachmentRow&) const = default;
+};
+
+// One row of the message view: a message, an unsent message, or a marker at the top.
+struct MessageRow {
+    enum class Kind {
+        // The beginning of the channel: nothing older exists.
+        START,
+        // Older history exists; it loads when this row scrolls into view.
+        OLDER,
+        MESSAGE,
+        PENDING,
+    };
+
+    Kind kind = Kind::MESSAGE;
+
+    // Stable across snapshots: "m:" and the message ID, "p:" and the client message ID.
+    QString key;
+
+    // Message ID, or client message ID for unsent ones.
+    QString id;
+    QString author_id;
+    QString author;
+    QColor author_color;
+    QDateTime at;
+    QDateTime edited_at;
+
+    // With mentions written as names. For START, the channel's name; for OLDER, empty.
+    QString text;
+    QList<TextSpan> spans;
+    QList<AttachmentRow> attachments;
+
+    bool deleted = false;
+    bool mentions_me = false;
+    bool own = false;
+
+    // Unsent messages: failed ones say why.
+    bool failed = false;
+    QString failure;
+
+    // A new author, a long pause or a new day starts a group: name and avatar are shown again.
+    bool group_start = true;
+    bool day_start = false;
+
+    // Raised by the model whenever anything above changes; the view caches heights by it.
+    quint64 version = 0;
+
+    bool operator==(const MessageRow&) const = default;
+
+    // Compares what is shown, not the version.
+    [[nodiscard]] bool same_as(const MessageRow& other) const;
+};
+
+// A member's name as shown: display name, else username, else the identity's subject.
+[[nodiscard]] QString member_name(const core::Member& member);
+
+// The open channel's rows, oldest first. Each snapshot from the core replaces the rows, but rows
+// that stay keep their place: only the changed range is removed and inserted, so the view keeps its
+// selection and scroll position.
+class MessageModel : public QAbstractListModel {
+    Q_OBJECT
+
+public:
+    enum Role {
+        KEY = Qt::UserRole + 1,
+        KIND,
+    };
+
+    explicit MessageModel(QObject* parent = nullptr);
+
+    // The guild's state, for names, colors and who "me" is. Rows are rebuilt with it.
+    void set_guild(const GuildStatePtr& state);
+
+    void set_messages(const ChannelMessagesPtr& messages);
+    void clear();
+
+    [[nodiscard]] const ChannelMessagesPtr& messages() const noexcept;
+    [[nodiscard]] const GuildStatePtr& guild() const noexcept;
+    [[nodiscard]] const MessageRow& row(int index) const;
+    [[nodiscard]] int find(const QString& key) const;
+
+    [[nodiscard]] int rowCount(const QModelIndex& parent = { }) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+
+private:
+    void rebuild();
+    [[nodiscard]] std::vector<MessageRow> build() const;
+
+    GuildStatePtr guild_;
+    ChannelMessagesPtr messages_;
+    std::vector<MessageRow> rows_;
+    quint64 next_version_ = 1;
+};
+
+} // namespace binguschat::ui

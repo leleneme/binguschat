@@ -1,0 +1,99 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "bridge.hpp"
+
+#include <QHash>
+#include <QListView>
+#include <QStyledItemDelegate>
+
+#include <vector>
+
+namespace binguschat::ui {
+
+class MessageModel;
+struct MessageRow;
+
+// Paints message rows: a day line, the avatar and name at the start of a group, the text with
+// mentions marked, attachments, and why an unsent message failed. Heights depend on the view's
+// width and are cached per row version.
+class MessageDelegate : public QStyledItemDelegate {
+    Q_OBJECT
+
+public:
+    explicit MessageDelegate(QListView* view);
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+    [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+
+    // The attachment drawn under `point` (viewport coordinates) in the row at `option.rect`; -1 if none.
+    [[nodiscard]] int attachment_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+
+    void clear_cache();
+
+private:
+    // Measures a row, and paints it when `painter` is set. Returns the height.
+    int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments) const;
+
+    struct Height {
+        quint64 version = 0;
+        int width = 0;
+        int height = 0;
+    };
+
+    QListView* view_;
+    mutable QHash<QString, Height> heights_;
+};
+
+// The open channel's messages, newest at the bottom. It stays at the bottom while the user is there,
+// keeps the first visible message in place when history loads above, and asks for older history when
+// its top comes into view.
+class MessageView : public QListView {
+    Q_OBJECT
+
+public:
+    explicit MessageView(QWidget* parent = nullptr);
+
+    [[nodiscard]] MessageModel* messages() const noexcept;
+
+    // Another channel: forget the old rows and start at the bottom.
+    void clear_messages();
+
+    void set_guild(const GuildStatePtr& state);
+    void set_messages(const ChannelMessagesPtr& messages);
+
+    [[nodiscard]] bool at_bottom() const noexcept;
+    void scroll_to_bottom();
+
+    // The selected messages as text: one message alone, or "[time] Author: text" lines.
+    [[nodiscard]] QString selected_text() const;
+
+signals:
+    void older_requested();
+    void attachment_clicked(const QString& attachment_id, const QString& filename);
+
+protected:
+    void updateGeometries() override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    void dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right, const QList<int>& roles = { }) override;
+
+private:
+    void check_older();
+    [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
+
+    MessageModel* model_ = nullptr;
+    MessageDelegate* delegate_ = nullptr;
+
+    // The user is at the bottom: new messages keep it there.
+    bool stick_ = true;
+};
+
+} // namespace binguschat::ui

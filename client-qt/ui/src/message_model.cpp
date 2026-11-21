@@ -1,0 +1,370 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "message_model.hpp"
+
+#include <QLocale>
+#include <QRegularExpression>
+
+#include <algorithm>
+#include <ranges>
+
+namespace binguschat::ui {
+
+namespace {
+
+    // Messages from one author closer together than this share a group.
+    constexpr qint64 GROUP_GAP_SECONDS = 7 * 60;
+
+    QDateTime local_time(core::WallTime time)
+    {
+        return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count()).toLocalTime();
+    }
+
+    const core::Member* find_member(const core::GuildState* state, const std::string& id)
+    {
+        if (state == nullptr) {
+            return nullptr;
+        }
+
+        if (state->self.id == id) {
+            return &state->self;
+        }
+
+        auto found = std::ranges::find(state->members, id, &core::Member::id);
+        return found == state->members.end() ? nullptr : &*found;
+    }
+
+    // The color of the member's highest colored role; invalid when none has one.
+    QColor role_color(const core::GuildState* state, const core::Member* member)
+    {
+        if (state == nullptr || member == nullptr) {
+            return { };
+        }
+
+        for (const auto& role : state->roles) {
+            if (!role.is_everyone && role.color != 0 && std::ranges::contains(member->role_ids, role.id)) {
+                return QColor::fromRgb(static_cast<QRgb>(role.color));
+            }
+        }
+
+        return { };
+    }
+
+    QString author_name(const core::GuildState* state, const std::string& id)
+    {
+        const core::Member* member = find_member(state, id);
+        return member ? member_name(*member) : MessageModel::tr("Unknown member");
+    }
+
+    // Writes mentions (<@member-id>) as @Name, and marks where they are.
+    void render_text(const core::GuildState* state, const QString& content, MessageRow& row)
+    {
+        static const QRegularExpression MENTION { QStringLiteral("<@([0-9A-Za-z-]{1,64})>") };
+
+        qsizetype from = 0;
+
+        for (const auto& match : MENTION.globalMatch(content)) {
+            row.text += content.mid(from, match.capturedStart() - from);
+
+            QString name = QStringLiteral("@") + author_name(state, match.captured(1).toStdString());
+            row.spans.push_back({ .kind = TextSpan::Kind::MENTION, .start = static_cast<int>(row.text.size()), .length = static_cast<int>(name.size()) });
+            row.text += name;
+
+            from = match.capturedEnd();
+        }
+
+        row.text += content.mid(from);
+    }
+
+    void set_author(const core::GuildState* state, const std::string& id, MessageRow& row)
+    {
+        row.author_id = QString::fromStdString(id);
+        row.author = author_name(state, id);
+        row.author_color = role_color(state, find_member(state, id));
+        row.own = state != nullptr && state->self.id == id;
+    }
+
+} // namespace
+
+QString member_name(const core::Member& member)
+{
+    if (member.display_name && !member.display_name->empty()) {
+        return QString::fromStdString(*member.display_name);
+    }
+
+    if (member.username && !member.username->empty()) {
+        return QString::fromStdString(*member.username);
+    }
+
+    return QString::fromStdString(member.subject);
+}
+
+bool MessageRow::same_as(const MessageRow& other) const
+{
+    MessageRow copy = *this;
+    copy.version = other.version;
+    return copy == other;
+}
+
+MessageModel::MessageModel(QObject* parent)
+    : QAbstractListModel { parent }
+{
+}
+
+void MessageModel::set_guild(const GuildStatePtr& state)
+{
+    guild_ = state;
+    rebuild();
+}
+
+void MessageModel::set_messages(const ChannelMessagesPtr& messages)
+{
+    messages_ = messages;
+    rebuild();
+}
+
+void MessageModel::clear()
+{
+    beginResetModel();
+    messages_.reset();
+    rows_.clear();
+    endResetModel();
+}
+
+const ChannelMessagesPtr& MessageModel::messages() const noexcept
+{
+    return messages_;
+}
+
+const GuildStatePtr& MessageModel::guild() const noexcept
+{
+    return guild_;
+}
+
+const MessageRow& MessageModel::row(int index) const
+{
+    return rows_.at(static_cast<std::size_t>(index));
+}
+
+int MessageModel::find(const QString& key) const
+{
+    auto found = std::ranges::find(rows_, key, &MessageRow::key);
+    return found == rows_.end() ? -1 : static_cast<int>(found - rows_.begin());
+}
+
+int MessageModel::rowCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : static_cast<int>(rows_.size());
+}
+
+QVariant MessageModel::data(const QModelIndex& index, int role) const
+{
+    if (!index.isValid() || index.row() >= rowCount()) {
+        return { };
+    }
+
+    const MessageRow& row = rows_[static_cast<std::size_t>(index.row())];
+
+    switch (role) {
+    case Qt::DisplayRole:
+        return row.text;
+    case Qt::ToolTipRole: {
+        if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING) {
+            return { };
+        }
+
+        QLocale locale;
+        QString tip = locale.toString(row.at, QLocale::LongFormat);
+
+        if (row.edited_at.isValid()) {
+            tip += QStringLiteral("\n") + tr("Edited %1").arg(locale.toString(row.edited_at, QLocale::LongFormat));
+        }
+
+        return tip;
+    }
+    case KEY:
+        return row.key;
+    case KIND:
+        return static_cast<int>(row.kind);
+    default:
+        return { };
+    }
+}
+
+std::vector<MessageRow> MessageModel::build() const
+{
+    std::vector<MessageRow> rows;
+
+    if (!messages_) {
+        return rows;
+    }
+
+    const core::GuildState* state = guild_.get();
+
+    // The top: older history to load, or the beginning of the channel.
+    MessageRow top;
+    top.kind = messages_->has_older ? MessageRow::Kind::OLDER : MessageRow::Kind::START;
+    top.key = messages_->has_older ? QStringLiteral("older") : QStringLiteral("start");
+
+    if (state != nullptr) {
+        auto channel = std::ranges::find(state->channels, messages_->channel_id, &core::Channel::id);
+
+        if (channel != state->channels.end() && !messages_->has_older) {
+            top.text = QString::fromStdString(channel->name);
+        }
+    }
+
+    rows.push_back(std::move(top));
+
+    std::string self_id = state ? state->self.id : std::string { };
+
+    for (const auto& message : messages_->messages) {
+        MessageRow row;
+        row.kind = MessageRow::Kind::MESSAGE;
+        row.key = QStringLiteral("m:") + QString::fromStdString(message.id);
+        row.id = QString::fromStdString(message.id);
+        row.at = local_time(message.created_at);
+        row.deleted = message.deleted;
+        set_author(state, message.author_member_id, row);
+
+        if (message.edited_at && !message.deleted) {
+            row.edited_at = local_time(*message.edited_at);
+        }
+
+        if (message.content && !message.deleted) {
+            render_text(state, QString::fromStdString(*message.content), row);
+        }
+
+        if (row.edited_at.isValid()) {
+            QString edited = tr(" (edited)");
+            row.spans.push_back({ .kind = TextSpan::Kind::EDITED, .start = static_cast<int>(row.text.size()), .length = static_cast<int>(edited.size()) });
+            row.text += edited;
+        }
+
+        for (const auto& attachment : message.attachments) {
+            row.attachments.push_back({ QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size });
+        }
+
+        row.mentions_me = !self_id.empty() && std::ranges::contains(message.mentions, self_id);
+        rows.push_back(std::move(row));
+    }
+
+    for (const auto& pending : messages_->pending) {
+        MessageRow row;
+        row.kind = MessageRow::Kind::PENDING;
+        row.key = QStringLiteral("p:") + QString::fromStdString(pending.client_message_id);
+        row.id = QString::fromStdString(pending.client_message_id);
+        row.at = local_time(pending.created_at);
+        set_author(state, self_id, row);
+        row.own = true;
+        render_text(state, QString::fromStdString(pending.content), row);
+
+        for (const auto& attachment : pending.attachments) {
+            row.attachments.push_back({ QString::fromStdString(attachment.attachment_id.value_or("")), QString::fromStdString(attachment.filename), 0 });
+        }
+
+        if (pending.state == core::PendingState::FAILED) {
+            row.failed = true;
+            row.failure = pending.failure_message.empty() ? QString::fromStdString(pending.failure_code) : QString::fromStdString(pending.failure_message);
+        } else if (pending.attempts > 0) {
+            row.failure = tr("Trying again…");
+        }
+
+        rows.push_back(std::move(row));
+    }
+
+    // Groups: name and avatar again after another author, a pause, or a new day.
+    const MessageRow* previous = nullptr;
+
+    for (auto& row : rows) {
+        if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING) {
+            previous = nullptr;
+            continue;
+        }
+
+        row.day_start = previous == nullptr || previous->at.date() != row.at.date();
+        row.group_start = row.day_start || previous->author_id != row.author_id || previous->at.secsTo(row.at) > GROUP_GAP_SECONDS
+            || previous->at > row.at;
+        previous = &row;
+    }
+
+    return rows;
+}
+
+void MessageModel::rebuild()
+{
+    std::vector<MessageRow> fresh = build();
+
+    // Rows that stay are those before and after the part that changed, matched by key.
+    std::size_t prefix = 0;
+
+    while (prefix < rows_.size() && prefix < fresh.size() && rows_[prefix].key == fresh[prefix].key) {
+        ++prefix;
+    }
+
+    std::size_t suffix = 0;
+
+    while (suffix < rows_.size() - prefix && suffix < fresh.size() - prefix
+        && rows_[rows_.size() - 1 - suffix].key == fresh[fresh.size() - 1 - suffix].key) {
+        ++suffix;
+    }
+
+    // Kept rows keep their version unless what they show changed; new rows get a new one.
+    auto version = [&](std::size_t fresh_index, std::size_t old_index) {
+        const MessageRow& old = rows_[old_index];
+        fresh[fresh_index].version = old.same_as(fresh[fresh_index]) ? old.version : next_version_++;
+    };
+
+    for (std::size_t i = 0; i < prefix; ++i) {
+        version(i, i);
+    }
+
+    for (std::size_t i = 0; i < suffix; ++i) {
+        version(fresh.size() - 1 - i, rows_.size() - 1 - i);
+    }
+
+    for (std::size_t i = prefix; i < fresh.size() - suffix; ++i) {
+        fresh[i].version = next_version_++;
+    }
+
+    std::size_t removed = rows_.size() - prefix - suffix;
+    std::size_t added = fresh.size() - prefix - suffix;
+    auto first = static_cast<int>(prefix);
+
+    if (removed > 0) {
+        beginRemoveRows({ }, first, first + static_cast<int>(removed) - 1);
+        rows_.erase(rows_.begin() + static_cast<std::ptrdiff_t>(prefix), rows_.begin() + static_cast<std::ptrdiff_t>(prefix + removed));
+        endRemoveRows();
+    }
+
+    if (added > 0) {
+        beginInsertRows({ }, first, first + static_cast<int>(added) - 1);
+        rows_.insert(rows_.begin() + static_cast<std::ptrdiff_t>(prefix), fresh.begin() + static_cast<std::ptrdiff_t>(prefix),
+            fresh.begin() + static_cast<std::ptrdiff_t>(prefix + added));
+        endInsertRows();
+    }
+
+    // Now rows line up with the fresh ones; report the kept rows that changed, in runs.
+    int run = -1;
+
+    for (int i = 0; i <= static_cast<int>(fresh.size()); ++i) {
+        bool changed = i < static_cast<int>(fresh.size()) && rows_[static_cast<std::size_t>(i)].version != fresh[static_cast<std::size_t>(i)].version;
+
+        if (changed && run < 0) {
+            run = i;
+        } else if (!changed && run >= 0) {
+            for (int j = run; j < i; ++j) {
+                rows_[static_cast<std::size_t>(j)] = fresh[static_cast<std::size_t>(j)];
+            }
+
+            emit dataChanged(index(run), index(i - 1));
+            run = -1;
+        }
+    }
+}
+
+} // namespace binguschat::ui
