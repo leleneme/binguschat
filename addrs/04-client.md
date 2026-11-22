@@ -770,6 +770,9 @@ system or the Qt installer.
     startup; a tab waits for its guild's state before opening its channel.
     Signing out on purpose leaves one empty tab.
   - Drafts are per channel and shared by the tabs showing it.
+  - The window cannot be made narrower than its columns need: the header row
+    and the messages with the member list beside them (less while the list is
+    hidden). Search shrinks from 200 to 120 pixels first.
   - Text is 14 pixels throughout, chat included. Bold is Adwaita Sans's
     semibold, set on the font's weight axis: Qt draws the font's named weights
     with the regular outlines, and thickens them itself from 700 up. The
@@ -786,7 +789,8 @@ system or the Qt installer.
   - Guild icons are rounded rectangles (not circles) with the guild's initials on
     a color taken from its ID; faded until the guild has a state. A pill beside an
     icon marks the selected guild (tall) or unread messages (short); a red badge
-    counts mentions. The last item, "+", opens Join Guild.
+    counts mentions. The last item, "+" in a dashed outline after a
+    separator, opens Join Guild.
   - Channels are listed under a Text Channels heading (the guild service has
     no categories yet), each with a muted #. Unread channels are semibold with
     their count in a badge, like folders in a mail client; the open channel is

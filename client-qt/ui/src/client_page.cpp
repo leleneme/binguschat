@@ -570,7 +570,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channel_layout->addWidget(account);
 
     auto* content_column = new QWidget { splitter_ };
-    content_column->setMinimumWidth(240);
 
     // The header: history, the tabs and a new one, then the channel's tools.
     auto* tab_header = new QWidget { content_column };
@@ -617,7 +616,10 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
 
     search_ = new QLineEdit { tab_header };
     search_->setObjectName("search");
-    search_->setFixedSize(200, 24);
+    search_->setFixedHeight(24);
+    search_->setMinimumWidth(120);
+    search_->setMaximumWidth(200);
+    search_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     search_->setToolTip(tr("Search is not available yet."));
     search_->setEnabled(false);
 

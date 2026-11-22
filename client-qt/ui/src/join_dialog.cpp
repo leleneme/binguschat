@@ -17,6 +17,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace binguschat::ui {
 
 JoinDialog::JoinDialog(Bridge& bridge, QWidget* parent)
@@ -42,6 +44,7 @@ JoinDialog::JoinDialog(Bridge& bridge, QWidget* parent)
 
     // Errors; guilds' own messages may be in it, so it never renders rich text.
     message_ = new QLabel { this };
+    message_->setObjectName("form_error");
     message_->setTextFormat(Qt::PlainText);
     message_->setWordWrap(true);
     message_->hide();
@@ -79,8 +82,7 @@ JoinDialog::JoinDialog(Bridge& bridge, QWidget* parent)
         }
 
         set_busy(false);
-        message_->setText(message);
-        message_->show();
+        show_message(message);
         address_->setFocus();
     });
 
@@ -107,13 +109,23 @@ void JoinDialog::submit()
     quint64 request = bridge_.join_guild(address_->text(), invite_->text());
 
     if (request == 0) {
-        message_->setText(tr("Binguschat is busy. Try again."));
-        message_->show();
+        show_message(tr("Binguschat is busy. Try again."));
         return;
     }
 
     request_ = request;
     set_busy(true);
+}
+
+// The dialog grows to fit the message rather than squeezing the fields.
+void JoinDialog::show_message(const QString& text)
+{
+    message_->setText(text);
+    message_->show();
+    layout()->activate();
+
+    int needed = layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(width()) : layout()->totalSizeHint().height();
+    resize(width(), std::max(height(), needed));
 }
 
 void JoinDialog::set_busy(bool busy)

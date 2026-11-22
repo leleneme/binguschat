@@ -8,6 +8,7 @@
 #include "style.hpp"
 
 #include "guild_store.hpp"
+#include "icons.hpp"
 
 #include <QEvent>
 #include <QPainter>
@@ -26,6 +27,9 @@ namespace {
     constexpr double CORNER = 0.25;
 
     constexpr int ROW_HEIGHT = GuildRail::ICON + 8;
+
+    // Above the add button, after the guilds: a short line with room around it.
+    constexpr int SEPARATOR = 9;
 
     QString tooltip(const GuildEntry& guild)
     {
@@ -56,7 +60,6 @@ GuildRail::GuildRail(GuildStore& store, QWidget* parent)
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setEditTriggers(QAbstractItemView::NoEditTriggers);
-    setUniformItemSizes(true);
     setMouseTracking(true);
     setSpacing(0);
     apply_background();
@@ -267,17 +270,25 @@ void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     }
 
     if (index.data(GuildRail::ADD_BUTTON).toBool()) {
-        QColor fill = palette.color(QPalette::Button);
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(hovered ? fill.lighter(115) : fill);
-        painter->drawRoundedRect(icon, radius, radius);
+        if (index.row() > 0) {
+            QPointF middle { icon.center().x(), cell.top() + SEPARATOR / 2.0 };
+            QColor line = palette.color(QPalette::PlaceholderText);
+            line.setAlpha(70);
+            painter->setPen(QPen { line, 1 });
+            painter->drawLine(middle - QPointF { 14, 0 }, middle + QPointF { 14, 0 });
+            icon.translate(0, SEPARATOR / 2.0);
+        }
 
-        QPen plus { palette.color(QPalette::ButtonText), 2.5 };
-        plus.setCapStyle(Qt::RoundCap);
-        painter->setPen(plus);
-        QPointF center = icon.center();
-        painter->drawLine(center + QPointF { -7, 0 }, center + QPointF { 7, 0 });
-        painter->drawLine(center + QPointF { 0, -7 }, center + QPointF { 0, 7 });
+        QColor color = palette.color(hovered ? QPalette::ButtonText : QPalette::PlaceholderText);
+        QPen dashes { color, 1 };
+        dashes.setDashPattern({ 3, 3 });
+        painter->setPen(dashes);
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRoundedRect(icon.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+
+        QRectF plus { 0, 0, 18, 18 };
+        plus.moveCenter(icon.center());
+        painter->drawPixmap(plus, feather_pixmap(QStringLiteral("plus"), 18, color, painter->device()->devicePixelRatioF()), { });
         painter->restore();
         return;
     }
@@ -318,9 +329,10 @@ void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
     painter->restore();
 }
 
-QSize GuildRailDelegate::sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const
+QSize GuildRailDelegate::sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const
 {
-    return { GuildRail::WIDTH, ROW_HEIGHT };
+    bool separated = index.data(GuildRail::ADD_BUTTON).toBool() && index.row() > 0;
+    return { GuildRail::WIDTH, ROW_HEIGHT + (separated ? SEPARATOR : 0) };
 }
 
 } // namespace binguschat::ui

@@ -837,6 +837,11 @@ private slots:
         QCOMPARE(icon.data(GuildRail::INITIALS).toString(), QStringLiteral("RP"));
         QVERIFY(!icon.data(GuildRail::UNAVAILABLE).toBool());
 
+        // The add button comes after a separator.
+        QModelIndex add = rail->model()->index(rail->model()->rowCount() - 1, 0);
+        QVERIFY(add.data(GuildRail::ADD_BUTTON).toBool());
+        QVERIFY(rail->sizeHintForIndex(add).height() > rail->sizeHintForIndex(icon).height());
+
         // Channels in order, the first selected.
         auto* channels = client->channels();
         QCOMPARE(channels->model()->rowCount(), 2);
@@ -1396,6 +1401,27 @@ private slots:
         QVERIFY(bar->value() > 0);
     }
 
+    void the_window_stops_shrinking_before_the_member_list_covers_the_chat()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        window.resize(300, 300);
+        QTest::qWait(50);
+
+        QVERIFY(window.width() >= window.minimumSizeHint().width());
+        QVERIFY(window.width() > 300);
+
+        auto* members = window.client()->findChild<QWidget*>("member_column");
+        auto* messages = window.client()->current_tab()->parentWidget();
+        QVERIFY(members->isVisible());
+        QVERIFY(members->mapTo(&window, QPoint { 0, 0 }).x() >= messages->mapTo(&window, QPoint { messages->width(), 0 }).x());
+        QVERIFY(members->width() >= members->minimumWidth());
+    }
+
     void the_menu_bar_hides_and_alt_shows_it_like_firefox()
     {
         Bridge bridge;
@@ -1711,6 +1737,11 @@ private slots:
         Bridge bridge;
         binguschat::ui::JoinDialog dialog { bridge };
         dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+
+        auto* address = dialog.findChild<QLineEdit*>("address");
+        int field_height = address->height();
+        int dialog_height = dialog.height();
 
         auto* join = dialog.findChild<QPushButton*>("join");
         QVERIFY(!join->isEnabled());
@@ -1724,6 +1755,11 @@ private slots:
         QCOMPARE(dialog.message(), QStringLiteral("Sign in before joining a guild."));
         QVERIFY(join->isEnabled());
         QVERIFY(dialog.isVisible());
+
+        // The dialog grows for the message; the fields keep their height.
+        QTRY_VERIFY(dialog.height() > dialog_height);
+        QCOMPARE(address->height(), field_height);
+        QCOMPARE(dialog.findChild<QLabel*>("form_error")->text(), dialog.message());
     }
 };
 

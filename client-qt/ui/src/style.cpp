@@ -57,6 +57,7 @@ namespace {
         QColor tab_bottom;
         QColor tab_hover;
         QColor scroll;
+        QColor error;
     };
 
     QColor rgba(int red, int green, int blue, double alpha)
@@ -97,6 +98,7 @@ namespace {
         .tab_bottom = scaled(QColor { 0xcfcfcf }, 0.88F),
         .tab_hover = rgba(255, 255, 255, 0.14),
         .scroll = rgba(0, 0, 0, 0.28),
+        .error = QColor { 0xd8, 0x3c, 0x3e },
     };
 
     const Tokens DARK {
@@ -120,6 +122,7 @@ namespace {
         .tab_bottom = scaled(QColor { 0x2c2c2e }, 0.88F),
         .tab_hover = rgba(255, 255, 255, 0.03),
         .scroll = rgba(255, 255, 255, 0.22),
+        .error = QColor { 0xff, 0x8a, 0x8a },
     };
 
     QPalette palette_for(const Tokens& tokens)
@@ -162,7 +165,7 @@ namespace {
     QString fill_in(QString sheet, const Tokens& tokens)
     {
         // Longest names first, so @text-2 is not taken for @text.
-        const std::array<std::pair<const char*, QColor>, 20> names = { {
+        const std::array<std::pair<const char*, QColor>, 21> names = { {
             { "@control-bottom", tokens.control_bottom },
             { "@select-bottom", tokens.select_bottom },
             { "@chrome-bottom", tokens.chrome_bottom },
@@ -179,6 +182,7 @@ namespace {
             { "@accent", tokens.accent },
             { "@text-2", tokens.text_2 },
             { "@scroll", tokens.scroll },
+            { "@error", tokens.error },
             { "@hover", tokens.hover },
             { "@rail", tokens.rail },
             { "@line", tokens.line },

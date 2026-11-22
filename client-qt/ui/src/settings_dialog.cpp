@@ -247,9 +247,6 @@ AccountForm::AccountForm(Bridge& bridge, const QString& title, const QString& ex
 
     error_ = plain_label({ }, this);
     error_->setObjectName("form_error");
-    QPalette red = error_->palette();
-    red.setColor(QPalette::WindowText, QColor { 0xd8, 0x3c, 0x3e });
-    error_->setPalette(red);
     error_->hide();
 
     auto* buttons = new QDialogButtonBox { QDialogButtonBox::Cancel, this };

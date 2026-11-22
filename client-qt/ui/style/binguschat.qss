@@ -53,6 +53,10 @@ QLabel#account_handle {
     font-size: 11px;
 }
 
+QLabel#form_error {
+    color: @error;
+}
+
 QLabel#channels_heading {
     font-size: 11px;
 }
@@ -107,6 +111,7 @@ QMenu::separator {
 #rail {
     background: @rail;
     border: none;
+    padding-top: 8px;
 }
 
 #channel_column, #member_column, #settings_side {

@@ -37,6 +37,7 @@ signals:
 private:
     void submit();
     void set_busy(bool busy);
+    void show_message(const QString& text);
     void update_submit();
     void ask_origin_change(quint64 request, const QString& from, const QString& to);
 
