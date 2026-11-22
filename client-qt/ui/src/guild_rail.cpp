@@ -15,6 +15,9 @@
 #include <QRegularExpression>
 #include <QStandardItemModel>
 
+#include <algorithm>
+#include <cmath>
+
 namespace binguschat::ui {
 
 namespace {
@@ -221,6 +224,27 @@ QStandardItem* GuildRail::item(const QString& origin) const
     return nullptr;
 }
 
+void paint_guild_icon(QPainter& painter, const QRectF& icon, const QColor& fill, const QString& initials, QFont font)
+{
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    qreal radius = icon.width() * CORNER;
+    QLinearGradient gradient { icon.topLeft(), icon.bottomLeft() };
+    gradient.setColorAt(0, fill.lighter(110));
+    gradient.setColorAt(1, fill.darker(108));
+    painter.setPen(QPen { QColor { 0, 0, 0, 40 }, 1 });
+    painter.setBrush(gradient);
+    painter.drawRoundedRect(icon.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+
+    font = bold_font(font);
+    font.setPixelSize(std::max(1, static_cast<int>(std::lround(icon.width() * 2 / 5))));
+    painter.setFont(font);
+    painter.setPen(Qt::white);
+    painter.drawText(icon, Qt::AlignCenter, initials);
+    painter.restore();
+}
+
 void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
     painter->save();
@@ -268,19 +292,7 @@ void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         fill = fill.lighter(112);
     }
 
-    QLinearGradient gradient { icon.topLeft(), icon.bottomLeft() };
-    gradient.setColorAt(0, fill.lighter(110));
-    gradient.setColorAt(1, fill.darker(108));
-    painter->setPen(QPen { QColor { 0, 0, 0, 40 }, 1 });
-    painter->setBrush(gradient);
-    painter->drawRoundedRect(icon.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
-
-    QFont font = option.font;
-    font = bold_font(font);
-    font.setPixelSize(GuildRail::ICON * 2 / 5);
-    painter->setFont(font);
-    painter->setPen(Qt::white);
-    painter->drawText(icon, Qt::AlignCenter, index.data(GuildRail::INITIALS).toString());
+    paint_guild_icon(*painter, icon, fill, index.data(GuildRail::INITIALS).toString(), option.font);
     painter->setOpacity(1.0);
 
     // Mentions: a red badge on the bottom-right corner.

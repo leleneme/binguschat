@@ -45,6 +45,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QScrollBar>
+#include <QWheelEvent>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QTabBar>
@@ -53,6 +54,7 @@
 #include <QToolButton>
 
 using binguschat::ui::Bridge;
+using binguschat::ui::ClientPage;
 using binguschat::ui::LoginPage;
 using binguschat::ui::GuildEntry;
 using binguschat::ui::GuildRail;
@@ -838,9 +840,14 @@ private slots:
         // Channels in order, the first selected.
         auto* channels = client->channels();
         QCOMPARE(channels->model()->rowCount(), 2);
-        QCOMPARE(channels->model()->index(0, 0).data().toString(), QStringLiteral("# general"));
+        QCOMPARE(channels->model()->index(0, 0).data().toString(), QStringLiteral("general"));
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
         QCOMPARE(window.windowTitle(), QStringLiteral("#general — Rômulo's Place — Binguschat"));
+
+        // The tab shows its guild's icon.
+        QCOMPARE(client->tabs()->iconSize(), QSize(22, 22));
+        QVERIFY(!client->tabs()->tabIcon(0).isNull());
+
 
         // Members under their highest role, then everyone else, by name.
         auto* members = client->members()->model();
@@ -854,8 +861,9 @@ private slots:
 
         // New messages elsewhere mark the channel and the guild; the open channel stays read.
         emit bridge.guild_activity(origin, { { QStringLiteral("c1"), 3 }, { QStringLiteral("c2"), 2 } }, 1);
-        QCOMPARE(channels->model()->index(1, 0).data().toString(), QStringLiteral("# random  (2)"));
-        QCOMPARE(channels->model()->index(0, 0).data().toString(), QStringLiteral("# general"));
+        QCOMPARE(channels->model()->index(1, 0).data(ClientPage::CHANNEL_UNREAD).toInt(), 2);
+        QVERIFY(channels->model()->index(1, 0).data(Qt::FontRole).value<QFont>().weight() > QFont::Normal);
+        QCOMPARE(channels->model()->index(0, 0).data(ClientPage::CHANNEL_UNREAD).toInt(), 0);
         QVERIFY(rail->model()->index(0, 0).data(GuildRail::UNREAD).toBool());
         QCOMPARE(rail->model()->index(0, 0).data(GuildRail::MENTIONS).toInt(), 1);
 
@@ -1286,6 +1294,9 @@ private slots:
         auto* forward = client->findChild<QToolButton*>("forward");
         QVERIFY(back && forward);
 
+        // Signed in, the keyboard goes to the composer, not the hidden login page.
+        QTRY_COMPARE(QApplication::focusWidget(), client->composer()->editor());
+
         // Opening the guild's first channel is not a step back.
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
         QVERIFY(!back->isEnabled());
@@ -1314,6 +1325,11 @@ private slots:
         // A new tab starts with no history, and the old one keeps its own.
         QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
         QVERIFY(!back->isEnabled());
+
+        // Its composer takes the keyboard once it has a channel.
+        channels->setCurrentIndex(channels->model()->index(0, 0));
+        QTRY_COMPARE(QApplication::focusWidget(), client->composer()->editor());
+        QVERIFY(back->isEnabled() == false);
         client->tabs()->setCurrentIndex(0);
         QVERIFY(back->isEnabled());
 
@@ -1322,6 +1338,62 @@ private slots:
         auto* search = client->findChild<QLineEdit*>("search");
         QVERIFY(search && !search->isEnabled());
         QVERIFY(search->placeholderText().startsWith(QStringLiteral("Search ")));
+    }
+
+    void tabs_that_no_longer_fit_scroll_with_a_bar_and_the_wheel()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.resize(900, 600);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+
+        auto* tabs = window.client()->tabs();
+        auto* bar = window.client()->findChild<QScrollBar*>("tab_scroll_bar");
+        QVERIFY(bar != nullptr);
+        QVERIFY(!bar->isVisible());
+
+        for (int i = 0; i < 12; ++i) {
+            QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
+        }
+
+        // The newest tab, at the end, is scrolled into view.
+        QWidget* viewport = tabs->parentWidget();
+        auto current_shown = [&] { return viewport->rect().contains(tabs->tabRect(tabs->currentIndex()).translated(tabs->pos())); };
+
+        QTRY_VERIFY(bar->isVisible());
+        QTRY_VERIFY(current_shown());
+        QVERIFY(bar->value() > 0);
+
+        // The wheel scrolls instead of switching tabs.
+        int index = tabs->currentIndex();
+        QWheelEvent wheel { QPointF { 10, 10 }, tabs->mapToGlobal(QPointF { 10, 10 }), { }, QPoint { 0, 120 }, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false };
+        QApplication::sendEvent(tabs, &wheel);
+        QVERIFY(bar->value() < bar->maximum());
+        QCOMPARE(tabs->currentIndex(), index);
+
+        // Picking the first tab brings it back into view.
+        tabs->setCurrentIndex(0);
+        QTRY_VERIFY(current_shown());
+        QCOMPARE(bar->value(), 0);
+
+        // A tab dragged to the edge scrolls the strip along, and goes where it is dropped.
+        QObject* dragged = tabs->tabData(0).value<QObject*>();
+        QPoint start = tabs->tabRect(0).center();
+        QTest::mousePress(tabs, Qt::LeftButton, { }, start);
+        QTest::mouseMove(tabs, start + QPoint { 20, 0 });
+
+        QPoint edge { viewport->width() - 4, start.y() };
+        QTest::mouseMove(tabs, edge - tabs->pos());
+        QTRY_COMPARE(bar->value(), bar->maximum());
+
+        QTest::mouseRelease(tabs, Qt::LeftButton, { }, edge - tabs->pos());
+        QTRY_VERIFY(tabs->tabData(0).value<QObject*>() != dragged);
+        QVERIFY(bar->value() > 0);
     }
 
     void the_menu_bar_hides_and_alt_shows_it_like_firefox()

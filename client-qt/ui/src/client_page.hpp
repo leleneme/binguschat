@@ -39,6 +39,9 @@ class ClientPage : public QWidget {
     Q_OBJECT
 
 public:
+    // A channel row's new messages since the user last looked.
+    static constexpr int CHANNEL_UNREAD = Qt::UserRole + 5;
+
     ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent = nullptr);
     ~ClientPage() override;
 
@@ -80,6 +83,9 @@ public:
     // For the Notifications entries of the guild and channel menus.
     void set_notifications(NotificationCenter* notifications);
     [[nodiscard]] Composer* composer() const noexcept;
+
+    // Into the current tab's composer, now or once it has a channel.
+    void focus_composer();
 
     // What the message area says instead of messages: nothing selected, loading, a failure.
     [[nodiscard]] QString notice_text() const;
@@ -126,11 +132,15 @@ private:
     void close_tab(int index);
     void tab_selected(int index);
     void update_tab(ChannelTab* tab);
+    void update_tab_icon(int index);
 
     // In the current tab's history.
     void go_back();
     void go_forward();
     void update_history();
+
+    // Into the composer when asked for, or when the focus is nowhere the user can see (another tab).
+    void take_focus();
 
     // The rail and the lists follow the current tab.
     void follow_tab();
@@ -147,6 +157,8 @@ private:
     // A guild picked from the rail opens its first channel once the channels are known.
     bool pick_first_channel_ = false;
 
+    bool composer_focus_wanted_ = false;
+
     GuildRail* rail_ = nullptr;
     QSplitter* splitter_ = nullptr;
     QSplitter* content_splitter_ = nullptr;
@@ -160,6 +172,7 @@ private:
 
     QLabel* guild_name_ = nullptr;
     QLabel* guild_status_ = nullptr;
+    QLabel* channels_heading_ = nullptr;
     QListView* channels_ = nullptr;
     QStandardItemModel* channel_model_ = nullptr;
     AvatarWidget* account_avatar_ = nullptr;

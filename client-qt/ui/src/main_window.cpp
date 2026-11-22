@@ -397,6 +397,7 @@ void MainWindow::show_signed_in()
     settings_action_->setEnabled(true);
     sign_out_action_->setEnabled(true);
     pages_->setCurrentWidget(client_);
+    client_->focus_composer();
 }
 
 void MainWindow::set_account(const AccountInfo& account)

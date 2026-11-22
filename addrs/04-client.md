@@ -760,7 +760,11 @@ system or the Qt installer.
     history; the core holds it once, and closes it when no tab shows it.
   - Tabs close with their button, a middle-click or Ctrl+W (the last one
     stays); Ctrl+Tab and Ctrl+Shift+Tab cycle them, Ctrl+1…8 pick one and
-    Ctrl+9 the last; they can be dragged to reorder. Labels are `#channel`
+    Ctrl+9 the last; they can be dragged to reorder. Tabs that no longer fit
+    shrink to a minimum (titles elided), then scroll: a thin bar over the
+    strip's bottom edge, the wheel over them, or dragging a tab to either
+    edge (faster nearer it). The current tab is kept in view.
+    Each tab shows its guild's icon (22 pixels) beside the label. Labels are `#channel`
     (or "New Tab"), with "#channel — Guild" as the tooltip and window title.
   - The tabs and the current one are saved (`ui.tabs`) and restored at
     startup; a tab waits for its guild's state before opening its channel.
@@ -768,7 +772,11 @@ system or the Qt installer.
   - Drafts are per channel and shared by the tabs showing it.
   - Text is 14 pixels throughout, chat included. Bold is Adwaita Sans's
     semibold, set on the font's weight axis: Qt draws the font's named weights
-    with the regular outlines, and thickens them itself from 700 up.
+    with the regular outlines, and thickens them itself from 700 up. The
+    current tab's label is semibold too.
+  - The keyboard goes to the current tab's composer after signing in and on
+    switching or opening a tab; a tab with no channel yet hands it over once
+    it has one.
   - Icons are Feather's (MIT, `client-qt/ui/icons/feather`), bundled as SVG and
     drawn in the theme's colors: muted, the text color on hover. Dialog
     buttons have no icons.
@@ -779,8 +787,10 @@ system or the Qt installer.
     a color taken from its ID; faded until the guild has a state. A pill beside an
     icon marks the selected guild (tall) or unread messages (short); a red badge
     counts mentions. The last item, "+", opens Join Guild.
-  - Unread channels are bold with their count, like folders in a mail client;
-    the open channel is always read. Counts come from background polls and live
+  - Channels are listed under a Text Channels heading (the guild service has
+    no categories yet), each with a muted #. Unread channels are semibold with
+    their count in a badge, like folders in a mail client; the open channel is
+    always read. Counts come from background polls and live
     events and are kept in memory only.
   - Members are grouped under their highest role, then the rest, by name.
   - Join Guild takes an address and an optional invite, asks before following a

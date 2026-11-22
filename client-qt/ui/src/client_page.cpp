@@ -9,6 +9,7 @@
 
 #include "bridge.hpp"
 #include "avatar.hpp"
+#include "composer.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
@@ -32,6 +33,11 @@
 #include <QPainter>
 #include <QShortcut>
 #include <QPixmapCache>
+#include <QProxyStyle>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QWheelEvent>
+#include <QStyleFactory>
 #include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QSplitter>
@@ -48,6 +54,7 @@
 #include <functional>
 #include <map>
 #include <ranges>
+#include <utility>
 
 namespace binguschat::ui {
 
@@ -121,6 +128,277 @@ namespace {
             return { size.width() + 12, size.height() + 6 };
         }
     };
+
+    // A channel row: a muted "#", the name (semibold while unread), and the unread count in a badge.
+    class ChannelDelegate : public RowDelegate {
+    public:
+        using RowDelegate::RowDelegate;
+
+        void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+        {
+            QStyleOptionViewItem item = option;
+            initStyleOption(&item, index);
+
+            QString name = item.text;
+            item.text.clear();
+
+            const QWidget* widget = item.widget;
+            QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+            style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
+
+            bool selected = item.state.testFlag(QStyle::State_Selected);
+            QColor text = selected ? QColor { Qt::white } : item.palette.color(QPalette::Text);
+            QColor glyph_color = selected ? QColor { 255, 255, 255, 217 } : item.palette.color(QPalette::PlaceholderText);
+            QRectF area = QRectF { item.rect }.adjusted(10, 0, -8, 0);
+
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+
+            if (quint64 unread = index.data(ClientPage::CHANNEL_UNREAD).toULongLong(); unread > 0) {
+                QFont font = bold_font(item.font);
+                font.setPixelSize(10);
+
+                QString count = unread > 999 ? QStringLiteral("999+") : QString::number(unread);
+                qreal width = std::max(18.0, QFontMetricsF { font }.horizontalAdvance(count) + 10.0);
+                QRectF badge { area.right() - width, area.center().y() - 7.5, width, 15.0 };
+
+                bool dark = item.palette.color(QPalette::Window).lightness() < 128;
+                QColor fill = selected ? QColor { 255, 255, 255, 230 } : dark ? QColor { 255, 255, 255, 56 } : QColor { 0, 0, 0, 71 };
+
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(fill);
+                painter->drawRoundedRect(badge, 7.5, 7.5);
+                painter->setFont(font);
+                painter->setPen(selected ? item.palette.color(QPalette::Highlight) : QColor { Qt::white });
+                painter->drawText(badge, Qt::AlignCenter, count);
+
+                area.setRight(badge.left() - 6);
+            }
+
+            QRectF glyph { area.left(), area.top(), 14, area.height() };
+            QFont regular = item.font;
+            regular.setWeight(QFont::Normal);
+            regular.setVariableAxis(QFont::Tag { "wght" }, 400.0F);
+            painter->setFont(regular);
+            painter->setPen(glyph_color);
+            painter->drawText(glyph, Qt::AlignCenter, QStringLiteral("#"));
+
+            area.setLeft(glyph.right() + 4);
+            painter->setFont(item.font);
+            painter->setPen(text);
+            painter->drawText(area, Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics { item.font }.elidedText(name, Qt::ElideRight, static_cast<int>(area.width())));
+
+            painter->restore();
+        }
+    };
+
+    // Under the style sheet, which cannot set the font's weight axis: its semibold (the current
+    // tab's label) drawn with the axis set too.
+    class TabStyle : public QProxyStyle {
+    public:
+        explicit TabStyle(QObject* parent)
+            : QProxyStyle { QStyleFactory::create(QStringLiteral("Fusion")) }
+        {
+            setParent(parent);
+        }
+
+        void drawItemText(QPainter* painter, const QRect& rect, int flags, const QPalette& palette, bool enabled, const QString& text,
+            QPalette::ColorRole role) const override
+        {
+            if (painter->font().weight() < QFont::DemiBold) {
+                QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
+                return;
+            }
+
+            painter->save();
+            painter->setFont(bold_font(painter->font()));
+            QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
+            painter->restore();
+        }
+    };
+
+    // The tabs, scrolled sideways once they no longer fit, with a thin bar over their bottom edge. The
+    // wheel scrolls them, the current one is kept in view, and a tab dragged to either edge scrolls
+    // them along.
+    class TabScroller : public QScrollArea {
+    public:
+        TabScroller(QTabBar* tabs, QWidget* parent)
+            : QScrollArea { parent }
+            , tabs_ { tabs }
+        {
+            setObjectName("tab_scroll");
+            setFrameShape(QFrame::NoFrame);
+            setFocusPolicy(Qt::NoFocus);
+            setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            setWidgetResizable(true);
+            setWidget(tabs);
+            viewport()->setAutoFillBackground(false);
+            tabs->installEventFilter(this);
+
+            bar_ = new QScrollBar { Qt::Horizontal, this };
+            bar_->setObjectName("tab_scroll_bar");
+            bar_->hide();
+
+            QScrollBar* inner = horizontalScrollBar();
+
+            connect(inner, &QScrollBar::rangeChanged, this, [this](int minimum, int maximum) {
+                bar_->setRange(minimum, maximum);
+                bar_->setPageStep(viewport()->width());
+                bar_->setVisible(maximum > minimum);
+            });
+
+            connect(inner, &QScrollBar::valueChanged, bar_, &QScrollBar::setValue);
+            connect(bar_, &QScrollBar::valueChanged, inner, &QScrollBar::setValue);
+            connect(tabs, &QTabBar::currentChanged, this, &TabScroller::show_current);
+
+            drag_timer_ = new QTimer { this };
+            drag_timer_->setInterval(16);
+            connect(drag_timer_, &QTimer::timeout, this, &TabScroller::drag_scroll);
+        }
+
+        [[nodiscard]] QScrollBar* bar() const noexcept
+        {
+            return bar_;
+        }
+
+    protected:
+        void resizeEvent(QResizeEvent* event) override
+        {
+            QScrollArea::resizeEvent(event);
+            bar_->setGeometry(0, height() - BAR_HEIGHT, width(), BAR_HEIGHT);
+            bar_->setPageStep(viewport()->width());
+            bar_->raise();
+            show_current();
+        }
+
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (watched != tabs_) {
+                return QScrollArea::eventFilter(watched, event);
+            }
+
+            switch (event->type()) {
+            case QEvent::Wheel: {
+                auto* wheel = static_cast<QWheelEvent*>(event);
+                QPoint delta = wheel->pixelDelta().isNull() ? wheel->angleDelta() / 4 : wheel->pixelDelta();
+                QScrollBar* inner = horizontalScrollBar();
+                inner->setValue(inner->value() - (delta.x() != 0 ? delta.x() : delta.y()));
+                return true;
+            }
+
+            case QEvent::MouseButtonPress: {
+                auto* mouse = static_cast<QMouseEvent*>(event);
+                pressed_ = mouse->button() == Qt::LeftButton && tabs_->tabAt(mouse->position().toPoint()) >= 0;
+                dragging_ = false;
+                press_ = mouse->globalPosition();
+                break;
+            }
+
+            case QEvent::MouseMove: {
+                auto* mouse = static_cast<QMouseEvent*>(event);
+
+                if (!pressed_ || !mouse->buttons().testFlag(Qt::LeftButton)) {
+                    break;
+                }
+
+                cursor_ = mouse->globalPosition();
+                dragging_ = dragging_ || (cursor_ - press_).manhattanLength() >= QApplication::startDragDistance();
+
+                if (dragging_ && drag_step() != 0) {
+                    drag_timer_->start();
+                }
+
+                break;
+            }
+
+            case QEvent::MouseButtonRelease:
+                pressed_ = false;
+                dragging_ = false;
+                drag_timer_->stop();
+                break;
+
+            default:
+                break;
+            }
+
+            return QScrollArea::eventFilter(watched, event);
+        }
+
+    private:
+        static constexpr int BAR_HEIGHT = 4;
+        static constexpr qreal DRAG_EDGE = 32;
+
+        // Pixels per tick: faster the closer the cursor is to an edge, fastest past it.
+        [[nodiscard]] int drag_step() const
+        {
+            qreal x = viewport()->mapFromGlobal(cursor_).x();
+            qreal width = viewport()->width();
+            qreal depth = x < DRAG_EDGE ? x - DRAG_EDGE : x > width - DRAG_EDGE ? x - (width - DRAG_EDGE) : 0;
+            return static_cast<int>(std::clamp(depth / 3, -24.0, 24.0));
+        }
+
+        // The tab bar places the dragged tab from the cursor in its own coordinates, which change as
+        // it scrolls: it is told where the cursor now is.
+        void drag_scroll()
+        {
+            int step = drag_step();
+
+            if (!dragging_ || step == 0) {
+                drag_timer_->stop();
+                return;
+            }
+
+            QScrollBar* inner = horizontalScrollBar();
+            inner->setValue(inner->value() + step);
+
+            QMouseEvent move { QEvent::MouseMove, tabs_->mapFromGlobal(cursor_), cursor_, Qt::NoButton, Qt::LeftButton,
+                QGuiApplication::keyboardModifiers() };
+            QApplication::sendEvent(tabs_, &move);
+        }
+
+        // After the tabs are laid out again.
+        void show_current()
+        {
+            QTimer::singleShot(0, this, [this] {
+                if (QRect tab = tabs_->tabRect(tabs_->currentIndex()); tab.isValid()) {
+                    ensureVisible(tab.center().x(), tab.center().y(), tab.width() / 2 + 1, 0);
+                }
+            });
+        }
+
+        QTabBar* tabs_;
+        QScrollBar* bar_ = nullptr;
+
+        QTimer* drag_timer_ = nullptr;
+        bool pressed_ = false;
+        bool dragging_ = false;
+        QPointF press_;
+        QPointF cursor_;
+    };
+
+    // On each tab, beside its title, like a page's icon in a browser.
+    constexpr int TAB_ICON = 22;
+
+    QIcon guild_tab_icon(const GuildEntry* guild, qreal ratio, const QFont& font)
+    {
+        if (guild == nullptr) {
+            return { };
+        }
+
+        int pixels = static_cast<int>(std::lround(TAB_ICON * ratio));
+        QPixmap pixmap { pixels, pixels };
+        pixmap.setDevicePixelRatio(ratio);
+        pixmap.fill(Qt::transparent);
+
+        QString key = guild->state ? QString::fromStdString(guild->state->guild_id) : guild->origin;
+        QPainter painter { &pixmap };
+        painter.setOpacity(guild->state ? 1.0 : 0.45);
+        paint_guild_icon(painter, QRectF { 0, 0, TAB_ICON, TAB_ICON }, GuildRail::color_for(key), GuildRail::initials(guild->name()), font);
+        painter.end();
+
+        return QIcon { pixmap };
+    }
 
     // Member rows: who they are, for the avatar.
     constexpr int MEMBER_ID = Qt::UserRole + 2;
@@ -245,6 +523,13 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channels_->setUniformItemSizes(true);
     channels_->viewport()->installEventFilter(this);
     sidebar_list(channels_);
+    channels_->setItemDelegate(new ChannelDelegate { channels_ });
+
+    channels_heading_ = muted_label(channel_column);
+    channels_heading_->setObjectName("channels_heading");
+    channels_heading_->setText(tr("Text Channels").toUpper());
+    channels_heading_->setFont(bold_font(channels_heading_->font()));
+    channels_heading_->setContentsMargins(10, 10, 10, 3);
 
     auto* account = new QWidget { channel_column };
     account->setAttribute(Qt::WA_StyledBackground);
@@ -279,6 +564,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channel_layout->setSpacing(0);
     channel_layout->addWidget(strip(channel_column, guild_header, "guild_strip", 10));
     channel_layout->addWidget(separator(channel_column));
+    channel_layout->addWidget(channels_heading_);
     channel_layout->addWidget(channels_, 1);
     channel_layout->addWidget(separator(channel_column));
     channel_layout->addWidget(account);
@@ -308,8 +594,10 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     tab_bar_->setExpanding(true);
     tab_bar_->setMovable(true);
     tab_bar_->setElideMode(Qt::ElideRight);
-    tab_bar_->setUsesScrollButtons(true);
+    tab_bar_->setUsesScrollButtons(false);
     tab_bar_->setDrawBase(false);
+    tab_bar_->setStyle(new TabStyle { tab_bar_ });
+    tab_bar_->setIconSize({ TAB_ICON, TAB_ICON });
     tab_bar_->installEventFilter(this);
 
     auto* new_tab_button = new IconButton { QStringLiteral("plus"), tab_header };
@@ -341,7 +629,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     tab_header_layout->setSpacing(6);
     tab_header_layout->addLayout(history);
     tab_header_layout->addSpacing(2);
-    tab_header_layout->addWidget(tab_bar_, 1, Qt::AlignBottom);
+    tab_header_layout->addWidget(new TabScroller { tab_bar_, tab_header }, 1);
     tab_header_layout->addWidget(new_tab_button);
     tab_header_layout->addSpacing(6);
     tab_header_layout->addWidget(pins);
@@ -810,6 +1098,7 @@ void ClientPage::tab_selected(int index)
     }
 
     tab_stack_->setCurrentWidget(tab);
+    composer_focus_wanted_ = true;
     follow_tab();
     emit tabs_changed();
 }
@@ -820,12 +1109,39 @@ void ClientPage::update_tab(ChannelTab* tab)
         if (tab_at(index) == tab) {
             tab_bar_->setTabText(index, tab->title());
             tab_bar_->setTabToolTip(index, tab->full_title());
+            update_tab_icon(index);
         }
     }
 
     if (tab == current_tab()) {
         emit title_changed(tab->full_title());
+        take_focus();
     }
+}
+
+void ClientPage::focus_composer()
+{
+    composer_focus_wanted_ = true;
+    take_focus();
+}
+
+void ClientPage::take_focus()
+{
+    QWidget* focus = QApplication::focusWidget();
+    QWidget* editor = current_tab()->composer()->editor();
+
+    if (!editor->isVisible() || !editor->isEnabled()) {
+        return;
+    }
+
+    if (std::exchange(composer_focus_wanted_, false) || focus == nullptr || !focus->isVisible()) {
+        editor->setFocus();
+    }
+}
+
+void ClientPage::update_tab_icon(int index)
+{
+    tab_bar_->setTabIcon(index, guild_tab_icon(store_.find(tab_at(index)->origin()), devicePixelRatioF(), font()));
 }
 
 void ClientPage::follow_tab()
@@ -856,6 +1172,7 @@ void ClientPage::follow_tab()
     guild_changed(origin_);
     update_history();
     emit title_changed(tab->full_title());
+    take_focus();
 
     if (!channel_id_.isEmpty()) {
         emit channel_shown(origin_, channel_id_);
@@ -908,6 +1225,10 @@ void ClientPage::guild_changed(const QString& origin)
 {
     for (int index = 0; index < tab_bar_->count(); ++index) {
         tab_at(index)->guild_changed(origin);
+
+        if (tab_at(index)->origin() == origin) {
+            update_tab_icon(index);
+        }
     }
 
     if (origin != origin_) {
@@ -917,6 +1238,7 @@ void ClientPage::guild_changed(const QString& origin)
     const GuildEntry* guild = store_.find(origin);
 
     guild_name_->setText(guild ? guild->name() : tr("No guild"));
+
     guild_status_->setText(guild && guild->status == GuildEntry::Status::CACHED ? tr("Offline copy; updating…")
             : guild && !guild->failure.isEmpty()                                  ? guild->failure
                                                                                   : QString { });
@@ -933,6 +1255,7 @@ void ClientPage::fill_channels()
 
     QSignalBlocker blocker { channels_->selectionModel() };
     channel_model_->clear();
+    channels_heading_->setVisible(guild != nullptr && guild->state && !guild->state->channels.empty());
 
     if (guild == nullptr || !guild->state) {
         return;
@@ -943,21 +1266,18 @@ void ClientPage::fill_channels()
     for (const auto& channel : guild->state->channels) {
         QString id = QString::fromStdString(channel.id);
         quint64 unread = guild->unread.value(id);
-        auto* row = new QStandardItem { QStringLiteral("# ") + QString::fromStdString(channel.name) };
+        auto* row = new QStandardItem { QString::fromStdString(channel.name) };
 
         row->setData(id, CHANNEL_ID);
+        row->setData(unread, CHANNEL_UNREAD);
         row->setEditable(false);
 
         if (channel.topic) {
             row->setToolTip(QString::fromStdString(*channel.topic));
         }
 
-        // Unread channels stand out in bold, as in a mail client's folder list.
         if (unread > 0) {
-            QFont font = channels_->font();
-            font = bold_font(font);
-            row->setFont(font);
-            row->setText(row->text() + QStringLiteral("  (%1)").arg(unread));
+            row->setFont(bold_font(channels_->font()));
         }
 
         channel_model_->appendRow(row);

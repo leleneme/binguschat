@@ -53,6 +53,10 @@ QLabel#account_handle {
     font-size: 11px;
 }
 
+QLabel#channels_heading {
+    font-size: 11px;
+}
+
 QFrame[frameShape="4"], QFrame[frameShape="5"] {
     background: @line;
     border: none;
@@ -164,6 +168,7 @@ QTabBar#tabs::tab:hover:!selected {
 QTabBar#tabs::tab:selected {
     background: @raised;
     color: @text;
+    font-weight: 600;
 }
 
 QTabBar#tabs::close-button {
@@ -176,9 +181,18 @@ QTabBar#tabs::close-button:hover {
     image: url(:/style/tab-close-hover.svg);
 }
 
-QTabBar QToolButton {
-    background: @raised;
-    border: 1px solid @line;
+QScrollArea#tab_scroll {
+    background: transparent;
+}
+
+QScrollBar#tab_scroll_bar {
+    height: 4px;
+    background: transparent;
+}
+
+QScrollBar#tab_scroll_bar::handle {
+    margin: 0;
+    border-radius: 2px;
 }
 
 /* Buttons */
