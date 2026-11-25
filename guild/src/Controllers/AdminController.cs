@@ -38,6 +38,14 @@ public sealed class AdminController(GuildDbContext db, OwnerService owners, Cont
         return failure is null ? NoContent() : ApiResults.Failure(HttpContext, failure);
     }
 
+    [HttpPost("membership")]
+    [ServiceFilter<ValidationFilter<SetMembershipRequest>>]
+    public async Task<IActionResult> SetMembershipAsync(SetMembershipRequest request, CancellationToken cancellationToken)
+    {
+        var failure = await control.SetMembershipAsync(request.Mode!, cancellationToken);
+        return failure is null ? NoContent() : ApiResults.Failure(HttpContext, failure);
+    }
+
     [HttpPost("sessions/revoke")]
     [ServiceFilter<ValidationFilter<RevokeSessionsRequest>>]
     public async Task<IActionResult> RevokeSessionsAsync(RevokeSessionsRequest request, CancellationToken cancellationToken)

@@ -123,7 +123,14 @@ Members sign in with an admission proof from their ID server:
 Identities that are not members join when they sign in, following the guild's
 membership mode: `invite_only` (default) needs an `"invite"` in the same request,
 `open` admits anyone with a valid proof, and `closed` admits nobody new. The owner
-set with `ctl owner set` signs in without an invite.
+set with `ctl owner set` signs in without an invite. Members with `manage_guild`
+change the mode with `PATCH /api/v1/guild`; the operator can change it with:
+
+```sh
+just guild-ctl membership set open
+```
+
+It applies at once, without a restart, and is audited as `ctl.membership.set`.
 
 With `Authorization: Bearer <token>`:
 

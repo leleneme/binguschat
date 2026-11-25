@@ -453,7 +453,8 @@ otherwise `token` is null. A lower generation returns `403 stale_security_genera
 ### Implemented membership, roles and moderation
 
 Step 3 is implemented. `guild_settings.membership_mode` is `invite_only` (default),
-`open` or `closed`, changed with `PATCH /api/v1/guild` (`manage_guild`). An identity
+`open` or `closed`, changed with `PATCH /api/v1/guild` (`manage_guild`) or locally
+with `ctl membership set <mode>`. An identity
 that is not a current member joins when it creates a session: `open` admits any
 valid proof, `invite_only` requires an `invite` (`403 membership_required` without
 one, `400 invalid_invite` if unusable), and `closed` admits nobody new. A banned
@@ -679,10 +680,12 @@ dispatcher and signal. `ctl issuers` prints the configured issuer policy (it is
 configuration, so changes need a restart) with active members per issuer and
 whether each is trusted. `ctl diagnostics` prints member, session, connection,
 event (head and delivered cursor), channel, message and attachment counts.
-Operator actions are recorded in the audit log.
+`ctl membership set` applies at once without a restart: it records
+`ctl.membership.set`, emits `guild.updated` and updates the discovery document.
+Setting the current mode changes nothing. Operator actions are recorded in the audit log.
 
 The same binary supports `ctl status`, `ctl owner set <issuer> <subject>`,
-`ctl sessions revoke --member <id> | --all`, `ctl channels deleted`,
+`ctl membership set open | invite_only | closed`, `ctl sessions revoke --member <id> | --all`, `ctl channels deleted`,
 `ctl channels purge <id> --confirm`, `ctl issuers` and `ctl diagnostics`.
 Owner setup creates a pending identity without a fabricated profile or session;
 ID proof verification is still required once authentication is implemented.

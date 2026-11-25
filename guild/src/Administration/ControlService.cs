@@ -19,7 +19,14 @@ namespace Binguschat.Guild.Administration;
 
 /// <summary>Operator actions over the private control channel. Every change is recorded in the audit log.</summary>
 public sealed class ControlService(
-    GuildDbContext db, AppConfig config, IssuerPolicy policy, EventHub hub, EventDispatcher dispatcher, ILogger<ControlService> logger)
+    GuildDbContext db,
+    AppConfig config,
+    IssuerPolicy policy,
+    EventLog events,
+    EventHub hub,
+    EventDispatcher dispatcher,
+    GuildIdentity identity,
+    ILogger<ControlService> logger)
 {
     public static readonly ApiFailure ChannelNotDeleted = new(404, "deleted_channel_not_found", "No deleted channel has that ID");
 
@@ -47,6 +54,36 @@ public sealed class ControlService(
 
         logger.LogInformation("Local operator revoked {Count} sessions ({Scope})", revoked, memberId is null ? "all" : "one member");
         return Outcome<RevokedSessionsResponse>.Success(new RevokedSessionsResponse(revoked));
+    }
+
+    public async Task<ApiFailure?> SetMembershipAsync(string mode, CancellationToken cancellationToken)
+    {
+        var result = await events.RunAsync(async now =>
+        {
+            var current = await db.GuildSettings.Select(guild => guild.MembershipMode).SingleAsync(cancellationToken);
+
+            if (current == mode)
+            {
+                return Outcome<bool>.Success(false);
+            }
+
+            await db.GuildSettings.Where(item => item.Id == 1).ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.MembershipMode, mode)
+                .SetProperty(item => item.UpdatedAt, now), cancellationToken);
+
+            db.AuditEntries.Add(new AuditEntry { Action = "ctl.membership.set", CreatedAt = now });
+            await events.AppendAsync("guild.updated", now, cancellationToken);
+            return Outcome<bool>.Success(true);
+        }, cancellationToken);
+
+        // Discovery publishes the membership mode from memory; update it only once the change committed.
+        if (result.Value)
+        {
+            identity.MembershipMode = mode;
+            logger.LogInformation("Local operator set membership to {Mode}", mode);
+        }
+
+        return result.Failure;
     }
 
     public Task<List<DeletedChannelResponse>> DeletedChannelsAsync(CancellationToken cancellationToken) =>

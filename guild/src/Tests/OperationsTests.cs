@@ -6,6 +6,7 @@
 
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Binguschat.Guild.Administration;
 using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Models.Requests;
@@ -225,6 +226,53 @@ public sealed class OperationsTests
                 && entry.CreatedAt >= DateTimeOffset.UtcNow.AddMinutes(-5)));
             Assert.True(await db.AuditEntries.AnyAsync(entry => entry.Action == "ctl.invite.revoke"));
         });
+    }
+
+    [Fact]
+    public async Task Operators_choose_who_may_join_and_discovery_follows()
+    {
+        // Opening the guild to everyone would disturb the shared guild, so this test uses its own.
+        await using var app = await TestApplication.StartAsync();
+        var issuer = app.Issuers.Create();
+
+        async Task<HttpStatusCode> JoinWithoutInviteAsync()
+        {
+            using var response = await app.CreateSessionAsync(issuer.Proof(Guid.NewGuid(), await app.ChallengeAsync()));
+            return response.StatusCode;
+        }
+
+        async Task SetAsync(string mode)
+        {
+            await using var scope = app.Application.Services.CreateAsyncScope();
+            var control = ActivatorUtilities.CreateInstance<ControlService>(scope.ServiceProvider);
+            Assert.Null(await control.SetMembershipAsync(mode, CancellationToken.None));
+        }
+
+        async Task<string?> DiscoveredAsync()
+        {
+            using var response = await app.Client().GetAsync("/.well-known/binguschat-guild");
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return document.RootElement.GetProperty("membership").GetString();
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, await JoinWithoutInviteAsync());
+
+        await SetAsync("open");
+        await SetAsync("open");
+
+        Assert.Equal("open", await DiscoveredAsync());
+        Assert.Equal(HttpStatusCode.Created, await JoinWithoutInviteAsync());
+
+        await app.WithDbAsync(async db =>
+        {
+            Assert.Equal(1, await db.AuditEntries.CountAsync(entry => entry.Action == "ctl.membership.set"));
+            Assert.Equal(1, await db.GuildEvents.CountAsync(item => item.Type == "guild.updated"));
+        });
+
+        await SetAsync("closed");
+
+        Assert.Equal("closed", await DiscoveredAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, await JoinWithoutInviteAsync());
     }
 
     private static async Task WithControlAsync(Func<ControlService, Task> action)

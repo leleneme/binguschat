@@ -45,6 +45,11 @@ public static class ControlClient
                 route = "control/owner";
                 body = new SetOwnerRequest(issuer, id, Replace: true);
                 break;
+            case ["membership", "set", var mode] when mode is "open" or "invite_only" or "closed":
+                method = HttpMethod.Post;
+                route = "control/membership";
+                body = new SetMembershipRequest(mode);
+                break;
             case ["sessions", "revoke", "--member", var member] when Guid.TryParse(member, out var id) && id != Guid.Empty:
                 method = HttpMethod.Post;
                 route = "control/sessions/revoke";
@@ -94,6 +99,7 @@ public static class ControlClient
                     Usage: binguschat-guild ctl [--config <path>] <command>
                       status
                       owner set <issuer> <subject> [--replace]
+                      membership set open | invite_only | closed
                       sessions revoke --member <member-id> | --all
                       channels deleted
                       channels purge <channel-id> --confirm

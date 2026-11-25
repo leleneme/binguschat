@@ -19,3 +19,14 @@ public sealed class RevokeSessionsRequestValidator : AbstractValidator<RevokeSes
             .WithMessage("must name exactly one of member_id or all");
     }
 }
+
+public sealed record SetMembershipRequest(string? Mode);
+
+public sealed class SetMembershipRequestValidator : AbstractValidator<SetMembershipRequest>
+{
+    public SetMembershipRequestValidator()
+    {
+        RuleFor(request => request.Mode).Must(mode => mode is "open" or "invite_only" or "closed")
+            .WithMessage("must be open, invite_only or closed");
+    }
+}

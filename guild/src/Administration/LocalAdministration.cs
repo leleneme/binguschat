@@ -112,9 +112,11 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddSingleton(services.GetRequiredService<EventHub>());
         builder.Services.AddSingleton(services.GetRequiredService<EventDispatcher>());
         builder.Services.AddSingleton(services.GetRequiredService<IssuerPolicy>());
+        builder.Services.AddSingleton(services.GetRequiredService<GuildIdentity>());
         builder.Services.AddScoped(typeof(ValidationFilter<>));
         builder.Services.AddSingleton<IValidator<SetOwnerRequest>, SetOwnerRequestValidator>();
         builder.Services.AddSingleton<IValidator<RevokeSessionsRequest>, RevokeSessionsRequestValidator>();
+        builder.Services.AddSingleton<IValidator<SetMembershipRequest>, SetMembershipRequestValidator>();
         builder.Services.AddSingleton<IValidator<CreateInviteRequest>, CreateInviteRequestValidator>();
 
         builder.Services.AddControllers()
