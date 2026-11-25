@@ -26,6 +26,11 @@ guild-watch:
 guild-ctl *args:
     dotnet run --no-launch-profile -- ctl {{args}}
 
+# Moves the stored guild origin to the configured one, with the guild stopped (guild/README.md).
+[working-directory: "guild"]
+guild-origin *args:
+    dotnet run --no-launch-profile -- origin {{args}}
+
 compose-cmd := "podman compose -f docker-compose.infra.yaml"
 
 infra-up:

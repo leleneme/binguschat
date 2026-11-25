@@ -52,7 +52,8 @@ against the configuration file.
 Startup applies versioned migrations, then initializes a singleton guild row and
 an event head in one transaction. The guild gets a stable UUID. Its origin is
 persisted and must match configuration on subsequent startups; an accidental
-origin change fails startup. `guild.name` supplies the initial name only.
+origin change fails startup (see [Moving to another domain](#moving-to-another-domain)
+for a deliberate one). `guild.name` supplies the initial name only.
 
 EF queries use no-tracking by default; tables, columns and indexes use snake_case.
 The connection pool defaults to ten connections and commands time out after
@@ -335,6 +336,26 @@ dotnet run --no-launch-profile -- ctl --config /path/to/guild.toml status
 
 Keep the private control directory separate from untrusted users and never
 publish the fallback port through Docker or a reverse proxy.
+
+## Moving to another domain
+
+Stop the guild, set the new `origin` in its configuration, then move the stored
+origin and start the guild again:
+
+```sh
+just guild-origin set https://guild.new.example
+```
+
+From `guild/`, the equivalent is `dotnet run --no-launch-profile -- origin set <origin>`;
+put `--config <path>` before `set` for a custom configuration. The command edits
+the database directly and needs no control host. It refuses an origin that differs
+from the configured one.
+
+The move revokes every guild session, since admission proofs name the old origin,
+and records an `origin.set` audit entry. Members, roles, channels, messages and the
+guild UUID stay. Keep the old domain proxied to this guild without redirects: its
+discovery document then names the new origin, and clients ask before following
+it and signing in again.
 
 ## Next steps
 

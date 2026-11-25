@@ -373,7 +373,8 @@ channel permission grants and attachments are deliberately absent for now.
 Typing indicators and presence are not yet implemented.
 
 Startup applies migrations and initializes a single guild UUID and event head.
-The configured canonical origin must match the persisted origin after setup;
+The configured canonical origin must match the persisted origin after setup
+(§8, moving to another origin, describes the deliberate change);
 `guild.name` supplies the initial name. Database queries are untracked by default,
 with snake_case naming and a bounded Npgsql pool. Configuration rejects unknown
 settings. `/health/live` checks HTTP liveness; `/health/ready` checks the initialized
@@ -690,6 +691,25 @@ Ownership updates and audit entries commit atomically. The private local control
 host follows the ID service's Unix-socket/loopback fallback and credential model,
 using a separate `binguschat-guild/control` directory and TCP fallback port 9842.
 The public host excludes the administrative controller entirely.
+
+### Moving to another origin
+
+An origin change is deliberate. The operator stops the guild, sets the new
+`origin` in its configuration and runs `binguschat-guild origin set <origin>`
+(`--config <path>` before `set` when needed), then starts the guild again. The
+command works on the database directly, not through the control host. The
+argument must be a canonical origin equal to the configured one, so a typo in
+either changes nothing. In one transaction it replaces the persisted origin,
+revokes every guild session, because proofs are audience-bound (§1), and records an
+`origin.set` audit entry. Members, roles, bans, invites, channels, messages,
+attachments and the guild UUID are kept. Setting the origin already persisted
+is a no-op, and a database the guild has never started on is refused. A running
+instance keeps the origin it loaded at startup until it restarts.
+
+Clients that saved the old origin find the guild again only if the old domain
+keeps serving this guild's discovery document, which names the new origin (§3).
+They ask the user before following the move and then sign in again. The old
+domain must not redirect, since discovery treats `3xx` as a failure.
 
 Development uses a separate `postgres-guild` Compose service with database
 `binguschat-guild`, a dedicated volume and host binding `127.0.0.1:5433`.

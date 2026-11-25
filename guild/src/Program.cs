@@ -41,7 +41,12 @@ public static class Program
 
         try
         {
-            return args is ["ctl", .. var commands] ? await ControlClient.RunAsync(commands) : await RunAsync(args);
+            return args switch
+            {
+                ["ctl", .. var commands] => await ControlClient.RunAsync(commands),
+                ["origin", .. var commands] => await OriginCommand.RunAsync(commands),
+                _ => await RunAsync(args)
+            };
         }
         catch (Exception error)
         {
@@ -59,7 +64,7 @@ public static class Program
         var path = ConfigLoader.ResolvePath(args);
         if (path is null)
         {
-            Console.Error.WriteLine("Usage: [--config <path>] | ctl [--config <path>] <command>");
+            Console.Error.WriteLine("Usage: [--config <path>] | ctl [--config <path>] <command> | origin [--config <path>] set <origin>");
             return 2;
         }
 
