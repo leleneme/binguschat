@@ -1,33 +1,23 @@
-# Local HTTPS for Binguschat development. Run from the repository root: just dev-proxy
-#
-# Caddy's own local CA issues the certificates; trust it once with `sudo caddy trust` so the guild
-# (fetching the ID server's keys) and the client both accept them. Ports stay above 1024 so no
-# privileges are needed: every origin carries :8443.
 {
 	local_certs
 	# Never touch the system trust store on startup; trusting the CA is the explicit `just dev-trust`.
 	skip_install_trust
-	http_port 8880
-	https_port 8443
+	http_port 80
+	https_port 443
 	auto_https disable_redirects
 }
 
-# ID server (id/config/local.toml: issuer = "https://id.binguschat.localhost:8443", port 8080).
-id.binguschat.localhost {
+id.bingus.internal {
 	reverse_proxy 127.0.0.1:8080
 }
 
-# Guild server (guild/config/local.toml: origin = "https://guild.binguschat.localhost:8443", port 8081).
-# reverse_proxy passes WebSocket upgrades through as they are.
-guild.binguschat.localhost {
+guild.bingus.internal {
 	reverse_proxy 127.0.0.1:8081
 }
 
-# A guild that moved: its discovery document names the guild above as its canonical origin, so a
-# client joining here must ask before following the hop (guild spec §3). Nothing else is served.
-old-guild.binguschat.localhost {
+old-guild.bingus.internal {
 	header Content-Type application/json
 	header Cache-Control no-store
-	respond /.well-known/binguschat-guild `{"origin":"https://guild.binguschat.localhost:8443","guild_id":"00000000-0000-0000-0000-000000000000","protocol_version":1,"membership":"open","identity_freshness_days":30,"identity_grace_days":7}` 200
+	respond /.well-known/binguschat-guild `{"origin":"https://guild.bingus.internal","guild_id":"00000000-0000-0000-0000-000000000000","protocol_version":1,"membership":"open","identity_freshness_days":30,"identity_grace_days":7}` 200
 	respond 404
 }

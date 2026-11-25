@@ -6,35 +6,47 @@ Caddy's own local CA.
 
 | Origin | Proxied to | What |
 | --- | --- | --- |
-| `https://id.binguschat.localhost:8443` | `127.0.0.1:8080` | ID server |
-| `https://guild.binguschat.localhost:8443` | `127.0.0.1:8081` | Guild server (HTTP and WebSockets) |
-| `https://old-guild.binguschat.localhost:8443` | (Caddy itself) | A "moved" guild whose discovery names the one above, to try the origin-change prompt |
-
-`*.localhost` names resolve to loopback without editing `/etc/hosts` (systemd-resolved, and curl
-itself). Caddy listens on 8443 so it needs no privileges; port 443 would need root or
-`net.ipv4.ip_unprivileged_port_start`.
+| `https://id.bingus.internal` | `127.0.0.1:8080` | ID server |
+| `https://guild.bingus.internal` | `127.0.0.1:8081` | Guild server (HTTP and WebSockets) |
+| `https://old-guild.bingus.internal` | (Caddy itself) | A "moved" guild whose discovery names the one above, to try the origin-change prompt |
 
 ## One-time setup
 
 1. Install Caddy (`sudo pacman -S caddy`) and start the infrastructure: `just infra-up`.
-2. Point the servers at the dev origins in their (gitignored) `config/local.toml`:
+2. Resolve `*.bingus.internal` to this machine's LAN address. With Unbound, a redirect zone answers
+   every name under it:
+
+   ```
+   local-zone: "bingus.internal." redirect
+   local-data: "bingus.internal. IN A 192.168.0.224"
+   ```
+
+3. Let Caddy bind ports 80 and 443 without root:
+   `sudo setcap cap_net_bind_service=+ep /usr/bin/caddy`. Package upgrades drop the capability, so
+   run it again after updating Caddy.
+4. Point the servers at the dev origins in their (gitignored) `config/local.toml`. Origins are
+   exact: no trailing slash and no `:443`.
 
    ```toml
    # id/config/local.toml
-   issuer = "https://id.binguschat.localhost:8443"
+   issuer = "https://id.bingus.internal"
    ```
 
    ```toml
    # guild/config/local.toml
-   origin = "https://guild.binguschat.localhost:8443"
+   origin = "https://guild.bingus.internal"
 
    [issuers]
-   # The dev ID server resolves to loopback, which public federation refuses.
-   private_origins = ["https://id.binguschat.localhost:8443"]
-   private_networks = ["127.0.0.0/8", "::1/128"]
+   mode = "allowlist"
+   allowed = ["https://id.bingus.internal"]
+   # The dev ID server resolves to a private address, which public federation refuses.
+   private_origins = ["https://id.bingus.internal"]
+   private_networks = ["192.168.0.224/32"]
    ```
 
-3. Start Caddy once (`just dev-proxy`), then, in another terminal, trust its root CA:
+   `private_networks` must contain the address the names resolve to.
+
+5. Start Caddy once (`just dev-proxy`), then, in another terminal, trust its root CA:
    `just dev-trust`. This asks for sudo and adds the CA to the system store, which both the guild
    (.NET, through OpenSSL) and the client (libcurl, through OpenSSL) use. Undo it with
    `caddy untrust`.
@@ -47,16 +59,16 @@ just id-run      # terminal 2
 just guild-run   # terminal 3
 ```
 
-Register an account in the ID server's browser UI at `https://id.binguschat.localhost:8443`; the
+Register an account in the ID server's browser UI at `https://id.bingus.internal`; the
 verification email lands in Mailpit at `http://127.0.0.1:8025`. Then sign in and join from the
 client core:
 
 ```bash
-just dev-cli --issuer id.binguschat.localhost:8443 --login NAME --guild guild.binguschat.localhost:8443
+just dev-cli --issuer id.bingus.internal --login NAME --guild guild.bingus.internal
 ```
 
 The password is read from the terminal (or `BINGUSCHAT_PASSWORD`). Add `--database PATH` to keep
-the sessions; without it, everything stays in memory. Use `old-guild.binguschat.localhost:8443` as
+the sessions; without it, everything stays in memory. Use `old-guild.bingus.internal` as
 the guild to see the origin-change prompt.
 
 Without `--login`, the CLI resumes what `--database` holds. `--watch SECONDS` keeps printing
@@ -68,4 +80,6 @@ just dev-cli --database /tmp/bingus.sqlite3 --clock-offset-days 21 --watch 10
 ```
 
 Changing the ID issuer is a new identity namespace: guild members and sessions created under an
-older issuer do not carry over.
+older issuer do not carry over. The guild stores its origin on first startup and refuses to start
+when `origin` no longer matches it; after moving the dev guild, update `guild_settings.origin` in
+its database or reset the database.
