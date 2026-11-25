@@ -61,9 +61,10 @@ client-build preset="gcc-debug":
 client-test preset="gcc-debug": (client-build preset)
     ctest --preset {{preset}} --parallel
 
+# Extra arguments reach the client, e.g. a second account: just client-run gcc-debug --data-dir /tmp/other-client
 [working-directory: "client-qt"]
-client-run preset="gcc-debug": (client-build preset)
-    ./build/{{preset}}/ui/binguschat
+client-run preset="gcc-debug" *args: (client-build preset)
+    ./build/{{preset}}/ui/binguschat {{args}}
 
 [working-directory: "client-qt"]
 client-preview preset="gcc-debug": (client-build preset)

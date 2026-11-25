@@ -269,10 +269,15 @@ private:
 
         int failures = 0;
         bool in_flight = false;
+
+        // The account profile version a revalidation was last started for, so a guild that keeps an
+        // older profile is asked once per version.
+        std::int64_t profile_requested = 0;
     };
 
     struct KeepAlive {
         WallTime next_attempt;
+        std::optional<WallTime> refreshed_at;
         int failures = 0;
         bool in_flight = false;
     };
@@ -338,6 +343,7 @@ private:
     void handle_answer(AnswerOriginChange&& answer);
     void handle_setting(SetSetting&& command);
     void handle_refresh(RefreshGuild&& command);
+    void handle_refresh_account(RefreshAccount&& command);
     void handle_view(ViewGuild&& command);
 
     // Messages, in coordinator_messages.cpp.
@@ -469,6 +475,8 @@ private:
     void keep_alive_failed(const Failure& failure);
     void lose_guild(const std::string& origin, Failure reason);
     void revalidate_soon(const std::string& origin);
+    void check_profile(const std::string& origin);
+    void check_profiles();
     void sign_out(Failure reason);
     void signed_in();
     [[nodiscard]] WallTime retry_at(int failures, const Failure& failure);

@@ -44,6 +44,9 @@ namespace {
     constexpr milliseconds KEEP_ALIVE_INTERVAL = days { 1 };
     constexpr milliseconds KEEP_ALIVE_JITTER = hours { 1 };
 
+    // Refreshing on request (when the window is activated) waits at least this long after the last one.
+    constexpr milliseconds MIN_ACCOUNT_REFRESH_INTERVAL = minutes { 5 };
+
     // Retries back off from one minute to one hour.
     constexpr milliseconds RETRY_MIN = minutes { 1 };
     constexpr milliseconds RETRY_MAX = hours { 1 };
@@ -418,7 +421,24 @@ void Coordinator::advance(RequestId request, KeepAliveFlow&, net::HttpResult&& r
     apply_me(std::move(*me));
 
     keep_alive_.failures = 0;
+    keep_alive_.refreshed_at = wall_now();
     keep_alive_.next_attempt = wall_now() + KEEP_ALIVE_INTERVAL + jitter(KEEP_ALIVE_JITTER);
+}
+
+void Coordinator::handle_refresh_account(RefreshAccount&&)
+{
+    if (!id_session_ || keep_alive_.in_flight) {
+        return;
+    }
+
+    WallTime now = wall_now();
+
+    if (keep_alive_.refreshed_at && now < *keep_alive_.refreshed_at + MIN_ACCOUNT_REFRESH_INTERVAL) {
+        return;
+    }
+
+    keep_alive_.next_attempt = std::min(keep_alive_.next_attempt, now);
+    check_keep_alive();
 }
 
 void Coordinator::keep_alive_failed(const Failure& failure)
@@ -468,6 +488,35 @@ void Coordinator::revalidate_soon(const std::string& origin)
     }
 }
 
+void Coordinator::check_profile(const std::string& origin)
+{
+    auto state = states_.find(origin);
+    auto upkeep = upkeep_.find(origin);
+
+    if (!id_session_ || state == states_.end() || !state->second || upkeep == upkeep_.end()) {
+        return;
+    }
+
+    const Account& account = id_session_->account;
+    const Member& self = state->second->self;
+
+    // Guilds keep the profile from the last proof they verified; a newer one reaches them by revalidating.
+    if (self.issuer != account.issuer || self.subject != account.id || self.profile_version >= account.profile_version
+        || upkeep->second.profile_requested >= account.profile_version) {
+        return;
+    }
+
+    upkeep->second.profile_requested = account.profile_version;
+    revalidate_soon(origin);
+}
+
+void Coordinator::check_profiles()
+{
+    for (const auto& [origin, state] : states_) {
+        check_profile(origin);
+    }
+}
+
 void Coordinator::sign_out(Failure reason)
 {
     if (!id_session_) {
@@ -485,7 +534,7 @@ void Coordinator::signed_in()
     WallTime now = wall_now();
 
     // Sign-in just proved the session; refresh it a day from now.
-    keep_alive_ = KeepAlive { .next_attempt = now + KEEP_ALIVE_INTERVAL, .failures = 0, .in_flight = false };
+    keep_alive_ = KeepAlive { .next_attempt = now + KEEP_ALIVE_INTERVAL, .refreshed_at = now, .failures = 0, .in_flight = false };
 
     // Revalidations that were waiting for an ID session can go now. Renewals keep their schedule.
     for (auto& [origin, upkeep] : upkeep_) {

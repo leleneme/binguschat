@@ -103,6 +103,9 @@ public:
     void view_guild(const QString& origin);
     void refresh_guild(const QString& origin);
 
+    // Picks up profile changes made elsewhere, such as the ID server's web pages.
+    void refresh_account();
+
     void save_setting(const QString& key, const QString& value);
 
     // Opens a channel: its latest messages, kept current while the guild is active. Opening it

@@ -79,6 +79,13 @@ day-20 revalidation can be tried now:
 just dev-cli --database /tmp/bingus.sqlite3 --clock-offset-days 21 --watch 10
 ```
 
+To sign in with a second account at the same time, give the desktop client its own data
+directory; each directory keeps a separate account, guilds and settings:
+
+```bash
+just client-run gcc-debug --data-dir /tmp/other-client
+```
+
 Changing the ID issuer is a new identity namespace: guild members and sessions created under an
 older issuer do not carry over. The guild stores its origin on first startup and refuses to start
 when `origin` no longer matches it; after moving the dev guild, update `guild_settings.origin` in

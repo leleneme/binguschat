@@ -262,6 +262,7 @@ void Coordinator::account_changed()
     save(storage::SaveIdSession { *id_session_ });
     outbox_->push(AccountUpdated { account, id_session_->expires_at });
     fetch_avatar();
+    check_profiles();
 }
 
 void Coordinator::fetch_avatar()

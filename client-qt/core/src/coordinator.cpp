@@ -150,6 +150,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](AnswerOriginChange& answer) { handle_answer(std::move(answer)); },
                                       [this](SetSetting& setting) { handle_setting(std::move(setting)); },
                                       [this](RefreshGuild& refresh) { handle_refresh(std::move(refresh)); },
+                                      [this](RefreshAccount& refresh) { handle_refresh_account(std::move(refresh)); },
                                       [this](ViewGuild& view) { handle_view(std::move(view)); },
                                       [this](OpenChannel& open) { handle_open_channel(std::move(open)); },
                                       [this](CloseChannel& close) { handle_close_channel(std::move(close)); },

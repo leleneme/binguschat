@@ -196,3 +196,15 @@ TEST_CASE("XDG directories need an absolute HOME when a variable is missing")
     CHECK_FALSE(xdg_user_directories(environment({ { "HOME", "relative" } })));
     CHECK(xdg_user_directories(environment({ { "XDG_CONFIG_HOME", "/c" }, { "XDG_DATA_HOME", "/d" }, { "XDG_CACHE_HOME", "/e" } })));
 }
+
+TEST_CASE("a data folder holds the database, with configuration and cache inside it")
+{
+    auto directories = directories_in("/tmp/other-client/");
+    CHECK(directories.data == fs::path { "/tmp/other-client/" });
+    CHECK(directories.config == fs::path { "/tmp/other-client/config" });
+    CHECK(directories.cache == fs::path { "/tmp/other-client/cache" });
+    CHECK(database_path(directories) == fs::path { "/tmp/other-client/binguschat.sqlite3" });
+
+    auto relative = directories_in("profiles/../emily");
+    CHECK(relative.data == fs::current_path() / "emily");
+}

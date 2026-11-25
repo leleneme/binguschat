@@ -43,6 +43,11 @@ using EnvironmentLookup = std::function<std::optional<std::string>(std::string_v
 // folders on Windows, the Library folders on macOS.
 [[nodiscard]] std::expected<UserDirectories, std::string> user_directories();
 
+// Every directory inside one folder, for running a separate profile (`--data-dir`): data in the
+// folder itself, configuration and cache in subfolders. A relative folder is taken from the
+// working directory. Nothing is created.
+[[nodiscard]] UserDirectories directories_in(const std::filesystem::path& root);
+
 // Where the client's database lives within the data directory.
 [[nodiscard]] std::filesystem::path database_path(const UserDirectories& directories);
 

@@ -350,6 +350,11 @@ void Bridge::refresh_guild(const QString& origin)
     static_cast<void>(core_->submit(core::RefreshGuild { core_->next_request_id(), origin.toStdString() }));
 }
 
+void Bridge::refresh_account()
+{
+    static_cast<void>(core_->submit(core::RefreshAccount { core_->next_request_id() }));
+}
+
 void Bridge::save_setting(const QString& key, const QString& value)
 {
     static_cast<void>(core_->submit(core::SetSetting { core_->next_request_id(), core::Setting { key.toStdString(), value.toStdString() } }));

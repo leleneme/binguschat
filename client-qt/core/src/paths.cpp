@@ -162,6 +162,24 @@ std::expected<UserDirectories, std::string> user_directories()
 #endif
 }
 
+UserDirectories directories_in(const std::filesystem::path& root)
+{
+    std::error_code error;
+    std::filesystem::path absolute = std::filesystem::absolute(root, error);
+
+    if (error) {
+        absolute = root;
+    }
+
+    absolute = absolute.lexically_normal();
+
+    return UserDirectories {
+        .config = absolute / "config",
+        .data = absolute,
+        .cache = absolute / "cache",
+    };
+}
+
 std::filesystem::path database_path(const UserDirectories& directories)
 {
     return directories.data / "binguschat.sqlite3";

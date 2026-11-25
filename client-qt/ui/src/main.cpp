@@ -11,12 +11,29 @@
 #include <binguschat/core/paths.hpp>
 
 #include <QApplication>
+#include <QCommandLineParser>
 
 int main(int argc, char* argv[])
 {
     QApplication application { argc, argv };
     QApplication::setApplicationName("Binguschat");
     QApplication::setOrganizationName("Binguschat");
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QApplication::translate("main", "Binguschat desktop client"));
+    parser.addHelpOption();
+
+    QCommandLineOption data_dir { "data-dir",
+        QApplication::translate("main", "Keep the account, guilds, settings and cache in <directory> instead of the user's "
+                                        "directories, so another account can run at the same time."),
+        QApplication::translate("main", "directory") };
+    parser.addOption(data_dir);
+    parser.process(application);
+
+    if (parser.isSet(data_dir) && parser.value(data_dir).isEmpty()) {
+        parser.showMessageAndExit(QCommandLineParser::MessageType::Error,
+            QApplication::translate("main", "--data-dir needs a directory."), 2);
+    }
 
     binguschat::ui::install_style(application);
 
@@ -27,7 +44,11 @@ int main(int argc, char* argv[])
     // The debug window (F12) shows what the core records while it is open.
     config.debug_capture = true;
 
-    if (auto directories = binguschat::core::user_directories()) {
+    if (parser.isSet(data_dir)) {
+        auto directories = binguschat::core::directories_in(parser.value(data_dir).toStdU16String());
+        config.database_path = binguschat::core::database_path(directories);
+        config.cache_directory = directories.cache;
+    } else if (auto directories = binguschat::core::user_directories()) {
         config.database_path = binguschat::core::database_path(*directories);
         config.cache_directory = directories->cache;
     }

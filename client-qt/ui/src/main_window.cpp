@@ -449,9 +449,12 @@ void MainWindow::changeEvent(QEvent* event)
         hide_menu_bar_unless_kept();
     }
 
-    if (event->type() == QEvent::ActivationChange && isActiveWindow() && pages_->currentWidget() == client_
-        && !client_->current_channel().isEmpty()) {
-        notifications_->channel_read(client_->current_origin(), client_->current_channel());
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() && pages_->currentWidget() == client_) {
+        bridge_.refresh_account();
+
+        if (!client_->current_channel().isEmpty()) {
+            notifications_->channel_read(client_->current_origin(), client_->current_channel());
+        }
     }
 }
 

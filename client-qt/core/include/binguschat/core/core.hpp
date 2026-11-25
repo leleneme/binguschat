@@ -145,6 +145,12 @@ struct RefreshGuild {
     std::string origin;
 };
 
+// Refreshes the account from the ID server unless that happened in the last few minutes, as the UI
+// asks when the window is activated. Answered by AccountUpdated when anything changed.
+struct RefreshAccount {
+    RequestId request;
+};
+
 // Stores a setting, replacing any earlier value. No reply.
 struct SetSetting {
     RequestId request;
@@ -345,7 +351,7 @@ struct DeleteAccount {
     std::string password;
 };
 
-using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, SetSetting, ViewGuild, OpenChannel,
+using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar>;

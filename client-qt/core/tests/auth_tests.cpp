@@ -85,6 +85,13 @@ struct Seen {
     std::atomic<bool> snapshot_down = false;
     std::atomic<bool> replace_token = false;
 
+    // The guild's record of the user: by default another identity, so profiles are never compared.
+    // Once a test names the ID server here, it is the signed-in account, holding the profile version
+    // of its last revalidation (unless the guild keeps the old profile).
+    std::string self_issuer;
+    std::int64_t guild_profile_version = 1;
+    std::atomic<bool> guild_keeps_profile = false;
+
     // Background polls: queued answers (served in order, then an empty answer at the same cursor),
     // the query of every poll ("after=…&wait=…", after "-" when absent), and how many polls to
     // refuse with resync_required first.
@@ -245,6 +252,19 @@ std::string fake_member(int index)
                        R"("username":"user{}","display_name":null,"bio":null,"avatar":null,"profile_version":1,)"
                        R"("joined_at":"2026-11-01T00:00:00Z","is_owner":{},"role_ids":[]}})",
         fake_member_id(index), index, index, index == 0 ? "true" : "false");
+}
+
+std::string fake_self(Seen& seen)
+{
+    std::scoped_lock lock { seen.mutex };
+
+    if (seen.self_issuer.empty()) {
+        return fake_member(0);
+    }
+
+    return std::format(R"({{"id":"{}","issuer":"{}","subject":"u1","username":"lena","display_name":null,"bio":null,)"
+                       R"("avatar":null,"profile_version":{},"joined_at":"2026-11-01T00:00:00Z","is_owner":true,"role_ids":[]}})",
+        fake_member_id(0), seen.self_issuer, seen.guild_profile_version);
 }
 
 constexpr std::string_view SESSION_BODY = R"({{"token":{},"session_id":"gs1","member_id":"m1","idle_expires_at":"{}",)"
@@ -512,7 +532,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                             R"("roles":[)"
                             R"({{"id":"30000000-0000-4000-8000-000000000000","name":"@everyone","color":0,"position":0,"is_everyone":true,"permissions":{}}},)"
                             R"({{"id":"30000000-0000-4000-8000-000000000001","name":"Mods","color":255,"position":1,"is_everyone":false,"permissions":{}}}]}})",
-                    seen->snapshot_calls.load(), named, fake_member_id(0), fake_member(0), PERMISSIONS_ALL, PERMISSIONS_ALL,
+                    seen->snapshot_calls.load(), named, fake_member_id(0), fake_self(*seen), PERMISSIONS_ALL, PERMISSIONS_ALL,
                     PERMISSIONS_ALL),
                 "application/json");
         });
@@ -604,6 +624,11 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
 
             seen->require_revalidation = false;
             seen->revalidation_due_header = false;
+
+            if (!seen->guild_keeps_profile) {
+                std::scoped_lock lock { seen->mutex };
+                seen->guild_profile_version = seen->profile.version;
+            }
 
             // A short freshness window puts the next deadline less than ten days out.
             std::string_view fresh_until = seen->short_freshness ? "2026-12-12T00:00:00Z" : "2027-01-17T00:00:00Z";
@@ -1474,6 +1499,97 @@ TEST_CASE("the ID session is refreshed daily")
 
     CHECK(updated.account.username == "lena");
     CHECK(joined.seen->me_calls == 2);
+}
+
+namespace {
+
+    std::size_t admissions(Seen& seen)
+    {
+        std::scoped_lock lock { seen.mutex };
+        return seen.admission_guilds.size();
+    }
+
+    std::size_t renewals(Seen& seen)
+    {
+        std::scoped_lock lock { seen.mutex };
+        return seen.renew_bearers.size();
+    }
+
+    // Makes the guild's record of the user the signed-in account, and loads it again.
+    void guild_knows_account(Joined& joined)
+    {
+        {
+            std::scoped_lock lock { joined.seen->mutex };
+            joined.seen->self_issuer = joined.id->origin();
+        }
+
+        joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
+        static_cast<void>(joined.client.until<GuildStateChanged>());
+    }
+
+} // namespace
+
+TEST_CASE("a newer profile reaches the guild by revalidating")
+{
+    Joined joined;
+    guild_knows_account(joined);
+    CHECK(admissions(*joined.seen) == 1);
+
+    joined.client.submit(UpdateProfile { .request = { }, .display_name = std::nullopt, .bio = "Plays the cello" });
+    REQUIRE(Seen::await([&] { return admissions(*joined.seen) == 2; }));
+    static_cast<void>(joined.client.until<GuildUpdated>());
+
+    joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
+    CHECK(joined.client.until<GuildStateChanged>().state->self.profile_version == 2);
+
+    // A day later only the renewal runs: the guild has the profile.
+    joined.clock.set("2026-11-19T01:00:00Z");
+    REQUIRE(advance_until(joined.clock, [&] { return renewals(*joined.seen) == 1; }));
+    static_cast<void>(joined.client.until<GuildUpdated>());
+    CHECK(admissions(*joined.seen) == 2);
+}
+
+TEST_CASE("a guild that keeps an older profile is asked once per profile version")
+{
+    Joined joined;
+    joined.seen->guild_keeps_profile = true;
+    guild_knows_account(joined);
+
+    joined.client.submit(UpdateProfile { .request = { }, .display_name = std::nullopt, .bio = "Plays the cello" });
+    REQUIRE(Seen::await([&] { return admissions(*joined.seen) == 2; }));
+    static_cast<void>(joined.client.until<GuildUpdated>());
+
+    joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
+    CHECK(joined.client.until<GuildStateChanged>().state->self.profile_version == 1);
+
+    joined.clock.set("2026-11-19T01:00:00Z");
+    REQUIRE(advance_until(joined.clock, [&] { return renewals(*joined.seen) == 1; }));
+    static_cast<void>(joined.client.until<GuildUpdated>());
+    CHECK(admissions(*joined.seen) == 2);
+}
+
+TEST_CASE("refreshing the account on request picks up changes made elsewhere, at most every five minutes")
+{
+    Joined joined;
+    guild_knows_account(joined);
+
+    // Sign-in just read the account.
+    joined.clock.advance(1min);
+    joined.client.submit(RefreshAccount { .request = { } });
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->profile.display_name = "Lena M";
+        ++joined.seen->profile.version;
+    }
+
+    joined.clock.advance(6min);
+    joined.client.submit(RefreshAccount { .request = { } });
+
+    while (joined.client.until<AccountUpdated>().account.display_name != "Lena M") { }
+
+    CHECK(joined.seen->me_calls == 2);
+    CHECK(Seen::await([&] { return admissions(*joined.seen) == 2; }));
 }
 
 TEST_CASE("a rejected ID session signs out but keeps guild sessions")

@@ -341,6 +341,7 @@ void Coordinator::publish_state(const std::string& origin, std::shared_ptr<const
     states_[origin] = state;
     save(storage::SaveGuildState { state });
     outbox_->push(GuildStateChanged { origin, std::move(state) });
+    check_profile(origin);
 }
 
 } // namespace binguschat::core::detail

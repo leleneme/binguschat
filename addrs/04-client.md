@@ -334,8 +334,18 @@ refreshed right away, since how long the client was off is unknown.
   After a success it waits at least a day before revalidating again unless the
   guild says it is due, so a short freshness window or a clock running far ahead
   cannot turn it into a loop.
+- **Profile sync.** Guilds keep the profile from the last proof they verified.
+  Whenever a guild's state names the signed-in account with an older
+  `profile_version` than the account's, the client revalidates that guild at
+  once, so its new proof carries the profile and the guild announces it with
+  `member.updated`. This is checked after every account change and every state
+  load, and asked at most once per guild for each profile version, so a guild
+  that keeps an older profile does not cause a loop.
 - **ID keep-alive.** `GET /api/v1/me` at startup and then daily (with up to an
-  hour of jitter), emitting `AccountUpdated` with the new expiry.
+  hour of jitter), emitting `AccountUpdated` with the new expiry. `RefreshAccount`
+  asks for it sooner, as the UI does when its window is activated, unless the
+  account was read in the last five minutes; this picks up profile changes made
+  elsewhere, such as on the ID server's web pages.
 - **Retries.** Failures back off from one minute, doubling up to an hour, each
   shortened by up to a fifth.
 - **Lost sessions.** A guild answering `invalid_session`, `member_banned`,
@@ -554,8 +564,10 @@ Every guild that is not active is polled in the background as described in
   share one download; at most four download at once and the rest wait their
   turn. `Core::cached_avatar` finds pictures earlier runs downloaded, on the UI
   thread, without a command. A member's avatar is what the guild last heard
-  from their ID server (at joining or revalidation), so it can lag behind the
-  account; the user's own messages and row show the account's.
+  from their ID server (at joining or revalidation). Profile sync keeps the
+  user's own record current within moments of a change the client sees; other
+  members' records lag until their clients do the same. The user's own messages
+  and row show the account's.
 - **Settings commands**, each answered by `AccountActionDone` or
   `AccountActionFailed`: `UpdateProfile` (display name, bio), `SetAvatar` (the
   image bytes and type) and `RemoveAvatar`, `ChangeUsername`, `ChangeEmail`
@@ -612,6 +624,12 @@ system or the Qt installer.
   `%LOCALAPPDATA%\Binguschat` for data and cache, because device sessions must
   not roam to other machines. macOS uses `~/Library/Application Support` and
   `~/Library/Caches`.
+- **`--data-dir <directory>`** replaces all of them with one folder: the
+  database directly inside it, configuration and cache in `config` and `cache`
+  subfolders. A relative path is taken from the working directory. Each folder
+  is a separate profile with its own account, guilds and settings, so two
+  accounts can run at once for the same OS user. Two clients must not share one
+  folder.
 - **One SQLite database** for now, `binguschat.sqlite3` in the data directory,
   holding settings, the signed-in ID account and its session, and guild sessions
   with their polling statistics (schema version 2: cursors, decayed counts with
