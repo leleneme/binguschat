@@ -17,7 +17,8 @@ namespace Binguschat.Guild.Controllers;
 
 [ApiController]
 [Route("control")]
-public sealed class AdminController(GuildDbContext db, OwnerService owners, ControlService control, InviteService invites) : ControllerBase
+public sealed class AdminController(
+    GuildDbContext db, OwnerService owners, ControlService control, InviteService invites, ChannelService channels) : ControllerBase
 {
     [HttpGet("status")]
     public async Task<ActionResult<AdminStatusResponse>> StatusAsync(CancellationToken cancellationToken)
@@ -52,6 +53,14 @@ public sealed class AdminController(GuildDbContext db, OwnerService owners, Cont
     {
         var result = await control.RevokeSessionsAsync(request.All ? null : request.MemberId, cancellationToken);
         return result.Failure is { } failure ? ApiResults.Failure(HttpContext, failure) : Ok(result.Value);
+    }
+
+    [HttpPost("channels")]
+    [ServiceFilter<ValidationFilter<CreateChannelRequest>>]
+    public async Task<IActionResult> CreateChannelAsync(CreateChannelRequest request, CancellationToken cancellationToken)
+    {
+        var result = await channels.CreateAsOperatorAsync(request, cancellationToken);
+        return result.Failure is { } failure ? ApiResults.Failure(HttpContext, failure) : StatusCode(201, result.Value);
     }
 
     [HttpGet("channels/deleted")]

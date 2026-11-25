@@ -275,6 +275,38 @@ public sealed class OperationsTests
         Assert.Equal(HttpStatusCode.Forbidden, await JoinWithoutInviteAsync());
     }
 
+    [Fact]
+    public async Task Operators_create_channels_that_members_see()
+    {
+        // A new channel would show up in the shared guild's channel lists, so this test uses its own.
+        await using var app = await TestApplication.StartAsync();
+        var member = await app.JoinAsync();
+
+        OperatorChannelResponse created;
+        await using (var scope = app.Application.Services.CreateAsyncScope())
+        {
+            var result = await scope.ServiceProvider.GetRequiredService<ChannelService>()
+                .CreateAsOperatorAsync(new CreateChannelRequest("random", "Anything goes", 5), CancellationToken.None);
+
+            Assert.Null(result.Failure);
+            created = result.Value!;
+        }
+
+        Assert.Equal("random", created.Name);
+        Assert.Equal("Anything goes", created.Topic);
+        Assert.Equal(5, created.SlowmodeSeconds);
+
+        var channels = await app.Client(member.Token).GetFromJsonAsync<List<ChannelResponse>>("/api/v1/channels", TestApplication.JsonOptions);
+        Assert.Contains(channels!, channel => channel.Id == created.Id && channel.Position == created.Position);
+
+        await app.WithDbAsync(async db =>
+        {
+            Assert.True(await db.AuditEntries.AnyAsync(entry =>
+                entry.Action == "ctl.channel.create" && entry.ActorMemberId == null && entry.TargetChannelId == created.Id));
+            Assert.True(await db.GuildEvents.AnyAsync(item => item.Type == "channel.created" && item.ChannelId == created.Id));
+        });
+    }
+
     private static async Task WithControlAsync(Func<ControlService, Task> action)
     {
         await using var scope = App.Application.Services.CreateAsyncScope();

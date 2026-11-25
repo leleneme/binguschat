@@ -682,10 +682,13 @@ whether each is trusted. `ctl diagnostics` prints member, session, connection,
 event (head and delivered cursor), channel, message and attachment counts.
 `ctl membership set` applies at once without a restart: it records
 `ctl.membership.set`, emits `guild.updated` and updates the discovery document.
-Setting the current mode changes nothing. Operator actions are recorded in the audit log.
+Setting the current mode changes nothing. `ctl channels create` adds a channel at the
+end, with the same limits as `POST /api/v1/channels`, records `ctl.channel.create` and
+emits `channel.created`. Operator actions are recorded in the audit log.
 
 The same binary supports `ctl status`, `ctl owner set <issuer> <subject>`,
-`ctl membership set open | invite_only | closed`, `ctl sessions revoke --member <id> | --all`, `ctl channels deleted`,
+`ctl membership set open | invite_only | closed`, `ctl sessions revoke --member <id> | --all`,
+`ctl channels create <name> [--topic <text>] [--slowmode <seconds>]`, `ctl channels deleted`,
 `ctl channels purge <id> --confirm`, `ctl issuers` and `ctl diagnostics`.
 Owner setup creates a pending identity without a fabricated profile or session;
 ID proof verification is still required once authentication is implemented.

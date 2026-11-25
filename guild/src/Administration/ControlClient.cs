@@ -60,6 +60,11 @@ public static class ControlClient
                 route = "control/sessions/revoke";
                 body = new RevokeSessionsRequest(null, true);
                 break;
+            case ["channels", "create", var name, .. var flags] when TryChannelOptions(name, flags, out var channel):
+                method = HttpMethod.Post;
+                route = "control/channels";
+                body = channel;
+                break;
             case ["channels", "deleted"]:
                 method = HttpMethod.Get;
                 route = "control/channels/deleted";
@@ -101,6 +106,7 @@ public static class ControlClient
                       owner set <issuer> <subject> [--replace]
                       membership set open | invite_only | closed
                       sessions revoke --member <member-id> | --all
+                      channels create <name> [--topic <text>] [--slowmode <seconds>]
                       channels deleted
                       channels purge <channel-id> --confirm
                       invites list [--after <invite-id>]
@@ -180,6 +186,38 @@ public static class ControlClient
             Console.Error.WriteLine($"Local control connection failed ({error.GetType().Name}). Is the server running as this user with the same control directory?");
             return 1;
         }
+    }
+
+    // Limits are checked by the server.
+    private static bool TryChannelOptions(string name, string[] flags, out CreateChannelRequest request)
+    {
+        string? topic = null;
+        int? slowmode = null;
+        request = new CreateChannelRequest(name, null, null);
+
+        if (flags.Length > 4 || flags.Length % 2 != 0)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < flags.Length; index += 2)
+        {
+            switch (flags[index])
+            {
+                case "--topic" when topic is null:
+                    topic = flags[index + 1];
+                    break;
+                case "--slowmode" when slowmode is null &&
+                    int.TryParse(flags[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds):
+                    slowmode = seconds;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        request = new CreateChannelRequest(name, topic, slowmode);
+        return true;
     }
 
     // Same flags as the ID server's ctl. Uses: 1–1000, default 1; days: 1–30, default 7 (checked by the server).

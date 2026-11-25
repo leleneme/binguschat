@@ -220,6 +220,15 @@ exempt. Everyone is limited to ten messages per five seconds
 (across channels); `Retry-After` says when the next one is allowed. Mention members
 by writing `<@member-id>`; mentioned members are returned in `mentions`.
 
+The operator can add a channel without being a member, for example while setting up
+a guild or testing:
+
+```sh
+just guild-ctl channels create random --topic "Anything goes" --slowmode 5
+```
+
+It goes after the existing channels and is audited as `ctl.channel.create`.
+
 ## Attachments
 
 Files are never public. Upload first, then send the message with its ID:

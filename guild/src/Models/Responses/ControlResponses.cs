@@ -8,6 +8,8 @@ namespace Binguschat.Guild.Models.Responses;
 
 public sealed record RevokedSessionsResponse(int Revoked);
 
+public sealed record OperatorChannelResponse(Guid Id, string Name, string? Topic, int Position, int SlowmodeSeconds);
+
 public sealed record DeletedChannelResponse(Guid Id, string Name, DateTimeOffset DeletedAt, DateTimeOffset? PurgeRequestedAt, int Messages);
 
 /// <summary>The configured issuer policy (read from the configuration file) and members per issuer.</summary>

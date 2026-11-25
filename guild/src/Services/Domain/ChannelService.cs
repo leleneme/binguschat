@@ -10,12 +10,13 @@ using Binguschat.Guild.Http;
 using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
+using Binguschat.Guild.Services.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
 
 /// <summary>Text channels and their per-role overrides. Positions are dense, starting at 0.</summary>
-public sealed class ChannelService(GuildDbContext db, GuildAdministration administration, ChannelAccess access)
+public sealed class ChannelService(GuildDbContext db, GuildAdministration administration, ChannelAccess access, EventLog events)
 {
     public const int MaxChannels = 500;
 
@@ -55,29 +56,52 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
                 return Outcome<ChannelResponse>.Fail(GuildAdministration.MissingPermission);
             }
 
-            var live = await LiveChannelsAsync(cancellationToken);
-
-            if (live.Count >= MaxChannels)
+            if (await AddAsync(actor.MemberId, "channel.create", request, now, cancellationToken) is not { } channel)
             {
                 return Outcome<ChannelResponse>.Fail(TooMany);
             }
 
-            var channel = new Channel
-            {
-                Name = request.Name!,
-                Topic = string.IsNullOrEmpty(request.Topic) ? null : request.Topic,
-                Position = live.Count,
-                SlowmodeSeconds = request.SlowmodeSeconds ?? 0,
-                CreatedAt = now
-            };
-
-            db.Channels.Add(channel);
-            administration.Audit(actor.MemberId, "channel.create", now, targetChannelId: channel.Id);
-            await administration.EmitAsync("channel.created", now, cancellationToken, channelId: channel.Id, resourceId: channel.Id);
-
             var permissions = await PermissionsAfterSaveAsync(actor, channel.Id, cancellationToken);
             return Outcome<ChannelResponse>.Success(WithOverrides(channel, permissions, []));
         }, cancellationToken);
+
+    public Task<Outcome<OperatorChannelResponse>> CreateAsOperatorAsync(CreateChannelRequest request, CancellationToken cancellationToken) =>
+        events.RunAsync(async now =>
+        {
+            if (await AddAsync(null, "ctl.channel.create", request, now, cancellationToken) is not { } channel)
+            {
+                return Outcome<OperatorChannelResponse>.Fail(TooMany);
+            }
+
+            return Outcome<OperatorChannelResponse>.Success(
+                new OperatorChannelResponse(channel.Id, channel.Name, channel.Topic, channel.Position, channel.SlowmodeSeconds));
+        }, cancellationToken);
+
+    // Null when the guild already has the maximum number of channels.
+    private async Task<Channel?> AddAsync(
+        Guid? actorId, string action, CreateChannelRequest request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var live = await LiveChannelsAsync(cancellationToken);
+
+        if (live.Count >= MaxChannels)
+        {
+            return null;
+        }
+
+        var channel = new Channel
+        {
+            Name = request.Name!,
+            Topic = string.IsNullOrEmpty(request.Topic) ? null : request.Topic,
+            Position = live.Count,
+            SlowmodeSeconds = request.SlowmodeSeconds ?? 0,
+            CreatedAt = now
+        };
+
+        db.Channels.Add(channel);
+        administration.Audit(actorId, action, now, targetChannelId: channel.Id);
+        await administration.EmitAsync("channel.created", now, cancellationToken, channelId: channel.Id, resourceId: channel.Id);
+        return channel;
+    }
 
     public Task<Outcome<ChannelResponse>> UpdateAsync(
         Guid actorId, Guid channelId, UpdateChannelRequest request, CancellationToken cancellationToken) =>

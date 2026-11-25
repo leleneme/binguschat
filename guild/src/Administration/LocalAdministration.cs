@@ -108,6 +108,8 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddScoped<ControlService>();
         builder.Services.AddScoped<GuildAdministration>();
         builder.Services.AddScoped<InviteService>();
+        builder.Services.AddScoped<ChannelAccess>();
+        builder.Services.AddScoped<ChannelService>();
         builder.Services.AddSingleton(services.GetRequiredService<EventSignal>());
         builder.Services.AddSingleton(services.GetRequiredService<EventHub>());
         builder.Services.AddSingleton(services.GetRequiredService<EventDispatcher>());
@@ -118,6 +120,7 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddSingleton<IValidator<RevokeSessionsRequest>, RevokeSessionsRequestValidator>();
         builder.Services.AddSingleton<IValidator<SetMembershipRequest>, SetMembershipRequestValidator>();
         builder.Services.AddSingleton<IValidator<CreateInviteRequest>, CreateInviteRequestValidator>();
+        builder.Services.AddSingleton<IValidator<CreateChannelRequest>, CreateChannelRequestValidator>();
 
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(true)))
