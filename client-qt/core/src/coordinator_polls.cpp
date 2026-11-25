@@ -148,6 +148,7 @@ void Coordinator::polled(const std::string& origin, net::guild_api::PollResponse
 
     poll.in_flight = false;
     poll.failures = 0;
+    poll.answered = true;
     poll.from_head = false;
     poll.max_pause = std::chrono::seconds { answer.retention_seconds } / 2;
 

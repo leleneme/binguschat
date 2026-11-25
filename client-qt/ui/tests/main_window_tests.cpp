@@ -885,6 +885,44 @@ private slots:
         QVERIFY(client->notice_text().contains(QStringLiteral("not joined any guild")));
     }
 
+    void the_guild_header_shows_whether_the_guild_is_connected()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.account_changed(account("lena", "Lena"));
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto* dot = window.client()->findChild<QLabel*>("guild_dot");
+        QVERIFY(dot != nullptr);
+        QVERIFY(dot->isVisible());
+
+        auto color = [&] {
+            dot->ensurePolished();
+            return dot->grab().toImage().pixelColor(dot->width() / 2, dot->height() / 2);
+        };
+
+        QCOMPARE(dot->toolTip(), QStringLiteral("Connecting…"));
+        QColor pending = color();
+
+        emit bridge.guild_connection_changed(origin, binguschat::core::GuildConnection::CONNECTED);
+        QCOMPARE(dot->toolTip(), QStringLiteral("Connected"));
+        QColor connected = color();
+        QVERIFY(connected.green() > connected.red() && connected.green() > connected.blue());
+
+        emit bridge.guild_connection_changed(origin, binguschat::core::GuildConnection::DISCONNECTED);
+        QCOMPARE(dot->toolTip(), QStringLiteral("Disconnected; trying again"));
+        QColor disconnected = color();
+        QVERIFY(disconnected.red() > disconnected.green() && disconnected.red() > disconnected.blue());
+
+        // Gray: neither green nor red stands out.
+        QVERIFY(std::abs(pending.red() - pending.green()) < 30 && std::abs(pending.green() - pending.blue()) < 30);
+    }
+
     void a_cached_guild_is_shown_until_its_own_state_loads_and_a_failed_load_says_why()
     {
         Bridge bridge;

@@ -213,6 +213,13 @@ at. So every joined guild is in one of two modes.
 - On deactivation the socket is closed normally (1000) and the guild moves to
   background polling, from its current cursor.
 
+**Connection.** `GuildConnectionChanged` reports each guild as `CONNECTED`
+(active: the socket's ready frame arrived; background: a poll was answered),
+`DISCONNECTED` (the last socket or poll attempt failed and is being retried)
+or `PENDING` (connecting, with nothing heard yet). It is sent when a guild is
+first known and on every change. A failure stays `DISCONNECTED` through its
+retries until one succeeds, so the state does not flicker with each attempt.
+
 **Background.** No socket. The coordinator schedules a poll per guild (guild spec
 §6, background polling). Polls are ordinary HTTP requests on the network thread,
 which already multiplexes all HTTP, so every background guild shares that one
@@ -809,6 +816,9 @@ system or the Qt installer.
     icon marks the selected guild (tall) or unread messages (short); a red badge
     counts mentions. The last item, "+" in a dashed outline after a
     separator, opens Join Guild.
+  - The guild's name heads the channel list, with a dot after it for its
+    connection: green when connected, gray while connecting, red while
+    disconnected and retrying. Its tooltip says the same in words.
   - Channels are listed under a Text Channels heading (the guild service has
     no categories yet), each with a muted #. Unread channels are semibold with
     their count in a badge, like folders in a mail client; the open channel is

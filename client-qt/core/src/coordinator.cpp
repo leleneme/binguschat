@@ -233,6 +233,8 @@ void Coordinator::handle(CoordinatorMessage&& message)
                    [this](CachedChannelLoaded& loaded) { handle_cached_channel(std::move(loaded)); },
                },
         message);
+
+    update_connections();
 }
 
 void Coordinator::on_unhandled(CoordinatorMessage&& message)

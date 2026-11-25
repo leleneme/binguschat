@@ -620,6 +620,9 @@ void Bridge::drain()
                        [this](core::GuildLoadFailed& failed) {
                            emit guild_load_failed(QString::fromStdString(failed.origin), guild_failure_message(failed.failure));
                        },
+                       [this](core::GuildConnectionChanged& changed) {
+                           emit guild_connection_changed(QString::fromStdString(changed.origin), changed.connection);
+                       },
                        [this](core::GuildSessionLost& lost) {
                            emit guild_session_lost(QString::fromStdString(lost.origin), guild_failure_message(lost.reason));
                        },

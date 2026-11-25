@@ -57,6 +57,19 @@ QLabel#form_error {
     color: @error;
 }
 
+QLabel#guild_dot {
+    border-radius: 4px;
+    background: @text-2;
+}
+
+QLabel#guild_dot[connection="connected"] {
+    background: @online;
+}
+
+QLabel#guild_dot[connection="disconnected"] {
+    background: @offline;
+}
+
 QLabel#channels_heading {
     font-size: 11px;
 }

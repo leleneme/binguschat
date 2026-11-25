@@ -508,10 +508,21 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     guild_status_->setWordWrap(true);
     guild_status_->hide();
 
+    guild_dot_ = new QLabel { guild_header };
+    guild_dot_->setObjectName("guild_dot");
+    guild_dot_->setFixedSize(8, 8);
+    guild_dot_->hide();
+
+    auto* guild_title = new QHBoxLayout;
+    guild_title->setSpacing(6);
+    guild_title->addWidget(guild_name_);
+    guild_title->addWidget(guild_dot_);
+    guild_title->addStretch();
+
     auto* guild_header_layout = new QVBoxLayout { guild_header };
     guild_header_layout->setContentsMargins(0, 0, 0, 0);
     guild_header_layout->setSpacing(0);
-    guild_header_layout->addWidget(guild_name_);
+    guild_header_layout->addLayout(guild_title);
     guild_header_layout->addWidget(guild_status_);
 
     channel_model_ = new QStandardItemModel { this };
@@ -1240,6 +1251,7 @@ void ClientPage::guild_changed(const QString& origin)
     const GuildEntry* guild = store_.find(origin);
 
     guild_name_->setText(guild ? guild->name() : tr("No guild"));
+    show_connection(guild);
 
     guild_status_->setText(guild && guild->status == GuildEntry::Status::CACHED ? tr("Offline copy; updating…")
             : guild && !guild->failure.isEmpty()                                  ? guild->failure
@@ -1249,6 +1261,37 @@ void ClientPage::guild_changed(const QString& origin)
 
     fill_channels();
     fill_members();
+}
+
+void ClientPage::show_connection(const GuildEntry* guild)
+{
+    guild_dot_->setVisible(guild != nullptr);
+
+    if (guild == nullptr) {
+        return;
+    }
+
+    auto [name, tip] = [&]() -> std::pair<const char*, QString> {
+        switch (guild->connection) {
+        case core::GuildConnection::CONNECTED:
+            return { "connected", tr("Connected") };
+        case core::GuildConnection::DISCONNECTED:
+            return { "disconnected", tr("Disconnected; trying again") };
+        case core::GuildConnection::PENDING:
+            break;
+        }
+
+        return { "pending", tr("Connecting…") };
+    }();
+
+    guild_dot_->setToolTip(tip);
+    guild_dot_->setAccessibleName(tip);
+
+    if (guild_dot_->property("connection").toString() != QLatin1StringView { name }) {
+        guild_dot_->setProperty("connection", QLatin1StringView { name });
+        guild_dot_->style()->unpolish(guild_dot_);
+        guild_dot_->style()->polish(guild_dot_);
+    }
 }
 
 void ClientPage::fill_channels()

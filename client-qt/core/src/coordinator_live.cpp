@@ -516,6 +516,45 @@ void Coordinator::live_state_loaded(const std::string& origin, bool loaded)
     open_socket(origin);
 }
 
+GuildConnection Coordinator::connection(const std::string& origin) const
+{
+    // A failure stays visible while retrying, so the state does not flicker with each attempt.
+    if (auto live = live_.find(origin); live != live_.end()) {
+        if (live->second.ready) {
+            return GuildConnection::CONNECTED;
+        }
+
+        return live->second.failures > 0 ? GuildConnection::DISCONNECTED : GuildConnection::PENDING;
+    }
+
+    auto poll = polls_.find(origin);
+
+    if (poll == polls_.end()) {
+        return GuildConnection::PENDING;
+    }
+
+    if (poll->second.failures > 0) {
+        return GuildConnection::DISCONNECTED;
+    }
+
+    return poll->second.answered ? GuildConnection::CONNECTED : GuildConnection::PENDING;
+}
+
+void Coordinator::update_connections()
+{
+    std::erase_if(connections_, [&](const auto& entry) { return !guilds_.contains(entry.first); });
+
+    for (const auto& [origin, record] : guilds_) {
+        GuildConnection now = connection(origin);
+        auto [known, added] = connections_.try_emplace(origin, now);
+
+        if (added || known->second != now) {
+            known->second = now;
+            outbox_->push(GuildConnectionChanged { origin, now });
+        }
+    }
+}
+
 void Coordinator::on_stop()
 {
     // Each socket's thread is joined here, while what its sink uses still exists.

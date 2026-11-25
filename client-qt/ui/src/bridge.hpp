@@ -185,6 +185,7 @@ signals:
     // A guild's state, loaded or changed. At startup, the saved copy (state->cached) comes first.
     void guild_state_changed(const QString& origin, const binguschat::ui::GuildStatePtr& state);
     void guild_load_failed(const QString& origin, const QString& message);
+    void guild_connection_changed(const QString& origin, binguschat::core::GuildConnection connection);
 
     // The session was removed (revoked, banned, expired); joining again is needed.
     void guild_session_lost(const QString& origin, const QString& message);

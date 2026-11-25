@@ -491,6 +491,23 @@ struct GuildLoadFailed {
     Failure failure;
 };
 
+// Whether a guild can be reached: through its event socket while it is active, else through
+// background polls.
+enum class GuildConnection {
+    // Connecting, with no answer yet.
+    PENDING,
+    CONNECTED,
+
+    // The last attempt failed; it is retried on its own.
+    DISCONNECTED,
+};
+
+// Sent for each guild when it is first known and whenever its connection changes.
+struct GuildConnectionChanged {
+    std::string origin;
+    GuildConnection connection = GuildConnection::PENDING;
+};
+
 // An event that concerns the user, found by background polling: a mention of the user, or a change
 // to the user's own membership. `data` is the guild's JSON for the resource as it is now ("null"
 // when it no longer exists), for example the mentioning message.
@@ -588,7 +605,7 @@ struct MessageActionFailed {
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed>;
+    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

@@ -58,6 +58,8 @@ namespace {
         QColor tab_hover;
         QColor scroll;
         QColor error;
+        QColor online;
+        QColor offline;
     };
 
     QColor rgba(int red, int green, int blue, double alpha)
@@ -99,6 +101,8 @@ namespace {
         .tab_hover = rgba(255, 255, 255, 0.14),
         .scroll = rgba(0, 0, 0, 0.28),
         .error = QColor { 0xd8, 0x3c, 0x3e },
+        .online = QColor { 0x2f, 0x9e, 0x44 },
+        .offline = QColor { 0xd8, 0x3c, 0x3e },
     };
 
     const Tokens DARK {
@@ -123,6 +127,8 @@ namespace {
         .tab_hover = rgba(255, 255, 255, 0.03),
         .scroll = rgba(255, 255, 255, 0.22),
         .error = QColor { 0xff, 0x8a, 0x8a },
+        .online = QColor { 0x3f, 0xb9, 0x50 },
+        .offline = QColor { 0xf0, 0x52, 0x4f },
     };
 
     QPalette palette_for(const Tokens& tokens)
@@ -165,7 +171,7 @@ namespace {
     QString fill_in(QString sheet, const Tokens& tokens)
     {
         // Longest names first, so @text-2 is not taken for @text.
-        const std::array<std::pair<const char*, QColor>, 21> names = { {
+        const std::array<std::pair<const char*, QColor>, 23> names = { {
             { "@control-bottom", tokens.control_bottom },
             { "@select-bottom", tokens.select_bottom },
             { "@chrome-bottom", tokens.chrome_bottom },
@@ -183,6 +189,8 @@ namespace {
             { "@text-2", tokens.text_2 },
             { "@scroll", tokens.scroll },
             { "@error", tokens.error },
+            { "@online", tokens.online },
+            { "@offline", tokens.offline },
             { "@hover", tokens.hover },
             { "@rail", tokens.rail },
             { "@line", tokens.line },

@@ -141,6 +141,7 @@ void Coordinator::on_deadline(Deadline)
     run_live();
     run_polls();
     run_unsent();
+    update_connections();
 }
 
 void Coordinator::run_upkeep()

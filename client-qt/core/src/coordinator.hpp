@@ -294,6 +294,9 @@ private:
 
         // Half the guild's event retention, from its last answer: no pause may be longer.
         std::optional<std::chrono::milliseconds> max_pause;
+
+        // A poll was answered since startup.
+        bool answered = false;
     };
 
     // An active guild: its event socket, or what it waits for before opening one.
@@ -475,6 +478,10 @@ private:
     void keep_alive_failed(const Failure& failure);
     void lose_guild(const std::string& origin, Failure reason);
     void revalidate_soon(const std::string& origin);
+
+    // Publishes GuildConnectionChanged for every guild whose connection differs from the last one sent.
+    void update_connections();
+    [[nodiscard]] GuildConnection connection(const std::string& origin) const;
     void check_profile(const std::string& origin);
     void check_profiles();
     void sign_out(Failure reason);
@@ -519,6 +526,9 @@ private:
     std::unordered_map<std::string, Upkeep> upkeep_;
     std::unordered_map<std::string, Polling> polls_;
     std::unordered_map<std::string, Live> live_;
+
+    // The connection last published per guild.
+    std::unordered_map<std::string, GuildConnection> connections_;
 
     // Unsent messages, in the order they were written.
     std::vector<Outgoing> unsent_;

@@ -31,6 +31,7 @@ struct GuildEntry {
     GuildStatePtr state;
     Status status = Status::LOADING;
     QString failure;
+    core::GuildConnection connection = core::GuildConnection::PENDING;
 
     // New messages per channel ID since the user last looked, and mentions of the user.
     QHash<QString, quint64> unread;

@@ -79,6 +79,13 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
         }
     });
 
+    connect(&bridge, &Bridge::guild_connection_changed, this, [this](const QString& origin, core::GuildConnection connection) {
+        if (GuildEntry* guild = entry(origin); guild != nullptr && guild->connection != connection) {
+            guild->connection = connection;
+            emit guild_changed(origin);
+        }
+    });
+
     connect(&bridge, &Bridge::guild_session_lost, this, [this](const QString& origin, const QString& message) {
         if (guilds_.remove(origin) > 0) {
             origins_.removeAll(origin);

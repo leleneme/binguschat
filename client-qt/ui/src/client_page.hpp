@@ -30,6 +30,7 @@ class AvatarWidget;
 class Composer;
 class GuildRail;
 class GuildStore;
+struct GuildEntry;
 class MessageView;
 class NotificationCenter;
 
@@ -121,6 +122,7 @@ protected:
 private:
     void show_guild(const QString& origin);
     void guild_changed(const QString& origin);
+    void show_connection(const GuildEntry* guild);
     void fill_channels();
     void fill_members();
     void select_channel(const QString& channel_id);
@@ -172,6 +174,7 @@ private:
 
     QLabel* guild_name_ = nullptr;
     QLabel* guild_status_ = nullptr;
+    QLabel* guild_dot_ = nullptr;
     QLabel* channels_heading_ = nullptr;
     QListView* channels_ = nullptr;
     QStandardItemModel* channel_model_ = nullptr;

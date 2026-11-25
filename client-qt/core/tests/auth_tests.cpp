@@ -1060,19 +1060,37 @@ public:
         auto deadline = Clock::now() + 5s;
 
         while (pending_.empty()) {
-            std::unique_lock lock { mutex_ };
-            REQUIRE(changed_.wait_until(lock, deadline, [this] { return woken_; }));
-            woken_ = false;
-            lock.unlock();
-
-            for (auto& event : core_.drain()) {
-                pending_.push_back(std::move(event));
-            }
+            pump(deadline);
         }
 
         Event event = std::move(pending_.front());
         pending_.pop_front();
         return event;
+    }
+
+    // Every connection published for the guild so far, oldest first. Connection changes are kept
+    // here instead of among the other events, which they would interleave anywhere.
+    [[nodiscard]] std::vector<GuildConnection> connections(const std::string& origin)
+    {
+        std::vector<GuildConnection> found;
+
+        for (const auto& change : connections_) {
+            if (change.origin == origin) {
+                found.push_back(change.connection);
+            }
+        }
+
+        return found;
+    }
+
+    // Waits until the guild's latest connection is `wanted`; other events wait for next().
+    void await_connection(const std::string& origin, GuildConnection wanted)
+    {
+        auto deadline = Clock::now() + 5s;
+
+        while (connections(origin).empty() || connections(origin).back() != wanted) {
+            pump(deadline);
+        }
     }
 
     // Like expect, but skips events of the Skip types, which background upkeep may interleave.
@@ -1121,6 +1139,28 @@ public:
         pending_.clear();
     }
 
+    void pump(Clock::time_point deadline)
+    {
+        std::unique_lock lock { mutex_ };
+        REQUIRE(changed_.wait_until(lock, deadline, [this] { return woken_; }));
+        woken_ = false;
+        lock.unlock();
+
+        take_ready();
+    }
+
+    // Takes whatever events are ready, without waiting.
+    void take_ready()
+    {
+        for (auto& event : core_.drain()) {
+            if (auto* change = std::get_if<GuildConnectionChanged>(&event)) {
+                connections_.push_back(std::move(*change));
+            } else {
+                pending_.push_back(std::move(event));
+            }
+        }
+    }
+
     void sign_in(const std::string& issuer)
     {
         submit(SignIn { .request = { }, .issuer = issuer, .login = "lena", .password = "correct horse" });
@@ -1132,6 +1172,8 @@ private:
     std::condition_variable changed_;
     bool woken_ = false;
     std::deque<Event> pending_;
+
+    std::vector<GuildConnectionChanged> connections_;
 
     // Last: its threads stop before the members its wake callback uses.
     Core core_;
@@ -2358,6 +2400,60 @@ TEST_CASE("a dropped socket reconnects and resumes from the last event applied")
     }));
 
     CHECK(joined.seen->sockets()[1] == "after=2");
+}
+
+TEST_CASE("a polled guild is pending until its first poll answers, then connected")
+{
+    Joined joined;
+    joined.client.await_connection(joined.guild->origin(), GuildConnection::CONNECTED);
+
+    CHECK(joined.client.connections(joined.guild->origin()).front() == GuildConnection::PENDING);
+}
+
+TEST_CASE("a viewed guild is connected while its socket is ready, and disconnected while it reconnects")
+{
+    Joined joined;
+    std::string origin = joined.guild->origin();
+    joined.client.await_connection(origin, GuildConnection::CONNECTED);
+
+    joined.seen->ws_close_code = 1001;
+    joined.client.submit(ViewGuild { .request = { }, .origin = origin });
+    joined.client.await_connection(origin, GuildConnection::DISCONNECTED);
+
+    int seconds = 0;
+
+    REQUIRE(Seen::await([&] {
+        joined.clock.set(std::format("2026-11-18T00:{:02}:{:02}Z", seconds / 60, seconds % 60));
+        ++seconds;
+        joined.client.take_ready();
+
+        auto seen = joined.client.connections(origin);
+        return seen.back() == GuildConnection::CONNECTED && seen.size() >= 5;
+    }));
+
+    // Polled, then the socket: connecting, ready, closed, ready again.
+    CHECK(joined.client.connections(origin) == std::vector {
+        GuildConnection::PENDING,
+        GuildConnection::CONNECTED,
+        GuildConnection::PENDING,
+        GuildConnection::CONNECTED,
+        GuildConnection::DISCONNECTED,
+        GuildConnection::CONNECTED,
+    });
+}
+
+TEST_CASE("a guild that cannot be reached is disconnected")
+{
+    Joined joined;
+    std::string origin = joined.guild->origin();
+    joined.client.await_connection(origin, GuildConnection::CONNECTED);
+
+    joined.guild.reset();
+
+    REQUIRE(advance_until(joined.clock, [&] {
+        joined.client.take_ready();
+        return joined.client.connections(origin).back() == GuildConnection::DISCONNECTED;
+    }, 10s));
 }
 
 TEST_CASE("a socket closed for removal ends the guild session")
