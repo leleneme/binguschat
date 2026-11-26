@@ -7,6 +7,9 @@
     <AssemblyName>Binguschat.Guild</AssemblyName>
     <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
   </PropertyGroup>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(IntegrationTests)' == 'true'">
     <StartupObject>Binguschat.Guild.Tests.TestProgram</StartupObject>
   </PropertyGroup>
