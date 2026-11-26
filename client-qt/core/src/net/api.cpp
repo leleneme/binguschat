@@ -6,6 +6,7 @@
 
 #include "net/api.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <format>
 
@@ -38,7 +39,8 @@ namespace {
             return std::nullopt;
         }
 
-        return std::chrono::seconds { seconds };
+        constexpr long long MAX_SECONDS = 24 * 60 * 60;
+        return std::chrono::seconds { std::min(seconds, MAX_SECONDS) };
     }
 
 } // namespace

@@ -150,7 +150,8 @@ void Coordinator::polled(const std::string& origin, net::guild_api::PollResponse
     poll.failures = 0;
     poll.answered = true;
     poll.from_head = false;
-    poll.max_pause = std::chrono::seconds { answer.retention_seconds } / 2;
+    constexpr std::int64_t MAX_RETENTION_SECONDS = 30LL * 24 * 60 * 60;
+    poll.max_pause = std::chrono::seconds { std::min(answer.retention_seconds, MAX_RETENTION_SECONDS) } / 2;
 
     bool moved = stats.poll_cursor != answer.cursor;
     stats.poll_cursor = std::move(answer.cursor);
