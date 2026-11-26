@@ -30,6 +30,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -43,6 +44,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 
 namespace binguschat::ui {
 
@@ -163,6 +165,39 @@ namespace {
             inset.rect.setLeft(inset.rect.left() + 4);
             QStyledItemDelegate::paint(painter, inset, index);
         }
+    };
+
+    // A modal child of the settings, which signing out destroys even while the child runs.
+    template <typename Dialog>
+    class Child {
+    public:
+        explicit Child(Dialog* dialog)
+            : dialog_ { dialog }
+        {
+        }
+
+        Child(const Child&) = delete;
+        Child& operator=(const Child&) = delete;
+
+        ~Child()
+        {
+            delete dialog_.data();
+        }
+
+        Dialog* operator->() const
+        {
+            return dialog_.data();
+        }
+
+        // Empty when the child was destroyed while it ran; then the settings are gone too.
+        std::optional<int> exec()
+        {
+            int result = dialog_->exec();
+            return dialog_ ? std::optional { result } : std::nullopt;
+        }
+
+    private:
+        QPointer<Dialog> dialog_;
     };
 
 } // namespace
@@ -1011,11 +1046,11 @@ QWidget* SettingsDialog::build_notifications_page()
 
 void SettingsDialog::edit_username()
 {
-    AccountForm form { bridge_, tr("Change Your Username"), tr("Usernames have 2–32 characters: a–z, 0–9 and _. You can change it once every 30 days."), this };
-    QLineEdit* username = form.add_field(tr("Username"), false, account_.username);
-    QLineEdit* password = form.add_field(tr("Current password"), true);
+    Child form { new AccountForm { bridge_, tr("Change Your Username"), tr("Usernames have 2–32 characters: a–z, 0–9 and _. You can change it once every 30 days."), this } };
+    QLineEdit* username = form->add_field(tr("Username"), false, account_.username);
+    QLineEdit* password = form->add_field(tr("Current password"), true);
 
-    form.set_submit(
+    form->set_submit(
         tr("Change Username"),
         [&] {
             static const QRegularExpression VALID { QStringLiteral("^[a-z0-9_]{2,32}$") };
@@ -1028,17 +1063,17 @@ void SettingsDialog::edit_username()
 
 void SettingsDialog::edit_email()
 {
-    AccountForm form { bridge_, tr("Change Your Email"), tr("We send a link to the new address. Your current address stays until you open it."), this };
-    QLineEdit* email = form.add_field(tr("New email"), false);
-    QLineEdit* password = form.add_field(tr("Current password"), true);
+    Child form { new AccountForm { bridge_, tr("Change Your Email"), tr("We send a link to the new address. Your current address stays until you open it."), this } };
+    QLineEdit* email = form->add_field(tr("New email"), false);
+    QLineEdit* password = form->add_field(tr("Current password"), true);
 
-    form.set_submit(
+    form->set_submit(
         tr("Send Link"),
         [&] { return email->text().contains(u'@') ? QString { } : tr("Enter an email address."); },
         [&] { return bridge_.change_email(email->text().trimmed(), password->text()); });
 
     if (form.exec() == QDialog::Accepted) {
-        QString text = form.email_sent() ? tr("A confirmation link was sent to %1. Open it to start using the new address.").arg(email->text().trimmed())
+        QString text = form->email_sent() ? tr("A confirmation link was sent to %1. Open it to start using the new address.").arg(email->text().trimmed())
                                          : tr("The change was saved, but the email could not be sent right now. Try again later.");
         QMessageBox::information(this, tr("Check Your Email"), text);
     }
@@ -1046,12 +1081,12 @@ void SettingsDialog::edit_email()
 
 void SettingsDialog::change_password()
 {
-    AccountForm form { bridge_, tr("Change Your Password"), tr("You are signed out on every device, this one included, and sign in again with the new password."), this };
-    QLineEdit* current = form.add_field(tr("Current password"), true);
-    QLineEdit* fresh = form.add_field(tr("New password"), true);
-    QLineEdit* again = form.add_field(tr("Confirm new password"), true);
+    Child form { new AccountForm { bridge_, tr("Change Your Password"), tr("You are signed out on every device, this one included, and sign in again with the new password."), this } };
+    QLineEdit* current = form->add_field(tr("Current password"), true);
+    QLineEdit* fresh = form->add_field(tr("New password"), true);
+    QLineEdit* again = form->add_field(tr("Confirm new password"), true);
 
-    form.set_submit(
+    form->set_submit(
         tr("Change Password"),
         [&] {
             if (fresh->text().toUcs4().size() < MIN_PASSWORD) {
@@ -1063,33 +1098,33 @@ void SettingsDialog::change_password()
         [&] { return bridge_.change_password(current->text(), fresh->text()); });
 
     // The window shows the login page next; the code stays above it until closed.
-    if (form.exec() == QDialog::Accepted && !form.recovery_code().isEmpty()) {
-        show_recovery_code(parentWidget() != nullptr ? parentWidget() : this, form.recovery_code(),
+    if (form.exec() == QDialog::Accepted && !form->recovery_code().isEmpty()) {
+        show_recovery_code(parentWidget() != nullptr ? parentWidget() : this, form->recovery_code(),
             tr("Your password was changed, and with it your recovery code."));
     }
 }
 
 void SettingsDialog::regenerate_recovery_code()
 {
-    AccountForm form { bridge_, tr("New Recovery Code"), tr("The code you have now stops working."), this };
-    QLineEdit* password = form.add_field(tr("Current password"), true);
+    Child form { new AccountForm { bridge_, tr("New Recovery Code"), tr("The code you have now stops working."), this } };
+    QLineEdit* password = form->add_field(tr("Current password"), true);
 
-    form.set_submit(tr("Generate"), { }, [&] { return bridge_.regenerate_recovery_code(password->text()); });
+    form->set_submit(tr("Generate"), { }, [&] { return bridge_.regenerate_recovery_code(password->text()); });
 
-    if (form.exec() == QDialog::Accepted && !form.recovery_code().isEmpty()) {
-        show_recovery_code(this, form.recovery_code(), tr("This replaces your previous recovery code."));
+    if (form.exec() == QDialog::Accepted && !form->recovery_code().isEmpty()) {
+        show_recovery_code(this, form->recovery_code(), tr("This replaces your previous recovery code."));
     }
 }
 
 void SettingsDialog::delete_account()
 {
-    AccountForm form { bridge_, tr("Delete Account"),
+    Child form { new AccountForm { bridge_, tr("Delete Account"),
         tr("This deletes %1 for good and cannot be undone. Guilds keep your messages under a deleted identity.").arg(QStringLiteral("@") + account_.username),
-        this };
-    QLineEdit* confirm = form.add_field(tr("Type your username"), false);
-    QLineEdit* password = form.add_field(tr("Current password"), true);
+        this } };
+    QLineEdit* confirm = form->add_field(tr("Type your username"), false);
+    QLineEdit* password = form->add_field(tr("Current password"), true);
 
-    form.set_submit(
+    form->set_submit(
         tr("Delete Account"),
         [&] { return confirm->text().trimmed().toLower() == account_.username ? QString { } : tr("Type your username to confirm."); },
         [&] { return bridge_.delete_account(password->text()); });
@@ -1099,10 +1134,10 @@ void SettingsDialog::delete_account()
 
 void SettingsDialog::sign_out_everywhere()
 {
-    AccountForm form { bridge_, tr("Log Out Everywhere"), tr("Every device signed in to your account is logged out, this one included."), this };
-    QLineEdit* password = form.add_field(tr("Current password"), true);
+    Child form { new AccountForm { bridge_, tr("Log Out Everywhere"), tr("Every device signed in to your account is logged out, this one included."), this } };
+    QLineEdit* password = form->add_field(tr("Current password"), true);
 
-    form.set_submit(tr("Log Out Everywhere"), { }, [&] { return bridge_.sign_out_everywhere(password->text()); });
+    form->set_submit(tr("Log Out Everywhere"), { }, [&] { return bridge_.sign_out_everywhere(password->text()); });
     form.exec();
 }
 
@@ -1126,13 +1161,13 @@ void SettingsDialog::choose_avatar()
     }
 
     // The user picks the square; Cancel leaves the avatar as it was.
-    AvatarCropDialog cropper { std::move(*image), this };
+    Child cropper { new AvatarCropDialog { std::move(*image), this } };
 
     if (cropper.exec() != QDialog::Accepted) {
         return;
     }
 
-    auto prepared = encode_avatar(cropper.cropped());
+    auto prepared = encode_avatar(cropper->cropped());
 
     if (!prepared) {
         profile_status_->setText(prepared.error());
