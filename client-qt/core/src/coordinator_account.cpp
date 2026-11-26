@@ -405,6 +405,15 @@ void Coordinator::advance(RequestId request, RevokeFlow&, net::HttpResult&&)
 
 void Coordinator::forget_account(Failure reason, bool revoke_id_session)
 {
+    // Nothing started for this account may act on the next one.
+    for (auto& [request, flow] : flows_) {
+        if (!std::holds_alternative<RevokeFlow>(flow)) {
+            cancel_transfer(request);
+        }
+    }
+
+    std::erase_if(flows_, [](const auto& entry) { return !std::holds_alternative<RevokeFlow>(entry.second); });
+
     // Best effort, while the secrets are still here: the servers end the sessions too, so a copy of
     // the database is worth nothing. Nothing waits for the answers.
     auto revoke = [this](net::HttpRequest http_request) {
@@ -427,6 +436,11 @@ void Coordinator::forget_account(Failure reason, bool revoke_id_session)
     id_session_.reset();
     keep_alive_ = { };
     avatar_downloading_.reset();
+    loading_.clear();
+    downloading_.clear();
+    member_avatars_.clear();
+    member_avatar_queue_ = { };
+    member_avatars_running_ = 0;
 
     save(storage::ForgetAccount { cache_directory_ });
     outbox_->push(SignedOut { std::move(reason), true });

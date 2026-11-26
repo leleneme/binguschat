@@ -506,6 +506,7 @@ private:
 
     // Ends the flow with its failure event.
     void fail(RequestId request, Failure failure);
+    void cancel_transfer(std::uint64_t request);
 
     void save(storage::StorageMessage message);
 
@@ -515,6 +516,7 @@ private:
     Address<storage::StorageMessage> storage_;
     std::optional<Address<CoordinatorMessage>> self_;
     std::unordered_map<std::uint64_t, Flow> flows_;
+    std::unordered_map<std::uint64_t, net::HttpRequestId> transfers_;
 
     // Requests in flight on the guild-call path, with the origin whose session they use.
     std::unordered_map<std::uint64_t, std::string> guild_requests_;

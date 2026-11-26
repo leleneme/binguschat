@@ -316,6 +316,8 @@ void Coordinator::handle_setting(SetSetting&& command)
 
 void Coordinator::handle_http(HttpDone&& done)
 {
+    transfers_.erase(done.request.value);
+
     // Session signals first, so the flow below already sees the updated session state.
     if (auto guild_call = guild_requests_.extract(done.request.value)) {
         observe_guild_response(guild_call.mapped(), done.result);
@@ -560,7 +562,17 @@ bool Coordinator::send(RequestId request, net::HttpRequest http_request)
         return false;
     }
 
+    transfers_[request.value] = *started;
     return true;
+}
+
+void Coordinator::cancel_transfer(std::uint64_t request)
+{
+    guild_requests_.erase(request);
+
+    if (auto transfer = transfers_.extract(request)) {
+        http_->cancel(transfer.mapped());
+    }
 }
 
 bool Coordinator::send_guild(RequestId request, const std::string& origin, net::HttpRequest http_request)
