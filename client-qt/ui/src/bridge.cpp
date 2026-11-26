@@ -299,160 +299,105 @@ Bridge::~Bridge()
 
 quint64 Bridge::ping(const QString& text)
 {
-    auto request = core_->next_request_id();
-
-    if (!core_->submit(core::Ping { request, text.toStdString() })) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::Ping { core_->next_request_id(), text.toStdString() });
 }
 
 quint64 Bridge::sign_in(const QString& issuer, const QString& login, const QString& password)
 {
-    auto request = core_->next_request_id();
-
-    if (!core_->submit(core::SignIn { request, issuer.toStdString(), login.toStdString(), password.toStdString() })) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::SignIn { core_->next_request_id(), issuer.toStdString(), login.toStdString(), password.toStdString() });
 }
 
 quint64 Bridge::join_guild(const QString& origin, const QString& invite)
 {
-    auto request = core_->next_request_id();
     std::optional<std::string> code;
 
     if (!invite.trimmed().isEmpty()) {
         code = invite.trimmed().toStdString();
     }
 
-    if (!core_->submit(core::JoinGuild { request, origin.trimmed().toStdString(), std::move(code) })) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::JoinGuild { core_->next_request_id(), origin.trimmed().toStdString(), std::move(code) });
 }
 
 void Bridge::answer_origin_change(quint64 request, bool accept)
 {
-    static_cast<void>(core_->submit(core::AnswerOriginChange { core::RequestId { request }, accept }));
+    submit(core::AnswerOriginChange { core::RequestId { request }, accept });
 }
 
 void Bridge::view_guild(const QString& origin)
 {
-    static_cast<void>(core_->submit(core::ViewGuild { core_->next_request_id(), origin.toStdString() }));
+    submit(core::ViewGuild { core_->next_request_id(), origin.toStdString() });
 }
 
 void Bridge::refresh_guild(const QString& origin)
 {
-    static_cast<void>(core_->submit(core::RefreshGuild { core_->next_request_id(), origin.toStdString() }));
+    submit(core::RefreshGuild { core_->next_request_id(), origin.toStdString() });
 }
 
 void Bridge::refresh_account()
 {
-    static_cast<void>(core_->submit(core::RefreshAccount { core_->next_request_id() }));
+    submit(core::RefreshAccount { core_->next_request_id() });
 }
 
 void Bridge::save_setting(const QString& key, const QString& value)
 {
-    static_cast<void>(core_->submit(core::SetSetting { core_->next_request_id(), core::Setting { key.toStdString(), value.toStdString() } }));
+    submit(core::SetSetting { core_->next_request_id(), core::Setting { key.toStdString(), value.toStdString() } });
 }
 
 quint64 Bridge::open_channel(const QString& origin, const QString& channel_id)
 {
-    auto request = core_->next_request_id();
-
-    if (!core_->submit(core::OpenChannel { request, origin.toStdString(), channel_id.toStdString() })) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::OpenChannel { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
 }
 
 void Bridge::close_channel(const QString& origin, const QString& channel_id)
 {
-    static_cast<void>(core_->submit(core::CloseChannel { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() }));
+    submit(core::CloseChannel { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
 }
 
 quint64 Bridge::load_older_messages(const QString& origin, const QString& channel_id)
 {
-    auto request = core_->next_request_id();
-
-    if (!core_->submit(core::LoadOlderMessages { request, origin.toStdString(), channel_id.toStdString() })) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::LoadOlderMessages { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
 }
 
 void Bridge::retry_message(const QString& client_message_id)
 {
-    static_cast<void>(core_->submit(core::RetryMessage { core_->next_request_id(), client_message_id.toStdString() }));
+    submit(core::RetryMessage { core_->next_request_id(), client_message_id.toStdString() });
 }
 
 void Bridge::discard_message(const QString& client_message_id)
 {
-    static_cast<void>(core_->submit(core::DiscardMessage { core_->next_request_id(), client_message_id.toStdString() }));
+    submit(core::DiscardMessage { core_->next_request_id(), client_message_id.toStdString() });
 }
 
 quint64 Bridge::send_message(const QString& origin, const QString& channel_id, const QString& content, const QStringList& files)
 {
-    auto request = core_->next_request_id();
     std::vector<std::filesystem::path> paths;
 
     for (const QString& file : files) {
         paths.emplace_back(file.toStdU16String());
     }
 
-    core::SendMessage command { request, origin.toStdString(), channel_id.toStdString(), content.toStdString(), std::move(paths) };
-
-    if (!core_->submit(std::move(command))) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::SendMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), content.toStdString(), std::move(paths) });
 }
 
 quint64 Bridge::edit_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& content, int expected_revision)
 {
-    auto request = core_->next_request_id();
-    core::EditMessage command { request, origin.toStdString(), channel_id.toStdString(), message_id.toStdString(), content.toStdString(), expected_revision };
-
-    if (!core_->submit(std::move(command))) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::EditMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), message_id.toStdString(), content.toStdString(), expected_revision });
 }
 
 void Bridge::save_draft(const QString& origin, const QString& channel_id, const QString& content)
 {
     core::Draft draft { origin.toStdString(), channel_id.toStdString(), content.toStdString() };
-    static_cast<void>(core_->submit(core::SaveDraft { core_->next_request_id(), std::move(draft) }));
+    submit(core::SaveDraft { core_->next_request_id(), std::move(draft) });
 }
 
 quint64 Bridge::delete_message(const QString& origin, const QString& channel_id, const QString& message_id)
 {
-    auto request = core_->next_request_id();
-
-    if (!core_->submit(core::DeleteMessage { request, origin.toStdString(), channel_id.toStdString(), message_id.toStdString() })) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::DeleteMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), message_id.toStdString() });
 }
 
 quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachment_id)
 {
-    auto request = core_->next_request_id();
-
-    if (!core_->submit(core::FetchAttachment { request, origin.toStdString(), attachment_id.toStdString() })) {
-        return 0;
-    }
-
-    return request.value;
+    return submit(core::FetchAttachment { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString() });
 }
 
 QString Bridge::cached_avatar(const QString& issuer, const QString& url) const
@@ -468,7 +413,7 @@ quint64 Bridge::fetch_avatar(const QString& issuer, const QString& url)
 
 void Bridge::sign_out()
 {
-    static_cast<void>(core_->submit(core::SignOut { core_->next_request_id() }));
+    submit(core::SignOut { core_->next_request_id() });
 }
 
 quint64 Bridge::update_profile(const std::optional<QString>& display_name, const std::optional<QString>& bio)
@@ -691,11 +636,7 @@ void Bridge::drain()
                            emit this->signed_in(signed_in.request.value, QString::fromStdString(signed_in.account.username),
                                QString::fromStdString(signed_in.account.display_name));
                        },
-                       [this](core::AccountUpdated& updated) {
-                           emit account_changed(account_info(updated.account));
-                           emit account_updated(QString::fromStdString(updated.account.username),
-                               QString::fromStdString(updated.account.display_name));
-                       },
+                       [this](core::AccountUpdated& updated) { emit account_changed(account_info(updated.account)); },
                        [this](core::SignInFailed& failed) { emit sign_in_failed(failed.request.value, sign_in_message(failed.failure)); },
                        [this](core::SignedOut& signed_out) {
                            emit this->signed_out(signed_out_message(signed_out.reason, signed_out.requested), signed_out.requested);
@@ -703,7 +644,7 @@ void Bridge::drain()
                        [this](core::AvatarReady& ready) {
                            emit avatar_ready(QString::fromStdString(ready.url), QString::fromStdU16String(ready.path.generic_u16string()));
                        },
-                       [this](core::AvatarFailed& failed) { emit avatar_failed(QString::fromStdString(failed.url)); },
+                       [](core::AvatarFailed&) { },
                        [this](core::AccountActionDone& done) {
                            emit account_action_done(done.request.value, QString::fromStdString(done.recovery_code.value_or("")),
                                done.verification_email_sent);

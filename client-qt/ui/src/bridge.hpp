@@ -223,15 +223,11 @@ signals:
 
     void signed_in(quint64 request, const QString& username, const QString& display_name);
 
-    // The ID server's current view of the account: at startup, then about once a day.
-    void account_updated(const QString& username, const QString& display_name);
-
     // The whole account, whenever it is known or changes: restored, signed in, refreshed, edited,
     // or its avatar finished downloading.
     void account_changed(const binguschat::ui::AccountInfo& account);
 
     void avatar_ready(const QString& url, const QString& path);
-    void avatar_failed(const QString& url);
 
     // `recovery_code` is set for password changes and new recovery codes; `email_sent` for email changes.
     void account_action_done(quint64 request, const QString& recovery_code, bool email_sent);
