@@ -26,6 +26,9 @@ struct OriginPolicy {
 // names have to be entered in their xn-- form.
 [[nodiscard]] std::expected<std::string, std::string> canonical_origin(std::string_view input, OriginPolicy policy);
 
+// True for the hosts that reach this machine itself, as they appear in a URL.
+[[nodiscard]] bool is_loopback(std::string_view host);
+
 // True only if the value is already exactly canonical, as servers require in documents and claims.
 [[nodiscard]] bool is_canonical_origin(std::string_view value, OriginPolicy policy);
 

@@ -7,6 +7,7 @@
 #include "net/guild_socket.hpp"
 
 #include "net/curl.hpp"
+#include "net/origin.hpp"
 
 #include "binguschat/core/actor.hpp"
 #include "binguschat/core/fatal.hpp"
@@ -30,11 +31,6 @@ namespace {
 
     // Nobody sends to the socket; the inbox only exists so stopping can wake it.
     struct NoMessage { };
-
-    bool is_loopback(std::string_view host)
-    {
-        return host == "localhost" || host == "127.0.0.1" || host == "[::1]";
-    }
 
     // The socket's behavior. The easy handle is created on the socket's own thread (on_start),
     // after the behavior has been moved into the actor, so the pointers curl keeps stay valid.

@@ -61,11 +61,6 @@ namespace {
                });
     }
 
-    bool is_loopback(std::string_view host)
-    {
-        return host == "localhost" || host == "127.0.0.1" || host == "[::1]";
-    }
-
     std::string lowercase(std::string text)
     {
         std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -73,6 +68,11 @@ namespace {
     }
 
 } // namespace
+
+bool is_loopback(std::string_view host)
+{
+    return host == "localhost" || host == "127.0.0.1" || host == "[::1]";
+}
 
 std::expected<std::string, std::string> canonical_origin(std::string_view input, OriginPolicy policy)
 {

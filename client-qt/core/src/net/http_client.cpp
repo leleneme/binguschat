@@ -7,6 +7,7 @@
 #include "net/http_client.hpp"
 
 #include "net/curl.hpp"
+#include "net/origin.hpp"
 
 #include "debug_log.hpp"
 
@@ -143,11 +144,6 @@ namespace {
             }
         }
     };
-
-    bool is_loopback(std::string_view host)
-    {
-        return host == "localhost" || host == "127.0.0.1" || host == "[::1]";
-    }
 
     bool is_header_name(std::string_view name)
     {
