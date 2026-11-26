@@ -815,13 +815,11 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
         QSignalBlocker blocker { tab_bar_ };
 
         while (tab_bar_->count() > 1) {
-            QWidget* tab = tab_at(tab_bar_->count() - 1);
-            tab_bar_->removeTab(tab_bar_->count() - 1);
-            delete tab;
+            remove_tab(tab_bar_->count() - 1);
         }
 
         tab_bar_->setTabsClosable(false);
-        tab_stack_->setCurrentIndex(0);
+        select_tab(0);
         current_tab()->show_channel({ }, { });
         current_tab()->clear_history();
         blocker.unblock();
@@ -1000,16 +998,15 @@ void ClientPage::show_channel(const QString& origin, const QString& channel_id)
 
 void ClientPage::new_tab()
 {
-    ChannelTab* tab = add_tab(origin_, { });
-    tab_bar_->setCurrentIndex(tab_stack_->indexOf(tab));
+    add_tab(origin_, { });
+    tab_bar_->setCurrentIndex(tab_bar_->count() - 1);
     emit tabs_changed();
 }
 
 void ClientPage::open_in_new_tab(const QString& origin, const QString& channel_id)
 {
-    ChannelTab* tab = add_tab(origin, channel_id);
+    add_tab(origin, channel_id);
     tab_bar_->setCurrentIndex(tab_bar_->count() - 1);
-    static_cast<void>(tab);
     emit tabs_changed();
 }
 
@@ -1043,9 +1040,7 @@ void ClientPage::restore_tabs(const QString& saved)
     QSignalBlocker blocker { tab_bar_ };
 
     while (tab_bar_->count() > 0) {
-        QWidget* tab = tab_stack_->widget(0);
-        tab_bar_->removeTab(0);
-        delete tab;
+        remove_tab(0);
     }
 
     for (const QJsonValue& value : tabs) {
@@ -1054,8 +1049,7 @@ void ClientPage::restore_tabs(const QString& saved)
     }
 
     int current = std::clamp(object.value(QStringLiteral("current")).toInt(), 0, tab_bar_->count() - 1);
-    tab_bar_->setCurrentIndex(current);
-    tab_stack_->setCurrentIndex(current);
+    select_tab(current);
     blocker.unblock();
 
     tab_bar_->setTabsClosable(tab_bar_->count() > 1);
@@ -1100,13 +1094,24 @@ void ClientPage::close_tab(int index)
         return;
     }
 
-    ChannelTab* tab = tab_at(index);
-    tab_bar_->removeTab(index);
-    delete tab;
+    remove_tab(index);
 
     tab_bar_->setTabsClosable(tab_bar_->count() > 1);
     tab_selected(tab_bar_->currentIndex());
     emit tabs_changed();
+}
+
+void ClientPage::remove_tab(int index)
+{
+    ChannelTab* tab = tab_at(index);
+    tab_bar_->removeTab(index);
+    delete tab;
+}
+
+void ClientPage::select_tab(int index)
+{
+    tab_bar_->setCurrentIndex(index);
+    tab_stack_->setCurrentWidget(tab_at(index));
 }
 
 void ClientPage::tab_selected(int index)

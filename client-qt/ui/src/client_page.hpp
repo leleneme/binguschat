@@ -134,6 +134,8 @@ private:
     ChannelTab* add_tab(const QString& origin, const QString& channel_id);
     [[nodiscard]] ChannelTab* tab_at(int index) const;
     void close_tab(int index);
+    void remove_tab(int index);
+    void select_tab(int index);
     void tab_selected(int index);
     void update_tab(ChannelTab* tab);
     void update_tab_icon(int index);
