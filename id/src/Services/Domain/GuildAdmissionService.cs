@@ -42,5 +42,5 @@ public sealed class GuildAdmissionService(AppConfig config, SessionService sessi
 
             var proof = keys.SignAdmission(claims);
             return Task.FromResult(Outcome<GuildAdmissionResponse>.Success(new GuildAdmissionResponse(proof)));
-        }, cancellationToken);
+        }, cancellationToken, write: false);
 }

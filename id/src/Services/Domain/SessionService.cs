@@ -28,7 +28,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
                 user.Id, config.Issuer, user.Username!, user.DisplayName!, user.Bio,
                 avatar, user.ProfileVersion, user.Email!, user.EmailVerified,
                 user.ActivationPending, sessionId, now.AddDays(30))));
-        }, cancellationToken);
+        }, cancellationToken, write: false);
 
     public Task<Outcome<List<SessionResponse>>> ListAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken) =>
         WithSessionAsync(userId, sessionId, async (_, now) =>
@@ -43,7 +43,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
                 .ToListAsync(cancellationToken);
 
             return Outcome<List<SessionResponse>>.Success(sessions);
-        }, cancellationToken);
+        }, cancellationToken, write: false);
 
     public Task<Outcome<bool>> RevokeAsync(
         Guid userId, Guid sessionId, Guid targetId, CancellationToken cancellationToken) =>
@@ -105,21 +105,28 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
             cancellationToken, isolation, uniqueViolation);
     }
 
+    /// <summary>
+    /// Runs <paramref name="action"/> in a transaction for an active user with a live session, renewing the session.
+    /// Pass <c>write: false</c> when the action never modifies the user, so the user row is not locked or versioned.
+    /// </summary>
     internal async Task<Outcome<T>> WithSessionAsync<T>(
         Guid userId,
         Guid sessionId,
         Func<User, DateTimeOffset, Task<Outcome<T>>> action,
         CancellationToken cancellationToken,
         IsolationLevel isolation = IsolationLevel.ReadCommitted,
-        ServiceError uniqueViolation = ServiceError.Busy)
+        ServiceError uniqueViolation = ServiceError.Busy,
+        bool write = true)
     {
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(isolation, cancellationToken);
             var users = db.Users.Where(user => user.Id == userId && user.State == "active");
 
-            int active = await users.ExecuteUpdateAsync(
-                setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
+            int active = write
+                ? await users.ExecuteUpdateAsync(
+                    setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken)
+                : await users.CountAsync(cancellationToken);
 
             var now = DateTimeOffset.UtcNow;
             int renewed = await db.IdSessions

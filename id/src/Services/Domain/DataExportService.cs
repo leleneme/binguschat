@@ -88,7 +88,7 @@ public sealed class DataExportService(
             }
 
             return Outcome<DataExportResult>.Success(new DataExportResult(Describe(job), job.Content));
-        }, cancellationToken);
+        }, cancellationToken, write: false);
 
     public async Task<DataExport?> ClaimAsync(CancellationToken cancellationToken)
     {
