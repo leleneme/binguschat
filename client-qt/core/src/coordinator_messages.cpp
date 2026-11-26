@@ -394,17 +394,17 @@ bool Coordinator::apply_message(const std::string& origin, Message&& message)
         *existing = std::move(message);
     } else if (messages.empty() || cursor_after(message.cursor, messages.back().cursor)) {
         messages.push_back(std::move(message));
-
-        if (messages.size() > MAX_WINDOW) {
-            messages.erase(messages.begin());
-            found->second.data.has_older = true;
-        }
     } else if (!found->second.data.has_older || cursor_after(message.cursor, messages.front().cursor)) {
         // Inside the window: an older message that was not there.
         messages.insert(std::ranges::upper_bound(messages, message, by_cursor), std::move(message));
     } else {
         // Before the window: it arrives with the older page that holds it.
         return false;
+    }
+
+    if (messages.size() > MAX_WINDOW) {
+        messages.erase(messages.begin());
+        found->second.data.has_older = true;
     }
 
     // The newest copy, wherever it now sits in the window.
