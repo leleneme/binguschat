@@ -96,7 +96,8 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
         Guid sessionId,
         Func<User, DateTimeOffset, Task<Outcome<T>>> action,
         CancellationToken cancellationToken,
-        IsolationLevel isolation = IsolationLevel.ReadCommitted)
+        IsolationLevel isolation = IsolationLevel.ReadCommitted,
+        ServiceError uniqueViolation = ServiceError.Busy)
     {
         try
         {
@@ -128,9 +129,13 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
 
             return result;
         }
-        catch (Exception error) when (DatabaseFailures.IsConcurrency(error) || DatabaseFailures.IsUnique(error))
+        catch (Exception error) when (DatabaseFailures.IsConcurrency(error))
         {
             return Outcome<T>.Fail(ServiceError.Busy);
+        }
+        catch (Exception error) when (DatabaseFailures.IsUnique(error))
+        {
+            return Outcome<T>.Fail(uniqueViolation);
         }
     }
 }

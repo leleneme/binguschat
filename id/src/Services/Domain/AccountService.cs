@@ -37,50 +37,42 @@ public sealed class AccountService(
         var token = Secrets.Generate();
         var expiresAt = DateTimeOffset.UtcNow.AddHours(1);
         string? previousAddress = null;
-        Outcome<bool> result;
 
-        try
+        var result = await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
         {
-            result = await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
+            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
             {
-                if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-                {
-                    return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
-                }
+                return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
+            }
 
-                if (user.Email == address || await db.Users.AnyAsync(account => account.Email == address, cancellationToken) ||
-                    await db.EmailChanges.AnyAsync(change => change.UserId != userId && change.Email == address && change.ExpiresAt > now, cancellationToken))
-                {
-                    return Outcome<bool>.Fail(ServiceError.EmailConflict);
-                }
+            if (user.Email == address || await db.Users.AnyAsync(account => account.Email == address, cancellationToken) ||
+                await db.EmailChanges.AnyAsync(change => change.UserId != userId && change.Email == address && change.ExpiresAt > now, cancellationToken))
+            {
+                return Outcome<bool>.Fail(ServiceError.EmailConflict);
+            }
 
-                if (!await EmailSendLimits.TryConsumeAsync(db, userId, EmailPurpose.EmailChange, now, cancellationToken))
-                {
-                    return Outcome<bool>.Fail(ServiceError.EmailRateLimited);
-                }
+            if (!await EmailSendLimits.TryConsumeAsync(db, userId, EmailPurpose.EmailChange, now, cancellationToken))
+            {
+                return Outcome<bool>.Fail(ServiceError.EmailRateLimited);
+            }
 
-                // Expired reservations may be reclaimed. Current verified email remains intact.
-                await db.EmailChanges.Where(change => change.UserId == userId || (change.Email == address && change.ExpiresAt <= now))
-                    .ExecuteDeleteAsync(cancellationToken);
+            // Expired reservations may be reclaimed. Current verified email remains intact.
+            await db.EmailChanges.Where(change => change.UserId == userId || (change.Email == address && change.ExpiresAt <= now))
+                .ExecuteDeleteAsync(cancellationToken);
 
-                db.EmailChanges.Add(new EmailChange
-                {
-                    UserId = userId,
-                    Email = address,
-                    SecretHash = Secrets.Hash(token),
-                    SecurityGeneration = user.SecurityGeneration,
-                    ExpiresAt = expiresAt
-                });
-                await db.SaveChangesAsync(cancellationToken);
+            db.EmailChanges.Add(new EmailChange
+            {
+                UserId = userId,
+                Email = address,
+                SecretHash = Secrets.Hash(token),
+                SecurityGeneration = user.SecurityGeneration,
+                ExpiresAt = expiresAt
+            });
+            await db.SaveChangesAsync(cancellationToken);
 
-                previousAddress = user.EmailVerified ? user.Email : null;
-                return Outcome<bool>.Success(true);
-            }, cancellationToken, IsolationLevel.Serializable);
-        }
-        catch (Exception error) when (DatabaseFailures.IsUnique(error))
-        {
-            return Outcome<EmailChangeResponse>.Fail(ServiceError.EmailConflict);
-        }
+            previousAddress = user.EmailVerified ? user.Email : null;
+            return Outcome<bool>.Success(true);
+        }, cancellationToken, IsolationLevel.Serializable, ServiceError.EmailConflict);
 
         if (result.Error is { } failure)
         {

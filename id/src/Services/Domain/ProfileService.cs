@@ -70,7 +70,7 @@ public sealed class ProfileService(IdDbContext db, AppConfig config, SessionServ
             user.Username = username;
             user.ProfileVersion++;
             return Outcome<ProfileResponse>.Success(ToResponse(user));
-        }, cancellationToken, IsolationLevel.Serializable);
+        }, cancellationToken, IsolationLevel.Serializable, ServiceError.UsernameConflict);
     }
 
     public Task<Outcome<ProfileResponse>> UpdateAsync(
