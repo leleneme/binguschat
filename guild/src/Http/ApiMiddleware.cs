@@ -37,7 +37,12 @@ public static class ApiMiddleware
             {
                 var error = context.Features.Get<IExceptionHandlerFeature>()!.Error;
                 var failure = error is BadHttpRequestException bad ? FailureForStatus(bad.StatusCode) : FailureForStatus(500);
-                app.Logger.LogError("Unhandled {Type} during request {RequestId}", error.GetType().Name, context.TraceIdentifier);
+
+                if (failure.Status == 500)
+                {
+                    app.Logger.LogError("Unhandled {Type} during request {RequestId}", error.GetType().Name, context.TraceIdentifier);
+                }
+
                 await ApiResults.WriteFailureAsync(context, failure);
             }
         });
