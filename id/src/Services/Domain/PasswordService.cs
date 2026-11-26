@@ -167,8 +167,11 @@ public sealed class PasswordService(
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
+            var recoveryCodeHash = candidate.RecoveryCodeHash;
+
             int active = await db.Users.Where(user => user.Id == candidate.Id && user.State == "active" &&
-                user.SecurityGeneration == candidate.SecurityGeneration && user.Version == candidate.Version)
+                user.SecurityGeneration == candidate.SecurityGeneration &&
+                (username == null || user.RecoveryCodeHash == recoveryCodeHash))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.Version, Guid.NewGuid()), cancellationToken);
 
             if (active == 0)
