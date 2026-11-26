@@ -20,6 +20,7 @@ class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QListWidgetItem;
 class QPlainTextEdit;
 class QPushButton;
 class QStackedWidget;
@@ -113,6 +114,9 @@ public:
     // The Log Out entry: asks, then signs out.
     void confirm_sign_out();
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 signals:
     void theme_chosen(binguschat::ui::ThemeMode mode);
     void member_list_chosen(bool shown);
@@ -129,6 +133,7 @@ private:
     void change_password();
     void regenerate_recovery_code();
     void delete_account();
+    void apply_error_colors();
     void sign_out_everywhere();
 
     void choose_avatar();
@@ -143,6 +148,8 @@ private:
     AccountInfo account_;
 
     QListWidget* sections_ = nullptr;
+    QListWidgetItem* log_out_ = nullptr;
+    QPushButton* delete_account_ = nullptr;
     QStackedWidget* pages_ = nullptr;
 
     AvatarWidget* side_avatar_ = nullptr;

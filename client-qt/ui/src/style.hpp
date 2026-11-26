@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <QColor>
 #include <QFont>
 
 class QApplication;
@@ -24,6 +25,12 @@ void install_style(QApplication& application);
 void set_theme_mode(ThemeMode mode);
 
 ThemeMode theme_mode() noexcept;
+
+// Text that reports a failure, in the current theme.
+[[nodiscard]] QColor error_color();
+
+// The fill of unread and mention counts, which carry white text.
+[[nodiscard]] QColor badge_color();
 
 // Adwaita Mono, at the application's text size.
 [[nodiscard]] QFont monospace_font();

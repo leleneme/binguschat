@@ -694,8 +694,14 @@ void Composer::update_state()
                                        : tr("%n character(s) left", nullptr, static_cast<int>(remaining)));
 
     QPalette palette = counter_->palette();
-    palette.setColor(QPalette::WindowText, remaining < 0 ? QColor { 0xd8, 0x3c, 0x3e } : this->palette().color(QPalette::PlaceholderText));
+    palette.setColor(QPalette::WindowText, this->palette().color(QPalette::PlaceholderText));
     counter_->setPalette(palette);
+
+    if (bool over = remaining < 0; counter_->property("over").toBool() != over) {
+        counter_->setProperty("over", over);
+        counter_->style()->unpolish(counter_);
+        counter_->style()->polish(counter_);
+    }
 
     editing_bar_->setVisible(editing());
     attach_->setEnabled(!editing() && files_.size() < MAX_FILES);

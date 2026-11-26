@@ -363,7 +363,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
 
         if (painter != nullptr) {
             painter->setFont(small);
-            painter->setPen(row.failed ? QColor { 0xd9, 0x3b, 0x3b } : palette.color(QPalette::PlaceholderText));
+            painter->setPen(row.failed ? error_color() : palette.color(QPalette::PlaceholderText));
             painter->drawText(QRect { text_left, y + 2, text_width, small_metrics.height() }, Qt::AlignLeft | Qt::AlignVCenter,
                 small_metrics.elidedText(status, Qt::ElideRight, text_width));
         }

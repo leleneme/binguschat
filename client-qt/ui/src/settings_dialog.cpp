@@ -512,8 +512,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     spacer->setFlags(Qt::NoItemFlags);
     spacer->setSizeHint({ 0, 12 });
 
-    QListWidgetItem* log_out = add_section(tr("Log Out"), LOG_OUT);
-    log_out->setForeground(QColor { 0xd8, 0x3c, 0x3e });
+    log_out_ = add_section(tr("Log Out"), LOG_OUT);
 
     auto* side_layout = new QVBoxLayout { side };
     side_layout->setContentsMargins(0, 0, 0, 0);
@@ -549,6 +548,8 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     layout->addWidget(side);
     layout->addWidget(line);
     layout->addWidget(content, 1);
+
+    apply_error_colors();
 
     connect(edit_profile, &QToolButton::clicked, this, [this] { show_page(Page::PROFILE); });
 
@@ -673,6 +674,24 @@ SettingsDialog::Page SettingsDialog::page() const
     return static_cast<Page>(pages_->currentIndex());
 }
 
+void SettingsDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+
+    if (event->type() == QEvent::PaletteChange) {
+        apply_error_colors();
+    }
+}
+
+void SettingsDialog::apply_error_colors()
+{
+    log_out_->setForeground(error_color());
+
+    QPalette palette = delete_account_->palette();
+    palette.setColor(QPalette::ButtonText, error_color());
+    delete_account_->setPalette(palette);
+}
+
 void SettingsDialog::confirm_sign_out()
 {
     if (ask_to_sign_out(this)) {
@@ -768,10 +787,8 @@ QWidget* SettingsDialog::build_account_page()
 
     // Removal.
     auto* remove = new QPushButton { tr("Delete Account…"), content };
+    delete_account_ = remove;
     remove->setObjectName("delete_account");
-    QPalette red = remove->palette();
-    red.setColor(QPalette::ButtonText, QColor { 0xd8, 0x3c, 0x3e });
-    remove->setPalette(red);
     connect(remove, &QPushButton::clicked, this, &SettingsDialog::delete_account);
 
     auto* layout = new QVBoxLayout { content };

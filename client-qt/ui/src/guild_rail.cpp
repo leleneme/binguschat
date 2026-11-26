@@ -321,7 +321,7 @@ void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
         QRectF badge { icon.right() - width + 4, icon.bottom() - 12, width, 16 };
 
         painter->setPen(QPen { palette.color(QPalette::Base), 2 });
-        painter->setBrush(QColor { 0xd9, 0x3b, 0x3b });
+        painter->setBrush(badge_color());
         painter->drawRoundedRect(badge, 8, 8);
         painter->setFont(small);
         painter->setPen(Qt::white);
