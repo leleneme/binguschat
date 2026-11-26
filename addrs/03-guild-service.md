@@ -233,7 +233,7 @@ directories and message history remain paginated. The client then subscribes
 after that cursor; replay and live delivery follow the same ordered stream.
 
 Retain replay events for 24 hours by default (configurable from 1 to 168), and
-replay at most 200 events per resume: resuming is for short gaps such as a phone
+replay at most 200 events (512 KiB of frames) per resume: resuming is for short gaps such as a phone
 changing networks; longer absences reload a snapshot. If a cursor is older than
 the available history, or too far behind, return `resync_required` rather
 than silently skip events. Permission changes also require clients to refresh
@@ -644,7 +644,7 @@ history stay paged.
 `GET /api/v1/events?after=<cursor>` resumes. Before upgrading, under the
 dispatcher's delivery lock, the server checks the cursor: one beyond the event
 head is `400 invalid_cursor`; one whose following events are no longer retained,
-or more than 200 events behind, is `409 resync_required` (load a snapshot and
+or more than 200 events or 512 KiB behind, is `409 resync_required` (load a snapshot and
 reconnect after its cursor). Otherwise the socket opens with
 `{"op":"ready","cursor":<after>,"resumed":true}`, the missed events follow in
 order (built from current state and filtered by current permissions, so deleted

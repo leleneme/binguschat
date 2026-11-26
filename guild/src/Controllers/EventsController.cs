@@ -72,14 +72,13 @@ public sealed class EventsController(EventHub hub, EventDispatcher dispatcher, E
             var ready = new EventFrames.Ready(EventFrames.Version, "ready", plan.Cursor.ToString(CultureInfo.InvariantCulture),
                 plan.Resumed, MemberId, sessionId);
 
-            connection.TryEnqueue(JsonSerializer.SerializeToUtf8Bytes(ready, EventDispatcher.Json));
+            bool queued = connection.TryEnqueue(JsonSerializer.SerializeToUtf8Bytes(ready, EventDispatcher.Json)) &&
+                plan.Frames.All(connection.TryEnqueue);
 
-            foreach (var frame in plan.Frames)
+            if (queued)
             {
-                connection.TryEnqueue(frame);
+                hub.Register(connection);
             }
-
-            hub.Register(connection);
         }
         finally
         {

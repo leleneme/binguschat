@@ -32,6 +32,7 @@ public sealed class EventDispatcher(
 
     // Resuming is for short gaps: it must fit in one connection's outgoing queue.
     public const int MaxReplay = 200;
+    public const int MaxReplayBytes = EventConnection.MaxQueuedBytes / 2;
 
     public static readonly ApiFailure ResyncRequired = new(409, "resync_required",
         "Too much was missed to resume; load a snapshot and reconnect from its cursor");
@@ -172,7 +173,7 @@ public sealed class EventDispatcher(
     /// <summary>
     /// Prepares a connection that resumes after <paramref name="after"/>: the missed events it may see,
     /// rebuilt from current state and permissions. Fails with <c>resync_required</c> when those events are
-    /// no longer retained or exceed <see cref="MaxReplay"/>. Call while holding <see cref="EventHub.Delivery"/>,
+    /// no longer retained or exceed <see cref="MaxReplay"/> or <see cref="MaxReplayBytes"/>. Call while holding <see cref="EventHub.Delivery"/>,
     /// and register the connection before releasing it, so no event falls between replay and live delivery.
     /// </summary>
     public async Task<(ResumePlan? Plan, ApiFailure? Failure)> PlanAsync(Guid memberId, long? after, CancellationToken cancellationToken)
@@ -216,13 +217,24 @@ public sealed class EventDispatcher(
 
         var data = await HydrateAsync(scope.ServiceProvider, db, events, cancellationToken);
         var frames = new List<byte[]>();
+        long bytes = 0;
 
         foreach (var item in events)
         {
-            if (await CanReceiveAsync(scope.ServiceProvider, memberId, item, cancellationToken))
+            if (!await CanReceiveAsync(scope.ServiceProvider, memberId, item, cancellationToken))
             {
-                frames.Add(Frame(item, data));
+                continue;
             }
+
+            var frame = Frame(item, data);
+            bytes += frame.Length;
+
+            if (bytes > MaxReplayBytes)
+            {
+                return (null, ResyncRequired);
+            }
+
+            frames.Add(frame);
         }
 
         return (new ResumePlan(start, true, frames), null);
