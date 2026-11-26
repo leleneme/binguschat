@@ -360,11 +360,7 @@ void Coordinator::publish_window(const ChannelKey& key)
 
     auto published = std::make_shared<ChannelMessages>(found->second.data);
 
-    for (const auto& outgoing : unsent_) {
-        if (outgoing.message.origin == key.first && outgoing.message.channel_id == key.second) {
-            published->pending.push_back(outgoing.message);
-        }
-    }
+    std::ranges::move(unsent_.pending_in(key.first, key.second), std::back_inserter(published->pending));
 
     outbox_->push(ChannelMessagesChanged { std::move(published) });
 }
@@ -435,7 +431,7 @@ void Coordinator::apply_message_event(const std::string& origin, const net::guil
 
     // One of ours whose answer did not arrive (yet): it was sent. Client message IDs are random
     // UUIDs this client made, so the ID alone identifies it.
-    if (find_outgoing(message->client_message_id) != nullptr) {
+    if (unsent_.contains(message->client_message_id)) {
         std::string client_message_id = message->client_message_id;
         message_sent(origin, client_message_id, std::move(*message));
         return;
@@ -491,14 +487,14 @@ PendingMessage Coordinator::queue_message(SendMessage&& command)
         message.attachments.push_back(PendingAttachment { .path = std::move(file), .filename = { name.begin(), name.end() }, .attachment_id = std::nullopt });
     }
 
-    unsent_.push_back(Outgoing { .message = message, .next_attempt = wall_now(), .in_flight = false });
+    unsent_.add(message, wall_now());
     save(storage::SavePending { message });
     return message;
 }
 
 void Coordinator::handle_retry(RetryMessage&& command)
 {
-    Outgoing* outgoing = find_outgoing(command.client_message_id);
+    Outgoing* outgoing = unsent_.find(command.client_message_id);
 
     if (outgoing == nullptr || outgoing->message.state != PendingState::FAILED) {
         return;
@@ -517,66 +513,26 @@ void Coordinator::handle_retry(RetryMessage&& command)
 
 void Coordinator::handle_discard(DiscardMessage&& command)
 {
-    auto found = std::ranges::find(unsent_, command.client_message_id, [](const Outgoing& outgoing) { return outgoing.message.client_message_id; });
+    // One already on its way may still arrive; the guild then shows it like any other message.
+    std::optional<PendingMessage> message = unsent_.remove(command.client_message_id);
 
-    if (found == unsent_.end()) {
+    if (!message) {
         return;
     }
 
-    // One already on its way may still arrive; the guild then shows it like any other message.
-    PendingMessage message = std::move(found->message);
-    unsent_.erase(found);
-    save(storage::RemovePending { message.client_message_id });
-    publish_channel_of(message);
+    save(storage::RemovePending { message->client_message_id });
+    publish_channel_of(*message);
     run_unsent();
 }
 
 void Coordinator::run_unsent()
 {
-    WallTime now = wall_now();
-
-    // One message per channel at a time, in order; failed ones do not hold the rest back.
-    std::set<ChannelKey> busy;
-    std::vector<std::string> due;
-
-    for (auto& outgoing : unsent_) {
-        if (outgoing.message.state == PendingState::FAILED) {
-            continue;
-        }
-
-        if (!busy.emplace(outgoing.message.origin, outgoing.message.channel_id).second) {
-            continue;
-        }
-
-        if (!outgoing.in_flight && now >= outgoing.next_attempt) {
-            due.push_back(outgoing.message.client_message_id);
-        }
-    }
-
     // By ID: starting one can fail another synchronously and change the list.
-    for (const auto& id : due) {
-        if (Outgoing* outgoing = find_outgoing(id); outgoing != nullptr && !outgoing->in_flight) {
+    for (const auto& id : unsent_.due(wall_now())) {
+        if (Outgoing* outgoing = unsent_.find(id); outgoing != nullptr && !outgoing->in_flight) {
             start_send(*outgoing);
         }
     }
-}
-
-std::optional<WallTime> Coordinator::next_unsent_deadline() const
-{
-    std::set<ChannelKey> busy;
-    std::optional<WallTime> earliest;
-
-    for (const auto& outgoing : unsent_) {
-        if (outgoing.message.state == PendingState::FAILED || !busy.emplace(outgoing.message.origin, outgoing.message.channel_id).second) {
-            continue;
-        }
-
-        if (!outgoing.in_flight && (!earliest || outgoing.next_attempt < *earliest)) {
-            earliest = outgoing.next_attempt;
-        }
-    }
-
-    return earliest;
 }
 
 void Coordinator::start_send(Outgoing& outgoing)
@@ -621,7 +577,7 @@ void Coordinator::advance(RequestId request, UploadFlow& flow, net::HttpResult&&
 
     UploadFlow done = std::move(flow);
     flows_.erase(request.value);
-    Outgoing* outgoing = find_outgoing(done.client_message_id);
+    Outgoing* outgoing = unsent_.find(done.client_message_id);
 
     // Discarded while uploading: the guild drops the unsent upload after an hour.
     if (outgoing == nullptr || done.index >= outgoing->message.attachments.size()) {
@@ -656,16 +612,13 @@ void Coordinator::advance(RequestId request, SendFlow& flow, net::HttpResult&& r
 
 void Coordinator::message_sent(const std::string& origin, const std::string& client_message_id, Message&& message)
 {
-    auto found = std::ranges::find(unsent_, client_message_id, [](const Outgoing& outgoing) { return outgoing.message.client_message_id; });
-
     // Already reported (the socket's event and the answer both say so), or discarded meanwhile:
     // it is an ordinary message now.
-    if (found == unsent_.end()) {
+    if (!unsent_.remove(client_message_id)) {
         static_cast<void>(apply_message(origin, std::move(message)));
         return;
     }
 
-    unsent_.erase(found);
     save(storage::RemovePending { client_message_id });
     outbox_->push(MessageSent { origin, client_message_id, message });
 
@@ -681,7 +634,7 @@ void Coordinator::message_sent(const std::string& origin, const std::string& cli
 
 void Coordinator::send_failed(const SendFlow& flow, const Failure& failure)
 {
-    Outgoing* outgoing = find_outgoing(flow.client_message_id);
+    Outgoing* outgoing = unsent_.find(flow.client_message_id);
 
     // Discarded while it was on its way.
     if (outgoing == nullptr) {
@@ -742,12 +695,6 @@ void Coordinator::send_failed(const SendFlow& flow, const Failure& failure)
 void Coordinator::save_outgoing(const Outgoing& outgoing)
 {
     save(storage::SavePending { outgoing.message });
-}
-
-Coordinator::Outgoing* Coordinator::find_outgoing(std::string_view client_message_id)
-{
-    auto found = std::ranges::find(unsent_, client_message_id, [](const Outgoing& outgoing) -> std::string_view { return outgoing.message.client_message_id; });
-    return found == unsent_.end() ? nullptr : &*found;
 }
 
 void Coordinator::handle_edit(EditMessage&& command)

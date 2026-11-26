@@ -16,6 +16,7 @@
 #include "debug_log.hpp"
 #include "downloads.hpp"
 #include "outbox.hpp"
+#include "outgoing_queue.hpp"
 #include "poll_ranking.hpp"
 #include "storage/storage.hpp"
 
@@ -323,13 +324,6 @@ private:
         bool fresh_state = false;
     };
 
-    // A queued message and when to try it next.
-    struct Outgoing {
-        PendingMessage message;
-        WallTime next_attempt { };
-        bool in_flight = false;
-    };
-
     // An open channel.
     struct Window {
         ChannelMessages data;
@@ -449,8 +443,6 @@ private:
     void save_outgoing(const Outgoing& outgoing);
     void download_finished(const DownloadFlow& flow, std::optional<Failure> failure);
     [[nodiscard]] std::filesystem::path attachment_path(const std::string& origin, const std::string& attachment_id) const;
-    [[nodiscard]] std::optional<WallTime> next_unsent_deadline() const;
-    [[nodiscard]] Outgoing* find_outgoing(std::string_view client_message_id);
     [[nodiscard]] std::string new_uuid();
 
     // Active guilds, in coordinator_live.cpp.
@@ -533,8 +525,7 @@ private:
     // The connection last published per guild.
     std::unordered_map<std::string, GuildConnection> connections_;
 
-    // Unsent messages, in the order they were written.
-    std::vector<Outgoing> unsent_;
+    OutgoingQueue unsent_;
 
     // Open channels, by (origin, channel ID).
     std::map<ChannelKey, Window> windows_;

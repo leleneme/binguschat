@@ -113,7 +113,7 @@ std::optional<Deadline> Coordinator::next_deadline()
         consider(*live);
     }
 
-    if (auto unsent = next_unsent_deadline()) {
+    if (auto unsent = unsent_.next_deadline()) {
         consider(*unsent);
     }
 

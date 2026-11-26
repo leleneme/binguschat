@@ -117,7 +117,7 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
 
     // Unsent messages go out again in order; failed ones wait for the user.
     for (auto& message : restored.pending) {
-        unsent_.push_back(Outgoing { .message = std::move(message), .next_attempt = wall_now(), .in_flight = false });
+        unsent_.add(std::move(message), wall_now());
     }
 
     keep_alive_.next_attempt = wall_now();
