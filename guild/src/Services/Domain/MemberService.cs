@@ -128,6 +128,11 @@ public sealed class MemberService(GuildDbContext db, GuildAdministration adminis
                 return Outcome<MemberResponse>.Fail(GuildAdministration.InsufficientRank);
             }
 
+            if (added.Any(role => !actor.Permissions.CanGrant(PermissionSet.None, PermissionSet.Of(role))))
+            {
+                return Outcome<MemberResponse>.Fail(GuildAdministration.MissingPermission);
+            }
+
             var removedIds = removed.Select(role => role.Id).ToList();
             await db.MemberRoles.Where(item => item.MemberId == targetId && removedIds.Contains(item.RoleId))
                 .ExecuteDeleteAsync(cancellationToken);
