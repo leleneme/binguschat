@@ -4,7 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-using System.Globalization;
 using System.Text.Json;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
@@ -215,7 +214,7 @@ public sealed class EventDispatcher(
             return (null, ResyncRequired);
         }
 
-        var data = await HydrateAsync(scope.ServiceProvider, db, events, cancellationToken);
+        var data = await scope.ServiceProvider.GetRequiredService<EventHydrator>().HydrateAsync(events, cancellationToken);
         var frames = new List<byte[]>();
         long bytes = 0;
 
@@ -258,7 +257,7 @@ public sealed class EventDispatcher(
             }
         }
 
-        var data = await HydrateAsync(services, db, events, cancellationToken);
+        var data = await services.GetRequiredService<EventHydrator>().HydrateAsync(events, cancellationToken);
         var connections = hub.Connections;
 
         if (events.Any(item => item.ChannelId is not null))
@@ -288,12 +287,7 @@ public sealed class EventDispatcher(
     }
 
     private static byte[] Frame(GuildEvent item, Dictionary<long, object?> data) =>
-        JsonSerializer.SerializeToUtf8Bytes(Describe(item, data), Json);
-
-    /// <summary>The frame for <paramref name="item"/>, with data from <see cref="HydrateAsync"/>.</summary>
-    public static EventFrames.Event Describe(GuildEvent item, Dictionary<long, object?> data) =>
-        new(EventFrames.Version, "event", item.Sequence.ToString(CultureInfo.InvariantCulture), item.Type,
-            item.ChannelId, item.ResourceId, item.Revision, data.GetValueOrDefault(item.Sequence));
+        JsonSerializer.SerializeToUtf8Bytes(EventHydrator.Describe(item, data), Json);
 
     // Channel content goes only to members who can see the channel now; everything else goes to all members.
     private async Task<bool> CanReceiveAsync(IServiceProvider services, Guid memberId, GuildEvent item, CancellationToken cancellationToken)
@@ -336,67 +330,12 @@ public sealed class EventDispatcher(
         }
     }
 
-    /// <summary>Builds each event's data from current state, so deleted or changed content is never replayed.</summary>
-    public static async Task<Dictionary<long, object?>> HydrateAsync(
-        IServiceProvider services, GuildDbContext db, List<GuildEvent> events, CancellationToken cancellationToken)
-    {
-        List<Guid> Ids(Func<GuildEvent, bool> select) =>
-            events.Where(select).Select(item => item.ResourceId).OfType<Guid>().Distinct().ToList();
-
-        var messageIds = Ids(item => item.Type.StartsWith("message.", StringComparison.Ordinal));
-        var channelIds = Ids(item => item.Type is "channel.created" or "channel.updated");
-        var roleIds = Ids(item => item.Type is "role.created" or "role.updated");
-        var memberIds = Ids(item => item.Type is "member.joined" or "member.updated");
-
-        var messageRows = await db.Messages.Where(item => messageIds.Contains(item.Id)).ToListAsync(cancellationToken);
-        var messages = (await services.GetRequiredService<MessageService>().DescribeAsync(messageRows, cancellationToken))
-            .ToDictionary(item => item.Id);
-        var channels = await db.Channels.Where(item => channelIds.Contains(item.Id) && item.DeletedAt == null)
-            .ToDictionaryAsync(item => item.Id, cancellationToken);
-        var roles = await db.Roles.Where(item => roleIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, cancellationToken);
-
-        var members = memberIds.Count == 0 ? [] : (await services.GetRequiredService<MemberService>()
-            .DescribeAsync(await db.Members.Where(item => memberIds.Contains(item.Id) && item.State == "active").ToListAsync(cancellationToken),
-                cancellationToken)).ToDictionary(item => item.Id);
-
-        var guild = events.Any(item => item.Type == "guild.updated")
-            ? await services.GetRequiredService<GuildService>().GetAsync(cancellationToken)
-            : null;
-
-        var data = new Dictionary<long, object?>();
-
-        foreach (var item in events)
-        {
-            Guid id = item.ResourceId ?? Guid.Empty;
-
-            data[item.Sequence] = item.Type switch
-            {
-                "message.created" or "message.updated" or "message.deleted" when messages.TryGetValue(id, out var message) =>
-                    message,
-                "channel.created" or "channel.updated" when channels.TryGetValue(id, out var channel) =>
-                    new ChannelEventData(channel.Id, channel.Name, channel.Topic, channel.Position, channel.SlowmodeSeconds),
-                "role.created" or "role.updated" when roles.TryGetValue(id, out var role) => RoleService.Describe(role),
-                "member.joined" or "member.updated" when members.TryGetValue(id, out var member) => member,
-                "guild.updated" => guild,
-                _ => null
-            };
-        }
-
-        return data;
-    }
-
     private static JsonSerializerOptions CreateJson()
     {
         var options = new JsonSerializerOptions();
         Program.ConfigureJson(options);
         return options;
     }
-
-    /// <summary>
-    /// Channel fields shared by every viewer. Effective permissions differ per member, so clients read them
-    /// from <c>GET /api/v1/channels</c>, and refresh it after permission events.
-    /// </summary>
-    public sealed record ChannelEventData(Guid Id, string Name, string? Topic, int Position, int SlowmodeSeconds);
 
     /// <summary>Where a new connection starts: its cursor, whether it resumed, and the frames it missed.</summary>
     public sealed record ResumePlan(long Cursor, bool Resumed, IReadOnlyList<byte[]> Frames);

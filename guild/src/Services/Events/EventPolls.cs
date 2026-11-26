@@ -23,7 +23,7 @@ namespace Binguschat.Guild.Services.Events;
 /// </summary>
 public sealed class EventPolls(
     GuildDbContext db,
-    IServiceProvider services,
+    EventHydrator hydrator,
     ChannelAccess access,
     EventHub hub,
     AppConfig config)
@@ -160,8 +160,8 @@ public sealed class EventPolls(
             .Select(group => new PollChannelActivity(group.Key, group.Count()))
             .ToListAsync(cancellationToken);
 
-        var data = await EventDispatcher.HydrateAsync(services, db, relevant, cancellationToken);
-        var frames = relevant.Select(item => EventDispatcher.Describe(item, data)).ToList();
+        var data = await hydrator.HydrateAsync(relevant, cancellationToken);
+        var frames = relevant.Select(item => EventHydrator.Describe(item, data)).ToList();
 
         return Outcome<PollResponse>.Success(new PollResponse(
             EventFrames.Version, Cursor(end), end < head, RetentionSeconds, frames,

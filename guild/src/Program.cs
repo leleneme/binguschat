@@ -121,6 +121,7 @@ public static class Program
         builder.Services.AddSingleton<EventSignal>();
         builder.Services.AddScoped<EventLog>();
         builder.Services.AddScoped<EventPolls>();
+        builder.Services.AddScoped<EventHydrator>();
         builder.Services.AddSingleton<EventHub>();
         builder.Services.AddSingleton<EventDispatcher>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<EventDispatcher>());
