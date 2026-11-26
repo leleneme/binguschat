@@ -51,6 +51,8 @@ add_library(binguschat_ui STATIC
     src/channel_tab.hpp
     src/client_page.cpp
     src/client_page.hpp
+    src/client_page_menus.cpp
+    src/client_page_tabs.cpp
     src/composer.cpp
     src/composer.hpp
     src/debug_model.cpp
@@ -77,8 +79,12 @@ add_library(binguschat_ui STATIC
     src/notifications.hpp
     src/settings_dialog.cpp
     src/settings_dialog.hpp
+    src/sidebar_lists.cpp
+    src/sidebar_lists.hpp
     src/style.cpp
-    src/style.hpp)
+    src/style.hpp
+    src/tab_strip.cpp
+    src/tab_strip.hpp)
 
 qt_add_resources(binguschat_ui "fonts"
     BIG_RESOURCES
