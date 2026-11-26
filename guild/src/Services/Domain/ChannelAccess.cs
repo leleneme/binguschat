@@ -17,69 +17,63 @@ namespace Binguschat.Guild.Services.Domain;
 /// A false on one role never cancels a true from another. Without view_channel, nothing else applies.
 /// The owner has every permission in every channel.
 /// </summary>
-public sealed class ChannelAccess(GuildDbContext db, GuildAdministration administration)
+public sealed class ChannelAccess(GuildDbContext db)
 {
     /// <summary>Permissions in every live channel, or only <paramref name="channelId"/> when given.</summary>
     public async Task<Dictionary<Guid, ChannelPermissions>> ForMemberAsync(
-        Guid memberId, Rank rank, CancellationToken cancellationToken, Guid? channelId = null)
+        Guid memberId, CancellationToken cancellationToken, Guid? channelId = null) =>
+        (await ForMembersAsync([memberId], channelId, cancellationToken))[memberId];
+
+    /// <summary>The live channels each member can view.</summary>
+    public async Task<Dictionary<Guid, HashSet<Guid>>> VisibleChannelsAsync(
+        IReadOnlyCollection<Guid> memberIds, CancellationToken cancellationToken) =>
+        (await ForMembersAsync(memberIds, null, cancellationToken)).ToDictionary(
+            member => member.Key,
+            member => member.Value.Where(channel => channel.Value.ViewChannel).Select(channel => channel.Key).ToHashSet());
+
+    public async Task<ChannelPermissions?> InChannelAsync(Actor actor, Guid channelId, CancellationToken cancellationToken)
     {
+        var access = await ForMemberAsync(actor.MemberId, cancellationToken, channelId);
+        return access.TryGetValue(channelId, out var permissions) ? permissions : null;
+    }
+
+    private async Task<Dictionary<Guid, Dictionary<Guid, ChannelPermissions>>> ForMembersAsync(
+        IReadOnlyCollection<Guid> memberIds, Guid? channelId, CancellationToken cancellationToken)
+    {
+        var ownerId = await db.GuildSettings.Select(guild => guild.OwnerMemberId).SingleAsync(cancellationToken);
+
         var channels = await db.Channels
             .Where(channel => channel.DeletedAt == null && (channelId == null || channel.Id == channelId))
             .Select(channel => channel.Id)
             .ToListAsync(cancellationToken);
 
-        if (rank.IsOwner)
-        {
-            return channels.ToDictionary(id => id, _ => ChannelPermissions.All);
-        }
+        var assigned = await db.MemberRoles.Where(item => memberIds.Contains(item.MemberId)).ToListAsync(cancellationToken);
+        var assignedIds = assigned.Select(item => item.RoleId).Distinct().ToList();
 
-        var roles = await administration.RolesOfAsync(memberId, cancellationToken);
-        var roleIds = roles.Select(role => role.Id).ToList();
+        // The everyone role (position 0) applies to every member.
+        var roles = await db.Roles.Where(role => role.Position == 0 || assignedIds.Contains(role.Id))
+            .ToDictionaryAsync(role => role.Id, cancellationToken);
 
-        var overrides = await db.ChannelRoleOverrides
+        var roleIds = roles.Keys.ToList();
+        var overrides = (await db.ChannelRoleOverrides
             .Where(item => roleIds.Contains(item.RoleId) && (channelId == null || item.ChannelId == channelId))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken))
+            .ToLookup(item => item.ChannelId);
 
-        var byChannel = overrides.ToLookup(item => item.ChannelId);
-        return channels.ToDictionary(id => id, id => Resolve(roles, byChannel[id]));
-    }
-
-    /// <summary>The live channels each member can view.</summary>
-    public async Task<Dictionary<Guid, HashSet<Guid>>> VisibleChannelsAsync(
-        IReadOnlyCollection<Guid> memberIds, CancellationToken cancellationToken)
-    {
-        var ownerId = await db.GuildSettings.Select(guild => guild.OwnerMemberId).SingleAsync(cancellationToken);
-        var channels = await db.Channels.Where(channel => channel.DeletedAt == null).Select(channel => channel.Id)
-            .ToListAsync(cancellationToken);
-
-        var roles = await db.Roles.ToDictionaryAsync(role => role.Id, cancellationToken);
         var everyone = roles.Values.Where(role => role.Position == 0).ToList();
-
-        var assigned = (await db.MemberRoles.Where(item => memberIds.Contains(item.MemberId)).ToListAsync(cancellationToken))
-            .ToLookup(item => item.MemberId, item => roles[item.RoleId]);
-
-        var overrides = (await db.ChannelRoleOverrides.ToListAsync(cancellationToken)).ToLookup(item => item.ChannelId);
-        var visible = new Dictionary<Guid, HashSet<Guid>>();
+        var byMember = assigned.ToLookup(item => item.MemberId, item => roles[item.RoleId]);
+        var result = new Dictionary<Guid, Dictionary<Guid, ChannelPermissions>>();
 
         foreach (var memberId in memberIds)
         {
-            if (memberId == ownerId)
-            {
-                visible[memberId] = channels.ToHashSet();
-                continue;
-            }
+            var memberRoles = everyone.Concat(byMember[memberId]).ToList();
 
-            var memberRoles = everyone.Concat(assigned[memberId]).ToList();
-            visible[memberId] = channels.Where(id => Resolve(memberRoles, overrides[id]).ViewChannel).ToHashSet();
+            result[memberId] = channels.ToDictionary(id => id, id => memberId == ownerId
+                ? ChannelPermissions.All
+                : Resolve(memberRoles, overrides[id]));
         }
 
-        return visible;
-    }
-
-    public async Task<ChannelPermissions?> InChannelAsync(Actor actor, Guid channelId, CancellationToken cancellationToken)
-    {
-        var access = await ForMemberAsync(actor.MemberId, actor.Rank, cancellationToken, channelId);
-        return access.TryGetValue(channelId, out var permissions) ? permissions : null;
+        return result;
     }
 
     public static ChannelPermissions Resolve(IEnumerable<Role> roles, IEnumerable<ChannelRoleOverride> overrides)

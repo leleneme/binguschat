@@ -31,7 +31,7 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
             return Outcome<IReadOnlyList<ChannelResponse>>.Fail(GuildSessionService.InvalidSession);
         }
 
-        var permissions = await access.ForMemberAsync(actor.MemberId, actor.Rank, cancellationToken);
+        var permissions = await access.ForMemberAsync(actor.MemberId, cancellationToken);
         var visible = permissions.Where(item => item.Value.ViewChannel).Select(item => item.Key).ToList();
 
         var channels = await db.Channels.Where(channel => visible.Contains(channel.Id))

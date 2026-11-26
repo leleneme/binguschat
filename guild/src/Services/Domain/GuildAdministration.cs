@@ -103,9 +103,6 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
             CreatedAt = now
         });
 
-    public Task<List<Role>> RolesOfAsync(Guid memberId, CancellationToken cancellationToken) =>
-        RolesOf(memberId).ToListAsync(cancellationToken);
-
     // The everyone role (position 0) applies to every member, plus any roles assigned to them.
     private IQueryable<Role> RolesOf(Guid memberId) => db.Roles.Where(role =>
         role.Position == 0 || db.MemberRoles.Any(item => item.MemberId == memberId && item.RoleId == role.Id));

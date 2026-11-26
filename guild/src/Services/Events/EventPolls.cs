@@ -24,7 +24,6 @@ namespace Binguschat.Guild.Services.Events;
 public sealed class EventPolls(
     GuildDbContext db,
     IServiceProvider services,
-    GuildAdministration administration,
     ChannelAccess access,
     EventHub hub,
     AppConfig config)
@@ -129,7 +128,7 @@ public sealed class EventPolls(
         }
 
         long end = Math.Min(head, start + MaxEvents);
-        var channels = await VisibleChannelsAsync(memberId, cancellationToken);
+        var channels = (await access.VisibleChannelsAsync([memberId], cancellationToken))[memberId].ToList();
 
         // Built from current state: a mention removed by an edit or a delete no longer concerns the caller.
         var relevant = await db.GuildEvents
@@ -175,12 +174,4 @@ public sealed class EventPolls(
         new(EventFrames.Version, Cursor(cursor), more, RetentionSeconds, [], new PollActivity(0, []));
 
     private static string Cursor(long sequence) => sequence.ToString(CultureInfo.InvariantCulture);
-
-    private async Task<List<Guid>> VisibleChannelsAsync(Guid memberId, CancellationToken cancellationToken)
-    {
-        var rank = await administration.RankOfAsync(memberId, cancellationToken);
-        var permissions = await access.ForMemberAsync(memberId, rank, cancellationToken);
-
-        return permissions.Where(entry => entry.Value.ViewChannel).Select(entry => entry.Key).ToList();
-    }
 }
