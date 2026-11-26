@@ -109,7 +109,7 @@ signals:
 private:
     void message_received(const QString& origin, const IncomingMessage& message);
     void messages_counted(const QString& origin, const ChannelCounts& channels);
-    void show(const QString& origin, const QString& channel_id, DesktopNotification notification);
+    void show(const QString& origin, const QString& channel_id, DesktopNotification notification, int count = 1);
     void save(const QString& key, NotifyLevel level);
 
     Bridge& bridge_;

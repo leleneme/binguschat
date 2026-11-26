@@ -10,6 +10,7 @@
 #include "guild_store.hpp"
 #include "message_model.hpp"
 
+#include <QSet>
 #include <QUrl>
 
 #if defined(BINGUSCHAT_DBUS_NOTIFICATIONS)
@@ -131,19 +132,35 @@ namespace {
 
             auto* watcher = new QDBusPendingCallWatcher { bus_.asyncCall(call), this };
 
+            pending_.insert(key);
+            closing_.remove(key);
+
             connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, key](QDBusPendingCallWatcher* finished) {
                 QDBusPendingReply<uint> reply = *finished;
                 finished->deleteLater();
+                pending_.remove(key);
 
-                if (!reply.isError()) {
-                    ids_.insert(key, reply.value());
-                    keys_.insert(reply.value(), key);
+                if (reply.isError()) {
+                    return;
                 }
+
+                // Read before the server answered: close it now that it has an ID.
+                if (closing_.remove(key)) {
+                    close_id(reply.value());
+                    return;
+                }
+
+                ids_.insert(key, reply.value());
+                keys_.insert(reply.value(), key);
             });
         }
 
         void close(const QString& key) override
         {
+            if (pending_.contains(key)) {
+                closing_.insert(key);
+            }
+
             auto id = ids_.take(key);
 
             if (id == 0) {
@@ -151,7 +168,7 @@ namespace {
             }
 
             keys_.remove(id);
-            bus_.asyncCall(QDBusMessage::createMethodCall(SERVICE, PATH, INTERFACE, QStringLiteral("CloseNotification")) << id);
+            close_id(id);
         }
 
     private slots:
@@ -170,6 +187,11 @@ namespace {
         }
 
     private:
+        void close_id(uint id)
+        {
+            bus_.asyncCall(QDBusMessage::createMethodCall(SERVICE, PATH, INTERFACE, QStringLiteral("CloseNotification")) << id);
+        }
+
         static inline const QString SERVICE = QStringLiteral("org.freedesktop.Notifications");
         static inline const QString PATH = QStringLiteral("/org/freedesktop/Notifications");
         static inline const QString INTERFACE = QStringLiteral("org.freedesktop.Notifications");
@@ -177,6 +199,8 @@ namespace {
         QDBusConnection bus_;
         QHash<QString, uint> ids_;
         QHash<uint, QString> keys_;
+        QSet<QString> pending_;
+        QSet<QString> closing_;
     };
 
 #endif
@@ -390,11 +414,12 @@ void NotificationCenter::messages_counted(const QString& origin, const ChannelCo
         }
 
         show(origin, channel_id,
-            { .summary = tr("New messages"), .body = count == 1 ? tr("1 new message") : tr("%1 new messages").arg(count), .image = { }, .mention = false });
+            { .summary = tr("New messages"), .body = count == 1 ? tr("1 new message") : tr("%1 new messages").arg(count), .image = { }, .mention = false },
+            static_cast<int>(count));
     }
 }
 
-void NotificationCenter::show(const QString& origin, const QString& channel_id, DesktopNotification notification)
+void NotificationCenter::show(const QString& origin, const QString& channel_id, DesktopNotification notification, int count)
 {
     if (visible_ && visible_(origin, channel_id)) {
         return;
@@ -413,13 +438,14 @@ void NotificationCenter::show(const QString& origin, const QString& channel_id, 
 
     // Where it was, after who: "Henrique (#general, Rômulo's Place)", and how many are waiting there.
     QString key = notification_key(origin, channel_id);
-    int waiting = ++waiting_[key];
+    int earlier = waiting_.value(key);
+    waiting_[key] = earlier + count;
     QString place = channel_name.isEmpty() ? (guild ? guild->name() : origin) : tr("#%1, %2").arg(channel_name, guild ? guild->name() : origin);
 
     notification.summary = tr("%1 (%2)").arg(notification.summary, place);
 
-    if (waiting > 1) {
-        notification.body += u'\n' + tr("and %1 more").arg(waiting - 1);
+    if (earlier > 0) {
+        notification.body += u'\n' + tr("and %1 more").arg(earlier);
     }
 
     notifier_.show(key, notification);

@@ -637,8 +637,20 @@ void Bridge::drain()
                            auto mentions = static_cast<int>(std::ranges::count(activity.notices, std::string { "message.created" }, &core::GuildNotice::type));
                            emit guild_activity(origin, channels, mentions);
 
-                           // Counts first, then the mentions among them, which say more.
-                           emit messages_counted(origin, channels);
+                           // Counts first, without the mentions among them, which follow and say more.
+                           ChannelCounts counted;
+
+                           for (const auto& [channel_id, count] : channels) {
+                               auto mentioned = std::ranges::count_if(activity.notices, [&](const core::GuildNotice& notice) {
+                                   return notice.type == "message.created" && notice.message && notice.channel_id == channel_id.toStdString();
+                               });
+
+                               if (count > static_cast<quint64>(mentioned)) {
+                                   counted.push_back({ channel_id, count - static_cast<quint64>(mentioned) });
+                               }
+                           }
+
+                           emit messages_counted(origin, counted);
 
                            for (const auto& notice : activity.notices) {
                                if (notice.type == "message.created" && notice.message) {
