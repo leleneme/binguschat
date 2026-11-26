@@ -179,7 +179,7 @@ public sealed partial class MessageService(
 
     /// <summary>
     /// Deletes a message, leaving a tombstone. Authors can delete their own; manage_messages allows deleting
-    /// anyone's. Deleting an already deleted message succeeds.
+    /// those of lower-ranked members. Deleting an already deleted message succeeds.
     /// </summary>
     public Task<Outcome<bool>> DeleteAsync(Guid actorId, Guid channelId, Guid messageId, CancellationToken cancellationToken) =>
         administration.RunAsync<bool>(actorId, async (actor, now) =>
@@ -194,9 +194,17 @@ public sealed partial class MessageService(
                 return Outcome<bool>.Fail(permissions is { ViewChannel: true } ? NotFound : ChannelService.NotFound);
             }
 
-            if (message.AuthorMemberId != actor.MemberId && !permissions!.ManageMessages)
+            if (message.AuthorMemberId != actor.MemberId)
             {
-                return Outcome<bool>.Fail(GuildAdministration.MissingPermission);
+                if (!permissions!.ManageMessages)
+                {
+                    return Outcome<bool>.Fail(GuildAdministration.MissingPermission);
+                }
+
+                if (!actor.Rank.Outranks(await administration.RankOfAsync(message.AuthorMemberId, cancellationToken)))
+                {
+                    return Outcome<bool>.Fail(GuildAdministration.InsufficientRank);
+                }
             }
 
             if (message.DeletedAt is not null)

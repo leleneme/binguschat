@@ -48,7 +48,7 @@ public sealed class MessagesController(MessageService messages) : MemberControll
     public async Task<IActionResult> EditAsync(Guid channelId, Guid messageId, EditMessageRequest request, CancellationToken cancellationToken) =>
         Respond(await messages.EditAsync(MemberId, channelId, messageId, request, cancellationToken));
 
-    /// <summary>Deletes a message, leaving a tombstone. Your own, or anyone's with manage_messages.</summary>
+    /// <summary>Deletes a message, leaving a tombstone. Your own, or a lower-ranked member's with manage_messages.</summary>
     [HttpDelete("{messageId:guid}")]
     public async Task<IActionResult> DeleteAsync(Guid channelId, Guid messageId, CancellationToken cancellationToken) =>
         RespondNoContent(await messages.DeleteAsync(MemberId, channelId, messageId, cancellationToken));

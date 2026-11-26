@@ -473,9 +473,9 @@ owner has every permission.
 
 Positions are dense and unique: everyone is 0, custom roles 1..N, higher ranks
 higher. A member's rank is their highest role's position, or the owner, who
-outranks everyone and cannot be outranked. Moderation (kick, ban, changing another
-member's roles) needs the permission and a strictly higher rank, so equal ranks
-cannot act on each other. Roles can be created, edited, moved, assigned or removed
+outranks everyone and cannot be outranked. Moderation (kick, ban, deleting another
+member's message, changing another member's roles) needs the permission and a
+strictly higher rank, so equal ranks cannot act on each other. Roles can be created, edited, moved, assigned or removed
 only when strictly below the actor's highest role (`403 insufficient_rank`), and a
 role can only gain permissions the actor has (`403 cannot_grant_permission`).
 Members may change their own lower roles. New roles start just above everyone. The
