@@ -772,6 +772,13 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     connect(rail_, &GuildRail::guild_selected, this, &ClientPage::show_guild);
     connect(rail_, &GuildRail::add_requested, this, &ClientPage::join_requested);
     connect(&store_, &GuildStore::guild_changed, this, &ClientPage::guild_changed);
+    connect(&store_, &GuildStore::unread_changed, this, &ClientPage::unread_changed);
+
+    connect(&store_, &GuildStore::connection_changed, this, [this](const QString& origin) {
+        if (origin == origin_) {
+            show_connection(store_.find(origin));
+        }
+    });
 
     connect(&store_, &GuildStore::guild_added, this, [this](const QString& origin) {
         if (origin_.isEmpty()) {
@@ -1261,6 +1268,38 @@ void ClientPage::guild_changed(const QString& origin)
 
     fill_channels();
     fill_members();
+}
+
+void ClientPage::unread_changed(const QString& origin)
+{
+    for (int index = 0; index < tab_bar_->count(); ++index) {
+        if (tab_at(index)->origin() == origin) {
+            update_tab_icon(index);
+        }
+    }
+
+    if (origin == origin_) {
+        update_channel_badges();
+    }
+}
+
+void ClientPage::update_channel_badges()
+{
+    const GuildEntry* guild = store_.find(origin_);
+
+    if (guild == nullptr) {
+        return;
+    }
+
+    for (int row = 0; row < channel_model_->rowCount(); ++row) {
+        QStandardItem* item = channel_model_->item(row);
+        quint64 unread = guild->unread.value(item->data(CHANNEL_ID).toString());
+
+        if (item->data(CHANNEL_UNREAD).toULongLong() != unread) {
+            item->setData(unread, CHANNEL_UNREAD);
+            item->setFont(unread > 0 ? bold_font(channels_->font()) : channels_->font());
+        }
+    }
 }
 
 void ClientPage::show_connection(const GuildEntry* guild)

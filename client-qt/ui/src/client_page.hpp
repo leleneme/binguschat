@@ -122,8 +122,10 @@ protected:
 private:
     void show_guild(const QString& origin);
     void guild_changed(const QString& origin);
+    void unread_changed(const QString& origin);
     void show_connection(const GuildEntry* guild);
     void fill_channels();
+    void update_channel_badges();
     void fill_members();
     void select_channel(const QString& channel_id);
     void show_guild_menu(QPoint position);

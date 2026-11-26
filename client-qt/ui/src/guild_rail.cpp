@@ -77,6 +77,8 @@ GuildRail::GuildRail(GuildStore& store, QWidget* parent)
 
     connect(&store_, &GuildStore::guild_added, this, &GuildRail::update_guild);
     connect(&store_, &GuildStore::guild_changed, this, &GuildRail::update_guild);
+    connect(&store_, &GuildStore::unread_changed, this, &GuildRail::update_guild);
+    connect(&store_, &GuildStore::connection_changed, this, &GuildRail::update_guild);
 
     connect(&store_, &GuildStore::guild_removed, this, [this](const QString& origin) {
         if (QStandardItem* found = item(origin)) {

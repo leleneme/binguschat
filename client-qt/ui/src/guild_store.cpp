@@ -82,7 +82,7 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
     connect(&bridge, &Bridge::guild_connection_changed, this, [this](const QString& origin, core::GuildConnection connection) {
         if (GuildEntry* guild = entry(origin); guild != nullptr && guild->connection != connection) {
             guild->connection = connection;
-            emit guild_changed(origin);
+            emit connection_changed(origin);
         }
     });
 
@@ -109,7 +109,7 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
         }
 
         guild->mentions += mentions;
-        emit guild_changed(origin);
+        emit unread_changed(origin);
     });
 }
 
@@ -149,7 +149,7 @@ void GuildStore::mark_read(const QString& origin, const QString& channel_id)
         guild->mentions = 0;
     }
 
-    emit guild_changed(origin);
+    emit unread_changed(origin);
 }
 
 void GuildStore::add(const QString& origin)

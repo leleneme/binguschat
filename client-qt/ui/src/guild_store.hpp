@@ -64,6 +64,8 @@ public:
 signals:
     void guild_added(const QString& origin);
     void guild_changed(const QString& origin);
+    void unread_changed(const QString& origin);
+    void connection_changed(const QString& origin);
     void guild_removed(const QString& origin, const QString& reason);
 
 private:
