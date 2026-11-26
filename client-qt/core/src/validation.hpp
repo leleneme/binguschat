@@ -32,10 +32,13 @@ namespace binguschat::core::detail {
     return true;
 }
 
-// An event cursor: a decimal sequence number.
+// An event cursor: a decimal sequence number that fits in an int64.
 [[nodiscard]] inline bool is_cursor(std::string_view text) noexcept
 {
-    return !text.empty() && text.size() <= 19 && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; });
+    constexpr std::string_view MAX = "9223372036854775807";
+
+    return !text.empty() && text.size() <= MAX.size() && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; }) &&
+        (text.size() < MAX.size() || text <= MAX);
 }
 
 // Whether cursor `a` comes after `b`. Both are cursors without leading zeros.

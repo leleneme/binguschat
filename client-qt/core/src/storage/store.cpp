@@ -672,7 +672,11 @@ DbResult<void> Store::cache_messages(std::string_view origin, const std::vector<
 
     for (const auto& message : messages) {
         std::int64_t cursor = 0;
-        std::from_chars(message.cursor.data(), message.cursor.data() + message.cursor.size(), cursor);
+        auto [end, error] = std::from_chars(message.cursor.data(), message.cursor.data() + message.cursor.size(), cursor);
+
+        if (error != std::errc { } || end != message.cursor.data() + message.cursor.size()) {
+            continue;
+        }
 
         auto saved = database_.run(R"sql(
             INSERT INTO message_cache (origin, channel_id, id, cursor, revision, data) VALUES (?, ?, ?, ?, ?, ?)
