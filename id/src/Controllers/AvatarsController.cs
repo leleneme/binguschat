@@ -33,16 +33,10 @@ public sealed class AvatarsController(IBlobStorage blobs) : ControllerBase
         var id = AvatarService.BlobId(hash);
         var entityTag = new EntityTagHeaderValue($"\"{hash}\"");
         FileResult result;
+        var path = blobs.GetPhysicalPath("avatars", id);
 
-        if (blobs is FileSystemBlobStorage filesystem)
+        if (path is not null)
         {
-            var path = filesystem.GetPhysicalPath("avatars", id);
-
-            if (path is null)
-            {
-                return NotFound();
-            }
-
             // PhysicalFile uses SendFileAsync while preserving MVC's conditional request handling.
             result = PhysicalFile(path, "image/webp", lastModified: null, entityTag: entityTag);
         }

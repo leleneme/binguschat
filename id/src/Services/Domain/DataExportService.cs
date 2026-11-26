@@ -169,8 +169,7 @@ public sealed class DataExportService(
         byte[]? avatar = null;
         if (user.AvatarBlob is not null)
         {
-            var parts = user.AvatarBlob.Split(':', 3);
-            if (parts is not ["fs", var pool, var id])
+            if (!blobs.TryParseReference(user.AvatarBlob, out var pool, out var id))
             {
                 throw new InvalidOperationException("Unsupported avatar storage provider");
             }

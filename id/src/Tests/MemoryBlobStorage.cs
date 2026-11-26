@@ -18,7 +18,24 @@ public sealed class MemoryBlobStorage : IBlobStorage
         using var buffer = new MemoryStream();
         await input.CopyToAsync(buffer, cancellationToken);
         content[(pool, id)] = buffer.ToArray();
-        return $"fs:{pool}:{id}";
+        return GetReference(pool, id);
+    }
+
+    public string GetReference(string pool, string id) => $"fs:{pool}:{id}";
+
+    public bool TryParseReference(string reference, out string pool, out string id)
+    {
+        var parts = reference.Split(':', 3);
+
+        if (parts is ["fs", var parsedPool, var parsedId])
+        {
+            pool = parsedPool;
+            id = parsedId;
+            return true;
+        }
+
+        pool = id = "";
+        return false;
     }
 
     public Task<Stream?> ReadAsync(string pool, string id, CancellationToken cancellationToken = default)

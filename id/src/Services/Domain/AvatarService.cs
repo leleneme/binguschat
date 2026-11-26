@@ -39,7 +39,7 @@ public sealed class AvatarService(
         var hash = Convert.ToHexStringLower(SHA256.HashData(image.Value!));
         var id = BlobId(hash);
         using var content = new MemoryStream(image.Value!);
-        var reference = $"fs:avatars:{id}";
+        var reference = blobs.GetReference("avatars", id);
 
         return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
         {

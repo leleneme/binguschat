@@ -60,8 +60,7 @@ public sealed class BlobMaintenance(IdDbContext db, IBlobStorage blobs)
             bool referenced = await db.Users.AnyAsync(user => user.AvatarBlob == reference, cancellationToken);
             if (!referenced)
             {
-                var parts = reference.Split(':', 3);
-                if (parts is not ["fs", var pool, var id])
+                if (!blobs.TryParseReference(reference, out var pool, out var id))
                 {
                     throw new InvalidOperationException("Unsupported blob provider in cleanup");
                 }

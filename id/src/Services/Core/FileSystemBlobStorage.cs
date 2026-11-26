@@ -8,7 +8,7 @@ using Binguschat.Id.Configuration;
 
 namespace Binguschat.Id.Services.Core;
 
-public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
+public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage, IBlobScanSource
 {
     private readonly string root = Path.GetFullPath(config.BlobStorage.Fs.Root);
 
@@ -51,12 +51,31 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, destination, overwrite: true);
 
-            return $"fs:{pool}:{id}";
+            return GetReference(pool, id);
         }
         finally
         {
             File.Delete(temporary);
         }
+    }
+
+    public IBlobScanSource? ScanSource => this;
+
+    public string GetReference(string pool, string id) => $"fs:{pool}:{id}";
+
+    public bool TryParseReference(string reference, out string pool, out string id)
+    {
+        var parts = reference.Split(':', 3);
+
+        if (parts is ["fs", var parsedPool, var parsedId])
+        {
+            pool = parsedPool;
+            id = parsedId;
+            return true;
+        }
+
+        pool = id = "";
+        return false;
     }
 
     /// <summary>Enumerates one avatar shard without following symbolic links.</summary>

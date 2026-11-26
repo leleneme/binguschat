@@ -21,7 +21,7 @@ public sealed class BlobOrphanScanner(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!config.BlobScan.Enabled || blobs is not FileSystemBlobStorage filesystem)
+        if (!config.BlobScan.Enabled || blobs.ScanSource is not { } source)
         {
             return;
         }
@@ -32,7 +32,7 @@ public sealed class BlobOrphanScanner(
             {
                 try
                 {
-                    await ScanAsync(filesystem, stoppingToken);
+                    await ScanAsync(source, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -60,7 +60,7 @@ public sealed class BlobOrphanScanner(
         }
     }
 
-    private async Task ScanAsync(FileSystemBlobStorage filesystem, CancellationToken cancellationToken)
+    private async Task ScanAsync(IBlobScanSource source, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IdDbContext>();
@@ -97,7 +97,7 @@ public sealed class BlobOrphanScanner(
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            files ??= filesystem.EnumerateAvatarShard(shard);
+            files ??= source.EnumerateAvatarShard(shard);
             bool more;
             try
             {
@@ -116,7 +116,7 @@ public sealed class BlobOrphanScanner(
                 continue;
             }
 
-            var candidate = filesystem.DescribeAvatarFile(shard, files.Current);
+            var candidate = source.DescribeAvatarFile(shard, files.Current);
             if (candidate is null)
             {
                 continue;
@@ -124,7 +124,7 @@ public sealed class BlobOrphanScanner(
 
             try
             {
-                await InspectAsync(filesystem, candidate, cancellationToken);
+                await InspectAsync(source, candidate, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -151,10 +151,10 @@ public sealed class BlobOrphanScanner(
         }
     }
 
-    private async Task InspectAsync(FileSystemBlobStorage filesystem, AvatarBlobFile candidate, CancellationToken cancellationToken)
+    private async Task InspectAsync(IBlobScanSource source, AvatarBlobFile candidate, CancellationToken cancellationToken)
     {
         var cutoff = DateTimeOffset.UtcNow.AddHours(-config.BlobScan.GraceHours);
-        if (filesystem.GetLastWriteTime("avatars", candidate.Id) is not { } written || written > cutoff)
+        if (source.GetLastWriteTime("avatars", candidate.Id) is not { } written || written > cutoff)
         {
             return;
         }
@@ -164,18 +164,18 @@ public sealed class BlobOrphanScanner(
         var maintenance = scope.ServiceProvider.GetRequiredService<BlobMaintenance>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var reference = $"fs:avatars:{candidate.TargetId}";
+        var reference = blobs.GetReference("avatars", candidate.TargetId);
         await maintenance.LockAsync(reference, cancellationToken);
 
         // Recheck after the publication lock: an upload may have replaced the scanned file.
-        if (filesystem.GetLastWriteTime("avatars", candidate.Id) is not { } current || current > cutoff)
+        if (source.GetLastWriteTime("avatars", candidate.Id) is not { } current || current > cutoff)
         {
             return;
         }
 
         if (candidate.Temporary)
         {
-            await filesystem.DeleteAsync("avatars", candidate.Id, cancellationToken);
+            await blobs.DeleteAsync("avatars", candidate.Id, cancellationToken);
         }
         else if (!await db.Users.AnyAsync(user => user.AvatarBlob == reference, cancellationToken))
         {
