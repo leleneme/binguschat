@@ -261,6 +261,11 @@ public sealed class EventDispatcher(
         var data = await HydrateAsync(services, db, events, cancellationToken);
         var connections = hub.Connections;
 
+        if (events.Any(item => item.ChannelId is not null))
+        {
+            await LoadVisibleAsync(services, connections.Select(connection => connection.MemberId).ToHashSet(), cancellationToken);
+        }
+
         foreach (var item in events)
         {
             var frame = Frame(item, data);
@@ -298,18 +303,37 @@ public sealed class EventDispatcher(
             return true;
         }
 
-        if (!visible.TryGetValue(memberId, out var channels))
+        if (!visible.ContainsKey(memberId))
         {
-            var administration = services.GetRequiredService<GuildAdministration>();
-            var access = services.GetRequiredService<ChannelAccess>();
-            var rank = await administration.RankOfAsync(memberId, cancellationToken);
-            var permissions = await access.ForMemberAsync(memberId, rank, cancellationToken);
-
-            channels = permissions.Where(entry => entry.Value.ViewChannel).Select(entry => entry.Key).ToHashSet();
-            visible[memberId] = channels;
+            await LoadVisibleAsync(services, [memberId], cancellationToken);
         }
 
-        return channels.Contains(channelId);
+        return visible[memberId].Contains(channelId);
+    }
+
+    // Keeps entries only for connected members, plus the requested ones.
+    private async Task LoadVisibleAsync(IServiceProvider services, HashSet<Guid> memberIds, CancellationToken cancellationToken)
+    {
+        var connected = hub.Connections.Select(connection => connection.MemberId).ToHashSet();
+
+        foreach (var stale in visible.Keys.Where(id => !connected.Contains(id) && !memberIds.Contains(id)).ToList())
+        {
+            visible.Remove(stale);
+        }
+
+        var missing = memberIds.Where(id => !visible.ContainsKey(id)).ToList();
+
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        var loaded = await services.GetRequiredService<ChannelAccess>().VisibleChannelsAsync(missing, cancellationToken);
+
+        foreach (var (memberId, channels) in loaded)
+        {
+            visible[memberId] = channels;
+        }
     }
 
     /// <summary>Builds each event's data from current state, so deleted or changed content is never replayed.</summary>
