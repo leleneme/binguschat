@@ -13,21 +13,32 @@ namespace Binguschat.Guild.Services.Core;
 /// </summary>
 public sealed class GuildIdentity
 {
+    private readonly Lock gate = new();
     private volatile string membershipMode = "invite_only";
+    private long modeSequence;
 
     public string Origin { get; private set; } = "";
     public Guid GuildId { get; private set; }
 
-    public string MembershipMode
+    public string MembershipMode => membershipMode;
+
+    /// <summary>Applies a committed mode change unless a later one, by event sequence, was already applied.</summary>
+    public void SetMembershipMode(string mode, long sequence)
     {
-        get => membershipMode;
-        set => membershipMode = value;
+        lock (gate)
+        {
+            if (sequence > modeSequence)
+            {
+                membershipMode = mode;
+                modeSequence = sequence;
+            }
+        }
     }
 
     internal void Initialize(string origin, Guid guildId, string membershipMode)
     {
         Origin = origin;
         GuildId = guildId;
-        MembershipMode = membershipMode;
+        this.membershipMode = membershipMode;
     }
 }

@@ -58,6 +58,8 @@ public sealed class ControlService(
 
     public async Task<ApiFailure?> SetMembershipAsync(string mode, CancellationToken cancellationToken)
     {
+        long sequence = 0;
+
         var result = await events.RunAsync(async now =>
         {
             var current = await db.GuildSettings.Select(guild => guild.MembershipMode).SingleAsync(cancellationToken);
@@ -72,14 +74,14 @@ public sealed class ControlService(
                 .SetProperty(item => item.UpdatedAt, now), cancellationToken);
 
             db.AuditEntries.Add(new AuditEntry { Action = "ctl.membership.set", CreatedAt = now });
-            await events.AppendAsync("guild.updated", now, cancellationToken);
+            sequence = await events.AppendAsync("guild.updated", now, cancellationToken);
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
         // Discovery publishes the membership mode from memory; update it only once the change committed.
         if (result.Value)
         {
-            identity.MembershipMode = mode;
+            identity.SetMembershipMode(mode, sequence);
             logger.LogInformation("Local operator set membership to {Mode}", mode);
         }
 

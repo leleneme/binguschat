@@ -22,6 +22,8 @@ public sealed class GuildService(GuildDbContext db, GuildAdministration administ
 
     public async Task<Outcome<GuildResponse>> UpdateAsync(Guid actorId, UpdateGuildRequest request, CancellationToken cancellationToken)
     {
+        long sequence = 0;
+
         var result = await administration.RunAsync<GuildResponse>(actorId, async (actor, now) =>
         {
             if (!actor.Permissions.ManageGuild)
@@ -39,14 +41,14 @@ public sealed class GuildService(GuildDbContext db, GuildAdministration administ
                 .SetProperty(item => item.UpdatedAt, now), cancellationToken);
 
             administration.Audit(actor.MemberId, "guild.update", now);
-            await administration.EmitAsync("guild.updated", now, cancellationToken);
+            sequence = await administration.EmitAsync("guild.updated", now, cancellationToken);
             return Outcome<GuildResponse>.Success(new GuildResponse(guild.GuildId, guild.Origin, name, mode, guild.OwnerMemberId));
         }, cancellationToken);
 
         // Discovery publishes the membership mode from memory; update it only once the change committed.
         if (result.Value is { } guild)
         {
-            identity.MembershipMode = guild.MembershipMode;
+            identity.SetMembershipMode(guild.MembershipMode, sequence);
         }
 
         return result;
