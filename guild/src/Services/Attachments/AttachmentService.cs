@@ -18,7 +18,7 @@ namespace Binguschat.Guild.Services.Attachments;
 public sealed record AttachmentFile(Attachment Attachment, Stream Content);
 
 public sealed class AttachmentService(
-    GuildDbContext db, GuildAdministration administration, AttachmentStorage storage, AppConfig config)
+    GuildDbContext db, GuildAdministration administration, AttachmentStorage storage, UploadGates gates, AppConfig config)
 {
     public const int MaxPending = 10;
     public const int MaxUploadsPerMinute = 10;
@@ -39,6 +39,8 @@ public sealed class AttachmentService(
         {
             return Outcome<AttachmentResponse>.Fail(GuildSessionService.InvalidSession);
         }
+
+        using var gate = await gates.EnterAsync(memberId, cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
         var mine = db.Attachments.Where(item => item.UploaderMemberId == memberId);

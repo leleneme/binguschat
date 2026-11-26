@@ -139,6 +139,7 @@ public static class Program
         builder.Services.AddScoped<SearchService>();
         builder.Services.AddScoped<SnapshotService>();
         builder.Services.AddSingleton<AttachmentStorage>();
+        builder.Services.AddSingleton<UploadGates>();
         builder.Services.AddScoped<AttachmentService>();
         builder.Services.AddSingleton<AttachmentCleanupWorker>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<AttachmentCleanupWorker>());
