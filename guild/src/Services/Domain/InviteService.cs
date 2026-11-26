@@ -21,6 +21,7 @@ public sealed class InviteService(GuildDbContext db, GuildAdministration adminis
     public const int MaxActive = 1000;
     public const int OperatorPageSize = 100;
     public const int DefaultUses = 1;
+    public const int MaxLifetimeDays = 30;
     public static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(7);
 
     public static readonly ApiFailure InvalidInvite = new(400, "invalid_invite", "Invite is unknown, revoked, used up or expired");
