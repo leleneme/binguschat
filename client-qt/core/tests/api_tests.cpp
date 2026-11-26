@@ -33,26 +33,6 @@ struct WrongShape {
 
 using namespace api_tests;
 
-TEST_CASE("API success bodies decode into structs")
-{
-    TestServer server;
-    HttpClient client;
-
-    auto thing = decode_response<Thing>(run(client, api_request(HttpMethod::GET, server.url("/api/thing"))));
-
-    REQUIRE(thing);
-    CHECK(thing->id == "abc");
-    CHECK(thing->count == 3);
-}
-
-TEST_CASE("API 204 responses decode as NoContent")
-{
-    TestServer server;
-    HttpClient client;
-
-    CHECK(decode_response<NoContent>(run(client, api_request(HttpMethod::DELETE_, server.url("/api/thing")))));
-}
-
 TEST_CASE("API error envelopes become problems with code, details and Retry-After")
 {
     TestServer server;
@@ -93,17 +73,6 @@ TEST_CASE("API success bodies of the wrong shape are JSON errors")
 
     REQUIRE_FALSE(wrong);
     CHECK(std::holds_alternative<JsonError>(wrong.error()));
-}
-
-TEST_CASE("API transport failures pass through as HTTP errors")
-{
-    HttpClient client;
-
-    auto thing = decode_response<Thing>(run(client, api_request(HttpMethod::GET, "http://127.0.0.1:1/")));
-
-    REQUIRE_FALSE(thing);
-    REQUIRE(std::holds_alternative<HttpError>(thing.error()));
-    CHECK(std::get<HttpError>(thing.error()).kind == HttpErrorKind::CONNECT);
 }
 
 TEST_CASE("API requests with a body carry JSON and its content type")

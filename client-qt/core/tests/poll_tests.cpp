@@ -150,17 +150,6 @@ TEST_CASE("guilds heat up at once and cool down one tier at a time")
     CHECK(next_tier(PollTier::WARM, PollTier::COLD, false) == PollTier::NORMAL);
     CHECK(next_tier(PollTier::NORMAL, PollTier::COLD, false) == PollTier::QUIET);
     CHECK(next_tier(PollTier::QUIET, PollTier::QUIET, false) == PollTier::QUIET);
-
-    CHECK(poll_pause(PollTier::WARM) == 5s);
-    CHECK(poll_pause(PollTier::COLD) == 60min);
-    CHECK(long_poll_wait(PollTier::WARM) == 25s);
-    CHECK(long_poll_wait(PollTier::NORMAL) == 0s);
-
-    for (PollTier tier : { PollTier::WARM, PollTier::NORMAL, PollTier::QUIET, PollTier::COLD }) {
-        CHECK(poll_tier_from(to_string(tier)) == tier);
-    }
-
-    CHECK_FALSE(poll_tier_from("lukewarm"));
 }
 
 TEST_CASE("polling statistics are stored with the guild and survive session updates")

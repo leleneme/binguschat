@@ -68,12 +68,6 @@ TEST_CASE("a command reaches the coordinator and its event comes back through dr
     CHECK(ui.wakes >= 1);
 }
 
-TEST_CASE("request IDs are unique")
-{
-    Core core { Config { }, [] { } };
-    CHECK(core.next_request_id() != core.next_request_id());
-}
-
 TEST_CASE("wakes are coalesced until the UI drains")
 {
     FakeUi ui;

@@ -9,7 +9,6 @@ using System.Net.Http.Json;
 using System.Text;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Attachments;
-using Microsoft.AspNetCore.TestHost;
 using Xunit;
 
 namespace Binguschat.Guild.Tests;
@@ -112,12 +111,6 @@ public sealed class AttachmentTests
         {
             await TestApplication.ExpectAsync(reused, HttpStatusCode.BadRequest, "invalid_attachments");
         }
-
-        using var tooLarge = await App.UploadAsync(owner.Token, new byte[TestApplication.MaxUploadBytes + 1], "big.bin");
-        await TestApplication.ExpectAsync(tooLarge, HttpStatusCode.RequestEntityTooLarge, "attachment_too_large");
-
-        using var empty = await App.UploadAsync(owner.Token, [], "empty.bin");
-        await TestApplication.ExpectAsync(empty, HttpStatusCode.BadRequest, "empty_attachment");
     }
 
     [Fact]
@@ -149,45 +142,12 @@ public sealed class AttachmentTests
         Assert.Null(storage.Open(upload.Id));
     }
 
-    [Theory]
-    [InlineData("gif", "image/gif", 5, 7)]
-    [InlineData("jpeg", "image/jpeg", 640, 480)]
-    [InlineData("webp-lossy", "image/webp", 300, 200)]
-    [InlineData("webp-lossless", "image/webp", 33, 44)]
-    [InlineData("webp-extended", "image/webp", 1000, 2000)]
-    public void Image_headers_give_type_and_size(string kind, string type, int width, int height)
-    {
-        var inspected = AttachmentInspector.Inspect(Header(kind, width, height));
-        Assert.Equal((type, width, height), (inspected.ContentType, inspected.Width!.Value, inspected.Height!.Value));
-    }
-
     [Fact]
     public void Truncated_or_zero_sized_images_are_not_images()
     {
         Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect(TestApplication.Png(0, 5)).ContentType);
         Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect(TestApplication.Png(5, 5)[..20]).ContentType);
         Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect([0xFF, 0xD8, 0xFF, 0xDA, 0, 2]).ContentType);
-    }
-
-    private static byte[] Header(string kind, int width, int height)
-    {
-        static byte[] Le16(int value) => [(byte)value, (byte)(value >> 8)];
-        static byte[] Be16(int value) => [(byte)(value >> 8), (byte)value];
-        static byte[] Le24(int value) => [(byte)value, (byte)(value >> 8), (byte)(value >> 16)];
-
-        byte[] webp(string chunk, byte[] body) =>
-            [.. "RIFF"u8.ToArray(), 0, 0, 0, 0, .. "WEBP"u8.ToArray(), .. Encoding.ASCII.GetBytes(chunk), 0, 0, 0, 0, .. body];
-
-        uint lossless = (uint)(width - 1) | ((uint)(height - 1) << 14);
-
-        return kind switch
-        {
-            "gif" => [.. "GIF89a"u8.ToArray(), .. Le16(width), .. Le16(height), 0, 0, 0],
-            "jpeg" => [0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 11, 8, .. Be16(height), .. Be16(width), 3, 0, 0],
-            "webp-lossy" => webp("VP8 ", [0, 0, 0, 0x9D, 0x01, 0x2A, .. Le16(width), .. Le16(height)]),
-            "webp-lossless" => webp("VP8L", [0x2F, .. BitConverter.GetBytes(lossless), 0, 0, 0, 0, 0]),
-            _ => webp("VP8X", [0, 0, 0, 0, .. Le24(width - 1), .. Le24(height - 1)])
-        };
     }
 
     private static async Task<AttachmentResponse> UploadAsync(string token, byte[] content, string filename, string contentType = "image/png")

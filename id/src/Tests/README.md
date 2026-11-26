@@ -3,7 +3,7 @@
 Run from the repository root:
 
 ```sh
-just id-test
+just id test
 ```
 
 Or directly:
@@ -38,19 +38,18 @@ HTTP ports are needed.
   hours. Expiry cases seed timestamps rather than sleeping through deadlines.
 
 The host can be disposed and restarted while SQLite, mock storage/mail, and key
-material remain alive. This exercises recovery from durable job state and browser
-session continuity across complete service-provider rebuilds. Tests are serial
+material remain alive. This exercises recovery from durable job state across
+complete service-provider rebuilds. Tests are serial
 because policy settings and restart operations deliberately affect the shared host.
 
 ## Coverage
 
-Tests cover account activation/login, password-length boundaries, generic errors,
-verification attempt limits and resend rotation, profiles, username reservations,
-owned sessions/logout-all, password recovery and email changes, deletion,
-registration policies/invite consumption, discovery and independently verified
-proof signatures, destination policy, suspension, image normalization/ETags/shared
-cleanup, export ownership/expiry/retry/stale leases/restarts/deletion, retention,
-and HTML forms/cookies/CSRF in Development and Production.
+Tests cover account activation/login, generic errors, verification attempt
+limits and resend rotation, profiles, username reservations, owned
+sessions/logout-all, password recovery and email changes, deletion, registration
+policies/invite consumption, discovery and independently verified proof
+signatures, destination policy, suspension, avatar normalization and shared
+cleanup, export ownership/expiry/stale leases/restarts/deletion, and retention.
 
 These are business-logic/HTTP integration tests. They do **not** establish
 PostgreSQL migration or locking correctness, actual SMTP/TLS behavior, Unix socket

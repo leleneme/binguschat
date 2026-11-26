@@ -228,7 +228,6 @@ public sealed class TestApplication : IAsyncDisposable
         return (await response.Content.ReadFromJsonAsync<RoleResponse>(JsonOptions))!.Id;
     }
 
-    /// <summary>Creates a channel as the owner.</summary>
     public async Task<Guid> ChannelAsync(string name, int slowmodeSeconds = 0)
     {
         using var owner = Client(await OwnerTokenAsync());
@@ -238,7 +237,6 @@ public sealed class TestApplication : IAsyncDisposable
         return (await response.Content.ReadFromJsonAsync<ChannelResponse>(JsonOptions))!.Id;
     }
 
-    /// <summary>Sets a role's override in a channel as the owner.</summary>
     public async Task OverrideAsync(Guid channelId, Guid roleId, object values)
     {
         using var owner = Client(await OwnerTokenAsync());

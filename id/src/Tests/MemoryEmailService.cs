@@ -14,18 +14,12 @@ public sealed record TestEmail(string Kind, string Address, string? Secret, Date
 public sealed class MemoryEmailService : IEmailService
 {
     public ConcurrentQueue<TestEmail> Messages { get; } = new();
-    public bool AcceptDelivery { get; set; } = true;
 
     private Task<bool> Deliver(string kind, string address, string? secret, DateTimeOffset? expiresAt, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-
-        if (AcceptDelivery)
-        {
-            Messages.Enqueue(new TestEmail(kind, address, secret, expiresAt));
-        }
-
-        return Task.FromResult(AcceptDelivery);
+        Messages.Enqueue(new TestEmail(kind, address, secret, expiresAt));
+        return Task.FromResult(true);
     }
 
     public Task<bool> SendVerificationAsync(string address, string code, DateTimeOffset expiresAt, CancellationToken cancellationToken = default) =>

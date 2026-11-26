@@ -11,7 +11,7 @@ From the repository root:
 ```sh
 podman compose -f docker-compose.infra.yaml up -d postgres-guild
 cp guild/config/sample-guild.toml guild/config/local.toml
-just guild-run
+just guild run
 ```
 
 An ignored `config/local.toml` has already been created for local development.
@@ -24,8 +24,8 @@ independent of the ID database. Inside the Compose network its address is
 `postgres-guild:5432`. The public HTTP listener defaults to `127.0.0.1:8081`.
 
 ```sh
-just guild-build
-just guild-watch
+just guild build
+just guild watch
 ```
 
 Or run from `guild/`:
@@ -127,7 +127,7 @@ set with `ctl owner set` signs in without an invite. Members with `manage_guild`
 change the mode with `PATCH /api/v1/guild`; the operator can change it with:
 
 ```sh
-just guild-ctl membership set open
+just guild ctl membership set open
 ```
 
 It applies at once, without a restart, and is audited as `ctl.membership.set`.
@@ -224,7 +224,7 @@ The operator can add a channel without being a member, for example while setting
 a guild or testing:
 
 ```sh
-just guild-ctl channels create random --topic "Anything goes" --slowmode 5
+just guild ctl channels create random --topic "Anything goes" --slowmode 5
 ```
 
 It goes after the existing channels and is audited as `ctl.channel.create`.
@@ -277,7 +277,7 @@ session; the server closes it when the session or membership ends (codes 4001,
 ## Tests
 
 ```sh
-just guild-test
+just guild test
 ```
 
 Integration tests run the real application and migrations on a throwaway
@@ -291,8 +291,8 @@ network for discovery and signs real Ed25519 proofs.
 Keep the server running, then use its same-binary local control client:
 
 ```sh
-just guild-ctl status
-just guild-ctl owner set https://id.example.com 00000000-0000-4000-8000-000000000001
+just guild ctl status
+just guild ctl owner set https://id.example.com 00000000-0000-4000-8000-000000000001
 ```
 
 Replace the example with your ID issuer and immutable account UUID (`id` from
@@ -319,10 +319,10 @@ The operator can manage invites without being a member, with the same commands
 as the ID server's `ctl`:
 
 ```sh
-just guild-ctl invites create --uses 5 --expires-in-days 7
-just guild-ctl invites list
-just guild-ctl invites list --after <last-invite-id>
-just guild-ctl invites revoke <invite-id>
+just guild ctl invites create --uses 5 --expires-in-days 7
+just guild ctl invites list
+just guild ctl invites list --after <last-invite-id>
+just guild ctl invites revoke <invite-id>
 ```
 
 `--uses` is 1–1000 (default 1) and `--expires-in-days` 1–30 (default 7). The
@@ -359,7 +359,7 @@ Stop the guild, set the new `origin` in its configuration, then move the stored
 origin and start the guild again:
 
 ```sh
-just guild-origin set https://guild.new.example
+just guild origin set https://guild.new.example
 ```
 
 From `guild/`, the equivalent is `dotnet run --no-launch-profile -- origin set <origin>`;

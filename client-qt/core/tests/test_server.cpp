@@ -19,22 +19,12 @@ using namespace std::chrono_literals;
 TestServer::TestServer()
 {
     server_.Get("/hello", [](const httplib::Request&, httplib::Response& response) {
-        response.set_header("X-Test", "yes");
         response.set_content("hello", "text/plain");
     });
 
     server_.Post("/echo", [](const httplib::Request& request, httplib::Response& response) {
-        response.set_header("X-Custom", request.get_header_value("X-Custom"));
         response.set_content(request.body, request.get_header_value("Content-Type"));
     });
-
-    auto method = [](const httplib::Request& request, httplib::Response& response) {
-        response.set_content(std::format("{}:{}", request.method, request.body), "text/plain");
-    };
-
-    server_.Put("/method", method);
-    server_.Patch("/method", method);
-    server_.Delete("/method", method);
 
     server_.Get("/big", [](const httplib::Request&, httplib::Response& response) {
         response.set_content(std::string(4096, 'x'), "text/plain");
@@ -48,10 +38,6 @@ TestServer::TestServer()
 
     server_.Get("/api/thing", [](const httplib::Request&, httplib::Response& response) {
         response.set_content(R"({"id":"abc","count":3,"extra":true})", "application/json");
-    });
-
-    server_.Delete("/api/thing", [](const httplib::Request&, httplib::Response& response) {
-        response.status = 204;
     });
 
     server_.Get("/api/error", [](const httplib::Request&, httplib::Response& response) {

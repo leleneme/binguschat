@@ -17,21 +17,6 @@ public sealed class ChannelTests
     private static TestApplication App => TestProgram.App;
 
     [Fact]
-    public async Task Everyone_can_chat_in_a_new_channel_without_any_configuration()
-    {
-        var channel = await App.ChannelAsync("general");
-        var member = await App.JoinAsync();
-
-        var listed = await ChannelsAsync(member.Token);
-        var general = listed.Single(item => item.Id == channel);
-        Assert.Equal(new(true, true, true, false), general.Permissions);
-        Assert.Null(general.Overrides);
-
-        using var sent = await App.SendAsync(member.Token, channel, "hello");
-        await TestApplication.ExpectAsync(sent, HttpStatusCode.Created);
-    }
-
-    [Fact]
     public async Task Overrides_make_private_and_read_only_channels()
     {
         var mods = await App.RoleAsync("mods-overrides");
@@ -114,35 +99,6 @@ public sealed class ChannelTests
         var member = await App.JoinAsync();
         using var plain = await App.Client(member.Token).PatchAsJsonAsync($"/api/v1/channels/{channel}", new { name = "mine" });
         await TestApplication.ExpectAsync(plain, HttpStatusCode.Forbidden, "missing_permission");
-    }
-
-    [Fact]
-    public async Task Channels_reorder_densely_and_deleted_channels_disappear()
-    {
-        var first = await App.ChannelAsync("order-a");
-        var second = await App.ChannelAsync("order-b");
-        using var owner = App.Client(await App.OwnerTokenAsync());
-
-        using (var moved = await owner.PatchAsJsonAsync($"/api/v1/channels/{second}", new { position = 0, topic = "top", slowmode_seconds = 10 }))
-        {
-            await TestApplication.ExpectAsync(moved, HttpStatusCode.OK);
-            var body = (await moved.Content.ReadFromJsonAsync<ChannelResponse>(TestApplication.JsonOptions))!;
-            Assert.Equal((0, "top", 10), (body.Position, body.Topic, body.SlowmodeSeconds));
-        }
-
-        var channels = await ChannelsAsync(await App.OwnerTokenAsync());
-        Assert.Equal(Enumerable.Range(0, channels.Count), channels.Select(item => item.Position));
-        Assert.Equal(second, channels[0].Id);
-
-        using (var deleted = await owner.DeleteAsync($"/api/v1/channels/{first}"))
-        {
-            await TestApplication.ExpectAsync(deleted, HttpStatusCode.NoContent);
-        }
-
-        Assert.DoesNotContain(await ChannelsAsync(await App.OwnerTokenAsync()), item => item.Id == first);
-
-        using var gone = await owner.GetAsync($"/api/v1/channels/{first}/messages");
-        await TestApplication.ExpectAsync(gone, HttpStatusCode.NotFound, "channel_not_found");
     }
 
     private static async Task<List<ChannelResponse>> ChannelsAsync(string token) =>

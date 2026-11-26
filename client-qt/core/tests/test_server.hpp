@@ -22,13 +22,11 @@
 namespace binguschat::test {
 
 // An HTTP server on a random loopback port, with fixed routes for the network tests:
-//   GET /hello            200 "hello", header X-Test: yes
-//   POST /echo            200 with the request body, content type and X-Custom header echoed
-//   PUT|PATCH|DELETE /method   200 "<METHOD>:<body>"
+//   GET /hello            200 "hello"
+//   POST /echo            200 with the request body and content type echoed
 //   GET /big              200 with 4096 bytes
 //   GET /slow             200 "late" after up to 5 s (cut short when the server shuts down)
 //   GET /api/thing        200 {"id":"abc","count":3,"extra":true}
-//   DELETE /api/thing     204
 //   GET /api/error        403 API error envelope, Retry-After: 7
 //   GET /api/html         502 with an HTML body
 class TestServer {

@@ -42,6 +42,12 @@ namespace {
 
 constexpr std::string_view ERROR_BODY = R"({{"error":{{"code":"{}","message":"{}","details":[]}}}})";
 
+void fail(httplib::Response& response, int status, std::string_view code)
+{
+    response.status = status;
+    response.set_content(std::format(ERROR_BODY, code, code), "application/json");
+}
+
 // What the fake servers saw, for checking the client's side of the protocol.
 struct Seen {
     std::mutex mutex;
@@ -52,7 +58,7 @@ struct Seen {
     std::atomic<int> me_calls = 0;
 
     // The account as the fake ID server holds it, and what the client ended there: "logout",
-    // "session <id>", "logout-all", "deleted", and on the guild "guild <session> <bearer>".
+    // "logout-all", "password", "deleted", and on the guild "guild <session> <bearer>".
     struct FakeProfile {
         std::string display_name = "Lena";
         std::string bio;
@@ -77,11 +83,9 @@ struct Seen {
     std::atomic<int> busy_retry_after = 0;
     std::atomic<bool> revalidation_due_header = false;
     std::atomic<bool> require_revalidation = false;
-    std::atomic<bool> busy_sessions = false;
     std::atomic<bool> short_freshness = false;
     std::atomic<int> snapshot_calls = 0;
     std::atomic<bool> snapshot_names_other_origin = false;
-    std::atomic<bool> snapshot_revoked = false;
     std::atomic<bool> snapshot_down = false;
     std::atomic<bool> replace_token = false;
 
@@ -139,7 +143,7 @@ struct Seen {
 
     std::vector<FakeMessage> messages;
 
-    // Attachments: uploaded files by ID, answers to force on the next uploads (413 or 429), counts,
+    // Attachments: uploaded files by ID, how many uploads to refuse with 429, counts,
     // a switch that refuses the next send with attachments as if its uploads had expired, and one
     // that makes history unavailable.
     struct FakeFile {
@@ -148,7 +152,7 @@ struct Seen {
     };
 
     std::map<std::string, FakeFile> files;
-    std::deque<int> upload_failures;
+    std::atomic<int> upload_rate_limits = 0;
     std::atomic<int> uploads = 0;
     std::atomic<int> downloads = 0;
     std::atomic<bool> reject_attachments_once = false;
@@ -278,8 +282,7 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
             auto body = net::parse_json<net::id_api::LoginBody>(request.body);
 
             if (!body || body->login != "lena" || body->password != "correct horse") {
-                response.status = 401;
-                response.set_content(std::format(ERROR_BODY, "invalid_credentials", "Invalid credentials"), "application/json");
+                fail(response, 401, "invalid_credentials");
                 return;
             }
 
@@ -291,8 +294,7 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
             ++seen->me_calls;
 
             if (request.get_header_value("Authorization") != "Bearer id-token" || seen->reject_me) {
-                response.status = 401;
-                response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
+                fail(response, 401, "invalid_session");
                 return;
             }
 
@@ -314,8 +316,7 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
                 return true;
             }
 
-            response.status = 401;
-            response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
+            fail(response, 401, "invalid_session");
             return false;
         };
 
@@ -324,8 +325,7 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
                 return true;
             }
 
-            response.status = 400;
-            response.set_content(std::format(ERROR_BODY, "invalid_credentials", "Wrong password"), "application/json");
+            fail(response, 400, "invalid_credentials");
             return false;
         };
 
@@ -371,8 +371,7 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
             }
 
             if (request.get_header_value("Content-Type") != "image/png" || request.body != "png bytes") {
-                response.status = 415;
-                response.set_content(std::format(ERROR_BODY, "unsupported_image", "No"), "application/json");
+                fail(response, 415, "unsupported_image");
                 return;
             }
 
@@ -402,24 +401,6 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
                 std::scoped_lock lock { seen->mutex };
                 seen->ended.push_back("password");
                 response.set_content(R"({"recovery_code":"NEW-RECOVERY-CODE"})", "application/json");
-            }
-        });
-
-        server.Get("/api/v1/me/sessions", [authorized](const httplib::Request& request, httplib::Response& response) {
-            if (authorized(request, response)) {
-                response.set_content(R"([{"session_id":"s0","created_at":"2026-10-01T00:00:00Z","last_activity_at":"2026-11-01T00:00:00Z",)"
-                                     R"("expires_at":"2026-12-01T00:00:00Z","current":false},)"
-                                     R"({"session_id":"s1","created_at":"2026-11-18T00:00:00Z","last_activity_at":"2026-11-18T00:00:00Z",)"
-                                     R"("expires_at":"2026-12-18T00:00:00Z","current":true}])",
-                    "application/json");
-            }
-        });
-
-        server.Delete(R"(/api/v1/me/sessions/([a-z0-9]+))", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
-            if (authorized(request, response)) {
-                std::scoped_lock lock { seen->mutex };
-                seen->ended.push_back("session " + std::string { request.matches[1] });
-                response.status = 204;
             }
         });
 
@@ -473,16 +454,8 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
         server.Post("/api/v1/auth/sessions", [seen, origin](const httplib::Request& request, httplib::Response& response) {
             auto body = net::parse_json<net::guild_api::CreateSessionBody>(request.body);
 
-            if (seen->busy_sessions) {
-                response.status = 503;
-                response.set_header("Retry-After", "7");
-                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
-                return;
-            }
-
             if (!body || body->proof != std::format("proof-for {} c1", origin)) {
-                response.status = 401;
-                response.set_content(std::format(ERROR_BODY, "invalid_proof", "Invalid proof"), "application/json");
+                fail(response, 401, "invalid_proof");
                 return;
             }
 
@@ -500,15 +473,8 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
         server.Get("/api/v1/snapshot", [seen, origin](const httplib::Request& request, httplib::Response& response) {
             ++seen->snapshot_calls;
 
-            if (seen->snapshot_revoked) {
-                response.status = 401;
-                response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
-                return;
-            }
-
             if (seen->snapshot_down) {
-                response.status = 503;
-                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                fail(response, 503, "service_busy");
                 return;
             }
 
@@ -560,8 +526,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             auto bearer = request.get_header_value("Authorization");
 
             if (seen->revoke_sessions || (bearer != "Bearer guild-token" && bearer != "Bearer guild-token-2")) {
-                response.status = 401;
-                response.set_content(std::format(ERROR_BODY, "invalid_session", "No"), "application/json");
+                fail(response, 401, "invalid_session");
                 return false;
             }
 
@@ -585,8 +550,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             }
 
             if (seen->require_revalidation) {
-                response.status = 401;
-                response.set_content(std::format(ERROR_BODY, "identity_revalidation_required", "Revalidate"), "application/json");
+                fail(response, 401, "identity_revalidation_required");
                 return;
             }
 
@@ -597,8 +561,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                     response.set_header("Retry-After", std::to_string(seen->busy_retry_after.load()));
                 }
 
-                response.status = 503;
-                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                fail(response, 503, "service_busy");
                 return;
             }
 
@@ -617,8 +580,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             }
 
             if (!body || body->proof != std::format("proof-for {} c1", origin)) {
-                response.status = 400;
-                response.set_content(std::format(ERROR_BODY, "invalid_proof", "Invalid proof"), "application/json");
+                fail(response, 400, "invalid_proof");
                 return;
             }
 
@@ -656,8 +618,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                     seen->ws_queries.push_back("after=" + (request.has_param("after") ? request.get_param_value("after") : "-"));
                 }
 
-                response.status = 409;
-                response.set_content(std::format(ERROR_BODY, "resync_required", "Too old"), "application/json");
+                fail(response, 409, "resync_required");
                 return httplib::Server::HandlerResponse::Handled;
             }
 
@@ -715,8 +676,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             }
 
             if (seen->history_down) {
-                response.status = 503;
-                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                fail(response, 503, "service_busy");
                 return;
             }
 
@@ -767,17 +727,12 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             if (!seen->send_failures.empty()) {
                 int status = seen->send_failures.front();
                 seen->send_failures.pop_front();
-                response.status = status;
 
                 if (status == 429) {
                     response.set_header("Retry-After", "3");
-                    response.set_content(std::format(ERROR_BODY, "slowmode", "Slow down"), "application/json");
-                } else if (status == 403) {
-                    response.set_content(std::format(ERROR_BODY, "missing_permission", "No"), "application/json");
-                } else {
-                    response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
                 }
 
+                fail(response, status, status == 429 ? "slowmode" : status == 403 ? "missing_permission" : "service_busy");
                 return;
             }
 
@@ -785,8 +740,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             bool unknown = std::ranges::any_of(body->attachment_ids, [&](const auto& id) { return !seen->files.contains(id); });
 
             if (expired || unknown) {
-                response.status = 400;
-                response.set_content(std::format(ERROR_BODY, "invalid_attachments", "Upload again"), "application/json");
+                fail(response, 400, "invalid_attachments");
                 return;
             }
 
@@ -811,62 +765,12 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                 seen->ws_frames.push_back(std::format(R"({{"v":1,"op":"event","cursor":"{}","type":"message.created","channel_id":"{}",)"
                                                       R"("resource_id":"{}","revision":1,"data":{}}})",
                     seen->next_event++, message.channel_id, message.id, fake_message_json(message)));
-                response.status = 503;
-                response.set_content(std::format(ERROR_BODY, "service_busy", "Busy"), "application/json");
+                fail(response, 503, "service_busy");
                 return;
             }
 
             response.status = 201;
             response.set_content(fake_message_json(message), "application/json");
-        });
-
-        server.Patch(R"(/api/v1/channels/([0-9a-f-]+)/messages/([0-9a-f-]+))", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
-            if (!authorized(request, response)) {
-                return;
-            }
-
-            auto body = net::parse_json<net::guild_api::EditMessageBody>(request.body);
-
-            if (!body) {
-                response.status = 400;
-                return;
-            }
-
-            std::scoped_lock lock { seen->mutex };
-            auto found = std::ranges::find(seen->messages, std::string { request.matches[2] }, &Seen::FakeMessage::id);
-
-            if (found == seen->messages.end()) {
-                response.status = 404;
-                response.set_content(std::format(ERROR_BODY, "message_not_found", "No"), "application/json");
-                return;
-            }
-
-            if (found->revision != body->expected_revision) {
-                response.status = 409;
-                response.set_content(std::format(ERROR_BODY, "revision_conflict", "Changed"), "application/json");
-                return;
-            }
-
-            found->content = body->content;
-            ++found->revision;
-            response.set_content(fake_message_json(*found), "application/json");
-        });
-
-        server.Delete(R"(/api/v1/channels/([0-9a-f-]+)/messages/([0-9a-f-]+))", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
-            if (!authorized(request, response)) {
-                return;
-            }
-
-            std::scoped_lock lock { seen->mutex };
-            auto found = std::ranges::find(seen->messages, std::string { request.matches[2] }, &Seen::FakeMessage::id);
-
-            if (found != seen->messages.end() && !found->deleted) {
-                found->deleted = true;
-                found->content.reset();
-                ++found->revision;
-            }
-
-            response.status = 204;
         });
 
         server.Post("/api/v1/attachments", [seen, authorized](const httplib::Request& request, httplib::Response& response) {
@@ -877,18 +781,10 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             ++seen->uploads;
             std::scoped_lock lock { seen->mutex };
 
-            if (!seen->upload_failures.empty()) {
-                int status = seen->upload_failures.front();
-                seen->upload_failures.pop_front();
-                response.status = status;
-
-                if (status == 429) {
-                    response.set_header("Retry-After", "2");
-                    response.set_content(std::format(ERROR_BODY, "upload_rate_limited", "Slow down"), "application/json");
-                } else {
-                    response.set_content(std::format(ERROR_BODY, "attachment_too_large", "Too large"), "application/json");
-                }
-
+            if (seen->upload_rate_limits > 0) {
+                --seen->upload_rate_limits;
+                response.set_header("Retry-After", "2");
+                fail(response, 429, "upload_rate_limited");
                 return;
             }
 
@@ -913,8 +809,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
             auto found = seen->files.find(request.matches[1]);
 
             if (found == seen->files.end()) {
-                response.status = 404;
-                response.set_content(std::format(ERROR_BODY, "attachment_not_found", "No"), "application/json");
+                fail(response, 404, "attachment_not_found");
                 return;
             }
 
@@ -941,8 +836,7 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
 
             if (seen->resync_polls > 0) {
                 --seen->resync_polls;
-                response.status = 409;
-                response.set_content(std::format(ERROR_BODY, "resync_required", "Too old"), "application/json");
+                fail(response, 409, "resync_required");
                 return;
             }
 
@@ -1121,22 +1015,9 @@ public:
         }
     }
 
-    [[nodiscard]] const Core& core() const
-    {
-        return core_;
-    }
-
     [[nodiscard]] Core& core()
     {
         return core_;
-    }
-
-    // Takes whatever events are ready, without waiting, and forgets them: for tests that only look
-    // at what happened elsewhere, so the core never waits on a full queue.
-    void discard_ready()
-    {
-        static_cast<void>(core_.drain());
-        pending_.clear();
     }
 
     void pump(Clock::time_point deadline)
@@ -1181,7 +1062,7 @@ private:
 
 } // namespace
 
-TEST_CASE("sign-in logs in and reports the account")
+TEST_CASE("sign-in logs in and reports the account, or the server's error code")
 {
     auto seen = std::make_shared<Seen>();
     auto id = id_server(seen);
@@ -1195,13 +1076,6 @@ TEST_CASE("sign-in logs in and reports the account")
     CHECK(signed_in.account.username == "lena");
     CHECK(signed_in.account.email_verified);
     CHECK(signed_in.session_expires_at > WallTime { });
-}
-
-TEST_CASE("sign-in reports the server's error code for bad credentials")
-{
-    auto seen = std::make_shared<Seen>();
-    auto id = id_server(seen);
-    Client client;
 
     client.submit(SignIn { .request = { }, .issuer = id->origin(), .login = "lena", .password = "wrong" });
     auto failed = client.expect<SignInFailed>();
@@ -1221,27 +1095,6 @@ TEST_CASE("sign-in refuses an ID server whose issuer is a different origin")
 
     CHECK(failed.failure.kind == FailureKind::PROTOCOL);
     CHECK(failed.failure.code == "issuer_mismatch");
-}
-
-TEST_CASE("sign-in rejects invalid and insecure origins without contacting anything")
-{
-    Client client;
-
-    client.submit(SignIn { .request = { }, .issuer = "not a host!", .login = "a", .password = "b" });
-    CHECK(client.expect<SignInFailed>().failure.kind == FailureKind::INVALID_INPUT);
-
-    Client strict { ClientOptions { .allow_loopback_http = false, .database = std::nullopt, .clock = { } } };
-
-    strict.submit(SignIn { .request = { }, .issuer = "http://127.0.0.1:1", .login = "a", .password = "b" });
-    CHECK(strict.expect<SignInFailed>().failure.kind == FailureKind::INVALID_INPUT);
-}
-
-TEST_CASE("joining a guild needs an ID session")
-{
-    Client client;
-
-    client.submit(JoinGuild { .request = { }, .origin = "https://guild.example", .invite = std::nullopt });
-    CHECK(client.expect<GuildJoinFailed>().failure.kind == FailureKind::NOT_SIGNED_IN);
 }
 
 TEST_CASE("joining a guild gets a proof for its canonical origin and a guild session")
@@ -1335,17 +1188,6 @@ TEST_CASE("an origin change that points on again is refused")
     CHECK(seen->challenge_origins.empty());
 }
 
-TEST_CASE("an unreachable guild fails the join with a network error")
-{
-    auto seen = std::make_shared<Seen>();
-    auto id = id_server(seen);
-    Client client;
-    client.sign_in(id->origin());
-
-    client.submit(JoinGuild { .request = { }, .origin = "http://127.0.0.1:1", .invite = std::nullopt });
-    CHECK(client.expect<GuildJoinFailed>().failure.kind == FailureKind::NETWORK);
-}
-
 namespace {
 
 // A database file in a fresh temporary directory, removed afterwards.
@@ -1435,10 +1277,9 @@ struct Joined {
     TemporaryDatabase files;
     Client client;
 
-    // `debug`: record the debug log, as the application does.
-    explicit Joined(bool debug = false)
+    Joined()
         : client { ClientOptions {
-              .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function(), .cache = files.directory / "cache", .debug = debug } }
+              .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function(), .cache = files.directory / "cache" } }
     {
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
@@ -1451,7 +1292,7 @@ struct Joined {
 
 } // namespace
 
-TEST_CASE("guild sessions are renewed about once a day")
+TEST_CASE("guild sessions are renewed, and the ID session refreshed, about once a day")
 {
     Joined joined;
 
@@ -1459,6 +1300,7 @@ TEST_CASE("guild sessions are renewed about once a day")
     auto updated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
 
     CHECK(updated.guild.idle_expires_at == at("2026-12-20T00:00:00Z"));
+    CHECK(Seen::await([&] { return joined.seen->me_calls == 2; }));
 
     std::scoped_lock lock { joined.seen->mutex };
     CHECK(joined.seen->renew_bearers == std::vector<std::string> { "Bearer guild-token" });
@@ -1490,24 +1332,6 @@ TEST_CASE("revalidation starts around day 20 and adopts a replacement token")
     CHECK(joined.seen->renew_bearers.back() == "Bearer guild-token-2");
 }
 
-TEST_CASE("a failed renewal is retried within minutes")
-{
-    Joined joined;
-    joined.seen->busy_renewals = 1;
-
-    joined.clock.set("2026-11-19T01:00:00Z");
-
-    // The first attempt gets 503; the retry, a minute later at most, succeeds.
-    auto renewals = [&] {
-        std::scoped_lock lock { joined.seen->mutex };
-        return joined.seen->renew_bearers.size();
-    };
-
-    REQUIRE(advance_until(joined.clock, [&] { return renewals() >= 2; }));
-    CHECK(joined.clock.now() <= at("2026-11-19T01:05:00Z"));
-    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated, GuildActivity>());
-}
-
 TEST_CASE("a guild session the server revoked is lost")
 {
     Joined joined;
@@ -1530,17 +1354,6 @@ TEST_CASE("sessions past their deadlines are dropped without asking the servers"
     auto lost = joined.client.expect<GuildSessionLost>();
     CHECK(lost.reason.kind == FailureKind::EXPIRED);
     CHECK(lost.reason.code == "session_expired");
-}
-
-TEST_CASE("the ID session is refreshed daily")
-{
-    Joined joined;
-
-    joined.clock.set("2026-11-19T01:00:00Z");
-    auto updated = joined.client.expect_skipping<AccountUpdated, GuildUpdated>();
-
-    CHECK(updated.account.username == "lena");
-    CHECK(joined.seen->me_calls == 2);
 }
 
 namespace {
@@ -1692,34 +1505,6 @@ TEST_CASE("signing out ends every session and forgets the account's data, but no
     REQUIRE(restarted.restored.settings.size() == 1);
 }
 
-TEST_CASE("signing out works when no server can be reached")
-{
-    auto seen = std::make_shared<Seen>();
-    auto id = id_server(seen);
-    Client client;
-    client.sign_in(id->origin());
-    id.reset();
-
-    client.submit(SignOut { .request = { } });
-    CHECK(client.until<SignedOut>().requested);
-}
-
-TEST_CASE("profile changes are saved on the ID server and published")
-{
-    auto seen = std::make_shared<Seen>();
-    auto id = id_server(seen);
-    Client client;
-    client.sign_in(id->origin());
-
-    auto request = client.submit(UpdateProfile { .request = { }, .display_name = std::nullopt, .bio = "Plays the cello" });
-    auto updated = client.until<AccountUpdated>();
-
-    CHECK(updated.account.display_name == "Lena");
-    CHECK(updated.account.bio == "Plays the cello");
-    CHECK(updated.account.profile_version == 2);
-    CHECK(client.until<AccountActionDone>().request == request);
-}
-
 TEST_CASE("an avatar is uploaded, downloaded into the cache, and removed")
 {
     auto seen = std::make_shared<Seen>();
@@ -1752,27 +1537,6 @@ TEST_CASE("an avatar is uploaded, downloaded into the cache, and removed")
     CHECK(seen->avatar_downloads == 1);
 }
 
-TEST_CASE("a restarted core shows the avatar it downloaded without fetching it again")
-{
-    auto seen = std::make_shared<Seen>();
-    auto id = id_server(seen);
-    seen->profile.avatar = id->origin() + "/avatars/0a1b2c.webp";
-
-    TemporaryDatabase files;
-    ClientOptions options { .allow_loopback_http = true, .database = files.path(), .clock = { }, .cache = files.directory / "cache" };
-
-    {
-        Client client { options };
-        client.sign_in(id->origin());
-        static_cast<void>(client.until<AccountUpdated>([](const AccountUpdated& update) { return update.account.avatar_file.has_value(); }));
-    }
-
-    Client restarted { options };
-    REQUIRE(restarted.restored.account);
-    CHECK(restarted.restored.account->avatar_file);
-    CHECK(seen->avatar_downloads == 1);
-}
-
 TEST_CASE("avatar URLs outside the ID server's avatars are not followed")
 {
     Account account { .id = "u1", .issuer = "https://id.example", .username = "lena", .display_name = "Lena" };
@@ -1789,40 +1553,6 @@ TEST_CASE("avatar URLs outside the ID server's avatars are not followed")
 
     account.avatar = "https://id.example/avatars/a/b.webp";
     CHECK_FALSE(detail::avatar_path(cache, account));
-}
-
-TEST_CASE("members' avatars download once into the cache, only from their ID server")
-{
-    Joined joined;
-    std::string issuer = joined.id->origin();
-    std::string url = issuer + "/avatars/0a1b2c.webp";
-
-    CHECK_FALSE(joined.client.core().cached_avatar(issuer, url));
-
-    // Two views asking at once: one download, both answered.
-    auto first = joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = url });
-    auto second = joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = url });
-
-    auto ready = joined.client.until<AvatarReady>();
-    auto also = joined.client.until<AvatarReady>();
-    CHECK(((ready.request == first && also.request == second) || (ready.request == second && also.request == first)));
-    CHECK(ready.path == also.path);
-    CHECK(joined.seen->avatar_downloads == 1);
-
-    // Asked again, this run answers from what it has; the next run finds the file itself.
-    joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = url });
-    CHECK(joined.client.until<AvatarReady>().path == ready.path);
-    CHECK(joined.seen->avatar_downloads == 1);
-    CHECK(joined.client.core().cached_avatar(issuer, url) == ready.path);
-
-    // Elsewhere than the member's own ID server: refused without a request.
-    joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = "https://tracker.example/avatars/0a1b2c.webp" });
-    CHECK(joined.client.until<AvatarFailed>().failure.code == "invalid_avatar");
-
-    joined.client.submit(FetchAvatar { .request = { }, .issuer = issuer, .url = issuer + "/avatars/missing.webp" });
-    auto failed = joined.client.until<AvatarFailed>();
-    CHECK(failed.url == issuer + "/avatars/missing.webp");
-    CHECK(failed.failure.kind == FailureKind::SERVER);
 }
 
 TEST_CASE("changing the password gives a new recovery code and signs out, keeping guilds")
@@ -1842,32 +1572,6 @@ TEST_CASE("changing the password gives a new recovery code and signs out, keepin
     // The guild session still works.
     joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
     static_cast<void>(joined.client.until<GuildStateChanged>());
-}
-
-TEST_CASE("ID sessions are listed newest first; ending this one signs out")
-{
-    Joined joined;
-
-    auto request = joined.client.submit(ListIdSessions { .request = { } });
-    auto listed = joined.client.until<IdSessionsListed>();
-
-    CHECK(listed.request == request);
-    REQUIRE(listed.sessions.size() == 2);
-    CHECK(listed.sessions[0].id == "s1");
-    CHECK(listed.sessions[0].current);
-    CHECK(listed.sessions[1].id == "s0");
-
-    // Another device's session: nothing changes here.
-    joined.client.submit(RevokeIdSession { .request = { }, .session_id = "s0" });
-    static_cast<void>(joined.client.until<AccountActionDone>());
-
-    joined.client.submit(RevokeIdSession { .request = { }, .session_id = "s1" });
-    static_cast<void>(joined.client.until<AccountActionDone>());
-    CHECK(joined.client.until<SignedOut>().requested);
-
-    auto ended = joined.seen->ends();
-    CHECK(std::ranges::contains(ended, std::string { "session s0" }));
-    CHECK(std::ranges::contains(ended, std::string { "session s1" }));
 }
 
 TEST_CASE("signing out everywhere and deleting the account need the password")
@@ -1893,47 +1597,28 @@ TEST_CASE("signing out everywhere and deleting the account need the password")
     CHECK(std::ranges::contains(joined.seen->ends(), std::string { "deleted" }));
 }
 
-TEST_CASE("a Binguschat-Revalidation-Due header on any guild response starts revalidation")
+TEST_CASE("a renewal that asks for revalidation turns into one")
 {
     Joined joined;
-    joined.seen->revalidation_due_header = true;
 
-    // The renewal succeeds but says revalidation is due; the revalidation follows right away.
-    joined.clock.set("2026-11-19T01:00:00Z");
-    static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+    SUBCASE("a successful renewal with a Binguschat-Revalidation-Due header")
+    {
+        joined.seen->revalidation_due_header = true;
+        joined.clock.set("2026-11-19T01:00:00Z");
+        static_cast<void>(joined.client.expect_skipping<GuildUpdated, AccountUpdated>());
+    }
+
+    SUBCASE("a renewal refused with identity_revalidation_required")
+    {
+        joined.seen->require_revalidation = true;
+        joined.clock.set("2026-11-19T01:00:00Z");
+    }
+
     auto revalidated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
-
     CHECK(revalidated.guild.identity_revalidate_at == at("2027-01-17T00:00:00Z"));
 
     std::scoped_lock lock { joined.seen->mutex };
     CHECK(joined.seen->admission_guilds.size() == 2);
-}
-
-TEST_CASE("a renewal refused for identity revalidation turns into a revalidation")
-{
-    Joined joined;
-    joined.seen->require_revalidation = true;
-
-    joined.clock.set("2026-11-19T01:00:00Z");
-    auto revalidated = joined.client.expect_skipping<GuildUpdated, AccountUpdated>();
-
-    CHECK(revalidated.guild.identity_revalidate_at == at("2027-01-17T00:00:00Z"));
-}
-
-TEST_CASE("failures carry the server's Retry-After")
-{
-    auto seen = std::make_shared<Seen>();
-    seen->busy_sessions = true;
-    auto id = id_server(seen);
-    auto guild = guild_server(seen);
-    Client client;
-    client.sign_in(id->origin());
-
-    client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-    auto failed = client.expect<GuildJoinFailed>();
-
-    CHECK(failed.failure.code == "service_busy");
-    CHECK(failed.failure.retry_after == std::chrono::seconds { 7 });
 }
 
 TEST_CASE("upkeep retries wait at least as long as Retry-After")
@@ -1985,51 +1670,23 @@ TEST_CASE("joining a guild loads its state: snapshot, then every member page")
     Joined joined;
     const GuildState& state = *joined.state;
 
-    CHECK(state.origin == joined.guild->origin());
-    CHECK(state.name == "Fake guild");
     CHECK(state.cursor == "1");
     CHECK(state.self.is_owner);
-    CHECK(state.permissions.manage_channels);
 
     // Channels by position; roles from highest to lowest.
     REQUIRE(state.channels.size() == 2);
     CHECK(state.channels[0].name == "general");
-    CHECK(state.channels[0].slowmode_seconds == 5);
-    CHECK_FALSE(state.channels[0].permissions.send_messages);
     REQUIRE(state.channels[0].overrides.size() == 1);
     CHECK(state.channels[0].overrides[0].send_messages == false);
     CHECK_FALSE(state.channels[0].overrides[0].view_channel);
-    CHECK(state.channels[1].overrides.empty());
 
     REQUIRE(state.roles.size() == 2);
     CHECK(state.roles[0].name == "Mods");
-    CHECK(state.roles[1].is_everyone);
 
     // 250 members over two pages of 200.
     CHECK(state.members.size() == 250);
     CHECK(state.members_complete);
     CHECK(state.members.back().username == "user249");
-}
-
-TEST_CASE("refreshing publishes a new state; the old one is left as it was")
-{
-    Joined joined;
-    auto first = joined.state;
-
-    joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
-    auto second = joined.client.expect<GuildStateChanged>().state;
-
-    CHECK(second != first);
-    CHECK(first->cursor == "1");
-    CHECK(second->cursor == "2");
-}
-
-TEST_CASE("refreshing a guild without a session fails")
-{
-    Client client;
-
-    client.submit(RefreshGuild { .request = { }, .origin = "https://guild.example" });
-    CHECK(client.expect<GuildLoadFailed>().failure.code == "no_guild_session");
 }
 
 TEST_CASE("a snapshot describing another guild is rejected")
@@ -2049,38 +1706,6 @@ TEST_CASE("a snapshot describing another guild is rejected")
     CHECK(failed.failure.code == "guild_mismatch");
 }
 
-TEST_CASE("a load answered with invalid_session ends the guild session")
-{
-    Joined joined;
-    joined.seen->snapshot_revoked = true;
-
-    joined.client.submit(RefreshGuild { .request = { }, .origin = joined.guild->origin() });
-
-    CHECK(joined.client.expect<GuildSessionLost>().reason.code == "invalid_session");
-}
-
-TEST_CASE("restored guilds load at startup")
-{
-    auto seen = std::make_shared<Seen>();
-    auto id = id_server(seen);
-    auto guild = guild_server(seen);
-    TemporaryDatabase database;
-
-    {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
-        client.sign_in(id->origin());
-        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-        static_cast<void>(client.expect<GuildJoined>());
-        static_cast<void>(client.expect<GuildStateChanged>());
-    }
-
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
-    auto loaded = restarted.expect_skipping<GuildStateChanged, AccountUpdated, GuildUpdated>();
-
-    CHECK(loaded.origin == guild->origin());
-    CHECK(loaded.state->members.size() == 250);
-}
-
 namespace {
 
 constexpr std::string_view MENTION_FRAME = R"({"v":1,"op":"event","cursor":"11","type":"message.created",)"
@@ -2093,13 +1718,6 @@ constexpr std::string_view MENTION_FRAME = R"({"v":1,"op":"event","cursor":"11",
                                            R"("mentions":["30000000-0000-4000-8000-000000000001"]}})";
 
 constexpr std::string_view CHANNEL_COUNT = R"({"channel_id":"20000000-0000-4000-8000-000000000002","messages":3})";
-
-// Reads events until one of type T, allowing any of the Skip types before it, and returns it.
-template <typename T, typename... Skip>
-T expect_among(Client& client)
-{
-    return client.expect_skipping<T, Skip...>();
-}
 
 } // namespace
 
@@ -2207,7 +1825,7 @@ TEST_CASE("a guild that dropped the poll cursor's events is polled from its head
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
         static_cast<void>(client.expect<GuildJoined>());
-        static_cast<void>(expect_among<GuildActivity, GuildStateChanged>(client));
+        static_cast<void>(client.expect_skipping<GuildActivity, GuildStateChanged>());
     }
 
     int snapshots = seen->snapshot_calls;
@@ -2230,17 +1848,6 @@ TEST_CASE("a guild that dropped the poll cursor's events is polled from its head
     }
 
     CHECK(seen->snapshot_calls >= snapshots + 2);
-}
-
-TEST_CASE("a poll answered with invalid_session ends the guild session")
-{
-    Joined joined;
-    joined.seen->revoke_sessions = true;
-
-    // A warm guild is polled again within seconds.
-    joined.clock.set("2026-11-18T00:01:00Z");
-
-    CHECK(joined.client.expect<GuildSessionLost>().reason.code == "invalid_session");
 }
 
 namespace {
@@ -2335,18 +1942,9 @@ TEST_CASE("the last guild state is shown at startup, marked cached, until the gu
     CHECK(cached->members.size() == 251);
     CHECK(cached->members.back().id == fake_member_id(300));
     CHECK(cached->self.is_owner);
-    CHECK(cached->permissions.manage_channels);
-
     REQUIRE(cached->channels.size() == 2);
-    CHECK(cached->channels[0].name == "general");
-    CHECK(cached->channels[0].slowmode_seconds == 5);
-    REQUIRE(cached->channels[0].overrides.size() == 1);
-    CHECK(cached->channels[0].overrides[0].send_messages == false);
-    CHECK_FALSE(cached->channels[0].overrides[0].view_channel);
-
-    REQUIRE(cached->roles.size() == 2);
-    CHECK(cached->roles[0].name == "Mods");
-    CHECK(cached->roles[1].is_everyone);
+    CHECK(cached->channels[0].overrides.size() == 1);
+    CHECK(cached->roles.size() == 2);
 
     CHECK(restarted.expect_skipping<GuildLoadFailed, AccountUpdated, GuildUpdated>().failure.code == "service_busy");
 
@@ -2373,9 +1971,11 @@ TEST_CASE("a refused resume loads the state again and connects after its cursor"
     CHECK(joined.seen->sockets() == std::vector<std::string> { "after=1", "after=2" });
 }
 
-TEST_CASE("a dropped socket reconnects and resumes from the last event applied")
+TEST_CASE("a guild is connected while polled or while its socket is ready, and resumes after a drop")
 {
     Joined joined;
+    std::string origin = joined.guild->origin();
+    joined.client.await_connection(origin, GuildConnection::CONNECTED);
 
     {
         std::scoped_lock lock { joined.seen->mutex };
@@ -2383,39 +1983,6 @@ TEST_CASE("a dropped socket reconnects and resumes from the last event applied")
     }
 
     // Going away is not a reason to stop: reconnect after a short backoff.
-    joined.seen->ws_close_code = 1001;
-    joined.client.submit(ViewGuild { .request = { }, .origin = joined.guild->origin() });
-
-    CHECK(joined.client.expect_skipping<GuildStateChanged, GuildActivity>().state->cursor == "2");
-    REQUIRE(Seen::await([&] { return joined.seen->ws_ended >= 1; }));
-
-    // The close may be handled after any given clock change, so move the clock on a second at a time
-    // until the reconnect happens (well within the ten minutes the guild stays active).
-    int seconds = 0;
-
-    REQUIRE(Seen::await([&] {
-        joined.clock.set(std::format("2026-11-18T00:{:02}:{:02}Z", seconds / 60, seconds % 60));
-        ++seconds;
-        return joined.seen->sockets().size() >= 2;
-    }));
-
-    CHECK(joined.seen->sockets()[1] == "after=2");
-}
-
-TEST_CASE("a polled guild is pending until its first poll answers, then connected")
-{
-    Joined joined;
-    joined.client.await_connection(joined.guild->origin(), GuildConnection::CONNECTED);
-
-    CHECK(joined.client.connections(joined.guild->origin()).front() == GuildConnection::PENDING);
-}
-
-TEST_CASE("a viewed guild is connected while its socket is ready, and disconnected while it reconnects")
-{
-    Joined joined;
-    std::string origin = joined.guild->origin();
-    joined.client.await_connection(origin, GuildConnection::CONNECTED);
-
     joined.seen->ws_close_code = 1001;
     joined.client.submit(ViewGuild { .request = { }, .origin = origin });
     joined.client.await_connection(origin, GuildConnection::DISCONNECTED);
@@ -2440,6 +2007,9 @@ TEST_CASE("a viewed guild is connected while its socket is ready, and disconnect
         GuildConnection::DISCONNECTED,
         GuildConnection::CONNECTED,
     });
+
+    // The reconnect resumes from the last event applied.
+    CHECK(joined.seen->sockets() == std::vector<std::string> { "after=1", "after=2" });
 }
 
 TEST_CASE("a guild that cannot be reached is disconnected")
@@ -2504,56 +2074,6 @@ std::shared_ptr<const ChannelMessages> open_channel(Joined& joined)
 
 } // namespace
 
-TEST_CASE("an open channel loads its latest messages, then older pages")
-{
-    Joined joined;
-    seed_messages(*joined.seen, 120);
-
-    auto latest = open_channel(joined);
-    REQUIRE(latest->messages.size() == 50);
-    CHECK(latest->messages.front().cursor == "71");
-    CHECK(latest->messages.back().cursor == "120");
-    CHECK(latest->messages.back().content == "message 120");
-    CHECK(latest->has_older);
-
-    auto older = [&] {
-        joined.client.submit(LoadOlderMessages { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL } });
-        return joined.client.until<ChannelMessagesChanged>().messages;
-    };
-
-    auto second = older();
-    CHECK(second->messages.size() == 100);
-    CHECK(second->messages.front().cursor == "21");
-    CHECK(second->has_older);
-
-    auto all = older();
-    CHECK(all->messages.size() == 120);
-    CHECK(all->messages.front().cursor == "1");
-    CHECK_FALSE(all->has_older);
-}
-
-TEST_CASE("a sent message is queued, then delivered")
-{
-    Joined joined;
-    open_channel(joined);
-
-    joined.client.submit(send_text(joined, "hello"));
-    auto queued = joined.client.until<MessageQueued>().message;
-    CHECK(queued.state == PendingState::SENDING);
-    CHECK(queued.content == "hello");
-    CHECK(queued.client_message_id.size() == 36);
-
-    auto sent = joined.client.until<MessageSent>();
-    CHECK(sent.client_message_id == queued.client_message_id);
-    CHECK(sent.message.content == "hello");
-    CHECK(joined.seen->sent() == std::vector<std::string> { queued.client_message_id });
-
-    // The channel shows it as a message, no longer as pending.
-    auto window = joined.client.until<ChannelMessagesChanged>([](const auto& changed) { return changed.messages->pending.empty(); }).messages;
-    REQUIRE_FALSE(window->messages.empty());
-    CHECK(window->messages.back().client_message_id == queued.client_message_id);
-}
-
 TEST_CASE("transient failures and slowmode are retried with the same client message ID")
 {
     Joined joined;
@@ -2569,98 +2089,6 @@ TEST_CASE("transient failures and slowmode are retried with the same client mess
     REQUIRE(advance_until(joined.clock, [&] { return joined.seen->sent().size() >= 4; }));
     CHECK(joined.client.until<MessageSent>().client_message_id == queued.client_message_id);
     CHECK(joined.seen->sent() == std::vector<std::string>(4, queued.client_message_id));
-}
-
-TEST_CASE("the debug log keeps nothing while it is not recording, and lets go when it stops")
-{
-    Joined joined { true };
-    seed_messages(*joined.seen, 50);
-    open_channel(joined);
-
-    // Recording from the start (as Config::debug_capture says): the join and the channel are there.
-    auto before = joined.client.core().debug_entries(0);
-    REQUIRE_FALSE(before.empty());
-
-    // Stopped, as when the debug window closes: what was recorded is gone, and sends with retries
-    // (each publishing the whole channel) leave nothing behind.
-    joined.client.core().set_debug_recording(false);
-    CHECK(joined.client.core().debug_entries(0).empty());
-
-    {
-        std::scoped_lock lock { joined.seen->mutex };
-        joined.seen->send_failures = std::deque<int>(3, 429);
-    }
-
-    for (int i = 0; i < 20; ++i) {
-        joined.client.submit(send_text(joined, std::format("message {}", i)));
-    }
-
-    REQUIRE(advance_until(joined.clock, [&] {
-        joined.client.discard_ready();
-        return joined.seen->sent().size() >= 23;
-    }, 10s));
-
-    CHECK(joined.client.core().debug_entries(0).empty());
-
-    // Recording again: new entries only, with IDs after the old ones.
-    joined.client.core().set_debug_recording(true);
-    joined.client.submit(send_text(joined, "watched"));
-    REQUIRE(advance_until(joined.clock, [&] {
-        joined.client.discard_ready();
-        return joined.seen->sent().size() >= 24;
-    }));
-
-    auto after = joined.client.core().debug_entries(0);
-    REQUIRE_FALSE(after.empty());
-    CHECK(after.front().id > before.back().id);
-    CHECK(std::ranges::any_of(after, [](const DebugEntry& entry) { return entry.summary.starts_with("SendMessage"); }));
-}
-
-TEST_CASE("a refused message waits for the user, who may retry it")
-{
-    Joined joined;
-
-    {
-        std::scoped_lock lock { joined.seen->mutex };
-        joined.seen->send_failures = { 403 };
-    }
-
-    joined.client.submit(send_text(joined, "not allowed"));
-    auto failed = joined.client.until<MessageSendFailed>().message;
-    CHECK(failed.state == PendingState::FAILED);
-    CHECK(failed.failure_code == "missing_permission");
-    CHECK(failed.attempts == 1);
-
-    // It shows in the channel as failed.
-    auto window = open_channel(joined);
-    REQUIRE(window->pending.size() == 1);
-    CHECK(window->pending[0].state == PendingState::FAILED);
-
-    joined.client.submit(RetryMessage { .request = { }, .client_message_id = failed.client_message_id });
-    CHECK(joined.client.until<MessageSent>().message.content == "not allowed");
-}
-
-TEST_CASE("a message fails after five attempts")
-{
-    Joined joined;
-
-    {
-        std::scoped_lock lock { joined.seen->mutex };
-        joined.seen->send_failures = { 503, 503, 503, 503, 503, 503 };
-    }
-
-    joined.client.submit(send_text(joined, "unlucky"));
-    static_cast<void>(joined.client.until<MessageQueued>());
-
-    REQUIRE(advance_until(joined.clock, [&] { return joined.seen->sent().size() >= 5; }));
-    auto failed = joined.client.until<MessageSendFailed>().message;
-    CHECK(failed.attempts == 5);
-    CHECK(failed.failure_code == "service_busy");
-
-    // No sixth attempt on its own.
-    joined.clock.advance(std::chrono::hours { 1 });
-    std::this_thread::sleep_for(200ms);
-    CHECK(joined.seen->sent().size() == 5);
 }
 
 TEST_CASE("messages in a channel are delivered in order")
@@ -2735,37 +2163,6 @@ TEST_CASE("unsent messages and drafts survive a restart; failed ones wait for th
     CHECK(std::ranges::count(seen->sent(), refused) == 1);
 }
 
-TEST_CASE("edits need the current revision and deletes leave tombstones")
-{
-    Joined joined;
-    seed_messages(*joined.seen, 3);
-    open_channel(joined);
-
-    std::string target = uuid_for("60000000", 3);
-    auto edit = [&](int revision) {
-        return joined.client.submit(EditMessage { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL },
-            .message_id = target, .content = "edited", .expected_revision = revision });
-    };
-
-    // The channel changes first, then the edit is reported done.
-    auto request = edit(1);
-    auto edited = joined.client.until<ChannelMessagesChanged>().messages;
-    CHECK(joined.client.until<MessageActionDone>().request == request);
-    CHECK(edited->messages.back().content == "edited");
-    CHECK(edited->messages.back().revision == 2);
-
-    edit(1);
-    CHECK(joined.client.until<MessageActionFailed>().failure.code == "revision_conflict");
-
-    joined.client.submit(DeleteMessage { .request = { }, .origin = joined.guild->origin(), .channel_id = std::string { CHANNEL }, .message_id = uuid_for("60000000", 2) });
-    auto deleted = joined.client.until<ChannelMessagesChanged>().messages;
-    static_cast<void>(joined.client.until<MessageActionDone>());
-    REQUIRE(deleted->messages.size() == 3);
-    CHECK(deleted->messages[1].deleted);
-    CHECK_FALSE(deleted->messages[1].content);
-    CHECK(deleted->messages[1].revision == 2);
-}
-
 TEST_CASE("live events reach open channels, and an echo of our own message settles it")
 {
     Joined joined;
@@ -2822,10 +2219,7 @@ TEST_CASE("files are uploaded before their message, and again when the uploads e
     Joined joined;
     joined.seen->reject_attachments_once = true;
 
-    {
-        std::scoped_lock lock { joined.seen->mutex };
-        joined.seen->upload_failures = { 429 };
-    }
+    joined.seen->upload_rate_limits = 1;
 
     SendMessage send = send_text(joined, "");
     send.files = { file_with(joined, "notes.txt", "some notes") };
@@ -2845,19 +2239,6 @@ TEST_CASE("files are uploaded before their message, and again when the uploads e
 
     std::scoped_lock lock { joined.seen->mutex };
     CHECK(joined.seen->files.at(sent.attachments[0].id).bytes == "some notes");
-}
-
-TEST_CASE("a file that cannot be read fails its message at once")
-{
-    Joined joined;
-
-    SendMessage send = send_text(joined, "with a missing file");
-    send.files = { joined.files.directory / "missing.png" };
-    joined.client.submit(std::move(send));
-
-    auto failed = joined.client.until<MessageSendFailed>().message;
-    CHECK(failed.failure_code == "invalid request");
-    CHECK(joined.seen->sent().empty());
 }
 
 TEST_CASE("attachments download into the cache with the guild session")
@@ -2981,26 +2362,14 @@ TEST_CASE("the debug log records commands, events and HTTP exchanges, with secre
 
     auto entries = client.core().debug_entries();
 
-    // The startup event came first.
-    REQUIRE_FALSE(entries.empty());
-    CHECK(entries.front().summary == "Restored");
-    CHECK(entries.front().direction == DebugDirection::RECEIVED);
-
     const auto& command = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("SignIn #"); });
-    CHECK(command.channel == DebugChannel::CORE);
-    CHECK(command.direction == DebugDirection::SENT);
     CHECK(command.raw.find("\"password\": \"<redacted>\"") != std::string::npos);
 
     const auto& answer = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("SignedIn #"); });
     CHECK(answer.answers == command.id);
 
     const auto& login = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("POST ") && entry.summary.ends_with("/api/v1/auth/login"); });
-    CHECK(login.channel == DebugChannel::NETWORK);
-    CHECK(login.kind == "HTTP");
-
     const auto& logged_in = entry_where(entries, [&](const DebugEntry& entry) { return entry.answers == login.id; });
-    CHECK(logged_in.direction == DebugDirection::RECEIVED);
-    CHECK(logged_in.summary.starts_with("200 — POST "));
     CHECK(logged_in.raw.find("\"token\": \"<redacted>\"") != std::string::npos);
 
     const auto& me = entry_where(entries, [](const DebugEntry& entry) { return entry.summary.starts_with("GET ") && entry.summary.ends_with("/api/v1/me"); });

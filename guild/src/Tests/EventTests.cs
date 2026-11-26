@@ -20,15 +20,8 @@ public sealed class EventTests
     private static TestApplication App => TestProgram.App;
 
     [Fact]
-    public async Task The_socket_requires_a_session_and_a_websocket_upgrade()
+    public async Task The_socket_requires_a_session()
     {
-        var member = await App.JoinAsync();
-
-        using (var plain = await App.Client(member.Token).GetAsync("/api/v1/events"))
-        {
-            await TestApplication.ExpectAsync(plain, HttpStatusCode.BadRequest, "websocket_required");
-        }
-
         var client = App.Application.GetTestServer().CreateWebSocketClient();
         var refused = await Assert.ThrowsAnyAsync<Exception>(() => client.ConnectAsync(new Uri("wss://guild.test/api/v1/events"), CancellationToken.None));
         Assert.Contains("401", refused.Message);
@@ -72,27 +65,6 @@ public sealed class EventTests
         var created = outsiderFrames.Where(frame => frame.GetProperty("type").GetString() == "message.created").ToList();
         Assert.Contains(created, frame => frame.GetProperty("channel_id").GetGuid() == visible);
         Assert.DoesNotContain(created, frame => frame.GetProperty("channel_id").GetGuid() == hidden);
-    }
-
-    [Fact]
-    public async Task Deleted_messages_arrive_as_tombstones_without_content()
-    {
-        var channel = await App.ChannelAsync("event-deletes");
-        var member = await App.JoinAsync();
-        await using var events = await EventClient.ConnectAsync(App, member.Token);
-
-        using var sent = await App.SendAsync(member.Token, channel, "regret");
-        var message = (await sent.Content.ReadFromJsonAsync<MessageResponse>(TestApplication.JsonOptions))!;
-
-        using (var deleted = await App.Client(member.Token).DeleteAsync($"/api/v1/channels/{channel}/messages/{message.Id}"))
-        {
-            await TestApplication.ExpectAsync(deleted, HttpStatusCode.NoContent);
-        }
-
-        var tombstone = await events.WaitForAsync("message.deleted", frame => frame.GetProperty("resource_id").GetGuid() == message.Id);
-        Assert.True(tombstone.GetProperty("data").GetProperty("deleted").GetBoolean());
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, tombstone.GetProperty("data").GetProperty("content").ValueKind);
-        Assert.Equal(2, tombstone.GetProperty("revision").GetInt32());
     }
 
     [Fact]

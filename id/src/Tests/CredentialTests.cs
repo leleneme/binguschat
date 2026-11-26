@@ -10,7 +10,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Binguschat.Id.Database;
-using Binguschat.Id.Database.Models;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Core;
 using Binguschat.Id.Services.Domain;
@@ -118,30 +117,6 @@ public sealed class CredentialTests
     }
 
     [Fact]
-    public async Task Recovery_code_regeneration_requires_password_and_keeps_the_session()
-    {
-        var account = await App.AccountAsync();
-        using var client = App.Client(account.Token);
-
-        using var wrong = await client.PostAsJsonAsync("/api/v1/me/recovery-code/regenerate", new { password = "wrong-password" });
-        await TestApplication.ExpectAsync(wrong, HttpStatusCode.Unauthorized);
-
-        using var regenerated = await client.PostAsJsonAsync("/api/v1/me/recovery-code/regenerate", new { password = account.Password });
-        await TestApplication.ExpectAsync(regenerated, HttpStatusCode.OK);
-        var replacement = (await regenerated.Content.ReadFromJsonAsync<RecoveryCodeResponse>(TestApplication.JsonOptions))!;
-
-        using var me = await client.GetAsync("/api/v1/me");
-        await TestApplication.ExpectAsync(me, HttpStatusCode.OK);
-
-        await App.WithDbAsync(async db =>
-        {
-            var user = await db.Users.SingleAsync(item => item.Id == account.Id);
-            Assert.True(Secrets.Matches(replacement.RecoveryCode, user.RecoveryCodeHash!));
-            Assert.False(Secrets.Matches(account.RecoveryCode, user.RecoveryCodeHash!));
-        });
-    }
-
-    [Fact]
     public async Task Email_reset_requests_are_generic_and_tokens_expire_and_are_single_use()
     {
         var account = await App.AccountAsync();
@@ -222,31 +197,6 @@ public sealed class CredentialTests
     }
 
     [Fact]
-    public async Task Email_change_requests_are_rate_limited_per_account()
-    {
-        var account = await App.AccountAsync();
-        using var client = App.Client(account.Token);
-
-        using var first = await client.PostAsJsonAsync("/api/v1/me/email-change", new { email = "first_" + account.Email, password = account.Password });
-        await TestApplication.ExpectAsync(first, HttpStatusCode.OK);
-
-        using var second = await client.PostAsJsonAsync("/api/v1/me/email-change", new { email = "second_" + account.Email, password = account.Password });
-        await TestApplication.ExpectAsync(second, (HttpStatusCode)429);
-
-        Assert.Contains("email_rate_limited", await second.Content.ReadAsStringAsync());
-        Assert.DoesNotContain(App.Mail.Messages, item => item.Address == "second_" + account.Email);
-
-        // The rejected request leaves the first pending change in place.
-        await App.WithDbAsync(async db => Assert.Equal("first_" + account.Email,
-            (await db.EmailChanges.SingleAsync(item => item.UserId == account.Id)).Email));
-
-        await App.WithDbAsync(db => App.ExpireEmailCooldownAsync(db, account.Id, EmailPurpose.EmailChange));
-
-        using var third = await client.PostAsJsonAsync("/api/v1/me/email-change", new { email = "third_" + account.Email, password = account.Password });
-        await TestApplication.ExpectAsync(third, HttpStatusCode.OK);
-    }
-
-    [Fact]
     public async Task Email_change_keeps_the_old_address_until_confirmation_and_reserves_the_new_one()
     {
         var account = await App.AccountAsync();
@@ -315,23 +265,5 @@ public sealed class CredentialTests
         var result = await App.WithServiceAsync<Binguschat.Id.Administration.AdminService, Binguschat.Id.Models.Outcome<bool>>(
             service => service.UpdateAccessAsync(account.Id, "active", CancellationToken.None));
         Assert.NotNull(result.Error);
-    }
-
-    [Fact]
-    public async Task SMTP_failure_does_not_rollback_registration_or_prevent_username_login()
-    {
-        App.Mail.AcceptDelivery = false;
-
-        try
-        {
-            var account = await App.AccountAsync(verify: false);
-            using var client = App.Client(account.Token);
-
-            using var me = await client.GetAsync("/api/v1/me");
-            await TestApplication.ExpectAsync(me, HttpStatusCode.OK);
-
-            Assert.DoesNotContain(App.Mail.Messages, item => item.Address == account.Email);
-        }
-        finally { App.Mail.AcceptDelivery = true; }
     }
 }

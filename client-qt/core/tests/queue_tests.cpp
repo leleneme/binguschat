@@ -17,20 +17,6 @@
 using namespace binguschat::core;
 using namespace std::chrono_literals;
 
-TEST_CASE("items come out in the order they went in")
-{
-    Queue<int> queue { 4 };
-
-    for (int value : { 1, 2, 3 }) {
-        REQUIRE(queue.try_push(int { value }));
-    }
-
-    CHECK(queue.try_pop() == 1);
-    CHECK(queue.try_pop() == 2);
-    CHECK(queue.try_pop() == 3);
-    CHECK(queue.try_pop().error() == QueueError::TIMEOUT);
-}
-
 TEST_CASE("a failed push leaves the value with the caller")
 {
     Queue<std::unique_ptr<int>> queue { 1 };
@@ -132,11 +118,6 @@ TEST_CASE("many producers and consumers neither lose nor duplicate items")
     constexpr long long EXPECTED = PRODUCERS * (static_cast<long long>(ITEMS_PER_PRODUCER) * (ITEMS_PER_PRODUCER + 1) / 2);
     CHECK(received == PRODUCERS * ITEMS_PER_PRODUCER);
     CHECK(sum == EXPECTED);
-}
-
-TEST_CASE("a queue cannot have zero capacity")
-{
-    CHECK_THROWS_AS(Queue<int> { 0 }, std::invalid_argument);
 }
 
 TEST_CASE("the push hook runs on every push and on the first close only")

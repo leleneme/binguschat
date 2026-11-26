@@ -1,0 +1,11 @@
+build:
+    dotnet build
+
+run:
+    dotnet run
+
+watch:
+    dotnet watch run
+
+test *args:
+    dotnet run -p:IntegrationTests=true --no-launch-profile -- {{args}}

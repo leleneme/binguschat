@@ -1,0 +1,18 @@
+# Presets: gcc-debug, gcc-release, clang-debug, clang-release, asan (ASan+UBSan), tsan.
+build preset="gcc-debug":
+    cmake --preset {{preset}}
+    cmake --build --preset {{preset}}
+
+test preset="gcc-debug": (build preset)
+    ctest --preset {{preset}} --parallel
+
+# Extra arguments reach the client, e.g. a second account: just client run gcc-debug --data-dir /tmp/other-client
+run preset="gcc-debug" *args: (build preset)
+    ./build/{{preset}}/ui/binguschat {{args}}
+
+preview preset="gcc-debug": (build preset)
+    ./build/{{preset}}/ui/binguschat_style_preview
+
+# Signs in (and joins a guild) through the client core; see dev/README.md.
+cli *args: (build "gcc-debug")
+    ./build/gcc-debug/core/binguschat-cli {{args}}

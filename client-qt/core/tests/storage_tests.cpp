@@ -84,18 +84,6 @@ EnvironmentLookup environment(std::map<std::string, std::string> variables)
 
 } // namespace
 
-TEST_CASE("a new store is migrated and empty")
-{
-    auto store = Store::open_in_memory();
-    REQUIRE(store);
-
-    auto state = store->load();
-    REQUIRE(state);
-    CHECK_FALSE(state->id_session);
-    CHECK(state->guilds.empty());
-    CHECK(state->settings.empty());
-}
-
 TEST_CASE("the store saves and loads sessions, guilds and settings")
 {
     auto store = Store::open_in_memory();
@@ -188,10 +176,8 @@ TEST_CASE("XDG directories come from absolute XDG variables, else from HOME")
 
     // Relative values are ignored, as the XDG specification requires.
     CHECK(custom->cache == fs::path { "/home/lena/.cache/binguschat" });
-}
 
-TEST_CASE("XDG directories need an absolute HOME when a variable is missing")
-{
+    // HOME must be absolute, and is needed only when a variable is missing.
     CHECK_FALSE(xdg_user_directories(environment({ })));
     CHECK_FALSE(xdg_user_directories(environment({ { "HOME", "relative" } })));
     CHECK(xdg_user_directories(environment({ { "XDG_CONFIG_HOME", "/c" }, { "XDG_DATA_HOME", "/d" }, { "XDG_CACHE_HOME", "/e" } })));

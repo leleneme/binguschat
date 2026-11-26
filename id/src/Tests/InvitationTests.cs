@@ -15,7 +15,7 @@ public sealed class InvitationTests
     private static TestApplication App => TestProgram.App;
 
     [Fact]
-    public async Task Invite_only_registration_consumes_one_use_and_conflicts_do_not_spend_it()
+    public async Task Registration_policy_gates_signup_and_only_an_admitted_invite_spends_a_use()
     {
         var account = await App.AccountAsync();
         var id = Guid.NewGuid();
@@ -29,8 +29,19 @@ public sealed class InvitationTests
 
         try
         {
-            App.Config.Registration.Mode = "invite_only";
             using var client = App.Client();
+            App.Config.Registration.Mode = "closed";
+
+            using var closed = await client.PostAsJsonAsync("/api/v1/auth/register", new
+            {
+                username = "closed_" + Guid.NewGuid().ToString("N")[..10],
+                email = "closed_" + account.Email,
+                password = account.Password,
+                invite = code
+            });
+            await TestApplication.ExpectAsync(closed, HttpStatusCode.Forbidden);
+
+            App.Config.Registration.Mode = "invite_only";
 
             using var conflict = await client.PostAsJsonAsync("/api/v1/auth/register", new
             {
@@ -40,6 +51,7 @@ public sealed class InvitationTests
                 invite = code
             });
             await TestApplication.ExpectAsync(conflict, HttpStatusCode.Conflict);
+
             await App.WithDbAsync(async db => Assert.Equal(1, (await db.Invites.SingleAsync(item => item.Id == id)).RemainingUses));
 
             using var accepted = await client.PostAsJsonAsync("/api/v1/auth/register", new
@@ -59,24 +71,6 @@ public sealed class InvitationTests
                 invite = code
             });
             await TestApplication.ExpectAsync(used, HttpStatusCode.Forbidden);
-        }
-        finally { App.Config.Registration.Mode = "open"; }
-    }
-
-    [Fact]
-    public async Task Closed_registration_does_not_create_an_account()
-    {
-        string username = "closed_" + Guid.NewGuid().ToString("N")[..10];
-
-        try
-        {
-            App.Config.Registration.Mode = "closed";
-            using var client = App.Client();
-
-            using var response = await client.PostAsJsonAsync("/api/v1/auth/register", new { username, email = username + "@example.test", password = "test-password" });
-            await TestApplication.ExpectAsync(response, HttpStatusCode.Forbidden);
-
-            await App.WithDbAsync(async db => Assert.False(await db.Users.AnyAsync(user => user.Username == username)));
         }
         finally { App.Config.Registration.Mode = "open"; }
     }

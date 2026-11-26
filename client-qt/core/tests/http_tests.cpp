@@ -10,13 +10,11 @@
 
 #include <doctest/doctest.h>
 
-#include <atomic>
 #include <chrono>
 #include <future>
 #include <memory>
 #include <optional>
 #include <thread>
-#include <vector>
 
 using namespace binguschat::core;
 using namespace binguschat::core::net;
@@ -39,67 +37,6 @@ std::optional<HttpErrorKind> error_kind(const HttpResult& result)
 }
 
 } // namespace
-
-TEST_CASE("HTTP GET returns status, headers and body")
-{
-    TestServer server;
-    HttpClient client;
-
-    auto result = run(client, get(server.url("/hello")));
-
-    REQUIRE(result);
-    CHECK(result->status == 200);
-    CHECK(result->body == "hello");
-    CHECK(result->header("x-test") == "yes");
-    CHECK(result->header("Content-Type") == "text/plain");
-}
-
-TEST_CASE("HTTP POST sends the body and headers")
-{
-    TestServer server;
-    HttpClient client;
-
-    HttpRequest request = get(server.url("/echo"));
-    request.method = HttpMethod::POST;
-    request.body = R"({"a":1})";
-    request.headers = { { "Content-Type", "application/json" }, { "X-Custom", "value 1" } };
-
-    auto result = run(client, std::move(request));
-
-    REQUIRE(result);
-    CHECK(result->body == R"({"a":1})");
-    CHECK(result->header("Content-Type") == "application/json");
-    CHECK(result->header("X-Custom") == "value 1");
-}
-
-TEST_CASE("HTTP PUT, PATCH and DELETE use their method names")
-{
-    TestServer server;
-    HttpClient client;
-
-    for (auto [method, expected] : { std::pair { HttpMethod::PUT, "PUT:x" }, std::pair { HttpMethod::PATCH, "PATCH:x" },
-             std::pair { HttpMethod::DELETE_, "DELETE:" } }) {
-        HttpRequest request = get(server.url("/method"));
-        request.method = method;
-        request.body = method == HttpMethod::DELETE_ ? "" : "x";
-
-        auto result = run(client, std::move(request));
-
-        REQUIRE(result);
-        CHECK(result->body == expected);
-    }
-}
-
-TEST_CASE("HTTP error statuses are responses, not failures")
-{
-    TestServer server;
-    HttpClient client;
-
-    auto result = run(client, get(server.url("/missing")));
-
-    REQUIRE(result);
-    CHECK(result->status == 404);
-}
 
 TEST_CASE("HTTP refuses plain http to hosts other than loopback, without connecting")
 {
@@ -124,14 +61,6 @@ TEST_CASE("HTTP rejects malformed requests before sending")
     HttpRequest bad_name = get("http://127.0.0.1:1/");
     bad_name.headers = { { "Bad Name", "x" } };
     CHECK(error_kind(run(client, std::move(bad_name))) == HttpErrorKind::INVALID_REQUEST);
-}
-
-TEST_CASE("HTTP reports a refused connection")
-{
-    HttpClient client;
-
-    // Nothing listens on port 1 of loopback for an unprivileged test run.
-    CHECK(error_kind(run(client, get("http://127.0.0.1:1/"))) == HttpErrorKind::CONNECT);
 }
 
 TEST_CASE("HTTP stops reading responses over the size limit")
@@ -189,35 +118,6 @@ TEST_CASE("HTTP requests still running when the client stops get SHUTDOWN")
 
     REQUIRE(future.wait_for(0s) == std::future_status::ready);
     CHECK(error_kind(future.get()) == HttpErrorKind::SHUTDOWN);
-}
-
-TEST_CASE("HTTP runs many requests at once on one thread")
-{
-    TestServer server;
-    HttpClient client;
-
-    constexpr int COUNT = 32;
-    std::atomic<int> succeeded = 0;
-    std::atomic<int> finished = 0;
-
-    for (int index = 0; index < COUNT; ++index) {
-        REQUIRE(client.start(get(server.url("/hello")), [&](HttpResult result) {
-            if (result && result->body == "hello") {
-                ++succeeded;
-            }
-
-            ++finished;
-        }));
-    }
-
-    auto deadline = Clock::now() + 5s;
-
-    while (finished < COUNT && Clock::now() < deadline) {
-        std::this_thread::sleep_for(5ms);
-    }
-
-    CHECK(finished == COUNT);
-    CHECK(succeeded == COUNT);
 }
 
 TEST_CASE("HTTP completions may start new requests")

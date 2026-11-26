@@ -515,7 +515,7 @@ local operator can also create, list and revoke invites through `ctl invites`
 `revoke <id>`); those invites have no creating member, and the operator's list,
 100 per page by ID, includes used-up and revoked invites.
 
-Integration tests (`just guild-test`) run the real application and migrations on
+Integration tests (`just guild test`) run the real application and migrations on
 a throwaway PostgreSQL database (the `postgres-guild` Compose service by default,
 or `GUILD_TEST_DATABASE`), with an in-memory issuer that serves discovery and
 signs real Ed25519 proofs. They cover proof validation cases, replay and

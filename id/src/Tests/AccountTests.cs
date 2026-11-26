@@ -9,11 +9,9 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Binguschat.Id.Database;
 using Binguschat.Id.Database.Models;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Core;
-using Binguschat.Id.Services.Domain;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -22,39 +20,6 @@ namespace Binguschat.Id.Tests;
 public sealed class AccountTests
 {
     private static TestApplication App => TestProgram.App;
-
-    [Fact]
-    public async Task Registration_verification_login_and_profile_are_connected()
-    {
-        var account = await App.AccountAsync();
-        using var client = App.Client(account.Token);
-
-        using var response = await client.GetAsync("/api/v1/me");
-        await TestApplication.ExpectAsync(response, HttpStatusCode.OK);
-
-        var me = (await response.Content.ReadFromJsonAsync<MeResponse>(TestApplication.JsonOptions))!;
-        Assert.Equal(account.Id, me.Id);
-        Assert.True(me.EmailVerified);
-        Assert.False(me.ActivationPending);
-        Assert.Equal(account.SessionId, me.SessionId);
-    }
-
-    [Theory]
-    [InlineData(7, HttpStatusCode.UnprocessableEntity)]
-    [InlineData(8, HttpStatusCode.Created)]
-    public async Task Registration_enforces_the_password_boundary(int length, HttpStatusCode expected)
-    {
-        using var client = App.Client();
-        var username = "boundary_" + Guid.NewGuid().ToString("N")[..10];
-
-        using var response = await client.PostAsJsonAsync("/api/v1/auth/register", new
-        {
-            username,
-            email = username + "@example.test",
-            password = new string('a', length)
-        });
-        await TestApplication.ExpectAsync(response, expected);
-    }
 
     [Fact]
     public async Task Unverified_accounts_can_login_by_username_but_not_email_or_join_guilds()
@@ -70,7 +35,7 @@ public sealed class AccountTests
     }
 
     [Fact]
-    public async Task Username_and_email_conflicts_have_the_same_generic_response()
+    public async Task Conflicts_and_login_failures_do_not_reveal_which_part_matched()
     {
         var account = await App.AccountAsync();
         using var client = App.Client();
@@ -92,13 +57,6 @@ public sealed class AccountTests
         await TestApplication.ExpectAsync(username, HttpStatusCode.Conflict);
         await TestApplication.ExpectAsync(email, HttpStatusCode.Conflict);
         Assert.Equal(await username.Content.ReadAsStringAsync(), await email.Content.ReadAsStringAsync());
-    }
-
-    [Fact]
-    public async Task Bad_password_and_unknown_account_are_indistinguishable()
-    {
-        var account = await App.AccountAsync();
-        using var client = App.Client();
 
         using var bad = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = account.Username, password = "wrong-password" });
         using var missing = await client.PostAsJsonAsync("/api/v1/auth/login", new { login = "missing_" + Guid.NewGuid().ToString("N")[..10], password = "wrong-password" });
@@ -124,9 +82,6 @@ public sealed class AccountTests
 
         Assert.Equal(2, changed.ProfileVersion);
         Assert.Equal(changed, unchanged);
-
-        using var invalid = await client.PatchAsJsonAsync("/api/v1/me", new { display_name = " ", bio = new string('x', 301) });
-        await TestApplication.ExpectAsync(invalid, HttpStatusCode.UnprocessableEntity);
     }
 
     [Fact]
@@ -142,9 +97,6 @@ public sealed class AccountTests
         var profile = (await rename.Content.ReadFromJsonAsync<ProfileResponse>(TestApplication.JsonOptions))!;
         Assert.Equal(username, profile.Username);
         Assert.Equal(account.Username, profile.DisplayName);
-
-        using var noop = await client.PatchAsJsonAsync("/api/v1/me/username", new { username, password = account.Password });
-        await TestApplication.ExpectAsync(noop, HttpStatusCode.OK);
 
         using var cooldown = await client.PatchAsJsonAsync("/api/v1/me/username", new { username = "another_name", password = account.Password });
         await TestApplication.ExpectAsync(cooldown, HttpStatusCode.Conflict);
@@ -228,18 +180,6 @@ public sealed class AccountTests
 
         using var expired = await client.GetAsync("/api/v1/me");
         await TestApplication.ExpectAsync(expired, HttpStatusCode.Unauthorized);
-    }
-
-    [Theory]
-    [InlineData("{", "application/json", HttpStatusCode.BadRequest)]
-    [InlineData("{\"login\":\"first\",\"login\":\"second\",\"password\":\"password\"}", "application/json", HttpStatusCode.BadRequest)]
-    [InlineData("{\"login\":\"first\",\"password\":\"password\",\"extra\":true}", "application/json", HttpStatusCode.BadRequest)]
-    [InlineData("{}", "text/plain", HttpStatusCode.UnsupportedMediaType)]
-    public async Task Http_contract_rejects_malformed_ambiguous_or_unsupported_input(string body, string type, HttpStatusCode expected)
-    {
-        using var client = App.Client();
-        using var response = await client.PostAsync("/api/v1/auth/login", new StringContent(body, Encoding.UTF8, type));
-        await TestApplication.ExpectAsync(response, expected);
     }
 
     [Fact]

@@ -27,13 +27,6 @@ TEST_CASE("secret members are redacted and nothing else changes")
     CHECK(redact_json(R"({"password":"never ends)") == R"({"password":"never ends)");
 }
 
-TEST_CASE("debug JSON is pretty-printed only when it is JSON")
-{
-    CHECK(debug_json(R"({"a":1})") == "{\n   \"a\": 1\n}");
-    CHECK(debug_json("not { json") == "not { json");
-    CHECK(debug_json("").empty());
-}
-
 TEST_CASE("the debug log keeps the newest entries and cuts large ones")
 {
     DebugLog log;

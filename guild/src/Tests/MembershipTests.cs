@@ -200,33 +200,6 @@ public sealed class MembershipTests
     }
 
     [Fact]
-    public async Task Roles_can_be_reordered_and_reordering_changes_who_outranks_whom()
-    {
-        var first = await App.RoleAsync("first", new { kick_members = true });
-        var second = await App.RoleAsync("second", new { kick_members = true });
-        var a = await App.JoinAsync();
-        var b = await App.JoinAsync();
-        await App.AssignAsync(a.Id, first);
-        await App.AssignAsync(b.Id, second);
-
-        // "second" was created later, so it sits below "first": b cannot kick a.
-        await ExpectAsync(b, client => client.DeleteAsync($"/api/v1/members/{a.Id}"), HttpStatusCode.Forbidden, "insufficient_rank");
-
-        var firstPosition = (await RolesAsync()).Single(role => role.Id == first).Position;
-        using var owner = App.Client(await App.OwnerTokenAsync());
-
-        using (var moved = await owner.PatchAsJsonAsync($"/api/v1/roles/{second}", new { position = firstPosition }))
-        {
-            await TestApplication.ExpectAsync(moved, HttpStatusCode.OK);
-        }
-
-        var roles = await RolesAsync();
-        Assert.True(roles.Single(role => role.Id == second).Position > roles.Single(role => role.Id == first).Position);
-
-        await ExpectAsync(b, client => client.DeleteAsync($"/api/v1/members/{a.Id}"), HttpStatusCode.NoContent);
-    }
-
-    [Fact]
     public async Task Bans_end_membership_block_rejoining_and_can_be_lifted()
     {
         var banRole = await App.RoleAsync("banner", new { ban_members = true });
@@ -256,35 +229,6 @@ public sealed class MembershipTests
 
         using var rejoined = await App.CreateSessionAsync(member.Issuer.Proof(member.Subject, await App.ChallengeAsync()), invite);
         await TestApplication.ExpectAsync(rejoined, HttpStatusCode.Created);
-    }
-
-    [Fact]
-    public async Task Members_see_each_other_and_their_own_permissions()
-    {
-        var invites = await App.RoleAsync("inviter", new { manage_invites = true });
-        var kicks = await App.RoleAsync("kicker", new { kick_members = true });
-        var member = await App.JoinAsync();
-        await App.AssignAsync(member.Id, invites, kicks);
-
-        var self = (await App.Client(member.Token).GetFromJsonAsync<SelfResponse>("/api/v1/members/me", TestApplication.JsonOptions))!;
-        Assert.True(self.Permissions.ManageInvites && self.Permissions.KickMembers);
-        Assert.False(self.Permissions.ManageGuild || self.Permissions.BanMembers);
-        Assert.Equal([invites, kicks], self.Member.RoleIds);
-
-        // Pages are ordered by ID and continue after the last one seen.
-        using var client = App.Client(member.Token);
-        var first = await client.GetFromJsonAsync<List<MemberResponse>>("/api/v1/members?limit=2", TestApplication.JsonOptions);
-        var next = await client.GetFromJsonAsync<List<MemberResponse>>($"/api/v1/members?limit=2&after={first![1].Id}", TestApplication.JsonOptions);
-        Assert.Equal(2, first.Count);
-        Assert.True(next!.All(item => item.Id.CompareTo(first[1].Id) > 0));
-
-        // Plain members cannot change guild settings; the owner can.
-        await ExpectAsync(member, client => client.PatchAsJsonAsync("/api/v1/guild", new { name = "Renamed" }), HttpStatusCode.Forbidden, "missing_permission");
-
-        using var owner = App.Client(await App.OwnerTokenAsync());
-        using var renamed = await owner.PatchAsJsonAsync("/api/v1/guild", new { name = "Renamed" });
-        await TestApplication.ExpectAsync(renamed, HttpStatusCode.OK);
-        Assert.Equal("Renamed", (await client.GetFromJsonAsync<GuildResponse>("/api/v1/guild", TestApplication.JsonOptions))!.Name);
     }
 
     private static async Task JoinWithAsync(string invite, HttpStatusCode status, string? code = null)

@@ -1,0 +1,19 @@
+build:
+    dotnet build
+
+run:
+    dotnet run
+
+watch:
+    dotnet watch run
+
+# Needs the postgres-guild Compose service (or GUILD_TEST_DATABASE).
+test *args:
+    dotnet run -p:IntegrationTests=true --no-launch-profile -- {{args}}
+
+ctl *args:
+    dotnet run --no-launch-profile -- ctl {{args}}
+
+# Moves the stored guild origin to the configured one, with the guild stopped (README.md).
+origin *args:
+    dotnet run --no-launch-profile -- origin {{args}}

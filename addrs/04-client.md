@@ -987,7 +987,7 @@ client-qt/
   rate limits.
 - **Desktop tests** stay thin: the bridge, and smoke tests of the main windows.
   Logic belongs in the core.
-- **Running.** Every doctest case is its own CTest test, and `just client-test`
+- **Running.** Every doctest case is its own CTest test, and `just client test`
   runs them in parallel (`ctest --parallel`, one per core; about 4 seconds instead
   of 25). Tests must therefore be independent: random ports, their own temporary
   directories (named with a random part), in-memory databases unless a test is

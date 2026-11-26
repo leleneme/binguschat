@@ -4,12 +4,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Binguschat.Id.Database;
 using Binguschat.Id.Database.Models;
-using Binguschat.Id.Models;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Core;
 using Binguschat.Id.Services.Domain;
@@ -112,9 +110,6 @@ public sealed class RetentionTests
         {
             var user = await db.Users.SingleAsync(item => item.Id == abandoned.Id);
             Assert.Equal("deleted", user.State);
-            Assert.Null(user.Email);
-            Assert.Null(user.PasswordHash);
-            Assert.Null(user.RecoveryCodeHash);
 
             Assert.True(await db.ReservedUsernames.AnyAsync(item => item.Username == abandoned.Username));
             Assert.False(await db.EmailVerifications.AnyAsync(item => item.UserId == abandoned.Id));

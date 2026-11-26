@@ -55,8 +55,8 @@ Caddy's own local CA.
 
 ```bash
 just dev-proxy   # terminal 1
-just id-run      # terminal 2
-just guild-run   # terminal 3
+just id run      # terminal 2
+just guild run   # terminal 3
 ```
 
 Register an account in the ID server's browser UI at `https://id.bingus.internal`; the
@@ -64,7 +64,7 @@ verification email lands in Mailpit at `http://127.0.0.1:8025`. Then sign in and
 client core:
 
 ```bash
-just dev-cli --issuer id.bingus.internal --login NAME --guild guild.bingus.internal
+just client cli --issuer id.bingus.internal --login NAME --guild guild.bingus.internal
 ```
 
 The password is read from the terminal (or `BINGUSCHAT_PASSWORD`). Add `--database PATH` to keep
@@ -76,14 +76,14 @@ background events, and `--clock-offset-days DAYS` runs the core's session clock 
 day-20 revalidation can be tried now:
 
 ```bash
-just dev-cli --database /tmp/bingus.sqlite3 --clock-offset-days 21 --watch 10
+just client cli --database /tmp/bingus.sqlite3 --clock-offset-days 21 --watch 10
 ```
 
 To sign in with a second account at the same time, give the desktop client its own data
 directory; each directory keeps a separate account, guilds and settings:
 
 ```bash
-just client-run gcc-debug --data-dir /tmp/other-client
+just client run gcc-debug --data-dir /tmp/other-client
 ```
 
 Changing the ID issuer is a new identity namespace: guild members and sessions created under an

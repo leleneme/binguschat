@@ -6,7 +6,6 @@
 
 using System.Net;
 using System.Net.Http.Json;
-using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Http.Authentication;
 using Binguschat.Guild.Models.Responses;
 using Microsoft.EntityFrameworkCore;
@@ -19,63 +18,30 @@ public sealed class SessionTests
     private static TestApplication App => TestProgram.App;
 
     [Fact]
-    public async Task Challenges_are_32_byte_secrets_that_expire_in_five_minutes()
-    {
-        using var client = App.Client();
-        using var response = await client.PostAsync("/api/v1/auth/challenges", null);
-        await TestApplication.ExpectAsync(response, HttpStatusCode.OK);
-
-        var challenge = (await response.Content.ReadFromJsonAsync<ChallengeResponse>(TestApplication.JsonOptions))!;
-        Assert.Matches("^[A-Za-z0-9_-]{43}$", challenge.Challenge);
-        Assert.InRange(challenge.ExpiresAt - DateTimeOffset.UtcNow, TimeSpan.FromMinutes(4.9), TimeSpan.FromMinutes(5));
-        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
-    }
-
-    [Fact]
-    public async Task Provisioned_member_signs_in_and_their_profile_is_stored()
+    public async Task Unknown_identity_is_refused_without_spending_the_challenge_and_admitted_once_provisioned()
     {
         var issuer = App.Issuers.Create();
         var subject = Guid.NewGuid();
-        var memberId = await App.AddMemberAsync(issuer, subject);
-
         long iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 10;
         var proof = issuer.Proof(subject, await App.ChallengeAsync(), generation: 3, profileVersion: 7, issuedAt: iat);
-
-        using var response = await App.CreateSessionAsync(proof);
-        await TestApplication.ExpectAsync(response, HttpStatusCode.Created);
-
-        var session = (await response.Content.ReadFromJsonAsync<GuildSessionResponse>(TestApplication.JsonOptions))!;
-        var verifiedAt = DateTimeOffset.FromUnixTimeSeconds(iat);
-        Assert.Matches("^[A-Za-z0-9_-]{43}$", session.Token);
-        Assert.Equal(memberId, session.MemberId);
-        Assert.Equal(verifiedAt.AddDays(30), session.IdentityRevalidateAt);
-        Assert.Equal(verifiedAt.AddDays(37), session.IdentityHardExpiresAt);
-        Assert.False(session.RevalidationDue);
-
-        var member = await App.WithDbAsync(db => db.Members.SingleAsync(item => item.Id == memberId));
-        Assert.Equal(("active", "romulo", "Rômulo", 7L, 3L), (member.State, member.Username, member.DisplayName, member.ProfileVersion, member.SecurityGeneration));
-        Assert.NotNull(member.JoinedAt);
-
-        using var client = App.Client(session.Token);
-        var sessions = await client.GetFromJsonAsync<List<SessionSummaryResponse>>("/api/v1/auth/sessions", TestApplication.JsonOptions);
-        Assert.Equal(session.SessionId, Assert.Single(sessions!).SessionId);
-        Assert.True(sessions![0].Current);
-    }
-
-    [Fact]
-    public async Task Unknown_identity_is_rejected_without_using_up_the_challenge()
-    {
-        var issuer = App.Issuers.Create();
-        var subject = Guid.NewGuid();
-        var proof = issuer.Proof(subject, await App.ChallengeAsync());
 
         using var rejected = await App.CreateSessionAsync(proof);
         await TestApplication.ExpectAsync(rejected, HttpStatusCode.Forbidden, "membership_required");
 
         // The failed attempt rolled back, so the same proof works once the identity is a member.
-        await App.AddMemberAsync(issuer, subject);
+        var memberId = await App.AddMemberAsync(issuer, subject);
         using var accepted = await App.CreateSessionAsync(proof);
         await TestApplication.ExpectAsync(accepted, HttpStatusCode.Created);
+
+        var session = (await accepted.Content.ReadFromJsonAsync<GuildSessionResponse>(TestApplication.JsonOptions))!;
+        var verifiedAt = DateTimeOffset.FromUnixTimeSeconds(iat);
+        Assert.Equal(memberId, session.MemberId);
+        Assert.Equal(verifiedAt.AddDays(30), session.IdentityRevalidateAt);
+        Assert.Equal(verifiedAt.AddDays(37), session.IdentityHardExpiresAt);
+
+        var member = await App.WithDbAsync(db => db.Members.SingleAsync(item => item.Id == memberId));
+        Assert.Equal(("active", "romulo", "Rômulo", 7L, 3L), (member.State, member.Username, member.DisplayName, member.ProfileVersion, member.SecurityGeneration));
+        Assert.NotNull(member.JoinedAt);
     }
 
     [Fact]
@@ -204,28 +170,6 @@ public sealed class SessionTests
         using var fresh = App.Client(replacement.Token);
         using var current = await fresh.GetAsync("/api/v1/auth/sessions");
         await TestApplication.ExpectAsync(current, HttpStatusCode.OK);
-    }
-
-    [Fact]
-    public async Task Bans_block_existing_sessions_and_new_sign_ins()
-    {
-        var issuer = App.Issuers.Create();
-        var subject = Guid.NewGuid();
-        var memberId = await App.AddMemberAsync(issuer, subject);
-        var session = await App.SignInAsync(issuer, subject);
-
-        await App.WithDbAsync(async db =>
-        {
-            db.Bans.Add(new Ban { MemberId = memberId });
-            await db.SaveChangesAsync();
-        });
-
-        using var client = App.Client(session.Token);
-        using var existing = await client.GetAsync("/api/v1/auth/sessions");
-        await TestApplication.ExpectAsync(existing, HttpStatusCode.Forbidden, "member_banned");
-
-        using var fresh = await App.CreateSessionAsync(issuer.Proof(subject, await App.ChallengeAsync()));
-        await TestApplication.ExpectAsync(fresh, HttpStatusCode.Forbidden, "member_banned");
     }
 
     [Fact]

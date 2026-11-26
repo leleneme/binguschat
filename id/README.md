@@ -33,7 +33,7 @@ dotnet watch run
 dotnet build
 ```
 
-From the repository root: `just id-run`, `just id-watch`, `just id-build`, or
+From the repository root: `just id run`, `just id watch`, `just id build`, or
 `dotnet run --project id`. No solution, extra project, global tool, or container
 is required for the application itself. Ctrl+C stops HTTP and background work.
 
@@ -962,7 +962,7 @@ directly over plain HTTP cannot sign in.
 
 ## Integration tests
 
-Run `just id-test`, or:
+Run `just id test`, or:
 
 ```sh
 dotnet run --project id -p:IntegrationTests=true --no-launch-profile
