@@ -300,6 +300,7 @@ void Coordinator::apply_member_event(const std::string& origin, const net::guild
     auto state = std::make_shared<GuildState>(*found->second);
     auto& members = state->members;
     auto existing = std::ranges::find(members, *frame.resource_id, &Member::id);
+    bool permissions_changed = false;
 
     if (frame.type == "member.removed") {
         if (existing == members.end()) {
@@ -321,6 +322,12 @@ void Coordinator::apply_member_event(const std::string& origin, const net::guild
             return;
         }
 
+        // Permissions come from the snapshot, so a change to your own roles needs a new one.
+        if (member->id == state->self.id) {
+            permissions_changed = member->role_ids != state->self.role_ids || member->is_owner != state->self.is_owner;
+            state->self = *member;
+        }
+
         if (existing != members.end()) {
             *existing = std::move(*member);
         } else {
@@ -334,6 +341,10 @@ void Coordinator::apply_member_event(const std::string& origin, const net::guild
 
     state->cursor = frame.cursor;
     publish_state(origin, std::move(state));
+
+    if (permissions_changed) {
+        load_guild(origin);
+    }
 }
 
 void Coordinator::publish_state(const std::string& origin, std::shared_ptr<const GuildState> state)
