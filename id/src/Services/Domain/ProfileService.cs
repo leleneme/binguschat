@@ -16,33 +16,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Id.Services.Domain;
 
-public sealed class ProfileService(IdDbContext db, AppConfig config, SessionService sessions, BlobMaintenance maintenance, PasswordHasher passwords, UsernameReservations reservations)
+public sealed class ProfileService(IdDbContext db, AppConfig config, SessionService sessions, BlobMaintenance maintenance, UsernameReservations reservations)
 {
     public async Task<Outcome<ProfileResponse>> ChangeUsernameAsync(
         Guid userId, Guid sessionId, string username, string password, CancellationToken cancellationToken)
     {
-        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
-        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
-
-        if (valid is null)
-        {
-            return Outcome<ProfileResponse>.Fail(ServiceError.Busy);
-        }
-
-        if (valid != true || candidate is null)
-        {
-            return Outcome<ProfileResponse>.Fail(ServiceError.InvalidCredentials);
-        }
-
         username = username.ToLowerInvariant();
 
-        return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
+        return await sessions.WithPasswordAsync(userId, sessionId, password, async (user, now) =>
         {
-            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-            {
-                return Outcome<ProfileResponse>.Fail(ServiceError.InvalidCredentials);
-            }
-
             if (user.Username == username)
             {
                 return Outcome<ProfileResponse>.Success(ToResponse(user));

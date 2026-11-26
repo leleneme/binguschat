@@ -19,60 +19,18 @@ public sealed class PasswordService(
     public async Task<Outcome<RecoveryCodeResponse>> ChangeAsync(
         Guid userId, Guid sessionId, string currentPassword, string newPassword, CancellationToken cancellationToken)
     {
-        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
-        var valid = await passwords.VerifyAsync(currentPassword, candidate?.PasswordHash);
+        string? hash = null;
 
-        if (valid is null)
-        {
-            return Outcome<RecoveryCodeResponse>.Fail(ServiceError.Busy);
-        }
-
-        if (valid != true || candidate is null)
-        {
-            return Outcome<RecoveryCodeResponse>.Fail(ServiceError.InvalidCredentials);
-        }
-
-        var hash = await passwords.HashAsync(newPassword);
-
-        if (hash is null)
-        {
-            return Outcome<RecoveryCodeResponse>.Fail(ServiceError.Busy);
-        }
-
-        return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
-        {
-            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-            {
-                return Outcome<RecoveryCodeResponse>.Fail(ServiceError.InvalidCredentials);
-            }
-
-            return Outcome<RecoveryCodeResponse>.Success(await ReplaceCredentialsAsync(userId, hash, now, cancellationToken));
-        }, cancellationToken);
+        return await sessions.WithPasswordAsync(userId, sessionId, currentPassword,
+            async (_, now) => Outcome<RecoveryCodeResponse>.Success(await ReplaceCredentialsAsync(userId, hash!, now, cancellationToken)),
+            cancellationToken,
+            prepare: async () => (hash = await passwords.HashAsync(newPassword)) is null ? ServiceError.Busy : null);
     }
 
-    public async Task<Outcome<RecoveryCodeResponse>> RegenerateAsync(
-        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken)
-    {
-        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
-        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
-
-        if (valid is null)
+    public Task<Outcome<RecoveryCodeResponse>> RegenerateAsync(
+        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken) =>
+        sessions.WithPasswordAsync(userId, sessionId, password, async (user, now) =>
         {
-            return Outcome<RecoveryCodeResponse>.Fail(ServiceError.Busy);
-        }
-
-        if (valid != true || candidate is null)
-        {
-            return Outcome<RecoveryCodeResponse>.Fail(ServiceError.InvalidCredentials);
-        }
-
-        return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
-        {
-            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-            {
-                return Outcome<RecoveryCodeResponse>.Fail(ServiceError.InvalidCredentials);
-            }
-
             var code = Secrets.Generate();
             await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
                 .SetProperty(account => account.RecoveryCodeHash, Secrets.Hash(code))
@@ -80,7 +38,6 @@ public sealed class PasswordService(
 
             return Outcome<RecoveryCodeResponse>.Success(new RecoveryCodeResponse(code));
         }, cancellationToken);
-    }
 
     public async Task ProcessResetRequestAsync(string login, CancellationToken cancellationToken)
     {

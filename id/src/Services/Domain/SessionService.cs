@@ -56,29 +56,10 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
-    public async Task<Outcome<bool>> LogoutAllAsync(
-        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken)
-    {
-        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
-        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
-
-        if (valid is null)
+    public Task<Outcome<bool>> LogoutAllAsync(
+        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken) =>
+        WithPasswordAsync(userId, sessionId, password, async (_, now) =>
         {
-            return Outcome<bool>.Fail(ServiceError.Busy);
-        }
-
-        if (valid != true || candidate is null)
-        {
-            return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
-        }
-
-        return await WithSessionAsync(userId, sessionId, async (user, now) =>
-        {
-            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-            {
-                return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
-            }
-
             await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
                 .SetProperty(account => account.SecurityGeneration, account => account.SecurityGeneration + 1)
                 .SetProperty(account => account.UpdatedAt, now), cancellationToken);
@@ -89,6 +70,45 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
 
             return Outcome<bool>.Success(true);
         }, cancellationToken);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> like <see cref="WithSessionAsync{T}"/> once <paramref name="password"/> is verified,
+    /// failing if the password or security generation changed in between. <paramref name="prepare"/> runs after
+    /// verification and before the transaction, for work too slow to do inside it.
+    /// </summary>
+    internal async Task<Outcome<T>> WithPasswordAsync<T>(
+        Guid userId,
+        Guid sessionId,
+        string password,
+        Func<User, DateTimeOffset, Task<Outcome<T>>> action,
+        CancellationToken cancellationToken,
+        IsolationLevel isolation = IsolationLevel.ReadCommitted,
+        ServiceError uniqueViolation = ServiceError.Busy,
+        Func<Task<ServiceError?>>? prepare = null)
+    {
+        var candidate = await db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
+
+        if (valid is null)
+        {
+            return Outcome<T>.Fail(ServiceError.Busy);
+        }
+
+        if (valid != true || candidate is null)
+        {
+            return Outcome<T>.Fail(ServiceError.InvalidCredentials);
+        }
+
+        if (prepare is not null && await prepare() is { } failure)
+        {
+            return Outcome<T>.Fail(failure);
+        }
+
+        return await WithSessionAsync(userId, sessionId, (user, now) =>
+            user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration
+                ? Task.FromResult(Outcome<T>.Fail(ServiceError.InvalidCredentials))
+                : action(user, now),
+            cancellationToken, isolation, uniqueViolation);
     }
 
     internal async Task<Outcome<T>> WithSessionAsync<T>(

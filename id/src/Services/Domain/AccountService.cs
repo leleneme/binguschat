@@ -15,36 +15,18 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Id.Services.Domain;
 
 public sealed class AccountService(
-    IdDbContext db, PasswordHasher passwords, SessionService sessions, IEmailService email, BlobMaintenance maintenance, UsernameReservations reservations)
+    IdDbContext db, SessionService sessions, IEmailService email, BlobMaintenance maintenance, UsernameReservations reservations)
 {
     public async Task<Outcome<EmailChangeResponse>> ChangeEmailAsync(
         Guid userId, Guid sessionId, string address, string password, CancellationToken cancellationToken)
     {
-        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
-        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
-
-        if (valid is null)
-        {
-            return Outcome<EmailChangeResponse>.Fail(ServiceError.Busy);
-        }
-
-        if (valid != true || candidate is null)
-        {
-            return Outcome<EmailChangeResponse>.Fail(ServiceError.InvalidCredentials);
-        }
-
         address = address.ToLowerInvariant();
         var token = Secrets.Generate();
         var expiresAt = DateTimeOffset.UtcNow.AddHours(1);
         string? previousAddress = null;
 
-        var result = await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
+        var result = await sessions.WithPasswordAsync(userId, sessionId, password, async (user, now) =>
         {
-            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-            {
-                return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
-            }
-
             if (user.Email == address || await db.Users.AnyAsync(account => account.Email == address, cancellationToken) ||
                 await db.EmailChanges.AnyAsync(change => change.UserId != userId && change.Email == address && change.ExpiresAt > now, cancellationToken))
             {
@@ -149,32 +131,13 @@ public sealed class AccountService(
         }
     }
 
-    public async Task<Outcome<bool>> DeleteAsync(
-        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken)
-    {
-        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
-        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
-        if (valid is null)
+    public Task<Outcome<bool>> DeleteAsync(
+        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken) =>
+        sessions.WithPasswordAsync(userId, sessionId, password, async (user, now) =>
         {
-            return Outcome<bool>.Fail(ServiceError.Busy);
-        }
-
-        if (valid != true || candidate is null)
-        {
-            return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
-        }
-
-        return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
-        {
-            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-            {
-                return Outcome<bool>.Fail(ServiceError.InvalidCredentials);
-            }
-
             await DeleteLockedAsync(user, now, cancellationToken);
             return Outcome<bool>.Success(true);
         }, cancellationToken, IsolationLevel.Serializable);
-    }
 
     // Caller must hold the user row lock inside a serializable transaction.
     internal async Task DeleteLockedAsync(User user, DateTimeOffset now, CancellationToken cancellationToken)

@@ -17,7 +17,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Id.Services.Domain;
 
 public sealed class DataExportService(
-    IdDbContext db, AppConfig config, PasswordHasher passwords, SessionService sessions, IBlobStorage blobs)
+    IdDbContext db, AppConfig config, SessionService sessions, IBlobStorage blobs)
 {
     private const int MaxAttempts = 3;
     private const int MaxConcurrentJobs = 2;
@@ -31,28 +31,10 @@ public sealed class DataExportService(
         WriteIndented = true
     };
 
-    public async Task<Outcome<DataExportResponse>> CreateAsync(
-        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken)
-    {
-        var candidate = await db.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
-        var valid = await passwords.VerifyAsync(password, candidate?.PasswordHash);
-        if (valid is null)
+    public Task<Outcome<DataExportResponse>> CreateAsync(
+        Guid userId, Guid sessionId, string password, CancellationToken cancellationToken) =>
+        sessions.WithPasswordAsync(userId, sessionId, password, async (user, now) =>
         {
-            return Outcome<DataExportResponse>.Fail(ServiceError.Busy);
-        }
-
-        if (valid != true || candidate is null)
-        {
-            return Outcome<DataExportResponse>.Fail(ServiceError.InvalidCredentials);
-        }
-
-        return await sessions.WithSessionAsync(userId, sessionId, async (user, now) =>
-        {
-            if (user.PasswordHash != candidate.PasswordHash || user.SecurityGeneration != candidate.SecurityGeneration)
-            {
-                return Outcome<DataExportResponse>.Fail(ServiceError.InvalidCredentials);
-            }
-
             var existing = await db.DataExports.Where(item => item.UserId == userId && item.ExpiresAt > now &&
                 (item.Status == "queued" || item.Status == "processing" || item.Status == "ready"))
                 .OrderByDescending(item => item.CreatedAt)
@@ -78,7 +60,6 @@ public sealed class DataExportService(
 
             return Outcome<DataExportResponse>.Success(Describe(job));
         }, cancellationToken, IsolationLevel.Serializable);
-    }
 
     public Task<Outcome<DataExportResult>> GetAsync(
         Guid userId, Guid sessionId, Guid id, bool download, CancellationToken cancellationToken) =>
