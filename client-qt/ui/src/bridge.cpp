@@ -664,6 +664,8 @@ void Bridge::drain()
                            emit channel_messages_failed(failed.request.value, QString::fromStdString(failed.origin),
                                QString::fromStdString(failed.channel_id), guild_failure_message(failed.failure));
                        },
+                       [this](core::MessageQueued& queued) { emit message_action_done(queued.request.value); },
+                       [this](core::MessageActionDone& done) { emit message_action_done(done.request.value); },
                        [this](core::MessageActionFailed& failed) { emit message_action_failed(failed.request.value, action_message(failed.failure)); },
                        [this](core::AttachmentReady& ready) {
                            emit attachment_ready(ready.request.value, QString::fromStdU16String(ready.path.generic_u16string()));

@@ -205,6 +205,7 @@ signals:
     // Opening or paging failed; messages already shown (from the cache, say) stay.
     void channel_messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
 
+    void message_action_done(quint64 request);
     void message_action_failed(quint64 request, const QString& message);
 
     // `path` is the downloaded file, readable only by this user.

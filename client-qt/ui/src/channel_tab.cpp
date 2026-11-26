@@ -35,6 +35,9 @@ namespace {
 
     constexpr auto DRAFT_DELAY = 1s;
 
+    // Channels a tab remembers for Back.
+    constexpr qsizetype MAX_HISTORY = 100;
+
     QString channel_key(const QString& origin, const QString& channel_id)
     {
         return origin + u'\n' + channel_id;
@@ -243,6 +246,12 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
         }
     });
 
+    connect(&bridge_, &Bridge::message_action_done, this, [this](quint64 request) {
+        deletes_.remove(request);
+        edits_.remove(request);
+        sends_.remove(request);
+    });
+
     connect(&bridge_, &Bridge::message_action_failed, this, [this](quint64 request, const QString& message) {
         if (deletes_.remove(request)) {
             emit status_message(tr("Could not delete the message: %1").arg(message));
@@ -297,6 +306,11 @@ void ChannelTab::show_channel(const QString& origin, const QString& channel_id)
     if (!channel_id_.isEmpty()) {
         back_.push_back({ origin_, channel_id_ });
         forward_.clear();
+
+        if (back_.size() > MAX_HISTORY) {
+            back_.removeFirst();
+        }
+
         emit history_changed();
     }
 
