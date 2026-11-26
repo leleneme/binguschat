@@ -60,13 +60,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
         Guid userId, Guid sessionId, string password, CancellationToken cancellationToken) =>
         WithPasswordAsync(userId, sessionId, password, async (_, now) =>
         {
-            await db.Users.Where(account => account.Id == userId).ExecuteUpdateAsync(setters => setters
-                .SetProperty(account => account.SecurityGeneration, account => account.SecurityGeneration + 1)
-                .SetProperty(account => account.UpdatedAt, now), cancellationToken);
-
-            await db.EmailChanges.Where(change => change.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-            await db.AccountTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-            await db.IdSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+            await db.RevokeCredentialsAsync(userId, now, cancellationToken);
 
             return Outcome<bool>.Success(true);
         }, cancellationToken);

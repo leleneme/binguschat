@@ -36,12 +36,7 @@ public sealed class AdminService(IdDbContext db, ILogger<AdminService> logger)
 
             if (revoke)
             {
-                await users.ExecuteUpdateAsync(setters => setters
-                    .SetProperty(user => user.SecurityGeneration, user => user.SecurityGeneration + 1), cancellationToken);
-
-                await db.IdSessions.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
-                await db.AccountTokens.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
-                await db.EmailChanges.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
+                await db.RevokeCredentialsAsync(id, DateTimeOffset.UtcNow, cancellationToken);
                 await db.EmailVerifications.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
                 await db.DataExports.Where(item => item.UserId == id).ExecuteDeleteAsync(cancellationToken);
             }

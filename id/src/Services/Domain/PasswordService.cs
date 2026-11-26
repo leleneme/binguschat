@@ -162,12 +162,9 @@ public sealed class PasswordService(
         await db.Users.Where(user => user.Id == userId).ExecuteUpdateAsync(setters => setters
             .SetProperty(user => user.PasswordHash, passwordHash)
             .SetProperty(user => user.RecoveryCodeHash, Secrets.Hash(code))
-            .SetProperty(user => user.SecurityGeneration, user => user.SecurityGeneration + 1)
-            .SetProperty(user => user.UpdatedAt, now), cancellationToken);
+            .SetProperty(user => user.RecoveryCodeHash, Secrets.Hash(code)), cancellationToken);
 
-        await db.IdSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await db.EmailChanges.Where(change => change.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await db.AccountTokens.Where(token => token.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.RevokeCredentialsAsync(userId, now, cancellationToken);
 
         return new RecoveryCodeResponse(code);
     }

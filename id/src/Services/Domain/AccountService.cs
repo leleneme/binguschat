@@ -148,9 +148,7 @@ public sealed class AccountService(
         await reservations.ReserveAsync(user.Username!, now, cancellationToken);
 
         await db.DataExports.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await db.IdSessions.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await db.AccountTokens.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await db.EmailChanges.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.RevokeCredentialsAsync(userId, now, cancellationToken);
         await db.EmailVerifications.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.EmailSendLimits.Where(item => item.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 
@@ -168,7 +166,6 @@ public sealed class AccountService(
             .SetProperty(account => account.UsernameChangedAt, (DateTimeOffset?)null)
             .SetProperty(account => account.DeletedAt, now)
             .SetProperty(account => account.UpdatedAt, now)
-            .SetProperty(account => account.SecurityGeneration, account => account.SecurityGeneration + 1)
             .SetProperty(account => account.ProfileVersion, account => account.ProfileVersion + 1), cancellationToken);
     }
 }
