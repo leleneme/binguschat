@@ -274,12 +274,12 @@ void Coordinator::fetch_avatar()
     const Account& account = id_session_->account;
     auto path = avatar_path(*cache_directory_, account);
 
-    if (!path || avatar_downloading_ == account.avatar) {
+    if (!path || downloads_.account_avatar_running(account.avatar)) {
         return;
     }
 
     RequestId request = internal_request();
-    avatar_downloading_ = account.avatar;
+    downloads_.start_account_avatar(*account.avatar);
     flows_[request.value] = AvatarFlow { *account.avatar };
     send(request, net::id_api::download_avatar(*account.avatar, *path));
 }
@@ -295,7 +295,7 @@ void Coordinator::advance(RequestId request, AvatarFlow& flow, net::HttpResult&&
 
     AvatarFlow done = std::move(flow);
     flows_.erase(request.value);
-    avatar_downloading_.reset();
+    downloads_.finish_account_avatar();
 
     // Still the account's avatar: show it. Otherwise the newer one is fetched.
     if (id_session_ && id_session_->account.avatar == done.url && cache_directory_) {
@@ -310,7 +310,7 @@ void Coordinator::advance(RequestId request, AvatarFlow& flow, net::HttpResult&&
 void Coordinator::avatar_failed(const AvatarFlow&)
 {
     // Initials stand in for it; the next account change (at the latest, tomorrow's refresh) tries again.
-    avatar_downloading_.reset();
+    downloads_.finish_account_avatar();
 }
 
 void Coordinator::handle_fetch_avatar(FetchAvatar&& command)
@@ -323,17 +323,12 @@ void Coordinator::handle_fetch_avatar(FetchAvatar&& command)
         return;
     }
 
-    if (member_avatars_done_.contains(command.url)) {
+    if (downloads_.member_avatar_done(command.url)) {
         outbox_->push(AvatarReady { command.request, command.url, *path });
         return;
     }
 
-    auto [found, added] = member_avatars_.try_emplace(command.url);
-    found->second.path = *path;
-    found->second.waiting.push_back(command.request);
-
-    if (added) {
-        member_avatar_queue_.push_back(command.url);
+    if (downloads_.wait_for_member_avatar(command.url, *path, command.request)) {
         run_member_avatars();
     }
 }
@@ -343,22 +338,10 @@ void Coordinator::run_member_avatars()
     // A guild's member list can name hundreds: a few at a time, so they never crowd out messages.
     constexpr int MAX_RUNNING = 4;
 
-    while (member_avatars_running_ < MAX_RUNNING && !member_avatar_queue_.empty()) {
-        std::string url = std::move(member_avatar_queue_.front());
-        member_avatar_queue_.pop_front();
-
-        auto found = member_avatars_.find(url);
-
-        if (found == member_avatars_.end() || found->second.started) {
-            continue;
-        }
-
-        found->second.started = true;
-        ++member_avatars_running_;
-
+    while (auto next = downloads_.next_member_avatar(MAX_RUNNING)) {
         RequestId request = internal_request();
-        flows_[request.value] = MemberAvatarFlow { url };
-        send(request, net::id_api::download_avatar(url, found->second.path));
+        flows_[request.value] = MemberAvatarFlow { next->url };
+        send(request, net::id_api::download_avatar(next->url, next->path));
     }
 }
 
@@ -378,19 +361,14 @@ void Coordinator::advance(RequestId request, MemberAvatarFlow& flow, net::HttpRe
 
 void Coordinator::member_avatar_finished(const std::string& url, std::optional<Failure> failure)
 {
-    --member_avatars_running_;
-    auto done = member_avatars_.extract(url);
+    auto done = downloads_.finish_member_avatar(url, !failure);
 
-    if (!failure) {
-        member_avatars_done_.insert(url);
-    }
-
-    if (!done.empty()) {
-        for (RequestId request : done.mapped().waiting) {
+    if (done) {
+        for (RequestId request : done->waiting) {
             if (failure) {
                 outbox_->push(AvatarFailed { request, url, *failure });
             } else {
-                outbox_->push(AvatarReady { request, url, done.mapped().path });
+                outbox_->push(AvatarReady { request, url, done->path });
             }
         }
     }
@@ -435,12 +413,8 @@ void Coordinator::forget_account(Failure reason, bool revoke_id_session)
     clear_account_state();
     id_session_.reset();
     keep_alive_ = { };
-    avatar_downloading_.reset();
     loading_.clear();
-    downloading_.clear();
-    member_avatars_.clear();
-    member_avatar_queue_ = { };
-    member_avatars_running_ = 0;
+    downloads_.forget_running();
 
     save(storage::ForgetAccount { cache_directory_ });
     outbox_->push(SignedOut { std::move(reason), true });
@@ -457,8 +431,7 @@ void Coordinator::clear_account_state()
     windows_.clear();
     unsent_.clear();
     reload_.clear();
-    downloaded_.clear();
-    member_avatars_done_.clear();
+    downloads_.forget_finished();
 }
 
 } // namespace binguschat::core::detail

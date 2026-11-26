@@ -847,16 +847,13 @@ void Coordinator::handle_fetch_attachment(FetchAttachment&& command)
 
     ChannelKey key { command.origin, command.attachment_id };
 
-    if (downloaded_.contains(key)) {
+    if (downloads_.attachment_done(key)) {
         outbox_->push(AttachmentReady { command.request, command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id) });
         return;
     }
 
     // Already on its way: answer this request too when it arrives.
-    auto [waiting, first] = downloading_.try_emplace(key);
-    waiting->second.push_back(command.request);
-
-    if (!first) {
+    if (!downloads_.wait_for_attachment(key, command.request)) {
         return;
     }
 
@@ -883,17 +880,8 @@ void Coordinator::advance(RequestId request, DownloadFlow& flow, net::HttpResult
 void Coordinator::download_finished(const DownloadFlow& flow, std::optional<Failure> failure)
 {
     ChannelKey key { flow.origin, flow.attachment_id };
-    auto waiting = downloading_.extract(key);
 
-    if (!failure) {
-        downloaded_.insert(key);
-    }
-
-    if (waiting.empty()) {
-        return;
-    }
-
-    for (RequestId request : waiting.mapped()) {
+    for (RequestId request : downloads_.finish_attachment(key, !failure)) {
         if (failure) {
             outbox_->push(AttachmentFailed { request, flow.attachment_id, *failure });
         } else {

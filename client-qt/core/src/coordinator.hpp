@@ -14,6 +14,7 @@
 #include "net/origin.hpp"
 #include "net/protocol.hpp"
 #include "debug_log.hpp"
+#include "downloads.hpp"
 #include "outbox.hpp"
 #include "poll_ranking.hpp"
 #include "storage/storage.hpp"
@@ -538,30 +539,12 @@ private:
     // Open channels, by (origin, channel ID).
     std::map<ChannelKey, Window> windows_;
 
-    // Attachments: where they are downloaded, those this run already downloaded, and the requests
-    // waiting on downloads in progress, by (origin, attachment ID).
+    // Where attachments and avatars are downloaded.
     std::optional<std::filesystem::path> cache_directory_;
 
     // Socket traffic is recorded here when the UI asked for a debug log.
     std::shared_ptr<DebugLog> debug_;
-    std::set<ChannelKey> downloaded_;
-    std::map<ChannelKey, std::vector<RequestId>> downloading_;
-
-    // The avatar URL being downloaded, if any.
-    std::optional<std::string> avatar_downloading_;
-
-    // Members' avatars by URL: where they go, those this run has, the requests waiting for each,
-    // and the order they wait to start in.
-    struct MemberAvatar {
-        std::filesystem::path path;
-        std::vector<RequestId> waiting;
-        bool started = false;
-    };
-
-    std::map<std::string, MemberAvatar> member_avatars_;
-    std::set<std::string> member_avatars_done_;
-    std::deque<std::string> member_avatar_queue_;
-    int member_avatars_running_ = 0;
+    DownloadQueue downloads_;
 
     // Events that arrived on a socket while its guild's state was loading; applied after the load.
     std::unordered_map<std::string, std::vector<net::guild_api::EventFrame>> buffered_;
