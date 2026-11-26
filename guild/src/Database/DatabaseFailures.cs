@@ -14,8 +14,25 @@ public static class DatabaseFailures
     /// <summary>Failures caused by a concurrent transaction; the request can safely be retried.</summary>
     public static bool IsConcurrency(Exception error) =>
         error is DbUpdateConcurrencyException ||
-        error is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected } ||
-        error is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.SerializationFailure } } ||
-        // EF wraps transient provider errors, which include serialization failures, in InvalidOperationException.
-        error is InvalidOperationException { InnerException: { } inner } && IsConcurrency(inner);
+        Find(error)?.SqlState switch
+        {
+            PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected => true,
+            PostgresErrorCodes.UniqueViolation => error is DbUpdateException,
+            _ => false
+        };
+
+    private static PostgresException? Find(Exception? error)
+    {
+        while (error is not null)
+        {
+            if (error is PostgresException postgres)
+            {
+                return postgres;
+            }
+
+            error = error.InnerException;
+        }
+
+        return null;
+    }
 }
