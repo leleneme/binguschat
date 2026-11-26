@@ -71,6 +71,12 @@ public:
         return inbox_->try_push(std::move(message));
     }
 
+    // Never blocks or fails for capacity; for replies to work the actor started.
+    [[nodiscard]] std::expected<void, QueueError> reply(Message&& message) const
+    {
+        return inbox_->force_push(std::move(message));
+    }
+
     [[nodiscard]] std::expected<void, QueueError> send_until(Message&& message, Deadline deadline) const
     {
         return inbox_->push_until(std::move(message), deadline);

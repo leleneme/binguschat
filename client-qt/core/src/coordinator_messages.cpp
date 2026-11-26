@@ -185,7 +185,7 @@ void Coordinator::handle_open_channel(OpenChannel&& command)
             .channel_id = channel_id,
             .limit = HISTORY_PAGE,
             .reply = [self, origin, channel_id](storage::CachedChannel cached) {
-                static_cast<void>(self.send(CachedChannelLoaded { origin, channel_id, std::move(cached) }));
+                static_cast<void>(self.reply(CachedChannelLoaded { origin, channel_id, std::move(cached) }));
             },
         }));
     }

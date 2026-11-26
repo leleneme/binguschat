@@ -21,9 +21,6 @@ namespace {
     using namespace std::chrono_literals;
     using net::guild_api::Discovery;
 
-    // How long the network thread may wait to hand a result to a full coordinator inbox.
-    constexpr std::chrono::milliseconds RESULT_SEND_WAIT = 1s;
-
     Failure failure(FailureKind kind, std::string code, std::string message)
     {
         return Failure { kind, std::move(code), std::move(message) };
@@ -554,8 +551,8 @@ bool Coordinator::send(RequestId request, net::HttpRequest http_request)
     auto self = *self_;
 
     auto started = http_->start(std::move(http_request), [self, request](net::HttpResult result) {
-        // Dropped only if the coordinator has stopped, or its inbox stays full past the wait.
-        static_cast<void>(self.send_until(HttpDone { request, std::move(result) }, Clock::now() + RESULT_SEND_WAIT));
+        // Dropped only if the coordinator has stopped.
+        static_cast<void>(self.reply(HttpDone { request, std::move(result) }));
     });
 
     if (!started) {

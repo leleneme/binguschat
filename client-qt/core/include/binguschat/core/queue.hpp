@@ -75,6 +75,25 @@ public:
         return { };
     }
 
+    // Pushes even when full; for replies to work the consumer started, which that work bounds.
+    // The value is moved from only on success.
+    [[nodiscard]] std::expected<void, QueueError> force_push(T&& value)
+    {
+        {
+            std::scoped_lock lock { mutex_ };
+
+            if (closed_) {
+                return std::unexpected { QueueError::CLOSED };
+            }
+
+            items_.push_back(std::move(value));
+            notify_hook();
+        }
+
+        not_empty_.notify_one();
+        return { };
+    }
+
     // Waits for space until the deadline. The value is moved from only on success.
     [[nodiscard]] std::expected<void, QueueError> push_until(T&& value, Deadline deadline)
     {
