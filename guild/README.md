@@ -38,7 +38,11 @@ dotnet run -- --config /path/to/guild.toml
 
 The development launch profile sets `ASPNETCORE_ENVIRONMENT=Development`.
 Published executables use the normal Production default. HTTP request limits
-belong at the reverse proxy. Sign-in, sessions, membership, roles, invites and
+belong at the reverse proxy, except the per-address limit on anonymous sign-in
+requests (`http.anonymous_requests_per_minute`). Behind a proxy, list it in
+`http.trusted_proxies` so the limit sees client addresses, and make the proxy
+pass them on (for Caddy behind a Cloudflare tunnel, the global option
+`servers { trusted_proxies static private_ranges }`). Sign-in, sessions, membership, roles, invites and
 bans, channels, messages, attachments, search and live events are implemented;
 event replay is not yet.
 

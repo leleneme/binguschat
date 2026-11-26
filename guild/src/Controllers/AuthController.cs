@@ -14,6 +14,7 @@ using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Events;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Binguschat.Guild.Controllers;
 
@@ -31,6 +32,7 @@ public sealed class AuthController(ChallengeService challenges, GuildSessionServ
 
     /// <summary>Creates a five-minute, single-use admission challenge.</summary>
     [AllowAnonymous]
+    [EnableRateLimiting(AnonymousLimits.Policy)]
     [HttpPost("challenges")]
     [ProducesResponseType<ChallengeResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateChallengeAsync(CancellationToken cancellationToken)
@@ -41,6 +43,7 @@ public sealed class AuthController(ChallengeService challenges, GuildSessionServ
 
     /// <summary>Redeems an admission proof for a new guild session, joining first if needed. The token is returned only here.</summary>
     [AllowAnonymous]
+    [EnableRateLimiting(AnonymousLimits.Policy)]
     [HttpPost("sessions")]
     [ServiceFilter<ValidationFilter<CreateSessionRequest>>]
     [ProducesResponseType<GuildSessionResponse>(StatusCodes.Status201Created)]

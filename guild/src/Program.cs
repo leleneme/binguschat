@@ -147,6 +147,7 @@ public static class Program
         builder.Services.AddAuthentication(GuildSessionHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, GuildSessionHandler>(GuildSessionHandler.SchemeName, _ => { });
         builder.Services.AddAuthorization();
+        builder.Services.AddAnonymousLimits(config.Http);
 
         builder.Services.AddScoped(typeof(ValidationFilter<>));
         builder.Services.AddSingleton<IValidator<ProofRequest>, ProofRequestValidator>();
@@ -181,6 +182,7 @@ public static class Program
         customize?.Invoke(builder);
 
         var app = builder.Build();
+        app.UseAnonymousLimits(config.Http);
         app.UseApiResponses();
         app.UseWebSockets();
         app.UseAuthentication();

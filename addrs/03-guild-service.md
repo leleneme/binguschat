@@ -111,6 +111,7 @@ origin, and its discovery document always names that same origin.
    provides the guild UUID, protocol version and public admission/freshness settings.
 2. The guild creates a five-minute challenge: exactly 32 random bytes encoded
    as canonical unpadded base64url. Persist its hash and expiry; bound outstanding challenges.
+   Challenge and session creation are limited per client address (`429 rate_limited`).
 3. The client sends the canonical origin and challenge to its ID admission endpoint.
 4. The client submits the signed proof and, if needed, an invite to the guild.
 5. The guild checks issuer policy, safely discovers its keys, validates the

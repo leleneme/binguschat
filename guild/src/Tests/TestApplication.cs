@@ -80,6 +80,7 @@ public sealed class TestApplication : IAsyncDisposable
         {
             Origin = Origin,
             Guild = new GuildOptions { Name = "Test guild" },
+            Http = new HttpOptions { AnonymousRequestsPerMinute = 1_000_000 },
             Database = new DatabaseOptions { ConnectionString = connection.ConnectionString },
             Attachments = new AttachmentOptions { Directory = AttachmentDirectory, MaxUploadBytes = MaxUploadBytes },
             Administration = new AdministrationOptions { Enabled = false }

@@ -8,6 +8,10 @@ name = "Binguschat guild"
 [http]
 host = "127.0.0.1"
 port = 8081
+# Proxies (CIDRs) whose X-Forwarded-For is trusted for the client address. Empty: use the connection's address.
+trusted_proxies = []
+# Per client address, for sign-in requests made without a session.
+anonymous_requests_per_minute = 30
 
 [database]
 # Development credentials for the separate postgres-guild Compose service.
