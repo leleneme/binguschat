@@ -9,6 +9,7 @@
 
 #include "coordinator.hpp"
 
+#include "backoff.hpp"
 #include "net/json.hpp"
 #include "net/timestamp.hpp"
 #include "validation.hpp"
@@ -39,6 +40,7 @@ namespace {
 
     // Retries wait 2, 4, 8 ... seconds.
     constexpr milliseconds SEND_RETRY_MIN = 2s;
+    constexpr Backoff SEND_BACKOFF { SEND_RETRY_MIN, SEND_RETRY_MIN * 1024, 10 };
 
     // How long to wait after slowmode or a rate limit that did not say.
     constexpr milliseconds SLOW_DOWN_WAIT = 5s;
@@ -708,7 +710,7 @@ void Coordinator::send_failed(const SendFlow& flow, const Failure& failure)
 
     case SendFailure::TRANSIENT:
         if (++message.attempts < MAX_SEND_ATTEMPTS) {
-            milliseconds delay = SEND_RETRY_MIN * (1 << std::min(message.attempts - 1, 10));
+            milliseconds delay = SEND_BACKOFF.delay(message.attempts - 1);
             outgoing->next_attempt = wall_now() + delay + jitter(delay / 5);
 
             if (failure.retry_after) {

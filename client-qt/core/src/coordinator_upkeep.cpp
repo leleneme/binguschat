@@ -8,6 +8,7 @@
 
 #include "coordinator.hpp"
 
+#include "backoff.hpp"
 #include "net/timestamp.hpp"
 
 #include <algorithm>
@@ -50,6 +51,7 @@ namespace {
     // Retries back off from one minute to one hour.
     constexpr milliseconds RETRY_MIN = minutes { 1 };
     constexpr milliseconds RETRY_MAX = hours { 1 };
+    constexpr Backoff RETRY_BACKOFF { RETRY_MIN, RETRY_MAX, 6 };
 
     // The coordinator re-plans at least this often, so a changed system clock is noticed.
     constexpr milliseconds MAX_TIMER_WAIT = hours { 1 };
@@ -569,8 +571,7 @@ WallTime Coordinator::retry_at(int failures, const Failure& failure)
 {
     // 1, 2, 4 ... minutes up to an hour, each shortened by up to a fifth so retries spread out, but
     // never sooner than the server's Retry-After.
-    int doublings = std::clamp(failures - 1, 0, 6);
-    milliseconds delay = std::min<milliseconds>(RETRY_MIN * (1 << doublings), RETRY_MAX);
+    milliseconds delay = RETRY_BACKOFF.delay(failures - 1);
     milliseconds wait = delay - jitter(delay / 5);
 
     if (failure.retry_after) {

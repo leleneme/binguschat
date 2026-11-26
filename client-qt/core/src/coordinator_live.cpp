@@ -9,6 +9,7 @@
 
 #include "coordinator.hpp"
 
+#include "backoff.hpp"
 #include "net/json.hpp"
 #include "validation.hpp"
 
@@ -32,6 +33,7 @@ namespace {
     // Reconnects back off from one second to one minute.
     constexpr milliseconds RECONNECT_MIN = 1s;
     constexpr milliseconds RECONNECT_MAX = 1min;
+    constexpr Backoff RECONNECT_BACKOFF { RECONNECT_MIN, RECONNECT_MAX, 6 };
 
     // The applied cursor is saved at most this often while events stream in, and when the socket ends.
     constexpr milliseconds SAVE_INTERVAL = 30s;
@@ -401,8 +403,7 @@ void Coordinator::reconnect_later(const std::string& origin, std::optional<std::
     Live& live = live_.at(origin);
 
     // 1, 2, 4 ... seconds up to a minute, each shortened by up to a fifth, never sooner than asked.
-    int doublings = std::clamp(live.failures, 0, 6);
-    milliseconds delay = std::min<milliseconds>(RECONNECT_MIN * (1 << doublings), RECONNECT_MAX);
+    milliseconds delay = RECONNECT_BACKOFF.delay(live.failures);
     milliseconds wait = delay - jitter(delay / 5);
 
     if (retry_after) {
