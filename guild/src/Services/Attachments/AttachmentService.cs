@@ -143,17 +143,17 @@ public sealed class AttachmentService(
             return [];
         }
 
-        var uploads = await Pending(db.Attachments.Where(item => item.UploaderMemberId == memberId && ids.Contains(item.Id)), now)
-            .ToListAsync(cancellationToken);
+        int attached = await Pending(db.Attachments.Where(item => item.UploaderMemberId == memberId && ids.Contains(item.Id)), now)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.MessageId, messageId)
+                .SetProperty(item => item.ChannelId, channelId), cancellationToken);
 
-        if (uploads.Count != ids.Count)
+        if (attached != ids.Count)
         {
             return null;
         }
 
-        await db.Attachments.Where(item => ids.Contains(item.Id)).ExecuteUpdateAsync(setters => setters
-            .SetProperty(item => item.MessageId, messageId)
-            .SetProperty(item => item.ChannelId, channelId), cancellationToken);
+        var uploads = await db.Attachments.Where(item => ids.Contains(item.Id)).ToListAsync(cancellationToken);
 
         // Keep the caller's order, which is the order the sender chose.
         return ids.Select(id => uploads.Single(item => item.Id == id)).ToList();
