@@ -36,11 +36,11 @@ public sealed class EventPolls(
 
     public const int MaxWaitSeconds = 30;
 
-    private static readonly string[] MentionTypes = ["message.created", "message.updated"];
-    private static readonly string[] SelfTypes = ["member.updated", "member.removed"];
+    private static readonly string[] MentionTypes = [EventTypes.MessageCreated, EventTypes.MessageUpdated];
+    private static readonly string[] SelfTypes = [EventTypes.MemberUpdated, EventTypes.MemberRemoved];
 
     // Channel events every member receives, even for channels they cannot see (or that no longer exist).
-    private static readonly string[] ChannelWideTypes = ["channel.deleted", "channel.permissions_updated"];
+    private static readonly string[] ChannelWideTypes = [EventTypes.ChannelDeleted, EventTypes.ChannelPermissionsUpdated];
 
     /// <summary>
     /// Answers a poll after <paramref name="after"/> (the current head when null). When nothing visible
@@ -155,7 +155,7 @@ public sealed class EventPolls(
         int count = await range.CountAsync(cancellationToken);
 
         var messages = await range
-            .Where(item => item.Type == "message.created" && item.ChannelId != null)
+            .Where(item => item.Type == EventTypes.MessageCreated && item.ChannelId != null)
             .GroupBy(item => item.ChannelId!.Value)
             .Select(group => new PollChannelActivity(group.Key, group.Count()))
             .ToListAsync(cancellationToken);

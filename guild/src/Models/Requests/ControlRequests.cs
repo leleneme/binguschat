@@ -26,7 +26,7 @@ public sealed class SetMembershipRequestValidator : AbstractValidator<SetMembers
 {
     public SetMembershipRequestValidator()
     {
-        RuleFor(request => request.Mode).Must(mode => mode is "open" or "invite_only" or "closed")
+        RuleFor(request => request.Mode).Must(mode => mode is MembershipModes.Open or MembershipModes.InviteOnly or MembershipModes.Closed)
             .WithMessage("must be open, invite_only or closed");
     }
 }

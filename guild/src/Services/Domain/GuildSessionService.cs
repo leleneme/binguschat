@@ -62,7 +62,7 @@ public sealed class GuildSessionService(
                 return Fail(Banned);
             }
 
-            bool joining = member is null || member.State == "left";
+            bool joining = member is null || member.State == MemberStates.Left;
 
             if (joining)
             {
@@ -108,7 +108,7 @@ public sealed class GuildSessionService(
                 return Fail(InvalidChallenge);
             }
 
-            var members = db.Members.Where(member => member.Id == memberId && member.State == "active");
+            var members = db.Members.Where(member => member.Id == memberId && member.State == MemberStates.Active);
 
             if (await LockAsync(members, cancellationToken) == 0)
             {
@@ -215,9 +215,9 @@ public sealed class GuildSessionService(
 
         return mode switch
         {
-            "open" => null,
-            "invite_only" when invite is null => MembershipRequired,
-            "invite_only" => await invites.ConsumeAsync(invite, now, cancellationToken) ? null : InviteService.InvalidInvite,
+            MembershipModes.Open => null,
+            MembershipModes.InviteOnly when invite is null => MembershipRequired,
+            MembershipModes.InviteOnly => await invites.ConsumeAsync(invite, now, cancellationToken) ? null : InviteService.InvalidInvite,
             _ => MembershipRequired
         };
     }
@@ -263,20 +263,20 @@ public sealed class GuildSessionService(
 
         // New members, including a provisioned owner's first sign-in, are announced once as joined;
         // existing members' profile changes as updated.
-        if (joining || member.State == "pending")
+        if (joining || member.State == MemberStates.Pending)
         {
-            await administration.EmitAsync("member.joined", now, cancellationToken, memberId: member.Id, resourceId: member.Id);
+            await administration.EmitAsync(EventTypes.MemberJoined, now, cancellationToken, memberId: member.Id, resourceId: member.Id);
         }
-        else if (newer && member.State == "active")
+        else if (newer && member.State == MemberStates.Active)
         {
-            await administration.EmitAsync("member.updated", now, cancellationToken, memberId: member.Id, resourceId: member.Id);
+            await administration.EmitAsync(EventTypes.MemberUpdated, now, cancellationToken, memberId: member.Id, resourceId: member.Id);
         }
         var profile = newer ? proof.Profile : new ProofProfile(member.Username!, member.DisplayName!, member.Bio ?? "", member.Avatar);
         long version = Math.Max(proof.ProfileVersion, member.ProfileVersion);
         var joinedAt = member.JoinedAt ?? now;
 
         await db.Members.Where(item => item.Id == member.Id).ExecuteUpdateAsync(setters => setters
-            .SetProperty(item => item.State, "active")
+            .SetProperty(item => item.State, MemberStates.Active)
             .SetProperty(item => item.JoinedAt, joinedAt)
             .SetProperty(item => item.SecurityGeneration, proof.SecurityGeneration)
             .SetProperty(item => item.ProfileVersion, version)

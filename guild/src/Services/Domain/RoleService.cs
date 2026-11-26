@@ -67,7 +67,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
             await RenumberAsync(ordered, cancellationToken);
 
             administration.Audit(actor.MemberId, "role.create", now, targetRoleId: role.Id);
-            await administration.EmitAsync("role.created", now, cancellationToken, resourceId: role.Id);
+            await administration.EmitAsync(EventTypes.RoleCreated, now, cancellationToken, resourceId: role.Id);
             return Outcome<RoleResponse>.Success(Describe(role));
         }, cancellationToken);
 
@@ -143,7 +143,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
             }
 
             administration.Audit(actor.MemberId, "role.update", now, targetRoleId: role.Id);
-            await administration.EmitAsync("role.updated", now, cancellationToken, resourceId: role.Id);
+            await administration.EmitAsync(EventTypes.RoleUpdated, now, cancellationToken, resourceId: role.Id);
             return Outcome<RoleResponse>.Success(Describe(role));
         }, cancellationToken);
 
@@ -177,7 +177,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
             await RenumberAsync(await CustomRolesAsync(cancellationToken), cancellationToken);
 
             administration.Audit(actor.MemberId, "role.delete", now, targetRoleId: role.Id);
-            await administration.EmitAsync("role.deleted", now, cancellationToken, resourceId: role.Id);
+            await administration.EmitAsync(EventTypes.RoleDeleted, now, cancellationToken, resourceId: role.Id);
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 

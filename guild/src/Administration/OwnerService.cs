@@ -34,7 +34,7 @@ public sealed class OwnerService(GuildDbContext db, EventLog events, ILogger<Own
                 return Outcome<Guid?>.Fail(new(409, "owner_already_configured", "An owner already exists; use --replace to transfer ownership"));
             }
 
-            if (member is not null && (member.State == "left" || await db.Bans.AnyAsync(ban => ban.MemberId == member.Id, cancellationToken)))
+            if (member is not null && (member.State == MemberStates.Left || await db.Bans.AnyAsync(ban => ban.MemberId == member.Id, cancellationToken)))
             {
                 return Outcome<Guid?>.Fail(new(409, "owner_ineligible", "The selected member has left or is banned"));
             }
@@ -54,7 +54,7 @@ public sealed class OwnerService(GuildDbContext db, EventLog events, ILogger<Own
                 .SetProperty(item => item.UpdatedAt, now), cancellationToken);
 
             // Ownership changes everyone's ranks, so clients refresh guild state.
-            await events.AppendAsync("guild.updated", now, cancellationToken);
+            await events.AppendAsync(EventTypes.GuildUpdated, now, cancellationToken);
             return Outcome<Guid?>.Success(member.Id);
         }, cancellationToken);
 

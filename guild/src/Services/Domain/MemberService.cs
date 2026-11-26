@@ -24,7 +24,7 @@ public sealed class MemberService(GuildDbContext db, GuildAdministration adminis
     public async Task<IReadOnlyList<MemberResponse>> ListAsync(Guid? after, int limit, CancellationToken cancellationToken)
     {
         var members = await db.Members
-            .Where(member => member.State == "active" && (after == null || member.Id.CompareTo(after.Value) > 0))
+            .Where(member => member.State == MemberStates.Active && (after == null || member.Id.CompareTo(after.Value) > 0))
             .OrderBy(member => member.Id)
             .Take(Math.Clamp(limit, 1, MaxPageSize))
             .ToListAsync(cancellationToken);
@@ -34,7 +34,7 @@ public sealed class MemberService(GuildDbContext db, GuildAdministration adminis
 
     public async Task<MemberResponse?> GetAsync(Guid memberId, CancellationToken cancellationToken)
     {
-        var member = await db.Members.SingleOrDefaultAsync(item => item.Id == memberId && item.State == "active", cancellationToken);
+        var member = await db.Members.SingleOrDefaultAsync(item => item.Id == memberId && item.State == MemberStates.Active, cancellationToken);
         return member is null ? null : (await DescribeAsync([member], cancellationToken))[0];
     }
 
@@ -68,7 +68,7 @@ public sealed class MemberService(GuildDbContext db, GuildAdministration adminis
                 return Outcome<bool>.Fail(GuildAdministration.MissingPermission);
             }
 
-            if (!await db.Members.AnyAsync(member => member.Id == targetId && member.State == "active", cancellationToken))
+            if (!await db.Members.AnyAsync(member => member.Id == targetId && member.State == MemberStates.Active, cancellationToken))
             {
                 return Outcome<bool>.Fail(GuildAdministration.MemberNotFound);
             }
@@ -97,7 +97,7 @@ public sealed class MemberService(GuildDbContext db, GuildAdministration adminis
                 return Outcome<MemberResponse>.Fail(GuildAdministration.MissingPermission);
             }
 
-            var member = await db.Members.SingleOrDefaultAsync(item => item.Id == targetId && item.State == "active", cancellationToken);
+            var member = await db.Members.SingleOrDefaultAsync(item => item.Id == targetId && item.State == MemberStates.Active, cancellationToken);
 
             if (member is null)
             {
@@ -142,7 +142,7 @@ public sealed class MemberService(GuildDbContext db, GuildAdministration adminis
             if (added.Count + removed.Count > 0)
             {
                 administration.Audit(actor.MemberId, "member.roles", now, targetMemberId: targetId);
-                await administration.EmitAsync("member.updated", now, cancellationToken, memberId: targetId, resourceId: targetId);
+                await administration.EmitAsync(EventTypes.MemberUpdated, now, cancellationToken, memberId: targetId, resourceId: targetId);
             }
 
             await db.SaveChangesAsync(cancellationToken);

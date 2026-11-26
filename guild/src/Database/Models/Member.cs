@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Guild.Models;
+
 namespace Binguschat.Guild.Database.Models;
 
 public sealed class Member
@@ -11,7 +13,7 @@ public sealed class Member
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Issuer { get; set; } = "";
     public Guid Subject { get; set; }
-    public string State { get; set; } = "pending";
+    public string State { get; set; } = MemberStates.Pending;
     public string? Username { get; set; }
     public string? DisplayName { get; set; }
     public string? Bio { get; set; }

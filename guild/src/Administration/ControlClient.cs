@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Binguschat.Guild.Configuration;
+using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Services.Domain;
 
@@ -45,7 +46,7 @@ public static class ControlClient
                 route = "control/owner";
                 body = new SetOwnerRequest(issuer, id, Replace: true);
                 break;
-            case ["membership", "set", var mode] when mode is "open" or "invite_only" or "closed":
+            case ["membership", "set", var mode] when mode is MembershipModes.Open or MembershipModes.InviteOnly or MembershipModes.Closed:
                 method = HttpMethod.Post;
                 route = "control/membership";
                 body = new SetMembershipRequest(mode);

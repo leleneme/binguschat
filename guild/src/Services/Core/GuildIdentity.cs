@@ -5,6 +5,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 
+using Binguschat.Guild.Models;
+
 namespace Binguschat.Guild.Services.Core;
 
 /// <summary>
@@ -14,7 +16,7 @@ namespace Binguschat.Guild.Services.Core;
 public sealed class GuildIdentity
 {
     private readonly Lock gate = new();
-    private volatile string membershipMode = "invite_only";
+    private volatile string membershipMode = MembershipModes.InviteOnly;
     private long modeSequence;
 
     public string Origin { get; private set; } = "";

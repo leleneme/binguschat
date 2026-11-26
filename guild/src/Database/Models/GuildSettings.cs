@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Guild.Models;
+
 namespace Binguschat.Guild.Database.Models;
 
 public sealed class GuildSettings
@@ -13,7 +15,7 @@ public sealed class GuildSettings
     public string Origin { get; set; } = "";
     public string Name { get; set; } = "";
     public Guid? OwnerMemberId { get; set; }
-    public string MembershipMode { get; set; } = "invite_only";
+    public string MembershipMode { get; set; } = MembershipModes.InviteOnly;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid Version { get; set; } = Guid.NewGuid();

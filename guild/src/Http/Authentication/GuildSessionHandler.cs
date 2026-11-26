@@ -74,7 +74,7 @@ public sealed class GuildSessionHandler(
             })
             .SingleOrDefaultAsync(Context.RequestAborted);
 
-        if (found is null || found.State != "active" || found.SecurityGeneration != found.MemberGeneration)
+        if (found is null || found.State != MemberStates.Active || found.SecurityGeneration != found.MemberGeneration)
         {
             return Reject(GuildSessionService.InvalidSession);
         }

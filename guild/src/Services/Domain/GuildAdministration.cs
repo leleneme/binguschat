@@ -41,7 +41,7 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
     /// <summary>Loads an active member's rank and combined permissions; null if they are not an active member.</summary>
     public async Task<Actor?> LoadActorAsync(Guid memberId, CancellationToken cancellationToken)
     {
-        if (!await db.Members.AnyAsync(member => member.Id == memberId && member.State == "active", cancellationToken))
+        if (!await db.Members.AnyAsync(member => member.Id == memberId && member.State == MemberStates.Active, cancellationToken))
         {
             return null;
         }
@@ -76,9 +76,9 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
     /// </summary>
     public async Task RemoveMembershipAsync(Guid memberId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (await db.Members.AnyAsync(member => member.Id == memberId && member.State == "active", cancellationToken))
+        if (await db.Members.AnyAsync(member => member.Id == memberId && member.State == MemberStates.Active, cancellationToken))
         {
-            await events.AppendAsync("member.removed", now, cancellationToken, memberId: memberId, resourceId: memberId);
+            await events.AppendAsync(EventTypes.MemberRemoved, now, cancellationToken, memberId: memberId, resourceId: memberId);
         }
 
         await db.GuildSessions.Where(session => session.MemberId == memberId && session.RevokedAt == null)
@@ -87,7 +87,7 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
         await db.MemberRoles.Where(item => item.MemberId == memberId).ExecuteDeleteAsync(cancellationToken);
 
         await db.Members.Where(member => member.Id == memberId).ExecuteUpdateAsync(setters => setters
-            .SetProperty(member => member.State, "left")
+            .SetProperty(member => member.State, MemberStates.Left)
             .SetProperty(member => member.Version, Guid.NewGuid()), cancellationToken);
     }
 

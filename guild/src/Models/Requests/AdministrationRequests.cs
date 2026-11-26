@@ -24,7 +24,7 @@ public sealed class UpdateGuildRequestValidator : AbstractValidator<UpdateGuildR
     {
         RuleFor(request => request.Name).Must(name => Names.Valid(name, 100)).When(request => request.Name is not null)
             .WithMessage("must contain 1 to 100 Unicode characters without control characters");
-        RuleFor(request => request.MembershipMode).Must(mode => mode is "open" or "invite_only" or "closed")
+        RuleFor(request => request.MembershipMode).Must(mode => mode is MembershipModes.Open or MembershipModes.InviteOnly or MembershipModes.Closed)
             .When(request => request.MembershipMode is not null).WithMessage("must be open, invite_only or closed");
     }
 }

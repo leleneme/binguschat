@@ -99,7 +99,7 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
 
         db.Channels.Add(channel);
         administration.Audit(actorId, action, now, targetChannelId: channel.Id);
-        await administration.EmitAsync("channel.created", now, cancellationToken, channelId: channel.Id, resourceId: channel.Id);
+        await administration.EmitAsync(EventTypes.ChannelCreated, now, cancellationToken, channelId: channel.Id, resourceId: channel.Id);
         return channel;
     }
 
@@ -133,7 +133,7 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
             }
 
             administration.Audit(actor.MemberId, "channel.update", now, targetChannelId: channel.Id);
-            await administration.EmitAsync("channel.updated", now, cancellationToken, channelId: channel.Id, resourceId: channel.Id);
+            await administration.EmitAsync(EventTypes.ChannelUpdated, now, cancellationToken, channelId: channel.Id, resourceId: channel.Id);
 
             return Outcome<ChannelResponse>.Success(WithOverrides(channel, permissions!, await OverridesAsync(channel.Id, cancellationToken)));
         }, cancellationToken);
@@ -154,7 +154,7 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
             await RenumberAsync(await LiveChannelsAsync(cancellationToken), cancellationToken);
 
             administration.Audit(actor.MemberId, "channel.delete", now, targetChannelId: channelId);
-            await administration.EmitAsync("channel.deleted", now, cancellationToken, channelId: channelId, resourceId: channelId);
+            await administration.EmitAsync(EventTypes.ChannelDeleted, now, cancellationToken, channelId: channelId, resourceId: channelId);
 
             return Outcome<bool>.Success(true);
         }, cancellationToken);
@@ -212,7 +212,7 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
             }
 
             administration.Audit(actor.MemberId, "channel.override", now, targetRoleId: roleId, targetChannelId: channelId);
-            await administration.EmitAsync("channel.permissions_updated", now, cancellationToken, channelId: channelId, resourceId: channelId);
+            await administration.EmitAsync(EventTypes.ChannelPermissionsUpdated, now, cancellationToken, channelId: channelId, resourceId: channelId);
 
             await db.SaveChangesAsync(cancellationToken);
             return Outcome<IReadOnlyList<ChannelOverrideResponse>>.Success(await OverridesAsync(channelId, cancellationToken));

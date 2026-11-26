@@ -116,7 +116,7 @@ public sealed partial class MessageService(
             };
 
             // History is ordered by the creation event's sequence, never by clocks.
-            message.CreatedSequence = await administration.EmitAsync("message.created", now, cancellationToken,
+            message.CreatedSequence = await administration.EmitAsync(EventTypes.MessageCreated, now, cancellationToken,
                 channelId: channelId, memberId: actor.MemberId, resourceId: message.Id, revision: message.Revision);
 
             db.Messages.Add(message);
@@ -171,7 +171,7 @@ public sealed partial class MessageService(
                 .SetProperty(item => item.EditedAt, now), cancellationToken);
 
             await SetMentionsAsync(message, cancellationToken);
-            await administration.EmitAsync("message.updated", now, cancellationToken,
+            await administration.EmitAsync(EventTypes.MessageUpdated, now, cancellationToken,
                 channelId: channelId, memberId: actor.MemberId, resourceId: message.Id, revision: message.Revision);
 
             return Outcome<MessageResponse>.Success((await DescribeAsync([message], cancellationToken))[0]);
@@ -229,7 +229,7 @@ public sealed partial class MessageService(
                 administration.Audit(actor.MemberId, "message.delete", now, targetMemberId: message.AuthorMemberId, targetChannelId: channelId);
             }
 
-            await administration.EmitAsync("message.deleted", now, cancellationToken,
+            await administration.EmitAsync(EventTypes.MessageDeleted, now, cancellationToken,
                 channelId: channelId, memberId: message.AuthorMemberId, resourceId: message.Id, revision: revision);
 
             return Outcome<bool>.Success(true);
@@ -312,7 +312,7 @@ public sealed partial class MessageService(
             return;
         }
 
-        var members = await db.Members.Where(member => candidates.Contains(member.Id) && member.State == "active")
+        var members = await db.Members.Where(member => candidates.Contains(member.Id) && member.State == MemberStates.Active)
             .Select(member => member.Id).ToListAsync(cancellationToken);
 
         db.MessageMentions.AddRange(members.Select(member => new MessageMention { MessageId = message.Id, MemberId = member }));

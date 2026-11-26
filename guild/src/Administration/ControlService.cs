@@ -74,7 +74,7 @@ public sealed class ControlService(
                 .SetProperty(item => item.UpdatedAt, now), cancellationToken);
 
             db.AuditEntries.Add(new AuditEntry { Action = "ctl.membership.set", CreatedAt = now });
-            sequence = await events.AppendAsync("guild.updated", now, cancellationToken);
+            sequence = await events.AppendAsync(EventTypes.GuildUpdated, now, cancellationToken);
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
@@ -118,7 +118,7 @@ public sealed class ControlService(
     public async Task<IssuerPolicyResponse> IssuersAsync(CancellationToken cancellationToken)
     {
         var options = config.Issuers;
-        var counts = await db.Members.Where(member => member.State == "active")
+        var counts = await db.Members.Where(member => member.State == MemberStates.Active)
             .GroupBy(member => member.Issuer)
             .Select(group => new { Issuer = group.Key, Count = group.Count() })
             .OrderBy(item => item.Issuer)
@@ -135,7 +135,7 @@ public sealed class ControlService(
         var live = db.Attachments.Where(item => item.DeletedAt == null);
 
         return new DiagnosticsResponse(
-            await db.Members.CountAsync(member => member.State == "active", cancellationToken),
+            await db.Members.CountAsync(member => member.State == MemberStates.Active, cancellationToken),
             await db.GuildSessions.CountAsync(session => session.RevokedAt == null && session.IdleExpiresAt > now, cancellationToken),
             hub.Connections.Count,
             await db.EventHeads.Select(head => head.LastSequence).SingleAsync(cancellationToken),

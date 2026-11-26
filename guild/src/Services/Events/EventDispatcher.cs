@@ -8,6 +8,7 @@ using System.Text.Json;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Http;
+using Binguschat.Guild.Models;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -150,7 +151,7 @@ public sealed class EventDispatcher(
             {
                 session.Id,
                 session.IdentityVerifiedAt,
-                Valid = member.State == "active" && session.SecurityGeneration == member.SecurityGeneration &&
+                Valid = member.State == MemberStates.Active && session.SecurityGeneration == member.SecurityGeneration &&
                     !db.Bans.Any(ban => ban.MemberId == member.Id),
                 member.Issuer
             })
@@ -246,8 +247,8 @@ public sealed class EventDispatcher(
         // Permission-affecting events invalidate cached visibility; delivery then uses current permissions.
         foreach (var item in events)
         {
-            if (item.Type.StartsWith("role.", StringComparison.Ordinal) || item.Type is "guild.updated" or "channel.created" or
-                "channel.deleted" or "channel.permissions_updated")
+            if (item.Type.StartsWith("role.", StringComparison.Ordinal) || item.Type is EventTypes.GuildUpdated or EventTypes.ChannelCreated or
+                EventTypes.ChannelDeleted or EventTypes.ChannelPermissionsUpdated)
             {
                 visible.Clear();
             }
@@ -279,7 +280,7 @@ public sealed class EventDispatcher(
             }
 
             // Removed members get no further events; their clients learn why from the close code.
-            if (item.Type == "member.removed" && item.MemberId is { } removed)
+            if (item.Type == EventTypes.MemberRemoved && item.MemberId is { } removed)
             {
                 hub.CloseMember(removed, EventCloseCodes.Removed, "membership_ended");
             }
@@ -292,7 +293,7 @@ public sealed class EventDispatcher(
     // Channel content goes only to members who can see the channel now; everything else goes to all members.
     private async Task<bool> CanReceiveAsync(IServiceProvider services, Guid memberId, GuildEvent item, CancellationToken cancellationToken)
     {
-        if (item.ChannelId is not { } channelId || item.Type is "channel.deleted" or "channel.permissions_updated")
+        if (item.ChannelId is not { } channelId || item.Type is EventTypes.ChannelDeleted or EventTypes.ChannelPermissionsUpdated)
         {
             return true;
         }
