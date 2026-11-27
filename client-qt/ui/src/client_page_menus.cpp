@@ -11,6 +11,7 @@
 #include "guild_store.hpp"
 #include "notifications.hpp"
 #include "profile_card.hpp"
+#include "profile_window.hpp"
 #include "sidebar_lists.hpp"
 
 #include <QActionGroup>
@@ -125,11 +126,8 @@ void ClientPage::show_member_menu(QPoint position)
         return;
     }
 
-    QRect row = members_->visualRect(index);
-    QPoint anchor = members_->viewport()->mapToGlobal(row.topLeft());
-
     QMenu menu { this };
-    menu.addAction(tr("View &Profile"), this, [this, member_id, anchor] { show_profile(origin_, member_id, anchor, true); });
+    menu.addAction(tr("View &Profile"), this, [this, member_id] { open_profile(origin_, member_id); });
 
     menu.addAction(tr("&Copy User ID"), this, [this, member_id] {
         const GuildEntry* guild = store_.find(origin_);
@@ -154,7 +152,32 @@ void ClientPage::show_profile(const QString& origin, const QString& member_id, Q
     QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
 
     auto* card = new ProfileCard { guild->state, member_id, *avatars_, own_picture, this };
+    connect(card, &ProfileCard::profile_requested, this, [this, origin](const QString& id) { open_profile(origin, id); });
     card->popup(anchor, left);
+}
+
+void ClientPage::open_profile(const QString& origin, const QString& member_id)
+{
+    const GuildEntry* guild = store_.find(origin);
+
+    if (guild == nullptr || !guild->state || find_member(*guild->state, member_id.toStdString()) == nullptr) {
+        return;
+    }
+
+    QString key = origin + QLatin1Char('\n') + member_id;
+
+    if (QWidget* open = profile_windows_.value(key)) {
+        open->show();
+        open->raise();
+        open->activateWindow();
+        return;
+    }
+
+    QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
+
+    auto* window = new ProfileWindow { bridge_, guild->state, member_id, *avatars_, own_picture, this };
+    profile_windows_.insert(key, window);
+    window->show();
 }
 
 } // namespace binguschat::ui

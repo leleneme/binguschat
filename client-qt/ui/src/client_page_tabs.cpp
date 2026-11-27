@@ -101,6 +101,8 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
         show_profile(guild_origin, member_id, global, false);
     });
 
+    connect(tab, &ChannelTab::author_opened, this, &ClientPage::open_profile);
+
     connect(tab, &ChannelTab::history_changed, this, [this, tab] {
         if (tab == current_tab()) {
             update_history();

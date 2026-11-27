@@ -53,6 +53,19 @@ struct AccountInfo {
     [[nodiscard]] QString name() const;
 };
 
+// A user's profile as their own ID server publishes it.
+struct PublicProfileInfo {
+    QString username;
+    QString display_name;
+    QString bio;
+
+    // Empty without a picture.
+    QString avatar;
+
+    // The name to show: the display name, else the username.
+    [[nodiscard]] QString name() const;
+};
+
 // A new message, for notifications: from a guild's live events, or a mention background polling found.
 struct IncomingMessage {
     QString id;
@@ -149,6 +162,10 @@ public:
     // avatar_ready or avatar_failed. Only pictures on the member's own ID server are fetched.
     [[nodiscard]] QString cached_avatar(const QString& issuer, const QString& url) const;
     quint64 fetch_avatar(const QString& issuer, const QString& url);
+
+    // A user's current profile from their own ID server (`subject` is the member's account ID):
+    // answered by profile_fetched or profile_failed.
+    quint64 fetch_profile(const QString& issuer, const QString& subject);
 
     // Account settings, answered by account_action_done or account_action_failed. Changes to the
     // account also come as account_changed.
@@ -253,6 +270,11 @@ signals:
     void account_changed(const binguschat::ui::AccountInfo& account);
 
     void avatar_ready(const QString& url, const QString& path);
+
+    void profile_fetched(quint64 request, const binguschat::ui::PublicProfileInfo& profile);
+
+    // `not_found`: the ID server has no such account (any more).
+    void profile_failed(quint64 request, bool not_found);
 
     // `recovery_code` is set for password changes and new recovery codes; `email_sent` for email changes.
     void account_action_done(quint64 request, const QString& recovery_code, bool email_sent);

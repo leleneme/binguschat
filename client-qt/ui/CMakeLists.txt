@@ -113,6 +113,10 @@ add_library(binguschat_ui STATIC
     src/notifications.hpp
     src/profile_card.cpp
     src/profile_card.hpp
+    src/profile_parts.cpp
+    src/profile_parts.hpp
+    src/profile_window.cpp
+    src/profile_window.hpp
     src/search_panel.cpp
     src/search_panel.hpp
     src/search_query.cpp

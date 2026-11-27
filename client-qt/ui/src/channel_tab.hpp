@@ -108,6 +108,9 @@ signals:
     // The author of a message was clicked, at `global`.
     void author_clicked(const QString& origin, const QString& member_id, QPoint global);
 
+    // The profile of a message's author was asked for.
+    void author_opened(const QString& origin, const QString& member_id);
+
 private:
     struct Place {
         QString origin;

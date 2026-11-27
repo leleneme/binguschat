@@ -10,6 +10,8 @@
 
 #include "channel_tab.hpp"
 
+#include <QHash>
+#include <QPointer>
 #include <QWidget>
 
 class QAction;
@@ -146,6 +148,10 @@ private:
     // guild's state does not have them.
     void show_profile(const QString& origin, const QString& member_id, QPoint anchor, bool left);
 
+    // The member's profile window; one per member, raised if it is open. Nothing if the guild's
+    // state does not have them.
+    void open_profile(const QString& origin, const QString& member_id);
+
     ChannelTab* add_tab(const QString& origin, const QString& channel_id);
     [[nodiscard]] ChannelTab* tab_at(int index) const;
     void close_tab(int index);
@@ -214,6 +220,12 @@ private:
     NotificationCenter* notifications_ = nullptr;
     QString self_member_id_;
     QString self_avatar_file_;
+
+    // Open profile windows, by guild origin and member ID.
+    QHash<QString, QPointer<QWidget>> profile_windows_;
+
+    // Counts clicks on the member list, so a double click can cancel the card its first click began.
+    quint64 member_click_ = 0;
 
     // Repeats ViewGuild while a guild stays selected, so its live socket stays open.
     QTimer* view_timer_ = nullptr;

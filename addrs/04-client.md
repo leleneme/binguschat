@@ -822,15 +822,35 @@ system or the Qt installer.
     group of messages, opens a profile card: a small popup, closed by a click
     outside or Escape, with the avatar, name, `@username`, "owner", the ID
     server's host, About Me, the roles as chips (highest first, not
-    @everyone), the date they joined, and Copy User ID (the account ID at their
-    ID server). The list's right-click menu has View Profile and Copy User ID.
+    @everyone), the date they joined, View Profile and Copy User ID (the
+    account ID at their ID server). A click waits out the system's double-click
+    interval before the card opens, so a double click can open the profile
+    window instead. The list's right-click menu has View Profile (the window)
+    and Copy User ID.
+  - **Profile window.** A non-modal window per member (opening it again raises
+    it), opened by a double click on a member in the list, on the avatar or
+    name that starts a group of messages, by View Profile in the member list's
+    menu, in a message's context menu (for its author), and on the profile card.
+    It shows a large avatar, the display name, `@username` ("owner"), "Account
+    on" and the host of the member's ID server, About Me (wrapped, emoji drawn
+    as Twemoji), and below a divider the guild context: roles as chips, Member
+    since. Copy User ID copies the account ID. The window opens with the
+    guild's copy of the member (the account's own picture for the user) and at
+    once sends `FetchProfile` to the member's ID server; when `ProfileFetched`
+    arrives, the name, `@username`, bio and avatar are replaced by the ID
+    server's (the avatar through `FetchAvatar` like members'; the previous
+    picture stays until the new one is downloaded). When the fetch fails the
+    guild's copy stays, with a small muted note: "Showing what this guild last
+    heard; the ID server could not be reached.", or for `user_not_found` "This
+    account no longer exists on its ID server." The guild context is not
+    refreshed while the window is open.
   - The view stays at the bottom while the user is there, including through
     resizes, and keeps the first visible message in place when history loads
     above it.
   - Selection is extended; Ctrl+C copies one message's text, or several as
     "[time] Author: text" lines. The context menu has Copy Text, Open for each
     attachment, Retry Sending and Discard (or Cancel Sending) for unsent
-    messages, Copy Message ID, Reply (off while editing), Edit Message for the
+    messages, View Profile (the author's), Copy Message ID, Reply (off while editing), Edit Message for the
     user's own, and Delete
     Message… (after a confirmation) for the user's own messages or with
     `manage_messages`.

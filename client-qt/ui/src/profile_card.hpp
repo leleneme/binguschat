@@ -32,6 +32,10 @@ public:
     // The member's ID at their ID server, which is what an owner is named by.
     [[nodiscard]] const QString& user_id() const noexcept;
 
+signals:
+    // View Profile was chosen: open the member's profile window.
+    void profile_requested(const QString& member_id);
+
 private:
     void refresh_avatar();
 

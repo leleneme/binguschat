@@ -19,6 +19,8 @@
 #include <optional>
 #include <vector>
 
+class QTimer;
+
 namespace binguschat::ui {
 
 class AttachmentPreviews;
@@ -144,14 +146,19 @@ signals:
     void older_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
 
-    // The avatar or name of a message's author was clicked, at `global`.
+    // The avatar or name of a message's author was clicked, at `global`. Sent once the click is
+    // known not to be the start of a double click.
     void author_clicked(const QString& member_id, QPoint global);
+
+    // ... or double-clicked.
+    void author_opened(const QString& member_id);
 
 protected:
     void updateGeometries() override;
     void keyPressEvent(QKeyEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void changeEvent(QEvent* event) override;
     void dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right, const QList<int>& roles = { }) override;
     void rowsAboutToBeRemoved(const QModelIndex& parent, int start, int end) override;
@@ -169,6 +176,14 @@ private:
 
     // The user is at the bottom: new messages keep it there.
     bool stick_ = true;
+
+    // An author click waits out the double-click interval before it is reported.
+    QTimer* author_timer_ = nullptr;
+    QString pending_author_;
+    QPoint pending_point_;
+
+    // The release that ends a double click is not a click.
+    bool ignore_release_ = false;
 };
 
 } // namespace binguschat::ui

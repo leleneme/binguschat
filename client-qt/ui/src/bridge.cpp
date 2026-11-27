@@ -317,6 +317,11 @@ QString AccountInfo::name() const
     return display_name.isEmpty() ? username : display_name;
 }
 
+QString PublicProfileInfo::name() const
+{
+    return display_name.isEmpty() ? username : display_name;
+}
+
 Bridge::~Bridge()
 {
     // Stop the core's threads before this object goes away, so no wake can target it afterwards.
@@ -435,6 +440,11 @@ QString Bridge::cached_avatar(const QString& issuer, const QString& url) const
 quint64 Bridge::fetch_avatar(const QString& issuer, const QString& url)
 {
     return submit(core::FetchAvatar { core_->next_request_id(), issuer.toStdString(), url.toStdString() });
+}
+
+quint64 Bridge::fetch_profile(const QString& issuer, const QString& subject)
+{
+    return submit(core::FetchProfile { core_->next_request_id(), issuer.toStdString(), subject.toStdString() });
 }
 
 void Bridge::sign_out()
@@ -708,6 +718,18 @@ void Bridge::drain()
                            emit avatar_ready(QString::fromStdString(ready.url), QString::fromStdU16String(ready.path.generic_u16string()));
                        },
                        [](core::AvatarFailed&) { },
+                       [this](core::ProfileFetched& fetched) {
+                           const core::PublicProfile& profile = fetched.profile;
+
+                           emit profile_fetched(fetched.request.value,
+                               { .username = QString::fromStdString(profile.username),
+                                   .display_name = QString::fromStdString(profile.display_name),
+                                   .bio = QString::fromStdString(profile.bio),
+                                   .avatar = QString::fromStdString(profile.avatar.value_or("")) });
+                       },
+                       [this](core::ProfileFetchFailed& failed) {
+                           emit profile_failed(failed.request.value, failed.failure.code == "user_not_found");
+                       },
                        [this](core::AccountActionDone& done) {
                            emit account_action_done(done.request.value, QString::fromStdString(done.recovery_code.value_or("")),
                                done.verification_email_sent);

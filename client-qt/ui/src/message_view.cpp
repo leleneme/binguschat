@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace binguschat::ui {
 
@@ -657,6 +658,10 @@ MessageView::MessageView(QWidget* parent)
         stick_ = value >= verticalScrollBar()->maximum() - 4;
         check_older();
     });
+
+    author_timer_ = new QTimer { this };
+    author_timer_->setSingleShot(true);
+    connect(author_timer_, &QTimer::timeout, this, [this] { emit author_clicked(pending_author_, pending_point_); });
 }
 
 MessageModel* MessageView::messages() const noexcept
@@ -852,8 +857,14 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
 
     QListView::mouseReleaseEvent(event);
 
+    if (std::exchange(ignore_release_, false)) {
+        return;
+    }
+
     if (author) {
-        emit author_clicked(model_->row(author_index.row()).author_id, event->globalPosition().toPoint());
+        pending_author_ = model_->row(author_index.row()).author_id;
+        pending_point_ = event->globalPosition().toPoint();
+        author_timer_->start(QApplication::doubleClickInterval());
         return;
     }
 
@@ -964,6 +975,21 @@ std::optional<MessageText::Hit> MessageView::text_under(QPoint point, QModelInde
     }
 
     return delegate_->text_hit(option, found, point);
+}
+
+void MessageView::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    QModelIndex author_index;
+
+    if (event->button() == Qt::LeftButton && author_under(event->position().toPoint(), &author_index)) {
+        author_timer_->stop();
+        ignore_release_ = true;
+        emit author_opened(model_->row(author_index.row()).author_id);
+        event->accept();
+        return;
+    }
+
+    QListView::mouseDoubleClickEvent(event);
 }
 
 bool MessageView::author_under(QPoint point, QModelIndex* index) const

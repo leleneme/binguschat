@@ -279,6 +279,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     connect(message_view_, &MessageView::older_requested, this, &ChannelTab::request_older);
     connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::open_attachment);
     connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
+    connect(message_view_, &MessageView::author_opened, this, [this](const QString& member_id) { emit author_opened(origin_, member_id); });
     connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
 
     update_notice();
@@ -650,6 +651,11 @@ void ChannelTab::show_message_menu(QPoint position)
 
     if (row.kind == MessageRow::Kind::MESSAGE) {
         menu.addSeparator();
+
+        if (!row.author_id.isEmpty()) {
+            menu.addAction(tr("View &Profile"), this, [this, id = row.author_id] { emit author_opened(origin_, id); });
+        }
+
         menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
 
         if (!row.deleted && composer_->isVisible()) {

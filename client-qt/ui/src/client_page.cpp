@@ -330,11 +330,30 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     members_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(members_, &QWidget::customContextMenuRequested, this, &ClientPage::show_member_menu);
 
-    connect(members_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
+    // A click waits out the double-click interval, so a double click opens the window instead.
+    connect(members_, &QAbstractItemView::doubleClicked, this, [this](const QModelIndex& index) {
+        ++member_click_;
+
         if (QString member_id = index.data(MEMBER_ID).toString(); !member_id.isEmpty()) {
-            QRect row = members_->visualRect(index);
-            show_profile(origin_, member_id, members_->viewport()->mapToGlobal(row.topLeft()), true);
+            open_profile(origin_, member_id);
         }
+    });
+
+    connect(members_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
+        QString member_id = index.data(MEMBER_ID).toString();
+
+        if (member_id.isEmpty()) {
+            return;
+        }
+
+        QPoint anchor = members_->viewport()->mapToGlobal(members_->visualRect(index).topLeft());
+        quint64 click = ++member_click_;
+
+        QTimer::singleShot(QApplication::doubleClickInterval(), this, [this, click, member_id, anchor] {
+            if (click == member_click_) {
+                show_profile(origin_, member_id, anchor, true);
+            }
+        });
     });
 
     members_partial_ = muted_label(member_column_);
