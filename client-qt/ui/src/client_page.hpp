@@ -185,6 +185,7 @@ private:
     QLabel* channels_heading_ = nullptr;
     QListView* channels_ = nullptr;
     QStandardItemModel* channel_model_ = nullptr;
+    QString account_id_;
     AvatarWidget* account_avatar_ = nullptr;
     QLabel* account_name_ = nullptr;
     QLabel* account_handle_ = nullptr;

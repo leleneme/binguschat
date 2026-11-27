@@ -21,6 +21,7 @@
 
 #include <QActionGroup>
 #include <QApplication>
+#include <QClipboard>
 #include <QEvent>
 #include <QFrame>
 #include <QJsonArray>
@@ -193,6 +194,19 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     account_layout->addWidget(settings);
 
     connect(settings, &QToolButton::clicked, this, &ClientPage::settings_requested);
+
+    // Guild operators need the account ID, not the username, to make someone an owner.
+    account->setContextMenuPolicy(Qt::CustomContextMenu);
+
+    connect(account, &QWidget::customContextMenuRequested, this, [this, account](QPoint position) {
+        if (account_id_.isEmpty()) {
+            return;
+        }
+
+        QMenu menu { this };
+        menu.addAction(tr("Copy User &ID"), this, [this] { QApplication::clipboard()->setText(account_id_); });
+        menu.exec(account->mapToGlobal(position));
+    });
 
     auto* channel_layout = new QVBoxLayout { channel_column };
     channel_layout->setContentsMargins(0, 0, 0, 0);
@@ -504,6 +518,7 @@ bool ClientPage::eventFilter(QObject* watched, QEvent* event)
 
 void ClientPage::set_account(const AccountInfo& account)
 {
+    account_id_ = account.id;
     account_avatar_->set_avatar(account.avatar_file, account.name(), account.id);
     account_name_->setText(account.name());
     account_handle_->setText(QStringLiteral("@") + account.username);
