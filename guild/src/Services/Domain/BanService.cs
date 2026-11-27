@@ -26,8 +26,11 @@ public sealed class BanService(GuildDbContext db, GuildAdministration administra
             return Outcome<IReadOnlyList<BanResponse>>.Fail(GuildAdministration.MissingPermission);
         }
 
-        var bans = await db.Bans.OrderBy(ban => ban.CreatedAt).ThenBy(ban => ban.MemberId)
-            .Select(ban => new BanResponse(ban.MemberId, ban.Reason, ban.CreatedByMemberId, ban.CreatedAt))
+        var bans = await db.Bans
+            .Join(db.Members, ban => ban.MemberId, member => member.Id, (ban, member) => new { ban, member })
+            .OrderBy(item => item.ban.CreatedAt).ThenBy(item => item.ban.MemberId)
+            .Select(item => new BanResponse(item.ban.MemberId, item.member.Username, item.member.DisplayName,
+                item.ban.Reason, item.ban.CreatedByMemberId, item.ban.CreatedAt))
             .ToListAsync(cancellationToken);
 
         return Outcome<IReadOnlyList<BanResponse>>.Success(bans);

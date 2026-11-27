@@ -503,7 +503,7 @@ recorded in `audit_entries` with actor, target member or role, action and time.
 | `POST /api/v1/roles` | `manage_roles` | `name`, `color`, `permissions`; at most 250 roles |
 | `PATCH /api/v1/roles/{id}` | `manage_roles` + rank | `name`, `color` (0 = none), `position`, `permissions` (partial) |
 | `DELETE /api/v1/roles/{id}` | `manage_roles` + rank | Delete; assignments go with it |
-| `GET /api/v1/bans` | `ban_members` | Bans with reason and author |
+| `GET /api/v1/bans` | `ban_members` | Bans with the member's username and display name, reason and author |
 | `PUT /api/v1/bans/{memberId}` | `ban_members` + rank | Ban a member or former member (`reason` optional) |
 | `DELETE /api/v1/bans/{memberId}` | `ban_members` | Unban; rejoining follows the membership mode |
 | `GET /api/v1/invites` | `manage_invites` | Usable invites, without codes |

@@ -24,6 +24,7 @@ public sealed record SelfResponse(MemberResponse Member, PermissionSet Permissio
 
 public sealed record RoleResponse(Guid Id, string Name, int Color, int Position, bool IsEveryone, PermissionSet Permissions);
 
-public sealed record BanResponse(Guid MemberId, string? Reason, Guid? CreatedByMemberId, DateTimeOffset CreatedAt);
+public sealed record BanResponse(
+    Guid MemberId, string? Username, string? DisplayName, string? Reason, Guid? CreatedByMemberId, DateTimeOffset CreatedAt);
 
 public sealed record GuildResponse(Guid GuildId, string Origin, string Name, string MembershipMode, Guid? OwnerMemberId);
