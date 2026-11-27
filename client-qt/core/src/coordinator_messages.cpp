@@ -15,6 +15,7 @@
 #include "validation.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <ranges>
 #include <set>
@@ -793,8 +794,10 @@ void Coordinator::handle_fetch_attachment(FetchAttachment&& command)
     }
 
     ChannelKey key { command.origin, command.attachment_id };
+    std::error_code error;
 
-    if (downloads_.attachment_done(key)) {
+    // Downloads land under their final name only once complete, and an attachment never changes.
+    if (downloads_.attachment_done(key) || std::filesystem::exists(attachment_path(command.origin, command.attachment_id), error)) {
         outbox_->push(AttachmentReady { command.request, command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id) });
         return;
     }
