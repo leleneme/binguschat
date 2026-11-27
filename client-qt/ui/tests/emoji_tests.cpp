@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "emoji.hpp"
+#include "emoji_shortcode.hpp"
 
 #include <QTest>
 
@@ -105,6 +106,55 @@ private slots:
 
         const Emoji& pensive = *find_shortcode(QStringLiteral("pensive"));
         QCOMPARE(&with_skin_tone(pensive, 2), &pensive);
+    }
+
+    void completes_a_shortcode_after_two_characters()
+    {
+        auto typed = typed_shortcode(QStringLiteral("hello :pe"));
+        QVERIFY(typed);
+        QCOMPARE(typed->start, 6);
+        QCOMPARE(typed->name, QStringLiteral("pe"));
+        QVERIFY(!typed->closed);
+
+        QVERIFY(!typed_shortcode(QStringLiteral("hello :p")));
+        QVERIFY(!typed_shortcode(QStringLiteral("hello :")));
+        QVERIFY(typed_shortcode(QStringLiteral(":PEN"))->name == QStringLiteral("pen"));
+        QVERIFY(typed_shortcode(QStringLiteral("(:pen")));
+    }
+
+    void converts_a_closed_known_shortcode_only()
+    {
+        auto typed = typed_shortcode(QStringLiteral("a :pensive:"));
+        QVERIFY(typed);
+        QVERIFY(typed->closed);
+        QCOMPARE(typed->name, QStringLiteral("pensive"));
+        QCOMPARE(typed->start, 2);
+
+        QVERIFY(typed_shortcode(QStringLiteral(":+1:"))->closed);
+        QVERIFY(!typed_shortcode(QStringLiteral(":not_an_emoji:")));
+    }
+
+    void leaves_times_words_and_urls_alone()
+    {
+        QVERIFY(!typed_shortcode(QStringLiteral("at 12:30")));
+        QVERIFY(!typed_shortcode(QStringLiteral("note:pen")));
+        QVERIFY(!typed_shortcode(QStringLiteral("http://host:8080")));
+        QVERIFY(!typed_shortcode(QStringLiteral("see https://example.com/:pensive:")));
+        QVERIFY(!typed_shortcode(QStringLiteral("::pen")));
+    }
+
+    void leaves_code_alone()
+    {
+        QVERIFY(!typed_shortcode(QStringLiteral("`:pen")));
+        QVERIFY(!typed_shortcode(QStringLiteral("a `b` and `:pensive:")));
+        QVERIFY(typed_shortcode(QStringLiteral("`b` :pen")));
+
+        QVERIFY(!typed_shortcode(QStringLiteral("```\nx\n:pen")));
+        QVERIFY(!typed_shortcode(QStringLiteral("```c\n:pensive:")));
+        QVERIFY(typed_shortcode(QStringLiteral("```\nx\n```\n:pen")));
+
+        // Inline code ends with its line.
+        QVERIFY(typed_shortcode(QStringLiteral("`open\n:pen")));
     }
 };
 

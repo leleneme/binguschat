@@ -9,11 +9,13 @@
 #include "emoji.hpp"
 #include "emoji_image.hpp"
 #include "emoji_picker.hpp"
+#include "emoji_shortcode.hpp"
 #include "icons.hpp"
 #include "message_model.hpp"
 
 #include <QAbstractItemView>
 #include <QAbstractTextDocumentLayout>
+#include <QApplication>
 #include <QCompleter>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -29,6 +31,7 @@
 #include <QScrollBar>
 #include <QStringListModel>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QTextLayout>
@@ -123,6 +126,57 @@ namespace {
 
     private:
         static constexpr qreal FACE = 16;
+    };
+
+    // A shortcode in the completion list: the emoji, then ":name:".
+    class ShortcodeDelegate : public QStyledItemDelegate {
+    public:
+        using QStyledItemDelegate::QStyledItemDelegate;
+
+        void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+        {
+            QStyleOptionViewItem item = option;
+            initStyleOption(&item, index);
+
+            QString name = item.text;
+            item.text.clear();
+
+            const QWidget* widget = item.widget;
+            QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+            style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
+
+            bool selected = item.state.testFlag(QStyle::State_Selected);
+            QFontMetricsF metrics { item.font };
+            qreal side = picture_size(metrics);
+            QRectF area = QRectF { item.rect }.adjusted(PADDING, 0, -PADDING, 0);
+
+            if (const emoji::Emoji* emoji = emoji::find_shortcode(name)) {
+                emoji::draw(*painter, *emoji, QRectF { area.left(), area.center().y() - side / 2, side, side });
+            }
+
+            painter->save();
+            painter->setFont(item.font);
+            painter->setPen(item.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
+            painter->drawText(area.adjusted(side + PADDING, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral(":%1:").arg(name));
+            painter->restore();
+        }
+
+        [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+        {
+            QFontMetricsF metrics { option.font };
+            qreal side = picture_size(metrics);
+
+            qreal width = 2 * PADDING + side + PADDING + metrics.horizontalAdvance(QStringLiteral(":%1:").arg(index.data().toString()));
+            return { static_cast<int>(std::ceil(width)), static_cast<int>(std::ceil(side)) + 6 };
+        }
+
+    private:
+        static constexpr qreal PADDING = 6;
+
+        static qreal picture_size(const QFontMetricsF& metrics)
+        {
+            return std::round(metrics.height() * 1.3);
+        }
     };
 
 } // namespace
@@ -416,9 +470,24 @@ Composer::Composer(QWidget* parent)
     completer_->setModelSorting(QCompleter::CaseInsensitivelySortedModel);
     completer_->setMaxVisibleItems(8);
 
+    // ":" and the start of a shortcode: the emoji it could be.
+    shortcode_names_ = new QStringListModel { this };
+    shortcode_completer_ = new QCompleter { shortcode_names_, this };
+    shortcode_completer_->setWidget(edit_);
+    shortcode_completer_->setCaseSensitivity(Qt::CaseInsensitive);
+    shortcode_completer_->setCompletionMode(QCompleter::PopupCompletion);
+    shortcode_completer_->setMaxVisibleItems(8);
+    shortcode_completer_->popup()->setItemDelegate(new ShortcodeDelegate { shortcode_completer_->popup() });
+
     edit_->installEventFilter(this);
 
     connect(completer_, qOverload<const QString&>(&QCompleter::activated), this, &Composer::complete);
+    connect(shortcode_completer_, qOverload<const QString&>(&QCompleter::activated), this, &Composer::complete_shortcode);
+
+    // A colon typed (not pasted, not deleted back to) may close a shortcode.
+    connect(edit_->document(), &QTextDocument::contentsChange, this, [this](int position, int removed, int added) {
+        colon_typed_ = !loading_ && removed == 0 && added == 1 && edit_->document()->characterAt(position) == u':';
+    });
     connect(editing_cancel, &QToolButton::clicked, this, &Composer::cancel_edit);
     connect(edit_, &ComposeEdit::files_dropped, this, &Composer::add_files);
 
@@ -752,18 +821,22 @@ bool Composer::eventFilter(QObject* watched, QEvent* event)
     auto* key = static_cast<QKeyEvent*>(event);
     bool plain = (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
 
-    // The name list takes its own keys.
-    if (completer_->popup()->isVisible()) {
+    // The lists of names and shortcodes take their own keys.
+    for (QCompleter* list : { completer_, shortcode_completer_ }) {
+        if (!list->popup()->isVisible()) {
+            continue;
+        }
+
         switch (key->key()) {
         case Qt::Key_Return:
         case Qt::Key_Enter:
         case Qt::Key_Tab:
         case Qt::Key_Escape:
-            if (QModelIndex current = completer_->popup()->currentIndex(); current.isValid() && key->key() != Qt::Key_Escape) {
-                complete(current.data().toString());
+            if (QModelIndex current = list->popup()->currentIndex(); current.isValid() && key->key() != Qt::Key_Escape) {
+                list == completer_ ? complete(current.data().toString()) : complete_shortcode(current.data().toString());
             }
 
-            completer_->popup()->hide();
+            list->popup()->hide();
             return true;
         default:
             break;
@@ -879,6 +952,16 @@ void Composer::update_state()
 
 void Composer::update_completion()
 {
+    if (update_mention_completion()) {
+        shortcode_completer_->popup()->hide();
+        return;
+    }
+
+    update_shortcode_completion();
+}
+
+bool Composer::update_mention_completion()
+{
     QTextCursor cursor = edit_->textCursor();
     QString before = cursor.block().text().left(cursor.positionInBlock());
     qsizetype at = before.lastIndexOf(u'@');
@@ -888,7 +971,7 @@ void Composer::update_completion()
 
     if (!mention || names_->rowCount() == 0) {
         completer_->popup()->hide();
-        return;
+        return mention;
     }
 
     QString prefix = before.mid(at + 1);
@@ -899,7 +982,7 @@ void Composer::update_completion()
 
     if (completer_->completionCount() == 0) {
         completer_->popup()->hide();
-        return;
+        return mention;
     }
 
     completer_->popup()->setCurrentIndex(completer_->completionModel()->index(0, 0));
@@ -908,6 +991,62 @@ void Composer::update_completion()
     QAbstractItemView* popup = completer_->popup();
     rect.setWidth(std::max(160, popup->sizeHintForColumn(0) + popup->verticalScrollBar()->sizeHint().width() + 8));
     completer_->complete(rect);
+
+    return mention;
+}
+
+void Composer::update_shortcode_completion()
+{
+    static constexpr qsizetype MAX_SUGGESTIONS = 40;
+
+    QAbstractItemView* popup = shortcode_completer_->popup();
+    QTextCursor cursor = edit_->textCursor();
+    bool typed_colon = std::exchange(colon_typed_, false);
+
+    if (cursor.hasSelection()) {
+        popup->hide();
+        return;
+    }
+
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { edit_->toPlainText() }.first(cursor.position()));
+
+    if (!typed) {
+        popup->hide();
+        return;
+    }
+
+    if (typed->closed) {
+        popup->hide();
+
+        if (typed_colon) {
+            convert_shortcode();
+        }
+
+        return;
+    }
+
+    // Shorter names first: they are the nearer to what was typed.
+    QStringList names;
+
+    for (const emoji::ShortcodeEntry& entry : emoji::shortcodes_starting_with(typed->name)) {
+        names.push_back(QString::fromUtf8(entry.shortcode.data(), static_cast<qsizetype>(entry.shortcode.size())));
+    }
+
+    std::ranges::stable_sort(names, [](const QString& a, const QString& b) { return a.size() < b.size(); });
+    names = names.mid(0, MAX_SUGGESTIONS);
+
+    if (names.isEmpty()) {
+        popup->hide();
+        return;
+    }
+
+    shortcode_names_->setStringList(names);
+    shortcode_completer_->setCompletionPrefix(typed->name);
+    popup->setCurrentIndex(shortcode_completer_->completionModel()->index(0, 0));
+
+    QRect rect = edit_->cursorRect();
+    rect.setWidth(std::max(160, popup->sizeHintForColumn(0) + popup->verticalScrollBar()->sizeHint().width() + 8));
+    shortcode_completer_->complete(rect);
 }
 
 void Composer::complete(const QString& name)
@@ -929,6 +1068,39 @@ void Composer::complete(const QString& name)
     }
 
     completer_->popup()->hide();
+}
+
+void Composer::complete_shortcode(const QString& name)
+{
+    shortcode_completer_->popup()->hide();
+
+    const emoji::Emoji* found = emoji::find_shortcode(name);
+    QTextCursor cursor = edit_->textCursor();
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { edit_->toPlainText() }.first(cursor.position()));
+
+    if (found == nullptr || !typed || typed->closed) {
+        return;
+    }
+
+    cursor.setPosition(static_cast<int>(typed->start), QTextCursor::KeepAnchor);
+    cursor.insertText(emoji::text(*found));
+    edit_->setTextCursor(cursor);
+}
+
+void Composer::convert_shortcode()
+{
+    QTextCursor cursor = edit_->textCursor();
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { edit_->toPlainText() }.first(cursor.position()));
+
+    if (!typed || !typed->closed) {
+        return;
+    }
+
+    if (const emoji::Emoji* found = emoji::find_shortcode(typed->name)) {
+        cursor.setPosition(static_cast<int>(typed->start), QTextCursor::KeepAnchor);
+        cursor.insertText(emoji::text(*found));
+        edit_->setTextCursor(cursor);
+    }
 }
 
 void Composer::remove_file(const QString& path)

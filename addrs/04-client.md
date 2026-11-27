@@ -783,6 +783,14 @@ system or the Qt installer.
     search field. Six swatches choose the skin tone applied to the emoji that
     have one. Frequently Used holds the 24 most used emoji; it and the skin tone
     are kept as the settings `emoji.frequent` and `emoji.skin_tone`.
+  - Shortcodes in the composer: `:` and two characters (after the start of
+    the text, a space or punctuation) open a list of matching shortcodes with
+    their emoji, shortest first; Tab or Enter accepts, Escape dismisses, and
+    accepting replaces `:pen` with the emoji. Typing the closing colon of a
+    known name (`:pensive:`) converts it at once; pasting or deleting back to
+    one does not. Nothing is offered inside inline code or an open code block,
+    in a word that holds `://`, or where the colon follows a letter or digit
+    (`12:30`). The text and the message hold the emoji, never the shortcode.
   - Attachments are boxes with name and size; clicking one downloads it through
     the core (`FetchAttachment`) and opens it with the desktop's handler.
     Pictures (PNG, JPEG, GIF, WebP up to 16 MiB, with the size the guild

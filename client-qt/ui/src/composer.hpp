@@ -60,8 +60,10 @@ private:
 [[nodiscard]] QString reply_quote(const QString& author_id, const QString& content, const QStringList& attachment_names);
 
 // Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
-// new line, the emoji button opens a picker, "@" completes member names, Up in an empty box edits the user's last message, and
-// Escape stops editing. Mentions are written as @Name and sent as <@member-id>.
+// new line, the emoji button opens a picker, "@" completes member names, ":" and two letters
+// complete an emoji's shortcode (and ":name:" becomes the emoji), Up in an empty box edits the
+// user's last message, and Escape stops editing. Mentions are written as @Name and sent as
+// <@member-id>; emoji are sent as the emoji themselves.
 class Composer : public QWidget {
     Q_OBJECT
 
@@ -121,7 +123,11 @@ private:
     void submit();
     void update_state();
     void update_completion();
+    [[nodiscard]] bool update_mention_completion();
+    void update_shortcode_completion();
     void complete(const QString& name);
+    void complete_shortcode(const QString& name);
+    void convert_shortcode();
     void remove_file(const QString& path);
     void rebuild_files();
     void open_emoji_picker();
@@ -139,6 +145,10 @@ private:
 
     QCompleter* completer_ = nullptr;
     QStringListModel* names_ = nullptr;
+
+    QCompleter* shortcode_completer_ = nullptr;
+    QStringListModel* shortcode_names_ = nullptr;
+    bool colon_typed_ = false;
 
     // Member names and their IDs, for mentions; names the user picked win over others with the same name.
     QHash<QString, QString> members_;
