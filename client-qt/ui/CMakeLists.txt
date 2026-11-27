@@ -61,6 +61,10 @@ add_library(binguschat_ui STATIC
     src/debug_model.hpp
     src/debug_window.cpp
     src/debug_window.hpp
+    src/emoji.cpp
+    src/emoji.hpp
+    src/emoji_data.cpp
+    src/emoji_data.hpp
     src/guild_channels_page.cpp
     src/guild_lists_pages.cpp
     src/guild_members_page.cpp

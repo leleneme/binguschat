@@ -1,0 +1,100 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "emoji.hpp"
+
+#include <QTest>
+
+using namespace binguschat::ui::emoji;
+
+namespace {
+
+// The matched pieces of `text`, in order.
+QStringList matched(const QString& text)
+{
+    QStringList pieces;
+
+    for (const Match& match : find_all(text)) {
+        pieces.push_back(text.mid(match.start, match.length));
+    }
+
+    return pieces;
+}
+
+} // namespace
+
+class EmojiTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void finds_emoji_among_text()
+    {
+        QCOMPARE(matched(QString::fromUtf8("a😔b🎉")), (QStringList { QString::fromUtf8("😔"), QString::fromUtf8("🎉") }));
+        QVERIFY(matched(QStringLiteral("plain text 1 # *")).isEmpty());
+    }
+
+    void takes_the_longest_sequence()
+    {
+        QString family = QString::fromUtf8("👨‍👩‍👧‍👦");
+        QCOMPARE(matched(family + family), (QStringList { family, family }));
+
+        QString heart = QString::fromUtf8("❤️‍🔥");
+        QCOMPARE(matched(heart), (QStringList { heart }));
+    }
+
+    void variation_selectors_are_optional_inside_sequences_only()
+    {
+        QString heart_fire = QString::fromUtf8("❤‍🔥");
+        QCOMPARE(matched(heart_fire), (QStringList { heart_fire }));
+
+        QCOMPARE(matched(QString::fromUtf8("❤️")).size(), 1);
+        QVERIFY(matched(QString::fromUtf8("❤ © ™")).isEmpty());
+        QCOMPARE(matched(QString::fromUtf8("©️")).size(), 1);
+    }
+
+    void skin_tones_flags_and_keycaps()
+    {
+        QString wave = QString::fromUtf8("👋🏽");
+        QCOMPARE(matched(wave), (QStringList { wave }));
+
+        QString flag = QString::fromUtf8("🇧🇷");
+        QCOMPARE(matched(flag + flag), (QStringList { flag, flag }));
+
+        QString keycap = QString::fromUtf8("1️⃣");
+        QCOMPARE(matched(keycap), (QStringList { keycap }));
+        QCOMPARE(matched(QString::fromUtf8("1⃣")).size(), 1);
+    }
+
+    void unpaired_flag_letters_and_lone_selectors_are_not_emoji()
+    {
+        QVERIFY(matched(QString::fromUtf8("🇧")).isEmpty());
+        QVERIFY(matched(QString::fromUtf8("️")).isEmpty());
+    }
+
+    void counts_emoji_only_text()
+    {
+        QCOMPARE(count_if_only_emoji(QString::fromUtf8("😔 🎉")), 2);
+        QCOMPARE(count_if_only_emoji(QString::fromUtf8("😔a")), 0);
+        QCOMPARE(count_if_only_emoji(QStringLiteral("  ")), 0);
+    }
+
+    void looks_up_shortcodes()
+    {
+        const Emoji* pensive = find_shortcode(QStringLiteral("pensive"));
+        QVERIFY(pensive);
+        QCOMPARE(pensive->sequence, std::string_view { "\xF0\x9F\x98\x94" });
+
+        QCOMPARE(find_shortcode(QStringLiteral("thumbsup")), find_shortcode(QStringLiteral("+1")));
+        QVERIFY(!find_shortcode(QStringLiteral("not_an_emoji")));
+
+        QVERIFY(shortcodes_starting_with(QStringLiteral("pens")).size() >= 1);
+        QVERIFY(shortcodes_starting_with(QStringLiteral("zzz_")).empty());
+    }
+};
+
+QTEST_GUILESS_MAIN(EmojiTests)
+
+#include "emoji_tests.moc"
