@@ -509,6 +509,7 @@ recorded in `audit_entries` with actor, target member or role, action and time.
 | `GET /api/v1/invites` | `manage_invites` | Usable invites, without codes |
 | `POST /api/v1/invites` | `manage_invites` | `max_uses` (1–1000, default 1), `expires_in_seconds` (5 min–30 days, default 7 days); code shown once |
 | `DELETE /api/v1/invites/{id}` | `manage_invites` | Revoke |
+| `GET /api/v1/audit?before=&limit=` | `manage_guild` | Audit entries newest first, up to 100 per page, with the current names of their actor and targets |
 
 Invites can never grant roles. At most 1000 invites are usable at once. The
 local operator can also create, list and revoke invites through `ctl invites`

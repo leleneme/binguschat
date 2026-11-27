@@ -132,6 +132,7 @@ public static class Program
         builder.Services.AddScoped<GuildService>();
         builder.Services.AddScoped<MemberService>();
         builder.Services.AddScoped<RoleService>();
+        builder.Services.AddScoped<AuditService>();
         builder.Services.AddScoped<BanService>();
         builder.Services.AddScoped<InviteService>();
         builder.Services.AddScoped<ChannelAccess>();
