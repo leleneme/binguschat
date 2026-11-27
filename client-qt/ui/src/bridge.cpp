@@ -34,6 +34,14 @@ namespace {
             return Bridge::tr("The identity provider's address is not valid.");
         }
 
+        // The core's message names the issuer to sign in with.
+        if (failure.code == "issuer_mismatch" && !failure.message.empty()) {
+            QString message = QString::fromStdString(failure.message);
+            message[0] = message[0].toUpper();
+
+            return Bridge::tr("%1.").arg(message);
+        }
+
         switch (failure.kind) {
         case FailureKind::NETWORK:
             return Bridge::tr("Could not reach the identity provider. Check your connection and its address.");
