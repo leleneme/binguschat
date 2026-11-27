@@ -8,6 +8,7 @@
 
 #include "avatar.hpp"
 #include "client_page.hpp"
+#include "emoji.hpp"
 #include "emoji_image.hpp"
 #include "style.hpp"
 
@@ -89,7 +90,7 @@ void ChannelDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
     painter->setPen(text);
 
     QFontMetricsF metrics { item.font };
-    QString shown = QFontMetrics { item.font }.elidedText(name, Qt::ElideRight, static_cast<int>(area.width()));
+    QString shown = emoji::elided_text(metrics, name, area.width());
     emoji::draw_text(*painter, QPointF { area.left(), area.top() + (area.height() - metrics.height()) / 2 + metrics.ascent() }, shown);
 
     painter->restore();
@@ -106,6 +107,38 @@ QSize MemberDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelI
 {
     QSize size = RowDelegate::sizeHint(option, index);
     return { size.width(), std::max(size.height(), MEMBER_AVATAR_SIDE + 10) };
+}
+
+void MemberDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    QStyleOptionViewItem item = option;
+    initStyleOption(&item, index);
+
+    if (emoji::find_all(item.text).empty()) {
+        RowDelegate::paint(painter, option, index);
+        return;
+    }
+
+    const QWidget* widget = item.widget;
+    QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+
+    QRectF area = style->subElementRect(QStyle::SE_ItemViewItemText, &item, widget);
+    QString name = std::exchange(item.text, { });
+    style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
+
+    // The style keeps a margin at each side of the text.
+    int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &item, widget) + 1;
+    area.adjust(margin, 0, -margin, 0);
+
+    bool selected = item.state.testFlag(QStyle::State_Selected);
+    QFontMetricsF metrics { item.font };
+    QString shown = emoji::elided_text(metrics, name, area.width());
+
+    painter->save();
+    painter->setFont(item.font);
+    painter->setPen(item.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
+    emoji::draw_text(*painter, QPointF { area.left(), area.top() + (area.height() - metrics.height()) / 2 + metrics.ascent() }, shown);
+    painter->restore();
 }
 
 void MemberDelegate::initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const

@@ -761,9 +761,11 @@ system or the Qt installer.
     message menu adds Copy Link over a link. Copying and notifications use the
     text without markup.
   - Emoji are drawn as Twemoji, never with the platform's emoji font, in
-    message text, the composer, author names, channel names, the profile card
-    and search results. The data (`ui/src/emoji.*`, generated
-    `emoji_data.*`) lists every emoji in Unicode order with its group, name,
+    message text, the composer, author names, channel names, the member list,
+    tab titles, guild and member icons (an emoji at the start of a name stands
+    for the name's initial), the profile card and search results. Tooltips and
+    menus are the platform's own widgets and show the platform's emoji. The
+    data (`ui/src/emoji.*`, generated `emoji_data.*`) lists every emoji in Unicode order with its group, name,
     skin tone variants and shortcodes, and finds the longest emoji at a position
     of a text: ZWJ sequences, flags, keycaps and skin tones; a variation
     selector may be left out, except after symbols that are also text (©). In

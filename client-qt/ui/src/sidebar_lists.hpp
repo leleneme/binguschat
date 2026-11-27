@@ -50,6 +50,7 @@ public:
     // else): it may be newer than the copy the guild has.
     MemberDelegate(AvatarStore& avatars, std::function<QString(const QString&)> own_picture, QObject* parent);
 
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
     [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 
 protected:

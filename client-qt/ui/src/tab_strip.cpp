@@ -6,11 +6,14 @@
 
 #include "tab_strip.hpp"
 
+#include "emoji.hpp"
+#include "emoji_image.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
 #include "style.hpp"
 
 #include <QApplication>
+#include <QFontMetricsF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -53,14 +56,28 @@ TabStyle::TabStyle(QObject* parent)
 void TabStyle::drawItemText(QPainter* painter, const QRect& rect, int flags, const QPalette& palette, bool enabled, const QString& text,
     QPalette::ColorRole role) const
 {
-    if (painter->font().weight() < QFont::DemiBold) {
-        QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
-        return;
-    }
+    bool bold = painter->font().weight() >= QFont::DemiBold;
 
     painter->save();
-    painter->setFont(bold_font(painter->font()));
-    QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
+
+    if (bold) {
+        painter->setFont(bold_font(painter->font()));
+    }
+
+    if (emoji::find_all(text).empty()) {
+        QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
+    } else {
+        QFontMetricsF metrics { painter->font() };
+        QString shown = emoji::elided_text(metrics, text, rect.width());
+        qreal width = emoji::text_width(metrics, shown);
+
+        qreal left = flags & Qt::AlignHCenter ? rect.center().x() - width / 2 : flags & Qt::AlignRight ? rect.right() - width : rect.left();
+        qreal baseline = rect.center().y() - metrics.height() / 2 + metrics.ascent();
+
+        painter->setPen(enabled ? palette.color(role) : palette.color(QPalette::Disabled, role));
+        emoji::draw_text(*painter, QPointF { left, baseline }, shown);
+    }
+
     painter->restore();
 }
 

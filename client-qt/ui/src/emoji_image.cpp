@@ -125,6 +125,39 @@ qreal text_width(const QFontMetricsF& metrics, const QString& text)
     return width + metrics.horizontalAdvance(text.mid(copied));
 }
 
+QString elided_text(const QFontMetricsF& metrics, const QString& text, qreal width)
+{
+    if (text_width(metrics, text) <= width) {
+        return text;
+    }
+
+    QString ellipsis = QStringLiteral("…");
+    qreal room = width - metrics.horizontalAdvance(ellipsis);
+
+    std::vector<Match> matches = find_all(text);
+    auto next = matches.begin();
+    qsizetype end = 0;
+
+    while (end < text.size()) {
+        qsizetype step = 1;
+
+        if (next != matches.end() && next->start == end) {
+            step = next->length;
+            ++next;
+        } else if (text[end].isHighSurrogate() && end + 1 < text.size() && text[end + 1].isLowSurrogate()) {
+            step = 2;
+        }
+
+        if (text_width(metrics, text.left(end + step)) > room) {
+            break;
+        }
+
+        end += step;
+    }
+
+    return text.left(end) + ellipsis;
+}
+
 void draw_text(QPainter& painter, QPointF baseline, const QString& text)
 {
     QFontMetricsF metrics { painter.font() };
@@ -144,6 +177,19 @@ void draw_text(QPainter& painter, QPointF baseline, const QString& text)
     }
 
     draw_piece(text.mid(copied));
+}
+
+void draw_text_centered(QPainter& painter, const QRectF& target, const QString& text)
+{
+    if (find_all(text).empty()) {
+        painter.drawText(target, Qt::AlignCenter, text);
+        return;
+    }
+
+    QFontMetricsF metrics { painter.font() };
+    QPointF baseline { target.center().x() - text_width(metrics, text) / 2, target.center().y() - metrics.height() / 2 + metrics.ascent() };
+
+    draw_text(painter, baseline, text);
 }
 
 QString with_images(const QString& html, int size)

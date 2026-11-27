@@ -7,6 +7,8 @@
 #include "guild_rail.hpp"
 #include "style.hpp"
 
+#include "emoji.hpp"
+#include "emoji_image.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
 
@@ -18,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace binguschat::ui {
 
@@ -147,11 +150,17 @@ QString GuildRail::initials(const QString& name)
 {
     QStringList words = name.split(QRegularExpression { QStringLiteral("[\\s._-]+") }, Qt::SkipEmptyParts);
     QString letters;
+    int count = 0;
 
     for (const QString& word : words) {
-        letters += word.front().toUpper();
+        // An emoji stands for itself; any other first letter in capitals.
+        if (std::optional<emoji::Match> match = emoji::match_at(word, 0)) {
+            letters += word.first(match->length);
+        } else {
+            letters += word.first(word.front().isHighSurrogate() && word.size() > 1 ? 2 : 1).toUpper();
+        }
 
-        if (letters.size() == 2) {
+        if (++count == 2) {
             break;
         }
     }
@@ -246,7 +255,7 @@ void paint_guild_icon(QPainter& painter, const QRectF& icon, const QColor& fill,
     font.setPixelSize(std::max(1, static_cast<int>(std::lround(icon.width() * 2 / 5))));
     painter.setFont(font);
     painter.setPen(Qt::white);
-    painter.drawText(icon, Qt::AlignCenter, initials);
+    emoji::draw_text_centered(painter, icon, initials);
     painter.restore();
 }
 

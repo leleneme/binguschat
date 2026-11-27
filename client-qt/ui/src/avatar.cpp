@@ -8,6 +8,7 @@
 #include "style.hpp"
 
 #include "bridge.hpp"
+#include "emoji_image.hpp"
 #include "guild_rail.hpp"
 
 #include <QCache>
@@ -51,7 +52,7 @@ void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture,
     letters.setPixelSize(std::max(8, static_cast<int>(rect.height() * 0.4)));
     painter.setFont(letters);
     painter.setPen(Qt::white);
-    painter.drawText(rect, Qt::AlignCenter, GuildRail::initials(name));
+    emoji::draw_text_centered(painter, rect, GuildRail::initials(name));
     painter.restore();
 }
 

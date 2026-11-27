@@ -28,8 +28,15 @@ void draw(QPainter& painter, const Emoji& emoji, const QRectF& target);
 // How wide `text` is when its emoji are drawn as Twemoji, one line high.
 [[nodiscard]] qreal text_width(const QFontMetricsF& metrics, const QString& text);
 
+// `text` cut short with "…" to fit `width`, counting its emoji as they are drawn. Never cuts through an
+// emoji.
+[[nodiscard]] QString elided_text(const QFontMetricsF& metrics, const QString& text, qreal width);
+
 // Draws one line of `text` in the painter's font and pen, its baseline starting at `baseline`.
 void draw_text(QPainter& painter, QPointF baseline, const QString& text);
+
+// Draws one line of `text` centered in `target`, in the painter's font and pen.
+void draw_text_centered(QPainter& painter, const QRectF& target, const QString& text);
 
 // `html` (rich text, escaped) with every emoji turned into an inline Twemoji picture `size` pixels high.
 [[nodiscard]] QString with_images(const QString& html, int size);
