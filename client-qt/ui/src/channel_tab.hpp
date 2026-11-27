@@ -132,6 +132,7 @@ private:
     void send(const QString& content, const QStringList& files);
     void edit(const QString& message_id, const QString& content, int revision);
     void start_edit(const QString& message_id);
+    void reply_to(const QString& message_id);
     void edit_last();
 
     Bridge& bridge_;

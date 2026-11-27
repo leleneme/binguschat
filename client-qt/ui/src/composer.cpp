@@ -80,6 +80,60 @@ namespace {
 
 } // namespace
 
+QString reply_quote(const QString& author_id, const QString& content, const QStringList& attachment_names)
+{
+    static constexpr qsizetype MAX_QUOTE_LINES = 3;
+    static constexpr qsizetype MAX_QUOTE_CHARACTERS = 300;
+
+    QStringList lines;
+
+    for (const QString& raw : content.split(QLatin1Char('\n'))) {
+        QString line = raw.trimmed();
+
+        if (line.isEmpty() || line.startsWith(u'>') || line.startsWith(QStringLiteral("```"))) {
+            continue;
+        }
+
+        lines.push_back(line);
+    }
+
+    if (lines.isEmpty() && !attachment_names.isEmpty()) {
+        lines.push_back(attachment_names.join(QStringLiteral(", ")));
+    }
+
+    bool cut = lines.size() > MAX_QUOTE_LINES;
+    lines = lines.mid(0, MAX_QUOTE_LINES);
+
+    qsizetype budget = MAX_QUOTE_CHARACTERS;
+
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        if (lines[i].size() > budget) {
+            lines[i].truncate(budget);
+            lines.erase(lines.begin() + (lines[i].isEmpty() ? i : i + 1), lines.end());
+            cut = true;
+            break;
+        }
+
+        budget -= lines[i].size();
+    }
+
+    if (cut && !lines.isEmpty()) {
+        lines.back() += QStringLiteral("…");
+    }
+
+    QString quote = QStringLiteral("> <@") + author_id + QStringLiteral(">");
+
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        quote += (i == 0 ? QStringLiteral(" ") : QStringLiteral("> ")) + lines[i] + QLatin1Char('\n');
+    }
+
+    if (lines.isEmpty()) {
+        quote += QLatin1Char('\n');
+    }
+
+    return quote;
+}
+
 ComposeEdit::ComposeEdit(QWidget* parent)
     : QPlainTextEdit { parent }
 {
@@ -491,6 +545,23 @@ bool Composer::editing() const noexcept
 QString Composer::editing_id() const
 {
     return editing_id_;
+}
+
+void Composer::reply(const QString& quote)
+{
+    if (editing()) {
+        return;
+    }
+
+    QString text = from_wire(quote);
+    bool has_draft = !edit_->toPlainText().isEmpty();
+
+    QTextCursor cursor { edit_->document() };
+    cursor.insertText(has_draft ? text + QLatin1Char('\n') : text);
+
+    cursor.setPosition(static_cast<int>(text.size()));
+    edit_->setTextCursor(cursor);
+    edit_->setFocus();
 }
 
 QString Composer::to_wire(const QString& text) const

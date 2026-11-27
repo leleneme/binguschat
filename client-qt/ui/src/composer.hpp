@@ -50,6 +50,11 @@ private:
     int line_height_ = 0;
 };
 
+// The quote a reply starts with, as sent: "> <@author-id> first line", then more quoted lines, each
+// ending in a newline. Quotes and code fences in the content are left out; attachment names stand in
+// for text.
+[[nodiscard]] QString reply_quote(const QString& author_id, const QString& content, const QStringList& attachment_names);
+
 // Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
 // new line, "@" completes member names, Up in an empty box edits the user's last message, and
 // Escape stops editing. Mentions are written as @Name and sent as <@member-id>.
@@ -83,6 +88,10 @@ public:
     void cancel_edit();
     [[nodiscard]] bool editing() const noexcept;
     [[nodiscard]] QString editing_id() const;
+
+    // Puts a quote (see reply_quote) before the draft and the cursor on the empty line after it.
+    // Does nothing while editing.
+    void reply(const QString& quote);
 
     // Writes a mention to the member as @Name; sent as <@member-id>.
     [[nodiscard]] QString to_wire(const QString& text) const;

@@ -778,7 +778,8 @@ system or the Qt installer.
   - Selection is extended; Ctrl+C copies one message's text, or several as
     "[time] Author: text" lines. The context menu has Copy Text, Open for each
     attachment, Retry Sending and Discard (or Cancel Sending) for unsent
-    messages, Copy Message ID, Edit Message for the user's own, and Delete
+    messages, Copy Message ID, Reply (off while editing), Edit Message for the
+    user's own, and Delete
     Message… (after a confirmation) for the user's own messages or with
     `manage_messages`.
 - **Composer** (implemented). Below the messages of the selected channel, shown
@@ -790,6 +791,12 @@ system or the Qt installer.
   - Mentions are written as @Name and sent as `<@member-id>`. "@" at the start of
     a word offers the guild's members by name; a name typed out in full is a
     mention too, but not inside a word ("lena@Emily"). Unknown IDs stay as typed.
+  - Reply puts a quote of the message before the draft and the cursor on the empty
+    line after it: `> @Author first line`, then up to three lines or 300
+    characters (cut with "…") of the original's own text, each prefixed `> `.
+    Its quote lines are left out, code fences are flattened, and attachment-only
+    messages quote the file names. The mention is a real one, so it notifies the
+    author. Nothing is sent to the server until the user sends.
   - Files come from the attach button, or are dropped or pasted on the box (a
     path is never inserted as text). Up to 10, each shown with a button to take
     it off; unreadable and empty files are refused. A file alone is a message.

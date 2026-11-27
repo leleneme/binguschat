@@ -581,6 +581,18 @@ private slots:
         QCOMPARE(restored.client()->tabs()->tabText(restored.client()->tabs()->currentIndex()), QStringLiteral("#random"));
     }
 
+    void reply_quotes_are_short_flat_and_not_nested()
+    {
+        using binguschat::ui::reply_quote;
+
+        QCOMPARE(reply_quote(QStringLiteral("m1"), QStringLiteral("> old\nhello\n```\ncode\n```\nbye"), { }),
+            QStringLiteral("> <@m1> hello\n> code\n> bye\n"));
+        QCOMPARE(reply_quote(QStringLiteral("m1"), QStringLiteral("a\nb\nc\nd"), { }), QStringLiteral("> <@m1> a\n> b\n> c…\n"));
+        QCOMPARE(reply_quote(QStringLiteral("m1"), { }, { QStringLiteral("photo.png"), QStringLiteral("a.txt") }),
+            QStringLiteral("> <@m1> photo.png, a.txt\n"));
+        QVERIFY(reply_quote(QStringLiteral("m1"), QString(500, u'x'), { }).endsWith(QStringLiteral("…\n")));
+    }
+
     void the_composer_sends_with_mentions_and_attachments()
     {
         Bridge bridge;

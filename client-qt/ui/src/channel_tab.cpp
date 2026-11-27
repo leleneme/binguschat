@@ -652,6 +652,11 @@ void ChannelTab::show_message_menu(QPoint position)
         menu.addSeparator();
         menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
 
+        if (!row.deleted && composer_->isVisible()) {
+            QAction* reply = menu.addAction(tr("&Reply"), this, [this, id = row.id] { reply_to(id); });
+            reply->setEnabled(!composer_->editing());
+        }
+
         if (row.own && !row.deleted && composer_->isVisible()) {
             menu.addAction(tr("&Edit Message"), this, [this, id = row.id] { start_edit(id); });
         }
@@ -751,6 +756,29 @@ void ChannelTab::start_edit(const QString& message_id)
         message_view_->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect);
         message_view_->scrollTo(index);
     }
+}
+
+void ChannelTab::reply_to(const QString& message_id)
+{
+    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
+
+    if (!shown) {
+        return;
+    }
+
+    auto found = std::ranges::find(shown->messages, message_id.toStdString(), &core::Message::id);
+
+    if (found == shown->messages.end() || found->deleted) {
+        return;
+    }
+
+    QStringList names;
+
+    for (const auto& attachment : found->attachments) {
+        names.push_back(QString::fromStdString(attachment.filename));
+    }
+
+    composer_->reply(reply_quote(QString::fromStdString(found->author_member_id), QString::fromStdString(found->content.value_or("")), names));
 }
 
 void ChannelTab::edit_last()
