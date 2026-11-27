@@ -12,7 +12,7 @@ project(binguschat_ui
     LANGUAGES CXX)
 
 # Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Svg Widgets)
 
 # Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
 if(UNIX AND NOT APPLE)
@@ -37,7 +37,15 @@ FetchContent_Declare(adwaita_fonts
     SOURCE_SUBDIR none
     EXCLUDE_FROM_ALL)
 
-FetchContent_MakeAvailable(adwaita_fonts)
+# Twemoji, the emoji drawings (graphics CC-BY 4.0; emoji/NOTICE), from the maintained jdecked fork. Its
+# Emoji version is the one src/emoji_data.cpp is generated for (tools/generate_emoji.py).
+FetchContent_Declare(twemoji
+    URL https://github.com/jdecked/twemoji/archive/refs/tags/v17.0.3.tar.gz
+    URL_HASH SHA256=a0855654b633045ae2337537e77f1bb4361162f7fcd910e613eaab1d6d9c5fca
+    SOURCE_SUBDIR none
+    EXCLUDE_FROM_ALL)
+
+FetchContent_MakeAvailable(adwaita_fonts twemoji)
 
 # Everything except main(), so the tests use the same code as the application.
 add_library(binguschat_ui STATIC
@@ -132,6 +140,15 @@ qt_add_resources(binguschat_ui "fonts"
         "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-Bold.ttf"
         "${adwaita_fonts_SOURCE_DIR}/mono/AdwaitaMono-BoldItalic.ttf")
 
+# SVG text: worth compressing as hard as possible, even where rcc would judge it not to pay.
+file(GLOB twemoji_drawings CONFIGURE_DEPENDS "${twemoji_SOURCE_DIR}/assets/svg/*.svg")
+
+qt_add_resources(binguschat_ui "twemoji"
+    OPTIONS --compress 19 --threshold 0
+    PREFIX "/twemoji"
+    BASE "${twemoji_SOURCE_DIR}/assets/svg"
+    FILES ${twemoji_drawings})
+
 qt_add_resources(binguschat_ui "style"
     PREFIX "/style"
     BASE style
@@ -157,7 +174,7 @@ qt_add_resources(binguschat_ui "icons"
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(binguschat_ui
-    PUBLIC binguschat::core Qt6::Widgets
+    PUBLIC binguschat::core Qt6::Svg Qt6::Widgets
     PRIVATE binguschat::options)
 
 if(TARGET Qt6::DBus)
