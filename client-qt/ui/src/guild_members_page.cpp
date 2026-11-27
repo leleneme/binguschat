@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "avatar.hpp"
 #include "guild_settings_common.hpp"
 #include "guild_settings_pages.hpp"
 #include "message_model.hpp"
@@ -35,8 +36,10 @@ namespace {
 
     class MembersPage : public GuildPage {
     public:
-        MembersPage(GuildActions& actions, AvatarStore& avatars, QWidget* parent)
+        MembersPage(GuildActions& actions, AvatarStore& avatars, std::function<QString()> own_avatar, QWidget* parent)
             : GuildPage { actions, parent }
+            , avatars_ { avatars }
+            , own_avatar_ { std::move(own_avatar) }
         {
             auto* content = new QWidget { this };
 
@@ -52,7 +55,7 @@ namespace {
 
             members_ = new QListView { content };
             members_->setModel(proxy_);
-            members_->setItemDelegate(new MemberDelegate { avatars, [](const QString&) { return QString { }; }, members_ });
+            members_->setItemDelegate(new MemberDelegate { avatars, [this](const QString& member_id) { return own_picture(member_id); }, members_ });
             members_->setEditTriggers(QAbstractItemView::NoEditTriggers);
             members_->setUniformItemSizes(true);
 
@@ -63,8 +66,19 @@ namespace {
             left->addWidget(members_, 1);
             left->addWidget(partial_);
 
+            avatar_ = new AvatarWidget { 48, content };
             name_ = heading({ }, content, 1.2);
             details_ = muted_label({ }, content);
+
+            auto* who_text = new QVBoxLayout;
+            who_text->setSpacing(2);
+            who_text->addWidget(name_);
+            who_text->addWidget(details_);
+
+            auto* who = new QHBoxLayout;
+            who->setSpacing(12);
+            who->addWidget(avatar_, 0, Qt::AlignTop);
+            who->addLayout(who_text, 1);
 
             roles_ = new QListWidget { content };
             roles_->setItemDelegate(new RowDelegate { roles_ });
@@ -80,8 +94,7 @@ namespace {
             actions_row->addWidget(ban_);
 
             auto* right = new QVBoxLayout;
-            right->addWidget(name_);
-            right->addWidget(details_);
+            right->addLayout(who);
             right->addSpacing(8);
             right->addWidget(caption(tr("Roles"), content));
             right->addWidget(roles_, 1);
@@ -107,6 +120,12 @@ namespace {
             });
 
             connect(roles_, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) { role_toggled(item); });
+            // Pictures arrive after the rows that asked for them were painted.
+            connect(&avatars_, &AvatarStore::changed, this, [this] {
+                members_->viewport()->update();
+                show_avatar();
+            });
+
             connect(kick_, &QPushButton::clicked, this, [this] { kick(); });
             connect(ban_, &QPushButton::clicked, this, [this] { ban(); });
         }
@@ -120,6 +139,30 @@ namespace {
         }
 
     private:
+        [[nodiscard]] QString own_picture(const QString& member_id) const
+        {
+            return state_ && member_id.toStdString() == state_->self.id ? own_avatar_() : QString { };
+        }
+
+        void show_avatar()
+        {
+            const core::Member* shown = member();
+
+            if (shown == nullptr) {
+                avatar_->set_avatar({ }, { }, { });
+                return;
+            }
+
+            QString id = QString::fromStdString(shown->id);
+            QString file = own_picture(id);
+
+            if (file.isEmpty() && shown->avatar) {
+                file = avatars_.file(QString::fromStdString(shown->issuer), QString::fromStdString(*shown->avatar));
+            }
+
+            avatar_->set_avatar(file, member_name(*shown), id);
+        }
+
         [[nodiscard]] const core::Member* member() const
         {
             return state_ && !member_id_.empty() ? find_member(*state_, member_id_) : nullptr;
@@ -196,6 +239,8 @@ namespace {
 
             QSignalBlocker blocker { roles_ };
             roles_->clear();
+
+            show_avatar();
 
             if (shown == nullptr) {
                 name_->setText(tr("No member selected"));
@@ -354,6 +399,8 @@ namespace {
                 [this](const QString& message) { status_->setText(message); });
         }
 
+        AvatarStore& avatars_;
+        std::function<QString()> own_avatar_;
         GuildStatePtr state_;
         std::string member_id_;
         int busy_ = 0;
@@ -363,6 +410,7 @@ namespace {
         QSortFilterProxyModel* proxy_ = nullptr;
         QListView* members_ = nullptr;
         QLabel* partial_ = nullptr;
+        AvatarWidget* avatar_ = nullptr;
         QLabel* name_ = nullptr;
         QLabel* details_ = nullptr;
         QListWidget* roles_ = nullptr;
@@ -374,9 +422,9 @@ namespace {
 
 } // namespace
 
-GuildPage* members_page(GuildActions& actions, AvatarStore& avatars, QWidget* parent)
+GuildPage* members_page(GuildActions& actions, AvatarStore& avatars, std::function<QString()> own_avatar, QWidget* parent)
 {
-    return new MembersPage { actions, avatars, parent };
+    return new MembersPage { actions, avatars, std::move(own_avatar), parent };
 }
 
 } // namespace binguschat::ui

@@ -465,7 +465,7 @@ void MainWindow::open_guild_settings(const QString& origin)
         return;
     }
 
-    auto* window = new GuildSettings { bridge_, *guilds_, *client_->avatars(), origin, this };
+    auto* window = new GuildSettings { bridge_, *guilds_, *client_->avatars(), [this] { return account_.avatar_file; }, origin, this };
     window->setAttribute(Qt::WA_DeleteOnClose);
     guild_settings_.insert(origin, window);
     window->show();

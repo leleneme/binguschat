@@ -9,6 +9,8 @@
 #include <QDialog>
 #include <QString>
 
+#include <functional>
+
 #include <vector>
 
 class QLabel;
@@ -30,7 +32,9 @@ class GuildSettings : public QDialog {
     Q_OBJECT
 
 public:
-    GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& avatars, const QString& origin, QWidget* parent);
+    // `own_avatar` gives the account's picture for the user's own member.
+    GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& avatars, std::function<QString()> own_avatar, const QString& origin,
+        QWidget* parent);
 
     [[nodiscard]] const QString& origin() const noexcept;
 

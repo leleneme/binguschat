@@ -63,7 +63,8 @@ namespace {
 
 } // namespace
 
-GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& avatars, const QString& origin, QWidget* parent)
+GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& avatars, std::function<QString()> own_avatar, const QString& origin,
+    QWidget* parent)
     : QDialog { parent }
     , store_ { store }
     , origin_ { origin }
@@ -136,7 +137,7 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     add_page(tr("Channels"), channels_page(*actions_, pages_));
     add_page(tr("Roles"), roles_page(*actions_, pages_));
     add_caption(tr("People"));
-    add_page(tr("Members"), members_page(*actions_, avatars, pages_));
+    add_page(tr("Members"), members_page(*actions_, avatars, std::move(own_avatar), pages_));
     add_page(tr("Invites"), invites_page(*actions_, pages_));
     add_page(tr("Bans"), bans_page(*actions_, pages_));
     add_caption(tr("Moderation"));
