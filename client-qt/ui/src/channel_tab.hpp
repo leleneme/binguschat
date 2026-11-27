@@ -105,6 +105,9 @@ signals:
     void status_message(const QString& message);
     void history_changed();
 
+    // The author of a message was clicked, at `global`.
+    void author_clicked(const QString& origin, const QString& member_id, QPoint global);
+
 private:
     struct Place {
         QString origin;

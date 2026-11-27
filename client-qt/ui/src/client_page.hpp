@@ -136,6 +136,11 @@ private:
     void select_channel(const QString& channel_id);
     void show_guild_menu(QPoint position);
     void show_channel_menu(QPoint position);
+    void show_member_menu(QPoint position);
+
+    // The member's profile card beside `anchor` (global), to its left when `left`; nothing if the
+    // guild's state does not have them.
+    void show_profile(const QString& origin, const QString& member_id, QPoint anchor, bool left);
 
     ChannelTab* add_tab(const QString& origin, const QString& channel_id);
     [[nodiscard]] ChannelTab* tab_at(int index) const;

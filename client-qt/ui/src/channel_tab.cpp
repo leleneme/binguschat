@@ -278,6 +278,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
 
     connect(message_view_, &MessageView::older_requested, this, &ChannelTab::request_older);
     connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::open_attachment);
+    connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
     connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
 
     update_notice();

@@ -89,6 +89,8 @@ add_library(binguschat_ui STATIC
     src/message_view.hpp
     src/notifications.cpp
     src/notifications.hpp
+    src/profile_card.cpp
+    src/profile_card.hpp
     src/settings_account_page.cpp
     src/settings_app_pages.cpp
     src/settings_avatar.cpp

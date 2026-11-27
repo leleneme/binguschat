@@ -742,6 +742,12 @@ system or the Qt installer.
     same size until then, so nothing jumps; an unsent picture shows from its
     file. Animated GIFs and WebPs play while they are on screen and start over
     when they come back. Clicking a preview opens the picture.
+  - Clicking a member in the member list, or the avatar or name that starts a
+    group of messages, opens a profile card: a small popup, closed by a click
+    outside or Escape, with the avatar, name, `@username`, "owner", the ID
+    server's host, About Me, the roles as chips (highest first, not
+    @everyone), the date they joined, and Copy User ID (the account ID at their
+    ID server). The list's right-click menu has View Profile and Copy User ID.
   - The view stays at the bottom while the user is there, including through
     resizes, and keeps the first visible message in place when history loads
     above it.

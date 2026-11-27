@@ -7,11 +7,15 @@
 #include "client_page.hpp"
 
 #include "guild_rail.hpp"
+#include "guild_settings_common.hpp"
 #include "guild_store.hpp"
 #include "notifications.hpp"
+#include "profile_card.hpp"
 #include "sidebar_lists.hpp"
 
 #include <QActionGroup>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QListView>
 #include <QMenu>
 
@@ -110,6 +114,47 @@ void ClientPage::show_channel_menu(QPoint position)
     add_level_menu(menu, notifications_->channel_level(origin_, channel_id), inherited, tr("Like the &Guild (%1)"),
         [this, origin = origin_, channel_id](NotifyLevel level) { notifications_->set_channel_level(origin, channel_id, level); });
     menu.exec(channels_->viewport()->mapToGlobal(position));
+}
+
+void ClientPage::show_member_menu(QPoint position)
+{
+    QModelIndex index = members_->indexAt(position);
+    QString member_id = index.data(MEMBER_ID).toString();
+
+    if (member_id.isEmpty()) {
+        return;
+    }
+
+    QRect row = members_->visualRect(index);
+    QPoint anchor = members_->viewport()->mapToGlobal(row.topLeft());
+
+    QMenu menu { this };
+    menu.addAction(tr("View &Profile"), this, [this, member_id, anchor] { show_profile(origin_, member_id, anchor, true); });
+
+    menu.addAction(tr("&Copy User ID"), this, [this, member_id] {
+        const GuildEntry* guild = store_.find(origin_);
+        const core::Member* member = guild != nullptr && guild->state ? find_member(*guild->state, member_id.toStdString()) : nullptr;
+
+        if (member != nullptr) {
+            QGuiApplication::clipboard()->setText(QString::fromStdString(member->subject));
+        }
+    });
+
+    menu.exec(members_->viewport()->mapToGlobal(position));
+}
+
+void ClientPage::show_profile(const QString& origin, const QString& member_id, QPoint anchor, bool left)
+{
+    const GuildEntry* guild = store_.find(origin);
+
+    if (guild == nullptr || !guild->state || find_member(*guild->state, member_id.toStdString()) == nullptr) {
+        return;
+    }
+
+    QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
+
+    auto* card = new ProfileCard { guild->state, member_id, *avatars_, own_picture, this };
+    card->popup(anchor, left);
 }
 
 } // namespace binguschat::ui

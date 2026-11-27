@@ -97,6 +97,10 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
     connect(tab, &ChannelTab::join_requested, this, &ClientPage::join_requested);
     connect(tab, &ChannelTab::status_message, this, &ClientPage::status_message);
 
+    connect(tab, &ChannelTab::author_clicked, this, [this](const QString& guild_origin, const QString& member_id, QPoint global) {
+        show_profile(guild_origin, member_id, global, false);
+    });
+
     connect(tab, &ChannelTab::history_changed, this, [this, tab] {
         if (tab == current_tab()) {
             update_history();

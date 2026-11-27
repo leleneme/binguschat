@@ -277,6 +277,15 @@ int MessageDelegate::attachment_at(const QStyleOptionViewItem& option, const QMo
     return -1;
 }
 
+bool MessageDelegate::author_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    std::vector<QRect> rects;
+    layout(nullptr, option, model->row(index.row()), option.rect, nullptr, &rects);
+
+    return std::ranges::any_of(rects, [point](const QRect& rect) { return rect.contains(point); });
+}
+
 void MessageDelegate::set_self_avatar(const QString& file)
 {
     self_avatar_ = file;
@@ -346,7 +355,8 @@ void MessageDelegate::clear_cache()
     heights_.clear();
 }
 
-int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments) const
+int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
+    std::vector<QRect>* author) const
 {
     const QPalette& palette = option.palette;
     const QFont& base = option.font;
@@ -439,6 +449,14 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
         QFontMetrics name_metrics { name_font };
         avatar_bottom = y + AVATAR;
 
+        QString name = name_metrics.elidedText(row.author, Qt::ElideRight, text_width);
+        int name_width = name_metrics.horizontalAdvance(name);
+
+        if (author != nullptr) {
+            author->push_back(QRect { rect.left() + LEFT, y, AVATAR, AVATAR });
+            author->push_back(QRect { text_left, y, name_width, name_metrics.height() });
+        }
+
         if (painter != nullptr) {
             QRectF avatar { static_cast<double>(rect.left() + LEFT), static_cast<double>(y), AVATAR, AVATAR };
 
@@ -451,12 +469,11 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
             QPixmap picture = avatar_pixmap(file, AVATAR, painter->device()->devicePixelRatioF());
             paint_avatar(*painter, avatar, picture, row.author, row.author_id);
 
-            QString name = name_metrics.elidedText(row.author, Qt::ElideRight, text_width);
             painter->setFont(name_font);
             painter->setPen(row.author_color.isValid() ? row.author_color : palette.color(QPalette::Text));
             painter->drawText(QPoint { text_left, y + name_metrics.ascent() }, name);
 
-            int time_left = text_left + name_metrics.horizontalAdvance(name) + 8;
+            int time_left = text_left + name_width + 8;
             painter->setFont(small);
             painter->setPen(palette.color(QPalette::PlaceholderText));
             painter->drawText(QPoint { time_left, y + name_metrics.ascent() }, QLocale().toString(row.at.time(), QLocale::ShortFormat));
@@ -775,7 +792,9 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
 {
     QListView::mouseMoveEvent(event);
 
-    if (attachment_under(event->position().toPoint(), nullptr) >= 0) {
+    QPoint point = event->position().toPoint();
+
+    if (attachment_under(point, nullptr) >= 0 || author_under(point, nullptr)) {
         viewport()->setCursor(Qt::PointingHandCursor);
     } else {
         viewport()->unsetCursor();
@@ -785,9 +804,17 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
 void MessageView::mouseReleaseEvent(QMouseEvent* event)
 {
     QModelIndex index;
-    int attachment = event->button() == Qt::LeftButton ? attachment_under(event->position().toPoint(), &index) : -1;
+    QModelIndex author_index;
+    bool left = event->button() == Qt::LeftButton;
+    int attachment = left ? attachment_under(event->position().toPoint(), &index) : -1;
+    bool author = left && author_under(event->position().toPoint(), &author_index);
 
     QListView::mouseReleaseEvent(event);
+
+    if (author) {
+        emit author_clicked(model_->row(author_index.row()).author_id, event->globalPosition().toPoint());
+        return;
+    }
 
     if (attachment >= 0) {
         const AttachmentRow& file = model_->row(index.row()).attachments.at(attachment);
@@ -845,6 +872,25 @@ int MessageView::attachment_under(QPoint point, QModelIndex* index) const
     }
 
     return delegate_->attachment_at(option, found, point);
+}
+
+bool MessageView::author_under(QPoint point, QModelIndex* index) const
+{
+    QModelIndex found = indexAt(point);
+
+    if (!found.isValid() || !model_->row(found.row()).group_start || model_->row(found.row()).author_id.isEmpty()) {
+        return false;
+    }
+
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(found);
+
+    if (index != nullptr) {
+        *index = found;
+    }
+
+    return delegate_->author_at(option, found, point);
 }
 
 } // namespace binguschat::ui

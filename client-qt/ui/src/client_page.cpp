@@ -16,6 +16,7 @@
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "notifications.hpp"
+#include "profile_card.hpp"
 #include "sidebar_lists.hpp"
 #include "tab_strip.hpp"
 
@@ -313,6 +314,16 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
         [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; }, members_ });
     members_->setIconSize({ MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE });
     connect(avatars_, &AvatarStore::changed, members_->viewport(), qOverload<>(&QWidget::update));
+
+    members_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(members_, &QWidget::customContextMenuRequested, this, &ClientPage::show_member_menu);
+
+    connect(members_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
+        if (QString member_id = index.data(MEMBER_ID).toString(); !member_id.isEmpty()) {
+            QRect row = members_->visualRect(index);
+            show_profile(origin_, member_id, members_->viewport()->mapToGlobal(row.topLeft()), true);
+        }
+    });
 
     members_partial_ = muted_label(member_column_);
     members_partial_->setText(tr("Only some members are shown."));

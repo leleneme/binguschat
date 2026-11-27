@@ -39,6 +39,9 @@ public:
     // The attachment drawn under `point` (viewport coordinates) in the row at `option.rect`; -1 if none.
     [[nodiscard]] int attachment_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
+    // Whether `point` is on the avatar or the name of the row's author (a group's first message).
+    [[nodiscard]] bool author_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+
     void clear_cache();
     void forget(const QString& key);
 
@@ -58,7 +61,8 @@ private:
     void paint_preview(QPainter* painter, const QStyleOptionViewItem& option, const AttachmentRow& attachment, QRect box) const;
 
     // Measures a row, and paints it when `painter` is set. Returns the height.
-    int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments) const;
+    int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
+        std::vector<QRect>* author = nullptr) const;
 
     struct Height {
         quint64 version = 0;
@@ -113,6 +117,9 @@ signals:
     void older_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
 
+    // The avatar or name of a message's author was clicked, at `global`.
+    void author_clicked(const QString& member_id, QPoint global);
+
 protected:
     void updateGeometries() override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -125,6 +132,7 @@ protected:
 private:
     void check_older();
     [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
+    [[nodiscard]] bool author_under(QPoint point, QModelIndex* index) const;
 
     MessageModel* model_ = nullptr;
     MessageDelegate* delegate_ = nullptr;
