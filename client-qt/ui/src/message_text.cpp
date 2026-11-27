@@ -18,6 +18,16 @@ namespace binguschat::ui {
 
 namespace {
 
+    // Opaque in both themes, so text drawn in it disappears.
+    QColor spoiler_cover(const QPalette& palette)
+    {
+        QColor base = palette.color(QPalette::Base);
+        QColor text = palette.color(QPalette::Text);
+
+        return QColor::fromRgbF(base.redF() * 0.7f + text.redF() * 0.3f, base.greenF() * 0.7f + text.greenF() * 0.3f,
+            base.blueF() * 0.7f + text.blueF() * 0.3f);
+    }
+
     using markdown::Block;
     using markdown::Run;
 
@@ -176,7 +186,7 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
 
             if (run.spoiler >= 0) {
                 bool shown = revealed.contains(run.spoiler);
-                QColor cover = palette.color(QPalette::Mid);
+                QColor cover = spoiler_cover(palette);
 
                 format.setBackground(shown ? alpha(text_color, 28) : cover);
 
@@ -247,7 +257,7 @@ void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color) c
     painter.translate(origin);
 
     painter.setPen(Qt::NoPen);
-    painter.setBrush(palette_.color(QPalette::Mid));
+    painter.setBrush(palette_.color(QPalette::PlaceholderText));
 
     for (const QRectF& bar : bars_) {
         painter.drawRoundedRect(bar, QUOTE_BAR / 2.0, QUOTE_BAR / 2.0);
