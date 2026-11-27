@@ -80,6 +80,8 @@ void ClientPage::show_guild_menu(QPoint position)
     menu.addSeparator();
     add_level_menu(menu, notifications_->guild_level(origin), notifications_->default_level(), tr("&Default (%1)"),
         [this, origin](NotifyLevel level) { notifications_->set_guild_level(origin, level); });
+    menu.addSeparator();
+    menu.addAction(tr("&Leave Guild…"), this, [this, origin] { emit leave_requested(origin); });
     menu.exec(rail_->viewport()->mapToGlobal(position));
 }
 

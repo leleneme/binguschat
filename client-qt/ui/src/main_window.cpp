@@ -135,6 +135,7 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     connect(client_, &ClientPage::tabs_changed, this, [this] {
         refresh_action_->setEnabled(!client_->current_origin().isEmpty());
         guild_settings_action_->setEnabled(!client_->current_origin().isEmpty());
+        leave_action_->setEnabled(!client_->current_origin().isEmpty());
 
         if (QString tabs = client_->saved_tabs(); tabs != saved_tabs_) {
             saved_tabs_ = tabs;
@@ -145,6 +146,20 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     connect(client_, &ClientPage::join_requested, this, &MainWindow::join_guild);
     connect(client_, &ClientPage::settings_requested, this, &MainWindow::open_settings);
     connect(client_, &ClientPage::guild_settings_requested, this, &MainWindow::open_guild_settings);
+    connect(client_, &ClientPage::leave_requested, this, &MainWindow::leave_guild);
+
+    connect(&bridge_, &Bridge::guild_left, this, [this](quint64 request) {
+        if (request == leaving_) {
+            leaving_ = 0;
+        }
+    });
+
+    connect(&bridge_, &Bridge::guild_leave_failed, this, [this](quint64 request, const QString&, const QString& message) {
+        if (request == leaving_) {
+            leaving_ = 0;
+            statusBar()->showMessage(tr("Could not leave the guild: %1").arg(message), NOTICE_MS);
+        }
+    });
 
     // The header's button and the View menu stay in step; the action saves the setting.
     connect(client_, &ClientPage::member_list_toggled, this, [this](bool shown) { member_list_action_->setChecked(shown); });
@@ -290,6 +305,13 @@ void MainWindow::build_menus()
         }
     });
     guild_settings_action_->setEnabled(false);
+
+    leave_action_ = guild->addAction(tr("&Leave Guild…"), this, [this] {
+        if (!client_->current_origin().isEmpty()) {
+            leave_guild(client_->current_origin());
+        }
+    });
+    leave_action_->setEnabled(false);
 
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     QAction* about = help->addAction(tr("&About Binguschat"), this, [this] {
@@ -469,6 +491,27 @@ void MainWindow::open_guild_settings(const QString& origin)
     window->setAttribute(Qt::WA_DeleteOnClose);
     guild_settings_.insert(origin, window);
     window->show();
+}
+
+void MainWindow::leave_guild(const QString& origin)
+{
+    const GuildEntry* guild = guilds_->find(origin);
+
+    if (guild == nullptr || leaving_ != 0) {
+        return;
+    }
+
+    QString name = guild->name();
+    auto answer = QMessageBox::question(this, tr("Leave Guild"),
+        tr("Leave %1? You will need to join again, and an invite if the guild requires one.").arg(name),
+        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+
+    if (answer != QMessageBox::Yes) {
+        return;
+    }
+
+    leaving_ = bridge_.leave_guild(origin);
+    statusBar()->showMessage(tr("Leaving %1…").arg(name), NOTICE_MS);
 }
 
 SettingsDialog* MainWindow::settings() const

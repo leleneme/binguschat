@@ -457,10 +457,17 @@ struct ManageGuild {
     GuildAction action;
 };
 
+// Leaves a guild. Answered by GuildLeft, after which the guild is forgotten on this device, or by
+// GuildLeaveFailed, which forgets nothing. The owner cannot leave.
+struct LeaveGuild {
+    RequestId request;
+    std::string origin;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, ManageGuild>;
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, ManageGuild, LeaveGuild>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -774,10 +781,21 @@ struct GuildActionFailed {
     Failure failure;
 };
 
+struct GuildLeft {
+    RequestId request;
+    std::string origin;
+};
+
+struct GuildLeaveFailed {
+    RequestId request;
+    std::string origin;
+    Failure failure;
+};
+
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed>;
+    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

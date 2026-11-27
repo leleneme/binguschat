@@ -238,6 +238,11 @@ private:
         bool reload = false;
     };
 
+    // Leaving a guild.
+    struct LeaveFlow {
+        std::string origin;
+    };
+
     // An account command the user gave, against the ID server.
     struct AccountFlow {
         enum class Kind {
@@ -273,7 +278,7 @@ private:
     struct RevokeFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, ManageFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
+        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -393,6 +398,8 @@ private:
     // Guild management, in coordinator_manage.cpp.
     void handle_manage(ManageGuild&& command);
     void advance(RequestId request, ManageFlow& flow, net::HttpResult&& result);
+    void handle_leave(LeaveGuild&& command);
+    void advance(RequestId request, LeaveFlow& flow, net::HttpResult&& result);
 
     // The account, in coordinator_account.cpp.
     void handle_sign_out(SignOut&& command);
@@ -491,6 +498,7 @@ private:
     void upkeep_failed(const UpkeepFlow& flow, const Failure& failure);
     void keep_alive_failed(const Failure& failure);
     void lose_guild(const std::string& origin, Failure reason);
+    void forget_guild(const std::string& origin, Failure reason, Event announcement);
     void revalidate_soon(const std::string& origin);
 
     // Publishes GuildConnectionChanged for every guild whose connection differs from the last one sent.

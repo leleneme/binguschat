@@ -93,6 +93,13 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
         }
     });
 
+    connect(&bridge, &Bridge::guild_left, this, [this](quint64, const QString& origin) {
+        if (guilds_.remove(origin) > 0) {
+            origins_.removeAll(origin);
+            emit guild_removed(origin, { });
+        }
+    });
+
     connect(&bridge, &Bridge::guild_activity, this, [this](const QString& origin, const ChannelCounts& channels, int mentions) {
         GuildEntry* guild = entry(origin);
 

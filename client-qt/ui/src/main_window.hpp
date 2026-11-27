@@ -55,6 +55,9 @@ public:
     // Opens the settings, or brings them forward; null while signed out.
     void open_settings();
     void open_guild_settings(const QString& origin);
+
+    // Asks first, then leaves the guild.
+    void leave_guild(const QString& origin);
     [[nodiscard]] SettingsDialog* settings() const;
 
     [[nodiscard]] NotificationCenter& notifications() const noexcept;
@@ -93,6 +96,9 @@ private:
     QPointer<SettingsDialog> settings_;
     QHash<QString, QPointer<GuildSettings>> guild_settings_;
 
+    // The leave request awaiting its answer, or 0.
+    quint64 leaving_ = 0;
+
     QString saved_tabs_;
 
     QAction* join_action_ = nullptr;
@@ -100,6 +106,7 @@ private:
     QAction* sign_out_action_ = nullptr;
     QAction* refresh_action_ = nullptr;
     QAction* guild_settings_action_ = nullptr;
+    QAction* leave_action_ = nullptr;
     QAction* member_list_action_ = nullptr;
     QAction* menu_bar_action_ = nullptr;
 

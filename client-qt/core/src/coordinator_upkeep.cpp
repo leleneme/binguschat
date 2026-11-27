@@ -463,6 +463,11 @@ void Coordinator::lose_guild(const std::string& origin, Failure reason)
         return;
     }
 
+    forget_guild(origin, reason, GuildSessionLost { origin, reason });
+}
+
+void Coordinator::forget_guild(const std::string& origin, Failure reason, Event announcement)
+{
     // Whatever the old session still has in flight must not act on a later one for this origin.
     std::vector<RequestId> abandoned;
 
@@ -485,7 +490,7 @@ void Coordinator::lose_guild(const std::string& origin, Failure reason)
     states_.erase(origin);
     reload_.erase(origin);
     save(storage::RemoveGuild { origin });
-    outbox_->push(GuildSessionLost { origin, reason });
+    outbox_->push(std::move(announcement));
 
     for (RequestId request : abandoned) {
         fail(request, reason);

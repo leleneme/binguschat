@@ -103,6 +103,9 @@ signals:
     // Open the settings of a guild.
     void guild_settings_requested(const QString& origin);
 
+    // Leave a guild, after the user confirms.
+    void leave_requested(const QString& origin);
+
     // The user showed or hid the member list here (the header's button, or dragging it closed).
     void member_list_toggled(bool shown);
 

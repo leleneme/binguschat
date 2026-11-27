@@ -171,6 +171,15 @@ namespace {
         return guild_failure_message(failure);
     }
 
+    QString leave_message(const core::Failure& failure)
+    {
+        if (failure.code == "owner_cannot_leave") {
+            return Bridge::tr("You own this guild. Transfer ownership before leaving.");
+        }
+
+        return guild_failure_message(failure);
+    }
+
     QString signed_out_message(const core::Failure& failure, bool requested)
     {
         if (failure.code == "account_deleted") {
@@ -491,6 +500,11 @@ quint64 Bridge::manage_guild(const QString& origin, core::GuildAction action)
     return submit(core::ManageGuild { core_->next_request_id(), origin.toStdString(), std::move(action) });
 }
 
+quint64 Bridge::leave_guild(const QString& origin)
+{
+    return submit(core::LeaveGuild { core_->next_request_id(), origin.toStdString() });
+}
+
 void Bridge::set_debug_recording(bool recording)
 {
     core_->set_debug_recording(recording);
@@ -681,6 +695,10 @@ void Bridge::drain()
                        },
                        [this](core::GuildActionFailed& failed) {
                            emit guild_action_failed(failed.request.value, QString::fromStdString(failed.origin), action_message(failed.failure));
+                       },
+                       [this](core::GuildLeft& left) { emit guild_left(left.request.value, QString::fromStdString(left.origin)); },
+                       [this](core::GuildLeaveFailed& failed) {
+                           emit guild_leave_failed(failed.request.value, QString::fromStdString(failed.origin), leave_message(failed.failure));
                        },
                        // Sends show through the channel's messages (ChannelMessagesChanged).
                        [](auto&) { },

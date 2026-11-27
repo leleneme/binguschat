@@ -329,4 +329,36 @@ void Coordinator::advance(RequestId request, ManageFlow& flow, net::HttpResult&&
     outbox_->push(GuildActionDone { request, std::move(finished.origin), std::move(*done) });
 }
 
+void Coordinator::handle_leave(LeaveGuild&& command)
+{
+    if (!guilds_.contains(command.origin)) {
+        outbox_->push(GuildLeaveFailed { command.request, command.origin, invalid("not a member of that guild") });
+        return;
+    }
+
+    flows_[command.request.value] = LeaveFlow { .origin = command.origin };
+    send_guild(command.request, command.origin, net::guild_api::leave(command.origin));
+}
+
+void Coordinator::advance(RequestId request, LeaveFlow& flow, net::HttpResult&& result)
+{
+    auto left = net::decode_response<net::NoContent>(std::move(result));
+
+    if (!left) {
+        fail(request, failure_from(left.error()));
+        return;
+    }
+
+    std::string origin = std::move(flow.origin);
+    flows_.erase(request.value);
+
+    // The guild may already be gone if the leave raced a loss; the user still left.
+    if (guilds_.contains(origin)) {
+        forget_guild(origin, invalid("left the guild"), GuildLeft { request, origin });
+        return;
+    }
+
+    outbox_->push(GuildLeft { request, std::move(origin) });
+}
+
 } // namespace binguschat::core::detail

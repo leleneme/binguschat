@@ -622,6 +622,11 @@ Every guild that is not active is polled in the background as described in
   so a new `GuildStateChanged` follows even when the guild is not active.
   The server enforces every permission and rank rule; the UI only uses
   `GuildState::permissions` and `top_role_position` to decide what to offer.
+- **Leaving**: `LeaveGuild` (the origin) calls `DELETE /api/v1/members/me`.
+  `GuildLeft` follows, and the guild is forgotten as for a lost session (state,
+  cache, polls, socket, unsent messages and drafts), without `GuildSessionLost`.
+  `GuildLeaveFailed` forgets nothing: the guild could not be reached, or the
+  owner (`owner_cannot_leave`) has to transfer ownership first.
 
 ## 7. Libraries
 
@@ -930,6 +935,11 @@ system or the Qt installer.
   naming it. The window follows the guild's state as it changes; edits not yet
   applied stay, and switching to another channel or role with some asks first.
   Leaving the guild or signing out closes it.
+- **Leave Guild** (implemented). Guild → Leave Guild… and the guild list's
+  context menu ask first ("You will need to join again, and an invite if the
+  guild requires one"). Then the guild disappears like a removed one, with no
+  notice; a failure shows in the status bar, for the owner as "Transfer
+  ownership before leaving."
   - Overview: the name and who can join (open, invite only, closed), the
     owner and the address. Read-only without Manage Guild.
   - Channels: the channels in order with New Channel…, Delete (explaining

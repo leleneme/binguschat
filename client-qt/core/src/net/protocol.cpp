@@ -316,6 +316,11 @@ namespace guild_api {
         return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/members/{}", origin, member_id));
     }
 
+    HttpRequest leave(const std::string& origin)
+    {
+        return api_request(HttpMethod::DELETE_, origin + "/api/v1/members/me");
+    }
+
     HttpRequest bans(const std::string& origin)
     {
         return api_request(HttpMethod::GET, origin + "/api/v1/bans");

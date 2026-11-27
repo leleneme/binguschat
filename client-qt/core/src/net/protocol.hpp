@@ -444,6 +444,7 @@ inline constexpr int AUDIT_PAGE_SIZE = 100;
 [[nodiscard]] HttpRequest delete_role(const std::string& origin, const std::string& role_id);
 [[nodiscard]] HttpRequest set_member_roles(const std::string& origin, const std::string& member_id, const MemberRolesBody& body);
 [[nodiscard]] HttpRequest kick_member(const std::string& origin, const std::string& member_id);
+[[nodiscard]] HttpRequest leave(const std::string& origin);
 [[nodiscard]] HttpRequest bans(const std::string& origin);
 [[nodiscard]] HttpRequest ban_member(const std::string& origin, const std::string& member_id, const BanBody& body);
 [[nodiscard]] HttpRequest unban_member(const std::string& origin, const std::string& member_id);
