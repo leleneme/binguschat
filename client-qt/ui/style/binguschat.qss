@@ -131,7 +131,7 @@ QMenu::separator {
     padding-top: 8px;
 }
 
-#channel_column, #member_column, #settings_side {
+#channel_column, #member_column, #search_panel, #settings_side {
     background: @sidebar;
 }
 

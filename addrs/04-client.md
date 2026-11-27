@@ -816,8 +816,7 @@ system or the Qt installer.
     width, several share it) and a + for a new tab; pinned messages; the
     members button, which collapses and expands the list (as do View → Member
     List, Ctrl+U, and dragging the divider closed); and search. Pinned
-    messages and search are shown but disabled until the guild server has
-    them.
+    messages are shown but disabled until the guild server has them.
   - Back and forward (or Alt+Left and Alt+Right) move through the channels the
     current tab has shown, each tab with its own history, kept in memory only.
     A guild picked from the rail counts once, as its first channel; places in
@@ -889,6 +888,26 @@ system or the Qt installer.
     so a long member list fetches only what is scrolled into view; each
     picture is asked for once per run.
   - Not yet: the tray icon (and closing to it).
+- **Search** (implemented). The box in the header searches the current guild:
+  Enter searches, Escape clears the box and closes the results, and switching
+  guilds closes them too. The box says "Search <guild>", and its tooltip lists
+  the syntax. Results show in a panel in the member list's place (the list
+  returns when the panel closes), headed "Searching…", "N results" ("25+" while
+  more exist), "No results" or the failure, with a close button.
+  - Filters are written in the box and resolved in the UI against the guild's
+    state: `from:name` and `mentions:name` match a member by username, else by
+    name as shown (case-insensitive, a leading @ ignored); `in:channel` or
+    `in:#channel` a channel by name; `has:image` and `has:file` (or `attachment`)
+    messages with pictures or files. Values with spaces go in quotes. Everything
+    else, quoted phrases included, is the text, which the guild reads (OR and
+    -word work). An unknown or ambiguous name shows a short error in the panel
+    and nothing is sent. Repeated `from:`, `in:` and `mentions:` add up.
+  - A result shows the author's avatar and name in their role color, "#channel"
+    and the date and time, and the text with mentions as names and the matched
+    words in bold, and the names of any files. Clicking one opens its channel in
+    the current tab, as picking it in the channel list does; it does not scroll
+    to the message. "Load More" asks for the page before the last result.
+    Results are not kept: a new search replaces them.
 - **Notifications** (implemented). Desktop notifications for new messages,
   through `org.freedesktop.Notifications` on D-Bus where there is one (Linux
   and the BSDs; built with Qt D-Bus when it is found). Elsewhere there are

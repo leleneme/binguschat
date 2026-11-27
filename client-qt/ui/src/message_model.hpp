@@ -104,6 +104,12 @@ struct MessageRow {
 // A member's name as shown: display name, else username, else the identity's subject.
 [[nodiscard]] QString member_name(const core::Member& member);
 
+// The guild's member with this ID (the signed-in one included), or null.
+[[nodiscard]] const core::Member* find_member(const core::GuildState* state, const std::string& id);
+
+// The color of the member's highest colored role; invalid when none has one.
+[[nodiscard]] QColor role_color(const core::GuildState* state, const core::Member* member);
+
 // A message's content as people read it: mentions (<@member-id>) as @Name.
 [[nodiscard]] QString readable_text(const core::GuildState* state, const QString& content);
 

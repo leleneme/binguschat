@@ -171,6 +171,15 @@ namespace {
         return guild_failure_message(failure);
     }
 
+    QString search_message(const core::Failure& failure)
+    {
+        if (failure.code == "invalid_search") {
+            return Bridge::tr("That search is not valid.");
+        }
+
+        return guild_failure_message(failure);
+    }
+
     QString leave_message(const core::Failure& failure)
     {
         if (failure.code == "owner_cannot_leave") {
@@ -505,6 +514,33 @@ quint64 Bridge::leave_guild(const QString& origin)
     return submit(core::LeaveGuild { core_->next_request_id(), origin.toStdString() });
 }
 
+quint64 Bridge::search_messages(const QString& origin, const QString& text, const QStringList& author_ids, const QStringList& channel_ids,
+    const QStringList& mentions, std::optional<core::SearchHas> has, const QString& before)
+{
+    auto ids = [](const QStringList& list) {
+        std::vector<std::string> converted;
+
+        for (const QString& id : list) {
+            converted.push_back(id.toStdString());
+        }
+
+        return converted;
+    };
+
+    return submit(core::SearchMessages {
+        .request = core_->next_request_id(),
+        .origin = origin.toStdString(),
+        .text = text.toStdString(),
+        .author_ids = ids(author_ids),
+        .channel_ids = ids(channel_ids),
+        .mentions = ids(mentions),
+        .has = has,
+        .from = std::nullopt,
+        .until = std::nullopt,
+        .before = before.isEmpty() ? std::nullopt : std::optional { before.toStdString() },
+    });
+}
+
 void Bridge::set_debug_recording(bool recording)
 {
     core_->set_debug_recording(recording);
@@ -699,6 +735,30 @@ void Bridge::drain()
                        [this](core::GuildLeft& left) { emit guild_left(left.request.value, QString::fromStdString(left.origin)); },
                        [this](core::GuildLeaveFailed& failed) {
                            emit guild_leave_failed(failed.request.value, QString::fromStdString(failed.origin), leave_message(failed.failure));
+                       },
+                       [this](core::MessagesFound& found) {
+                           QList<FoundMessage> messages;
+
+                           for (const auto& message : found.messages) {
+                               QStringList attachments;
+
+                               for (const auto& attachment : message.attachments) {
+                                   attachments.push_back(QString::fromStdString(attachment.filename));
+                               }
+
+                               messages.push_back({ .id = QString::fromStdString(message.id),
+                                   .channel_id = QString::fromStdString(message.channel_id),
+                                   .author_id = QString::fromStdString(message.author_member_id),
+                                   .content = QString::fromStdString(message.content.value_or("")),
+                                   .at = from_wall(message.created_at),
+                                   .cursor = QString::fromStdString(message.cursor),
+                                   .attachments = attachments });
+                           }
+
+                           emit messages_found(found.request.value, QString::fromStdString(found.origin), messages, found.more);
+                       },
+                       [this](core::MessagesFailed& failed) {
+                           emit messages_search_failed(failed.request.value, QString::fromStdString(failed.origin), search_message(failed.failure));
                        },
                        // Sends show through the channel's messages (ChannelMessagesChanged).
                        [](auto&) { },

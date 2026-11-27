@@ -33,6 +33,7 @@ class GuildStore;
 struct GuildEntry;
 class MessageView;
 class NotificationCenter;
+class SearchPanel;
 
 // The signed-in client: the guild rail, the selected guild's channels with the account at the
 // bottom, the message area, and the member list.
@@ -127,6 +128,9 @@ protected:
 
 private:
     void show_guild(const QString& origin);
+    void run_search();
+    void close_search();
+    void update_side();
     void guild_changed(const QString& origin);
     void unread_changed(const QString& origin);
     void show_connection(const GuildEntry* guild);
@@ -197,6 +201,9 @@ private:
     AvatarWidget* account_avatar_ = nullptr;
     QLabel* account_name_ = nullptr;
     QLabel* account_handle_ = nullptr;
+
+    SearchPanel* search_panel_ = nullptr;
+    bool member_list_ = true;
 
     QWidget* member_column_ = nullptr;
     QListView* members_ = nullptr;

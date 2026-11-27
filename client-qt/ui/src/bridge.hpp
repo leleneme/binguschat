@@ -74,6 +74,19 @@ struct IdSessionRow {
     bool current = false;
 };
 
+// A message a search found.
+struct FoundMessage {
+    QString id;
+    QString channel_id;
+    QString author_id;
+
+    // As written: mentions are <@member-id>.
+    QString content;
+    QDateTime at;
+    QString cursor;
+    QStringList attachments;
+};
+
 // The only place the UI touches the core (client spec §5). It submits commands, and when the core
 // wakes it, drains events on the UI thread and turns them into Qt signals. Core commands and events
 // stay on this side of the bridge; widgets see Qt types, plus the core's immutable guild states.
@@ -168,6 +181,11 @@ public:
     // Answered by guild_left or guild_leave_failed.
     quint64 leave_guild(const QString& origin);
 
+    // Searches a guild's messages, newest first, `before` being the cursor of the last result of the
+    // previous page. Answered by messages_found or messages_search_failed.
+    quint64 search_messages(const QString& origin, const QString& text, const QStringList& author_ids, const QStringList& channel_ids,
+        const QStringList& mentions, std::optional<core::SearchHas> has, const QString& before);
+
     // Whether the core's debug log records: only while the debug window is open. Stopping forgets it.
     void set_debug_recording(bool recording);
 
@@ -247,6 +265,10 @@ signals:
     // The guild is forgotten on this device. `message` is ready to show to the user.
     void guild_left(quint64 request, const QString& origin);
     void guild_leave_failed(quint64 request, const QString& origin, const QString& message);
+
+    // `more`: the page was full, so older results may follow.
+    void messages_found(quint64 request, const QString& origin, const QList<binguschat::ui::FoundMessage>& messages, bool more);
+    void messages_search_failed(quint64 request, const QString& origin, const QString& message);
 
     // `message` is ready to show to the user.
     void sign_in_failed(quint64 request, const QString& message);

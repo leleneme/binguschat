@@ -17,6 +17,8 @@
 #include "message_view.hpp"
 #include "notifications.hpp"
 #include "profile_card.hpp"
+#include "search_panel.hpp"
+#include "search_query.hpp"
 #include "sidebar_lists.hpp"
 #include "tab_strip.hpp"
 
@@ -33,6 +35,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QShortcut>
@@ -61,6 +64,8 @@ namespace {
 
     // ViewGuild must come again within 10 minutes to keep the guild active; refresh well before.
     constexpr auto VIEW_INTERVAL = 4min;
+
+    constexpr int SEARCH_WIDTH = 340;
 
     QFrame* separator(QWidget* parent)
     {
@@ -270,8 +275,15 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     search_->setMinimumWidth(120);
     search_->setMaximumWidth(200);
     search_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    search_->setToolTip(tr("Search is not available yet."));
-    search_->setEnabled(false);
+    search_->setClearButtonEnabled(true);
+    search_->installEventFilter(this);
+    search_->setToolTip(tr("Search the messages of this guild. Press Enter to search, Escape to close.\n\n"
+                           "from:name  messages by a member\n"
+                           "mentions:name  messages that mention a member\n"
+                           "in:#channel  messages in a channel\n"
+                           "has:image or has:file  messages with pictures or files\n\n"
+                           "Quotes keep names with spaces and exact phrases together: from:Lena \"good morning\".\n"
+                           "OR and -word also work."));
 
     QColor search_color = palette().color(QPalette::PlaceholderText);
     search_icon_ = search_->addAction(feather_icon(QStringLiteral("search"), 12, search_color, devicePixelRatioF()), QLineEdit::LeadingPosition);
@@ -338,10 +350,15 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     member_layout->addWidget(members_, 1);
     member_layout->addWidget(members_partial_);
 
+    search_panel_ = new SearchPanel { bridge_, store_, *avatars_, content_splitter_ };
+    search_panel_->hide();
+
     content_splitter_->addWidget(tab_stack_);
     content_splitter_->addWidget(member_column_);
+    content_splitter_->addWidget(search_panel_);
     content_splitter_->setStretchFactor(0, 1);
     content_splitter_->setStretchFactor(1, 0);
+    content_splitter_->setStretchFactor(2, 0);
     content_splitter_->setCollapsible(0, false);
     content_splitter_->setSizes({ 600, 200 });
 
@@ -366,7 +383,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     });
 
     connect(content_splitter_, &QSplitter::splitterMoved, this, [this] {
-        if (content_splitter_->sizes().value(1) == 0 && member_list_shown()) {
+        if (search_panel_->isHidden() && content_splitter_->sizes().value(1) == 0 && member_list_shown()) {
             set_member_list_shown(false);
             emit member_list_toggled(false);
         }
@@ -389,6 +406,22 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     connect(view_timer_, &QTimer::timeout, this, [this] {
         if (!origin_.isEmpty()) {
             bridge_.view_guild(origin_);
+        }
+    });
+
+    connect(search_, &QLineEdit::returnPressed, this, &ClientPage::run_search);
+    connect(search_panel_, &SearchPanel::close_requested, this, &ClientPage::close_search);
+
+    connect(search_panel_, &SearchPanel::channel_chosen, this, [this](const QString& origin, const QString& channel_id) {
+        if (origin != origin_) {
+            return;
+        }
+
+        for (int row = 0; row < channel_model_->rowCount(); ++row) {
+            if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
+                channels_->setCurrentIndex(channel_model_->index(row, 0));
+                return;
+            }
         }
     });
 
@@ -502,6 +535,11 @@ ClientPage::~ClientPage()
 
 bool ClientPage::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == search_ && event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+        close_search();
+        return true;
+    }
+
     if (event->type() != QEvent::MouseButtonRelease) {
         return QWidget::eventFilter(watched, event);
     }
@@ -545,20 +583,64 @@ void ClientPage::set_account(const AccountInfo& account)
 
 bool ClientPage::member_list_shown() const
 {
-    return !member_column_->isHidden();
+    return member_list_;
 }
 
 void ClientPage::set_member_list_shown(bool shown)
 {
-    member_column_->setVisible(shown);
+    member_list_ = shown;
 
     QSignalBlocker blocker { members_button_ };
     members_button_->setChecked(shown);
 
-    if (shown && content_splitter_->sizes().value(1) == 0) {
-        int total = content_splitter_->width();
-        content_splitter_->setSizes({ std::max(240, total - 200), 200 });
+    update_side();
+}
+
+void ClientPage::update_side()
+{
+    bool searching = !search_panel_->isHidden();
+    member_column_->setVisible(member_list_ && !searching);
+
+    int total = content_splitter_->width();
+    QList<int> sizes = content_splitter_->sizes();
+
+    if (searching && sizes.value(2) == 0) {
+        content_splitter_->setSizes({ std::max(240, total - SEARCH_WIDTH), 0, SEARCH_WIDTH });
+    } else if (!searching && member_list_ && sizes.value(1) == 0) {
+        content_splitter_->setSizes({ std::max(240, total - 200), 200, 0 });
     }
+}
+
+void ClientPage::run_search()
+{
+    const GuildEntry* guild = store_.find(origin_);
+
+    if (guild == nullptr) {
+        return;
+    }
+
+    SearchQuery query = parse_search(search_->text(), guild->state.get());
+
+    if (query.error.isEmpty() && query.empty()) {
+        return;
+    }
+
+    search_panel_->show();
+    update_side();
+
+    if (query.error.isEmpty()) {
+        search_panel_->search(origin_, query);
+    } else {
+        search_panel_->show_message(query.error);
+    }
+}
+
+void ClientPage::close_search()
+{
+    search_->clear();
+    search_panel_->clear();
+    search_panel_->hide();
+    update_side();
 }
 
 void ClientPage::select_guild(const QString& origin)

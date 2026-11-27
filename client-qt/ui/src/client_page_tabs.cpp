@@ -218,6 +218,7 @@ void ClientPage::follow_tab()
 
     if (origin != origin_) {
         origin_ = origin;
+        close_search();
         rail_->show_selected(origin_);
 
         if (origin_.isEmpty()) {

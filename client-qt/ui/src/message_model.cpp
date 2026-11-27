@@ -26,36 +26,6 @@ namespace {
         return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count()).toLocalTime();
     }
 
-    const core::Member* find_member(const core::GuildState* state, const std::string& id)
-    {
-        if (state == nullptr) {
-            return nullptr;
-        }
-
-        if (state->self.id == id) {
-            return &state->self;
-        }
-
-        auto found = std::ranges::find(state->members, id, &core::Member::id);
-        return found == state->members.end() ? nullptr : &*found;
-    }
-
-    // The color of the member's highest colored role; invalid when none has one.
-    QColor role_color(const core::GuildState* state, const core::Member* member)
-    {
-        if (state == nullptr || member == nullptr) {
-            return { };
-        }
-
-        for (const auto& role : state->roles) {
-            if (!role.is_everyone && role.color != 0 && std::ranges::contains(member->role_ids, role.id)) {
-                return QColor::fromRgb(static_cast<QRgb>(role.color));
-            }
-        }
-
-        return { };
-    }
-
     QString author_name(const core::GuildState* state, const std::string& id)
     {
         const core::Member* member = find_member(state, id);
@@ -136,6 +106,35 @@ namespace {
     }
 
 } // namespace
+
+const core::Member* find_member(const core::GuildState* state, const std::string& id)
+{
+    if (state == nullptr) {
+        return nullptr;
+    }
+
+    if (state->self.id == id) {
+        return &state->self;
+    }
+
+    auto found = std::ranges::find(state->members, id, &core::Member::id);
+    return found == state->members.end() ? nullptr : &*found;
+}
+
+QColor role_color(const core::GuildState* state, const core::Member* member)
+{
+    if (state == nullptr || member == nullptr) {
+        return { };
+    }
+
+    for (const auto& role : state->roles) {
+        if (!role.is_everyone && role.color != 0 && std::ranges::contains(member->role_ids, role.id)) {
+            return QColor::fromRgb(static_cast<QRgb>(role.color));
+        }
+    }
+
+    return { };
+}
 
 QString member_name(const core::Member& member)
 {
