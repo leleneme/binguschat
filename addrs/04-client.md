@@ -735,7 +735,8 @@ system or the Qt installer.
     measured) show instead as previews, at most 400×300 and never enlarged.
     They download as their message comes into view, with a placeholder of the
     same size until then, so nothing jumps; an unsent picture shows from its
-    file. Clicking a preview opens the picture.
+    file. Animated GIFs and WebPs play while they are on screen and start over
+    when they come back. Clicking a preview opens the picture.
   - The view stays at the bottom while the user is there, including through
     resizes, and keeps the first visible message in place when history loads
     above it.

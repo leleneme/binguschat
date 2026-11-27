@@ -20,6 +20,7 @@ namespace binguschat::ui {
 class AttachmentPreviews;
 class AvatarStore;
 class MessageModel;
+class PreviewAnimations;
 struct AttachmentRow;
 struct MessageRow;
 
@@ -70,6 +71,7 @@ private:
     QString self_avatar_;
     AvatarStore* avatars_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
+    PreviewAnimations* animations_ = nullptr;
     QString origin_;
 };
 

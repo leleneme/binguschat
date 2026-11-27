@@ -15,14 +15,18 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QImageReader>
 #include <QKeyEvent>
 #include <QLocale>
+#include <QMovie>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
 #include <QScrollBar>
+#include <QSet>
 #include <QTextLayout>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -145,9 +149,89 @@ namespace {
 
 } // namespace
 
+// Animated pictures play while they are drawn. One not drawn for a second (scrolled away, or the
+// window hidden) stops, and starts over when it comes back.
+class PreviewAnimations : public QObject {
+public:
+    PreviewAnimations(QWidget* viewport, QObject* parent)
+        : QObject { parent }
+        , viewport_ { viewport }
+    {
+        sweep_.setInterval(IDLE_MS);
+        connect(&sweep_, &QTimer::timeout, this, [this] { sweep(); });
+    }
+
+    // The current frame fitted in `pixels`, or a null pixmap when the file is not animated.
+    QPixmap frame(const QString& path, QSize pixels, qreal ratio)
+    {
+        if (path.isEmpty() || stills_.contains(path)) {
+            return { };
+        }
+
+        QString key = QStringLiteral("%1:%2x%3").arg(path).arg(pixels.width()).arg(pixels.height());
+        auto found = movies_.find(key);
+
+        if (found == movies_.end()) {
+            QImageReader reader { path };
+
+            if (!reader.supportsAnimation() || reader.imageCount() == 1 || !reader.size().isValid()) {
+                stills_.insert(path);
+                return { };
+            }
+
+            auto* movie = new QMovie { path, { }, this };
+            movie->setScaledSize(reader.size().scaled(pixels, Qt::KeepAspectRatio));
+            connect(movie, &QMovie::frameChanged, viewport_, qOverload<>(&QWidget::update));
+            movie->start();
+
+            found = movies_.insert(key, Playing { movie, { } });
+
+            if (!sweep_.isActive()) {
+                sweep_.start();
+            }
+        }
+
+        found->drawn.start();
+
+        QPixmap frame = found->movie->currentPixmap();
+        frame.setDevicePixelRatio(ratio);
+        return frame;
+    }
+
+private:
+    static constexpr int IDLE_MS = 1000;
+
+    struct Playing {
+        QMovie* movie = nullptr;
+        QElapsedTimer drawn;
+    };
+
+    void sweep()
+    {
+        for (auto it = movies_.begin(); it != movies_.end();) {
+            if (it->drawn.elapsed() > IDLE_MS) {
+                delete it->movie;
+                it = movies_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+
+        if (movies_.isEmpty()) {
+            sweep_.stop();
+        }
+    }
+
+    QWidget* viewport_;
+    QHash<QString, Playing> movies_;
+    QSet<QString> stills_;
+    QTimer sweep_;
+};
+
 MessageDelegate::MessageDelegate(QListView* view)
     : QStyledItemDelegate { view }
     , view_ { view }
+    , animations_ { new PreviewAnimations { view->viewport(), this } }
 {
 }
 
@@ -215,7 +299,12 @@ void MessageDelegate::paint_preview(QPainter* painter, const QStyleOptionViewIte
         : previews_ != nullptr                      ? previews_->file(origin_, attachment.id)
                                                     : QString { };
 
-    QPixmap picture = preview_pixmap(file, box.size(), painter->device()->devicePixelRatioF());
+    qreal ratio = painter->device()->devicePixelRatioF();
+    QPixmap picture = animations_->frame(file, (QSizeF { box.size() } * ratio).toSize(), ratio);
+
+    if (picture.isNull()) {
+        picture = preview_pixmap(file, box.size(), ratio);
+    }
     QPainterPath shape;
     shape.addRoundedRect(QRectF { box }, 6, 6);
 
