@@ -41,6 +41,8 @@ FetchContent_MakeAvailable(adwaita_fonts)
 
 # Everything except main(), so the tests use the same code as the application.
 add_library(binguschat_ui STATIC
+    src/attachment_previews.cpp
+    src/attachment_previews.hpp
     src/avatar.cpp
     src/avatar.hpp
     src/avatar_cropper.cpp

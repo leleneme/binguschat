@@ -12,6 +12,7 @@
 #include <QColor>
 #include <QDateTime>
 #include <QList>
+#include <QSize>
 #include <QString>
 
 #include <vector>
@@ -38,6 +39,10 @@ struct AttachmentRow {
     QString id;
     QString filename;
     qint64 size = 0;
+
+    // Set for pictures the client can show: their size in pixels, and for unsent ones the file itself.
+    QSize image;
+    QString local_file;
 
     bool operator==(const AttachmentRow&) const = default;
 };

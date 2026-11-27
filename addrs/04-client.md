@@ -534,9 +534,9 @@ Every guild that is not active is polled in the background as described in
   built from the origin and ID, never taken from the guild's answer, so the
   session token only goes to the guild. The file is written owner-only under a
   `.part` name and renamed once complete; error answers never become files.
-  Requests for a download in progress wait for it; one already fetched in this
-  run answers at once. After a restart, a fetch downloads again (attachments
-  never change, so this only costs bandwidth).
+  Requests for a download in progress wait for it; one already fetched, in this
+  run or an earlier one, answers at once (attachments never change, and only
+  complete files carry the final name). Signing out removes them.
 - **History cache.** Every message an open channel receives (pages, live events,
   sends, edits, deletes) is saved to `message_cache`, at most 500 per channel,
   a message replaced only by a newer revision. Opening a channel shows the cached
@@ -731,6 +731,11 @@ system or the Qt installer.
     ones say why in red.
   - Attachments are boxes with name and size; clicking one downloads it through
     the core (`FetchAttachment`) and opens it with the desktop's handler.
+    Pictures (PNG, JPEG, GIF, WebP up to 16 MiB, with the size the guild
+    measured) show instead as previews, at most 400×300 and never enlarged.
+    They download as their message comes into view, with a placeholder of the
+    same size until then, so nothing jumps; an unsent picture shows from its
+    file. Clicking a preview opens the picture.
   - The view stays at the bottom while the user is there, including through
     resizes, and keeps the first visible message in place when history loads
     above it.

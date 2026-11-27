@@ -6,6 +6,8 @@
 
 #include "message_model.hpp"
 
+#include <QFileInfo>
+#include <QImageReader>
 #include <QLocale>
 #include <QRegularExpression>
 
@@ -91,6 +93,46 @@ namespace {
             row.author_issuer = QString::fromStdString(member->issuer);
             row.author_avatar = QString::fromStdString(*member->avatar);
         }
+    }
+
+    // Pictures larger than this stay files to open, so a channel never downloads them unasked.
+    constexpr qint64 MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
+
+    bool previewable(const std::string& content_type)
+    {
+        return content_type == "image/png" || content_type == "image/jpeg" || content_type == "image/gif" || content_type == "image/webp";
+    }
+
+    AttachmentRow attachment_row(const core::Attachment& attachment)
+    {
+        AttachmentRow row { QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size, { }, { } };
+
+        if (previewable(attachment.content_type) && attachment.width.value_or(0) > 0 && attachment.height.value_or(0) > 0
+            && attachment.size <= MAX_PREVIEW_BYTES) {
+            row.image = QSize { *attachment.width, *attachment.height };
+        }
+
+        return row;
+    }
+
+    // An unsent file is shown from where it is, when it is a picture.
+    AttachmentRow pending_row(const core::PendingAttachment& attachment)
+    {
+        QString path = QString::fromStdU16String(attachment.path.u16string());
+        AttachmentRow row { QString::fromStdString(attachment.attachment_id.value_or("")), QString::fromStdString(attachment.filename), 0, { }, { } };
+
+        if (QFileInfo info { path }; info.size() > MAX_PREVIEW_BYTES) {
+            return row;
+        }
+
+        QImageReader reader { path };
+
+        if (QSize size = reader.size(); reader.canRead() && size.isValid() && !size.isEmpty()) {
+            row.image = size;
+            row.local_file = path;
+        }
+
+        return row;
     }
 
 } // namespace
@@ -258,7 +300,7 @@ std::vector<MessageRow> MessageModel::build() const
         }
 
         for (const auto& attachment : message.attachments) {
-            row.attachments.push_back({ QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size });
+            row.attachments.push_back(attachment_row(attachment));
         }
 
         row.mentions_me = !self_id.empty() && std::ranges::contains(message.mentions, self_id);
@@ -276,7 +318,7 @@ std::vector<MessageRow> MessageModel::build() const
         render_text(state, QString::fromStdString(pending.content), row);
 
         for (const auto& attachment : pending.attachments) {
-            row.attachments.push_back({ QString::fromStdString(attachment.attachment_id.value_or("")), QString::fromStdString(attachment.filename), 0 });
+            row.attachments.push_back(pending_row(attachment));
         }
 
         if (pending.state == core::PendingState::FAILED) {

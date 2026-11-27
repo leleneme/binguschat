@@ -6,6 +6,7 @@
 
 #include "channel_tab.hpp"
 
+#include "attachment_previews.hpp"
 #include "avatar.hpp"
 #include "composer.hpp"
 #include "guild_store.hpp"
@@ -187,6 +188,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     message_view_->setObjectName("messages");
     message_view_->viewport()->setBackgroundRole(QPalette::Base);
     message_view_->set_avatars(&avatars);
+    message_view_->set_previews(new AttachmentPreviews { bridge_, this });
 
     message_stack_->addWidget(notice_page_);
     message_stack_->addWidget(message_view_);

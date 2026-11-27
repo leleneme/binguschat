@@ -17,8 +17,10 @@
 
 namespace binguschat::ui {
 
+class AttachmentPreviews;
 class AvatarStore;
 class MessageModel;
+struct AttachmentRow;
 struct MessageRow;
 
 // Paints message rows: a day line, the avatar and name at the start of a group, the text with
@@ -48,7 +50,12 @@ public:
     // Where everyone else's avatars come from.
     void set_avatars(AvatarStore* avatars);
 
+    // Where pictures sent in the channel come from, and the guild they are in.
+    void set_previews(AttachmentPreviews* previews, const QString& origin);
+
 private:
+    void paint_preview(QPainter* painter, const QStyleOptionViewItem& option, const AttachmentRow& attachment, QRect box) const;
+
     // Measures a row, and paints it when `painter` is set. Returns the height.
     int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments) const;
 
@@ -62,6 +69,8 @@ private:
     mutable QHash<QString, Height> heights_;
     QString self_avatar_;
     AvatarStore* avatars_ = nullptr;
+    AttachmentPreviews* previews_ = nullptr;
+    QString origin_;
 };
 
 // The open channel's messages, newest at the bottom. It stays at the bottom while the user is there,
@@ -86,6 +95,9 @@ public:
 
     // Members' avatars, fetched as their messages come into view.
     void set_avatars(AvatarStore* avatars);
+
+    // Pictures sent in the channel, fetched as their messages come into view.
+    void set_previews(AttachmentPreviews* previews);
 
     [[nodiscard]] bool at_bottom() const noexcept;
 
@@ -114,6 +126,7 @@ private:
 
     MessageModel* model_ = nullptr;
     MessageDelegate* delegate_ = nullptr;
+    AttachmentPreviews* previews_ = nullptr;
 
     // The user is at the bottom: new messages keep it there.
     bool stick_ = true;

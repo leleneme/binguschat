@@ -7,6 +7,7 @@
 #include "message_view.hpp"
 #include "style.hpp"
 
+#include "attachment_previews.hpp"
 #include "avatar.hpp"
 
 #include "guild_rail.hpp"
@@ -14,9 +15,12 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QImageReader>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPixmapCache>
 #include <QScrollBar>
 #include <QTextLayout>
 
@@ -95,6 +99,50 @@ namespace {
         return QStringLiteral("%1  ·  %2").arg(attachment.filename, QLocale().formattedDataSize(attachment.size));
     }
 
+    constexpr int PREVIEW_WIDTH = 400;
+    constexpr int PREVIEW_HEIGHT = 300;
+
+    // The picture fitted in the preview box and the text column, never enlarged.
+    QSize preview_size(QSize image, int text_width)
+    {
+        QSize limit { std::min(PREVIEW_WIDTH, text_width), PREVIEW_HEIGHT };
+        return image.width() <= limit.width() && image.height() <= limit.height() ? image : image.scaled(limit, Qt::KeepAspectRatio);
+    }
+
+    QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio)
+    {
+        if (path.isEmpty()) {
+            return { };
+        }
+
+        QString key = QStringLiteral("preview:%1:%2x%3:%4").arg(path).arg(size.width()).arg(size.height()).arg(ratio);
+        QPixmap pixmap;
+
+        if (QPixmapCache::find(key, &pixmap)) {
+            return pixmap;
+        }
+
+        QSize pixels = (QSizeF { size } * ratio).toSize();
+        QImageReader reader { path };
+        reader.setAutoTransform(true);
+
+        // Decoding at the shown size is much cheaper, but only when no rotation swaps the sides.
+        if (reader.transformation() == QImageIOHandler::TransformationNone) {
+            reader.setScaledSize(pixels);
+        }
+
+        QImage image = reader.read();
+
+        if (image.isNull()) {
+            return { };
+        }
+
+        pixmap = QPixmap::fromImage(image.scaled(pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        pixmap.setDevicePixelRatio(ratio);
+        QPixmapCache::insert(key, pixmap);
+        return pixmap;
+    }
+
 } // namespace
 
 MessageDelegate::MessageDelegate(QListView* view)
@@ -153,6 +201,45 @@ void MessageDelegate::set_self_avatar(const QString& file)
 void MessageDelegate::set_avatars(AvatarStore* avatars)
 {
     avatars_ = avatars;
+}
+
+void MessageDelegate::set_previews(AttachmentPreviews* previews, const QString& origin)
+{
+    previews_ = previews;
+    origin_ = origin;
+}
+
+void MessageDelegate::paint_preview(QPainter* painter, const QStyleOptionViewItem& option, const AttachmentRow& attachment, QRect box) const
+{
+    QString file = !attachment.local_file.isEmpty() ? attachment.local_file
+        : previews_ != nullptr                      ? previews_->file(origin_, attachment.id)
+                                                    : QString { };
+
+    QPixmap picture = preview_pixmap(file, box.size(), painter->device()->devicePixelRatioF());
+    QPainterPath shape;
+    shape.addRoundedRect(QRectF { box }, 6, 6);
+
+    if (picture.isNull()) {
+        // Until it downloads: the space it will take, with its name.
+        painter->setPen(option.palette.color(QPalette::Mid));
+        painter->setBrush(option.palette.color(QPalette::AlternateBase));
+        painter->drawPath(shape);
+
+        QFontMetrics metrics { option.font };
+        painter->setFont(option.font);
+        painter->setPen(option.palette.color(QPalette::PlaceholderText));
+        painter->drawText(box.adjusted(8, 0, -8, 0), Qt::AlignCenter, metrics.elidedText(attachment.filename, Qt::ElideMiddle, box.width() - 16));
+        return;
+    }
+
+    // An image with other proportions than the guild reported sits centered in its box.
+    QSizeF shown = QSizeF { picture.size() } / picture.devicePixelRatio();
+    QPointF corner { box.left() + (box.width() - shown.width()) / 2, box.top() + (box.height() - shown.height()) / 2 };
+
+    painter->save();
+    painter->setClipPath(shape);
+    painter->drawPixmap(corner, picture);
+    painter->restore();
 }
 
 void MessageDelegate::forget(const QString& key)
@@ -331,9 +418,24 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
         y += static_cast<int>(std::ceil(height));
     }
 
-    // Attachments: boxes with the file's name and size; clicking one opens it.
+    // Attachments: pictures as previews, other files as boxes with the name and size. Clicking one opens it.
     if (!row.deleted) {
         for (const AttachmentRow& attachment : row.attachments) {
+            if (attachment.image.isValid()) {
+                QRect box { QPoint { text_left, y + 4 }, preview_size(attachment.image, text_width) };
+
+                if (attachments != nullptr) {
+                    attachments->push_back(box);
+                }
+
+                if (painter != nullptr) {
+                    paint_preview(painter, option, attachment, box);
+                }
+
+                y = box.bottom() + 3;
+                continue;
+            }
+
             QString label = attachment_label(attachment);
             int width = std::min(text_width, metrics.horizontalAdvance(label) + 24);
             QRect box { text_left, y + 3, width, metrics.height() + 10 };
@@ -437,6 +539,10 @@ void MessageView::set_guild(const GuildStatePtr& state)
 
 void MessageView::set_messages(const ChannelMessagesPtr& messages)
 {
+    if (messages) {
+        delegate_->set_previews(previews_, QString::fromStdString(messages->origin));
+    }
+
     // Keep what the user is looking at: the bottom, or the first visible message where it is.
     bool stick = stick_;
     QString anchor;
@@ -485,6 +591,12 @@ void MessageView::set_avatars(AvatarStore* avatars)
 {
     delegate_->set_avatars(avatars);
     connect(avatars, &AvatarStore::changed, viewport(), qOverload<>(&QWidget::update));
+}
+
+void MessageView::set_previews(AttachmentPreviews* previews)
+{
+    previews_ = previews;
+    connect(previews, &AttachmentPreviews::changed, viewport(), qOverload<>(&QWidget::update));
 }
 
 MessageDelegate* MessageView::delegate() const noexcept
