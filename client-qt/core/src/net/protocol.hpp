@@ -303,6 +303,25 @@ struct MessageData {
     std::vector<std::string> mentions;
 };
 
+// Matches the search endpoint's default page size.
+inline constexpr int SEARCH_PAGE_SIZE = 25;
+
+struct SearchQuery {
+    std::string text;
+    std::vector<std::string> author_ids;
+    std::vector<std::string> channel_ids;
+    std::vector<std::string> mentions;
+
+    // "attachment" or "image".
+    std::optional<std::string> has;
+
+    // ISO timestamps.
+    std::optional<std::string> from;
+    std::optional<std::string> until;
+
+    std::optional<std::string> before;
+};
+
 struct SendMessageBody {
     std::string client_message_id;
 
@@ -323,6 +342,8 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
 // newer ones, oldest first. IDs and cursors are checked by the caller, so they need no escaping.
 [[nodiscard]] HttpRequest messages(const std::string& origin, const std::string& channel_id, const std::optional<std::string>& before,
     const std::optional<std::string>& after, int limit);
+// Newest first. IDs and cursors are checked by the caller; the text and timestamps are escaped.
+[[nodiscard]] HttpRequest search_messages(const std::string& origin, const SearchQuery& query);
 [[nodiscard]] HttpRequest send_message(const std::string& origin, const std::string& channel_id, const SendMessageBody& body);
 [[nodiscard]] HttpRequest edit_message(const std::string& origin, const std::string& channel_id, const std::string& message_id,
     const EditMessageBody& body);

@@ -545,6 +545,16 @@ Every guild that is not active is polled in the background as described in
   not known. If the guild cannot be reached, the cached messages stay, with
   `ChannelMessagesFailed`. Older pages always come from the guild. Losing a
   guild session or signing in as another account deletes that cache.
+- **Search.** `SearchMessages` (the origin, the text, `author_ids`, `channel_ids`
+  and `mentions` of up to 10 member or channel IDs each, `has` as `ATTACHMENT` or
+  `IMAGE`, `from` and `until`, and `before`, the cursor of the last result already
+  shown) calls `GET /api/v1/search/messages` with the guild session, 25 results
+  to a page. The text (at most 200 characters) and the timestamps are escaped for
+  the URL; IDs and the cursor are checked before anything is sent. `MessagesFound`
+  carries the page newest first, converted like channel history, with `more` set
+  when the page was full; `MessagesFailed` carries the failure (a refused filter
+  is `invalid_search`). Results are not cached and never touch open channels. A
+  request is answered on its own: the UI tells pages apart by request ID.
 - **Tests** run against the fake guild: history paging, delivery, retries with
   the same ID, slowmode, refusal and manual retry, the five-attempt limit, order
   within a channel, restart with unsent messages and drafts, edits with

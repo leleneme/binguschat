@@ -66,6 +66,9 @@ using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedC
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
 [[nodiscard]] Failure failure_from(const net::ApiFailure& failure);
 
+// Converts a message as the guild sends it, or fails if any part of it is malformed.
+[[nodiscard]] std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data);
+
 // What a guild management request answers with.
 enum class ManageAnswer {
     NOTHING,
@@ -243,6 +246,11 @@ private:
         std::string origin;
     };
 
+    // A message search.
+    struct SearchFlow {
+        std::string origin;
+    };
+
     // An account command the user gave, against the ID server.
     struct AccountFlow {
         enum class Kind {
@@ -278,7 +286,7 @@ private:
     struct RevokeFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
+        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -400,6 +408,10 @@ private:
     void advance(RequestId request, ManageFlow& flow, net::HttpResult&& result);
     void handle_leave(LeaveGuild&& command);
     void advance(RequestId request, LeaveFlow& flow, net::HttpResult&& result);
+
+    // Message search, in coordinator_search.cpp.
+    void handle_search(SearchMessages&& command);
+    void advance(RequestId request, SearchFlow& flow, net::HttpResult&& result);
 
     // The account, in coordinator_account.cpp.
     void handle_sign_out(SignOut&& command);

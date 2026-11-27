@@ -163,6 +163,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](FetchAvatar& fetch) { handle_fetch_avatar(std::move(fetch)); },
                                       [this](ManageGuild& manage) { handle_manage(std::move(manage)); },
                                       [this](LeaveGuild& leave) { handle_leave(std::move(leave)); },
+                                      [this](SearchMessages& search) { handle_search(std::move(search)); },
                                       [this](UpdateProfile& update) {
                                           net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };
                                           start_account(update.request, { .kind = AccountFlow::Kind::PROFILE }, [&](const auto& issuer, const auto& token) {
@@ -655,6 +656,7 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const MessageActionFlow&) { outbox_->push(MessageActionFailed { request, std::move(reason) }); },
                    [&](const ManageFlow& manage) { outbox_->push(GuildActionFailed { request, manage.origin, std::move(reason) }); },
                    [&](const LeaveFlow& leave) { outbox_->push(GuildLeaveFailed { request, leave.origin, std::move(reason) }); },
+                   [&](const SearchFlow& search) { outbox_->push(MessagesFailed { request, search.origin, std::move(reason) }); },
                    [&](const AccountFlow&) { account_failed(request, std::move(reason)); },
                    [&](const AvatarFlow& avatar) { avatar_failed(avatar); },
                    [](const RevokeFlow&) { },

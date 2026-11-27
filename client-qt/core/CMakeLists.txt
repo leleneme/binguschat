@@ -129,6 +129,7 @@ add_library(binguschat_core
     src/coordinator_account.cpp
     src/coordinator_manage.cpp
     src/coordinator_messages.cpp
+    src/coordinator_search.cpp
     src/poll_ranking.cpp
     src/coordinator_upkeep.cpp
     src/downloads.cpp

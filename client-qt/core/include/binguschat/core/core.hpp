@@ -464,10 +464,31 @@ struct LeaveGuild {
     std::string origin;
 };
 
+enum class SearchHas {
+    ATTACHMENT,
+    IMAGE,
+};
+
+// Searches the messages of the channels the user can read in a guild. Answered by MessagesFound or
+// MessagesFailed; results are not kept, and open channels are not touched. Member and channel IDs
+// are the guild's; `before` is the cursor of the last result of the previous page.
+struct SearchMessages {
+    RequestId request;
+    std::string origin;
+    std::string text;
+    std::vector<std::string> author_ids;
+    std::vector<std::string> channel_ids;
+    std::vector<std::string> mentions;
+    std::optional<SearchHas> has;
+    std::optional<WallTime> from;
+    std::optional<WallTime> until;
+    std::optional<std::string> before;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, ManageGuild, LeaveGuild>;
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, ManageGuild, LeaveGuild, SearchMessages>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -792,10 +813,25 @@ struct GuildLeaveFailed {
     Failure failure;
 };
 
+// One page of search results, newest first. `more` is set when the page was full, so older results
+// may follow.
+struct MessagesFound {
+    RequestId request;
+    std::string origin;
+    std::vector<Message> messages;
+    bool more = false;
+};
+
+struct MessagesFailed {
+    RequestId request;
+    std::string origin;
+    Failure failure;
+};
+
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed>;
+    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

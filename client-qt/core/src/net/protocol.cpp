@@ -231,6 +231,49 @@ namespace guild_api {
         return api_request(HttpMethod::GET, std::move(url));
     }
 
+    HttpRequest search_messages(const std::string& origin, const SearchQuery& query)
+    {
+        std::string url = std::format("{}/api/v1/search/messages?limit={}", origin, SEARCH_PAGE_SIZE);
+
+        auto add = [&](std::string_view name, std::string_view value) {
+            url += std::format("&{}={}", name, query_escape(value));
+        };
+
+        if (!query.text.empty()) {
+            add("q", query.text);
+        }
+
+        for (const auto& id : query.author_ids) {
+            add("author_id", id);
+        }
+
+        for (const auto& id : query.channel_ids) {
+            add("channel_id", id);
+        }
+
+        for (const auto& id : query.mentions) {
+            add("mentions", id);
+        }
+
+        if (query.has) {
+            add("has", *query.has);
+        }
+
+        if (query.from) {
+            add("from", *query.from);
+        }
+
+        if (query.until) {
+            add("until", *query.until);
+        }
+
+        if (query.before) {
+            add("before", *query.before);
+        }
+
+        return api_request(HttpMethod::GET, std::move(url));
+    }
+
     HttpRequest send_message(const std::string& origin, const std::string& channel_id, const SendMessageBody& body)
     {
         return api_request(HttpMethod::POST, std::format("{}/api/v1/channels/{}/messages", origin, channel_id), body);

@@ -85,72 +85,72 @@ namespace {
         return Failure { .kind = FailureKind::INVALID_INPUT, .code = "invalid_input", .message = std::move(message) };
     }
 
-    std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
-    {
-        auto broken = [](std::string_view what) {
-            return std::unexpected { Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = std::format("a message has {}", what) } };
-        };
-
-        if (!is_uuid(data.id) || !is_uuid(data.channel_id) || !is_uuid(data.author_member_id) || !is_uuid(data.client_message_id)
-            || !std::ranges::all_of(data.mentions, is_uuid)) {
-            return broken("a malformed ID");
-        }
-
-        if (!is_cursor(data.cursor) || data.revision < 1) {
-            return broken("a malformed cursor or revision");
-        }
-
-        auto created_at = net::parse_timestamp(data.created_at);
-        std::optional<WallTime> edited_at;
-
-        if (data.edited_at) {
-            edited_at = net::parse_timestamp(*data.edited_at);
-        }
-
-        if (!created_at || (data.edited_at && !edited_at)) {
-            return broken("a malformed time");
-        }
-
-        Message message {
-            .id = std::move(data.id),
-            .channel_id = std::move(data.channel_id),
-            .author_member_id = std::move(data.author_member_id),
-            .client_message_id = std::move(data.client_message_id),
-            .content = std::move(data.content),
-            .revision = data.revision,
-            .cursor = std::move(data.cursor),
-            .created_at = *created_at,
-            .edited_at = edited_at,
-            .deleted = data.deleted,
-            .attachments = { },
-            .mentions = std::move(data.mentions),
-        };
-
-        for (auto& attachment : data.attachments) {
-            if (!is_uuid(attachment.id)) {
-                return broken("an attachment with a malformed ID");
-            }
-
-            message.attachments.push_back(Attachment {
-                .id = std::move(attachment.id),
-                .filename = std::move(attachment.filename),
-                .size = attachment.size,
-                .url = std::move(attachment.url),
-                .width = attachment.width,
-                .height = attachment.height,
-                .content_type = std::move(attachment.content_type),
-            });
-        }
-
-        return message;
-    }
-
     bool by_cursor(const Message& a, const Message& b)
     {
         return cursor_after(b.cursor, a.cursor);
     }
 
 } // namespace
+
+std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
+{
+    auto broken = [](std::string_view what) {
+        return std::unexpected { Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = std::format("a message has {}", what) } };
+    };
+
+    if (!is_uuid(data.id) || !is_uuid(data.channel_id) || !is_uuid(data.author_member_id) || !is_uuid(data.client_message_id)
+        || !std::ranges::all_of(data.mentions, is_uuid)) {
+        return broken("a malformed ID");
+    }
+
+    if (!is_cursor(data.cursor) || data.revision < 1) {
+        return broken("a malformed cursor or revision");
+    }
+
+    auto created_at = net::parse_timestamp(data.created_at);
+    std::optional<WallTime> edited_at;
+
+    if (data.edited_at) {
+        edited_at = net::parse_timestamp(*data.edited_at);
+    }
+
+    if (!created_at || (data.edited_at && !edited_at)) {
+        return broken("a malformed time");
+    }
+
+    Message message {
+        .id = std::move(data.id),
+        .channel_id = std::move(data.channel_id),
+        .author_member_id = std::move(data.author_member_id),
+        .client_message_id = std::move(data.client_message_id),
+        .content = std::move(data.content),
+        .revision = data.revision,
+        .cursor = std::move(data.cursor),
+        .created_at = *created_at,
+        .edited_at = edited_at,
+        .deleted = data.deleted,
+        .attachments = { },
+        .mentions = std::move(data.mentions),
+    };
+
+    for (auto& attachment : data.attachments) {
+        if (!is_uuid(attachment.id)) {
+            return broken("an attachment with a malformed ID");
+        }
+
+        message.attachments.push_back(Attachment {
+            .id = std::move(attachment.id),
+            .filename = std::move(attachment.filename),
+            .size = attachment.size,
+            .url = std::move(attachment.url),
+            .width = attachment.width,
+            .height = attachment.height,
+            .content_type = std::move(attachment.content_type),
+        });
+    }
+
+    return message;
+}
 
 std::optional<Message> parse_message(const std::string& json)
 {
