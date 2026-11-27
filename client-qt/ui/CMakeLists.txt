@@ -75,6 +75,8 @@ add_library(binguschat_ui STATIC
     src/emoji_data.hpp
     src/emoji_image.cpp
     src/emoji_image.hpp
+    src/emoji_picker.cpp
+    src/emoji_picker.hpp
     src/guild_channels_page.cpp
     src/guild_lists_pages.cpp
     src/guild_members_page.cpp

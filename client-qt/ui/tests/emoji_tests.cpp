@@ -93,6 +93,19 @@ private slots:
         QVERIFY(shortcodes_starting_with(QStringLiteral("pens")).size() >= 1);
         QVERIFY(shortcodes_starting_with(QStringLiteral("zzz_")).empty());
     }
+
+    void applies_a_skin_tone_to_every_person()
+    {
+        const Emoji& wave = *find_shortcode(QStringLiteral("wave"));
+        QCOMPARE(text(with_skin_tone(wave, 3)), QString::fromUtf8("👋🏽"));
+        QCOMPARE(&with_skin_tone(wave, 0), &wave);
+
+        const Emoji& handshake = *find_shortcode(QStringLiteral("handshake"));
+        QCOMPARE(text(with_skin_tone(handshake, 5)), QString::fromUtf8("🤝🏿"));
+
+        const Emoji& pensive = *find_shortcode(QStringLiteral("pensive"));
+        QCOMPARE(&with_skin_tone(pensive, 2), &pensive);
+    }
 };
 
 QTEST_GUILESS_MAIN(EmojiTests)

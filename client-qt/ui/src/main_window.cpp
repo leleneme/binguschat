@@ -9,6 +9,7 @@
 #include "bridge.hpp"
 #include "client_page.hpp"
 #include "debug_window.hpp"
+#include "emoji_picker.hpp"
 #include "guild_rail.hpp"
 #include "guild_settings.hpp"
 #include "guild_store.hpp"
@@ -114,6 +115,10 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     });
 
     connect(&bridge_, &Bridge::settings_restored, this, &MainWindow::apply_settings);
+
+    connect(&EmojiPreferences::instance(), &EmojiPreferences::setting_changed, this,
+        [this](const QString& key, const QString& value) { bridge_.save_setting(key, value); });
+
     connect(&bridge_, &Bridge::signed_in, this, &MainWindow::show_signed_in);
     connect(&bridge_, &Bridge::signed_out, this, &MainWindow::show_login);
 
@@ -587,6 +592,7 @@ void MainWindow::apply_settings(const QHash<QString, QString>& settings)
     saved_tabs_ = settings.value(TABS_SETTING);
     client_->restore_tabs(saved_tabs_);
     notifications_->apply_settings(settings);
+    EmojiPreferences::instance().restore(settings);
 }
 
 } // namespace binguschat::ui

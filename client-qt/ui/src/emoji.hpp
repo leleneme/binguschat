@@ -8,6 +8,7 @@
 
 #include "emoji_data.hpp"
 
+#include <QString>
 #include <QStringView>
 
 #include <optional>
@@ -39,5 +40,12 @@ struct Match {
 [[nodiscard]] std::span<const ShortcodeEntry> shortcodes_starting_with(QStringView prefix);
 
 [[nodiscard]] std::span<const std::string_view> shortcodes(const Emoji& emoji);
+
+// The emoji that follows `base` in the table with every person in it in `tone` (1 light to 5 dark);
+// `base` itself for tone 0, or when it has no such variant.
+[[nodiscard]] const Emoji& with_skin_tone(const Emoji& base, int tone);
+
+// The characters of `emoji`, to insert into a text.
+[[nodiscard]] QString text(const Emoji& emoji);
 
 } // namespace binguschat::ui::emoji

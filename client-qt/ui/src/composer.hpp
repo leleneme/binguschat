@@ -21,6 +21,8 @@ class QToolButton;
 
 namespace binguschat::ui {
 
+class EmojiPicker;
+
 // The text box: grows with its text, takes local files dropped or pasted on it as attachments, and
 // shows emoji as Twemoji.
 class ComposeEdit : public QPlainTextEdit {
@@ -58,7 +60,7 @@ private:
 [[nodiscard]] QString reply_quote(const QString& author_id, const QString& content, const QStringList& attachment_names);
 
 // Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
-// new line, "@" completes member names, Up in an empty box edits the user's last message, and
+// new line, the emoji button opens a picker, "@" completes member names, Up in an empty box edits the user's last message, and
 // Escape stops editing. Mentions are written as @Name and sent as <@member-id>.
 class Composer : public QWidget {
     Q_OBJECT
@@ -122,9 +124,12 @@ private:
     void complete(const QString& name);
     void remove_file(const QString& path);
     void rebuild_files();
+    void open_emoji_picker();
 
     ComposeEdit* edit_ = nullptr;
     QToolButton* attach_ = nullptr;
+    QToolButton* emoji_button_ = nullptr;
+    EmojiPicker* emoji_picker_ = nullptr;
     QWidget* box_ = nullptr;
     QWidget* files_box_ = nullptr;
     QHBoxLayout* files_layout_ = nullptr;

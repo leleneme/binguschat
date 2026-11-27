@@ -7,6 +7,7 @@
 #include "emoji.hpp"
 
 #include <QChar>
+#include <QList>
 #include <QString>
 
 #include <algorithm>
@@ -179,6 +180,39 @@ std::span<const ShortcodeEntry> shortcodes_starting_with(QStringView prefix)
 std::span<const std::string_view> shortcodes(const Emoji& emoji)
 {
     return std::span { SHORTCODES }.subspan(emoji.first_shortcode, emoji.shortcode_count);
+}
+
+const Emoji& with_skin_tone(const Emoji& base, int tone)
+{
+    if (tone < 1 || tone > 5) {
+        return base;
+    }
+
+    const Emoji* variants = &base + 1;
+    char32_t modifier = 0x1F3FA + static_cast<char32_t>(tone);
+
+    for (int i = 0; i < base.variants; ++i) {
+        bool tones = false;
+        bool same = true;
+
+        for (char32_t code_point : text(variants[i]).toUcs4()) {
+            if (code_point >= 0x1F3FB && code_point <= 0x1F3FF) {
+                tones = true;
+                same = same && code_point == modifier;
+            }
+        }
+
+        if (tones && same) {
+            return variants[i];
+        }
+    }
+
+    return base;
+}
+
+QString text(const Emoji& emoji)
+{
+    return QString::fromUtf8(emoji.sequence.data(), static_cast<qsizetype>(emoji.sequence.size()));
 }
 
 } // namespace binguschat::ui::emoji

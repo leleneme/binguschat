@@ -8,6 +8,7 @@
 
 #include "emoji.hpp"
 #include "emoji_image.hpp"
+#include "emoji_picker.hpp"
 #include "icons.hpp"
 #include "message_model.hpp"
 
@@ -100,6 +101,28 @@ namespace {
                 setFormat(static_cast<int>(match.start), static_cast<int>(match.length), hidden);
             }
         }
+    };
+
+    // The button that opens the emoji picker, showing a Twemoji face.
+    class EmojiButton : public QToolButton {
+    public:
+        using QToolButton::QToolButton;
+
+    protected:
+        void paintEvent(QPaintEvent* event) override
+        {
+            QToolButton::paintEvent(event);
+
+            QPainter painter { this };
+            painter.setOpacity(isEnabled() ? 1.0 : 0.4);
+
+            QRectF target { 0, 0, FACE, FACE };
+            target.moveCenter(QRectF { rect() }.center());
+            emoji::draw(painter, *emoji::match_at(QString::fromUtf8("\xF0\x9F\x99\x82"), 0)->emoji, target);
+        }
+
+    private:
+        static constexpr qreal FACE = 16;
     };
 
 } // namespace
@@ -339,6 +362,11 @@ Composer::Composer(QWidget* parent)
     attach_->setObjectName("attach");
     attach_->setToolTip(tr("Attach Files"));
 
+    emoji_button_ = new EmojiButton { box_ };
+    emoji_button_->setObjectName("emoji_button");
+    emoji_button_->setAutoRaise(true);
+    emoji_button_->setToolTip(tr("Emoji"));
+
     edit_ = new ComposeEdit { box_ };
     edit_->setObjectName("composer");
 
@@ -352,10 +380,14 @@ Composer::Composer(QWidget* parent)
     box_layout->setContentsMargins(4, 4, 8, 4);
     box_layout->setSpacing(4);
     box_layout->addWidget(attach_, 0, Qt::AlignTop);
+    box_layout->addWidget(emoji_button_, 0, Qt::AlignTop);
     box_layout->addWidget(edit_, 1, Qt::AlignTop);
     box_layout->addWidget(counter_, 0, Qt::AlignBottom);
 
-    auto match_line = [this](int line) { attach_->setFixedSize(line, line); };
+    auto match_line = [this](int line) {
+        attach_->setFixedSize(line, line);
+        emoji_button_->setFixedSize(line, line);
+    };
     connect(edit_, &ComposeEdit::line_height_changed, this, match_line);
     match_line(edit_->line_height());
 
@@ -395,6 +427,8 @@ Composer::Composer(QWidget* parent)
         add_files(paths);
         edit_->setFocus();
     });
+
+    connect(emoji_button_, &QToolButton::clicked, this, &Composer::open_emoji_picker);
 
     connect(edit_, &QPlainTextEdit::textChanged, this, [this] {
         update_state();
@@ -903,6 +937,23 @@ void Composer::remove_file(const QString& path)
     rebuild_files();
     update_state();
     edit_->setFocus();
+}
+
+void Composer::open_emoji_picker()
+{
+    if (emoji_picker_ == nullptr) {
+        emoji_picker_ = new EmojiPicker { this };
+
+        connect(emoji_picker_, &EmojiPicker::chosen, this, [this](const QString& text, bool keep_open) {
+            edit_->insertPlainText(text);
+
+            if (!keep_open) {
+                edit_->setFocus();
+            }
+        });
+    }
+
+    emoji_picker_->open_at(emoji_button_->mapToGlobal(QPoint { 0, -4 }));
 }
 
 void Composer::rebuild_files()
