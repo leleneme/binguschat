@@ -7,12 +7,14 @@
 #include "search_panel.hpp"
 
 #include "avatar.hpp"
+#include "emoji_image.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
 #include "message_model.hpp"
 #include "style.hpp"
 
 #include <QEvent>
+#include <QFontMetricsF>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -26,6 +28,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace binguschat::ui {
 
@@ -114,9 +117,9 @@ public:
         avatar_ = new AvatarWidget { AVATAR_SIDE, this };
         refresh_avatar();
 
-        auto* author = new QLabel { name, this };
-        author->setTextFormat(Qt::PlainText);
+        auto* author = new QLabel { this };
         author->setFont(bold_font(author->font()));
+        emoji::set_label_text(author, name);
 
         if (color.isValid()) {
             QPalette palette = author->palette();
@@ -140,8 +143,9 @@ public:
         QString text = readable_text(state.get(), message.content);
 
         if (!text.isEmpty()) {
-            auto* body = new QLabel { highlighted(text, terms), this };
+            auto* body = new QLabel { this };
             body->setTextFormat(Qt::RichText);
+            body->setText(emoji::with_images(highlighted(text, terms), static_cast<int>(std::lround(QFontMetricsF { body->font() }.height()))));
             body->setWordWrap(true);
             column->addWidget(passive(body));
         }

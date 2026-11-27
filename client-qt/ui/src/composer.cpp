@@ -6,6 +6,8 @@
 
 #include "composer.hpp"
 
+#include "emoji.hpp"
+#include "emoji_image.hpp"
 #include "icons.hpp"
 #include "message_model.hpp"
 
@@ -21,10 +23,12 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMimeData>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QStringListModel>
 #include <QStyle>
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QTextLayout>
 #include <QToolButton>
@@ -77,6 +81,26 @@ namespace {
 
         return Composer::tr("%n second(s)", nullptr, seconds);
     }
+
+    // Takes the colour out of the platform's emoji glyphs; ComposeEdit::paintEvent draws Twemoji over them.
+    class EmojiHider : public QSyntaxHighlighter {
+    public:
+        explicit EmojiHider(QTextDocument* document)
+            : QSyntaxHighlighter { document }
+        {
+        }
+
+    protected:
+        void highlightBlock(const QString& text) override
+        {
+            QTextCharFormat hidden;
+            hidden.setForeground(Qt::transparent);
+
+            for (const emoji::Match& match : emoji::find_all(text)) {
+                setFormat(static_cast<int>(match.start), static_cast<int>(match.length), hidden);
+            }
+        }
+    };
 
 } // namespace
 
@@ -147,6 +171,8 @@ ComposeEdit::ComposeEdit(QWidget* parent)
     // The box around it has the field's tone; the editor draws none of its own.
     viewport()->setAutoFillBackground(false);
 
+    new EmojiHider { document() };
+
     connect(document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, this, &ComposeEdit::fit);
     fit();
 }
@@ -165,6 +191,44 @@ void ComposeEdit::insertFromMimeData(const QMimeData* source)
     }
 
     QPlainTextEdit::insertFromMimeData(source);
+}
+
+void ComposeEdit::paintEvent(QPaintEvent* event)
+{
+    QPlainTextEdit::paintEvent(event);
+
+    QPainter painter { viewport() };
+    QRectF visible = event->rect();
+
+    for (QTextBlock block = firstVisibleBlock(); block.isValid(); block = block.next()) {
+        QRectF area = blockBoundingGeometry(block).translated(contentOffset());
+
+        if (area.top() > visible.bottom()) {
+            break;
+        }
+
+        if (!block.isVisible() || area.bottom() < visible.top()) {
+            continue;
+        }
+
+        for (const emoji::Match& match : emoji::find_all(block.text())) {
+            auto start = static_cast<int>(match.start);
+            auto end = static_cast<int>(match.start + match.length);
+
+            QTextLine line = block.layout()->lineForTextPosition(start);
+
+            if (!line.isValid() || block.layout()->lineForTextPosition(end - 1).lineNumber() != line.lineNumber()) {
+                continue;
+            }
+
+            qreal left = line.cursorToX(start);
+            qreal advance = line.cursorToX(end) - left;
+            qreal size = std::floor(std::min(advance, line.height()));
+
+            QRectF target { area.left() + left + (advance - size) / 2, area.top() + line.y() + (line.height() - size) / 2, size, size };
+            emoji::draw(painter, *match.emoji, target);
+        }
+    }
 }
 
 void ComposeEdit::resizeEvent(QResizeEvent* event)

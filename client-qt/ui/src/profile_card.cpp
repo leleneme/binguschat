@@ -8,6 +8,7 @@
 #include "style.hpp"
 
 #include "avatar.hpp"
+#include "emoji_image.hpp"
 #include "guild_settings_common.hpp"
 #include "message_model.hpp"
 
@@ -15,6 +16,7 @@
 #include <QClipboard>
 #include <QDateTime>
 #include <QGuiApplication>
+#include <QFontMetricsF>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLayout>
@@ -26,6 +28,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace binguschat::ui {
 
@@ -38,9 +41,9 @@ namespace {
 
     QLabel* text_label(const QString& text, QWidget* parent, const QFont& font, QPalette::ColorRole role = QPalette::WindowText)
     {
-        auto* label = new QLabel { text, parent };
-        label->setTextFormat(Qt::PlainText);
+        auto* label = new QLabel { parent };
         label->setFont(font);
+        emoji::set_label_text(label, text);
         label->setForegroundRole(role);
         label->setWordWrap(true);
         return label;
@@ -59,8 +62,8 @@ namespace {
 
         [[nodiscard]] QSize sizeHint() const override
         {
-            QFontMetrics metrics { font() };
-            return { PADDING * 2 + DOT + 6 + metrics.horizontalAdvance(name_), metrics.height() + 8 };
+            QFontMetricsF metrics { font() };
+            return { PADDING * 2 + DOT + 6 + static_cast<int>(std::ceil(emoji::text_width(metrics, name_))), static_cast<int>(std::ceil(metrics.height())) + 8 };
         }
 
     protected:
@@ -87,7 +90,9 @@ namespace {
             painter.drawEllipse(dot);
 
             painter.setPen(palette().color(QPalette::WindowText));
-            painter.drawText(QRect { PADDING + DOT + 6, 0, width() - PADDING * 2 - DOT - 6, height() }, Qt::AlignVCenter | Qt::AlignLeft, name_);
+
+            QFontMetricsF metrics { font() };
+            emoji::draw_text(painter, QPointF { PADDING + DOT + 6.0, (height() - metrics.height()) / 2 + metrics.ascent() }, name_);
         }
 
     private:

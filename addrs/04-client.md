@@ -651,6 +651,8 @@ Every guild that is not active is polled in the background as described in
 | Tests | doctest or Catch2 | Plus sanitizers (section 11). |
 | Widget style | Fusion (Qt's own) | The same on every desktop, light and dark included, with nothing to vendor or fetch. Our own look comes later as style sheets (QSS) on top of it; Phantom and qlementine were tried and set aside. |
 | Fonts | Adwaita Sans and Adwaita Mono 51.0 (SIL OFL 1.1), FetchContent, pinned by hash | Compiled into the binary as Qt resources and registered at startup, so the app looks the same whatever fonts the system has. About 7.6 MB. |
+| Emoji | Twemoji 17.0.3 (jdecked fork; graphics CC-BY 4.0), FetchContent, pinned by hash | The drawings, as SVG, compressed into the binary as Qt resources (about 4.5 MB), so emoji look the same everywhere. The platform's emoji font is never used. Notices in `client-qt/ui/emoji/NOTICE`. |
+| Emoji data | Unicode emoji-test.txt 17.0 and Emojibase 17.0.0 shortcodes (GitHub preset, MIT) | Names, groups, order and shortcodes are generated into `ui/src/emoji_data.*` by `tools/generate_emoji.py`; nothing is parsed at run time. Updating means a new Twemoji release and new inputs for the same Emoji version. |
 
 Dependencies other than Qt come through CMake's FetchContent, pinned by archive
 URL and SHA-256, so every platform builds the same versions. Qt comes from the
@@ -758,6 +760,19 @@ system or the Qt installer.
     it with the desktop, after "Open <url>?" when the text is not the URL. The
     message menu adds Copy Link over a link. Copying and notifications use the
     text without markup.
+  - Emoji are drawn as Twemoji, never with the platform's emoji font, in
+    message text, the composer, author names, channel names, the profile card
+    and search results. The data (`ui/src/emoji.*`, generated
+    `emoji_data.*`) lists every emoji in Unicode order with its group, name,
+    skin tone variants and shortcodes, and finds the longest emoji at a position
+    of a text: ZWJ sequences, flags, keycaps and skin tones; a variation
+    selector may be left out, except after symbols that are also text (©). In
+    message text an emoji is a no-break space as wide as its picture, drawn
+    over it, so wrapping, spoilers and hit-testing work on the same text as
+    before; a spoiler hides its emoji. A message of one to three emoji and
+    nothing else shows them large. The composer keeps the emoji as text and
+    draws the pictures over its glyphs, which are made transparent. Pictures are
+    rendered from the SVG at the display's pixel ratio and cached.
   - Attachments are boxes with name and size; clicking one downloads it through
     the core (`FetchAttachment`) and opens it with the desktop's handler.
     Pictures (PNG, JPEG, GIF, WebP up to 16 MiB, with the size the guild

@@ -8,6 +8,7 @@
 
 #include "avatar.hpp"
 #include "client_page.hpp"
+#include "emoji_image.hpp"
 #include "style.hpp"
 
 #include <QAbstractItemView>
@@ -86,7 +87,10 @@ void ChannelDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
     area.setLeft(glyph.right() + 4);
     painter->setFont(item.font);
     painter->setPen(text);
-    painter->drawText(area, Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics { item.font }.elidedText(name, Qt::ElideRight, static_cast<int>(area.width())));
+
+    QFontMetricsF metrics { item.font };
+    QString shown = QFontMetrics { item.font }.elidedText(name, Qt::ElideRight, static_cast<int>(area.width()));
+    emoji::draw_text(*painter, QPointF { area.left(), area.top() + (area.height() - metrics.height()) / 2 + metrics.ascent() }, shown);
 
     painter->restore();
 }

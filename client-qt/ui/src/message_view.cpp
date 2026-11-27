@@ -9,6 +9,7 @@
 
 #include "attachment_previews.hpp"
 #include "avatar.hpp"
+#include "emoji_image.hpp"
 
 #include "guild_rail.hpp"
 #include "message_model.hpp"
@@ -513,7 +514,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
         avatar_bottom = y + AVATAR;
 
         QString name = name_metrics.elidedText(row.author, Qt::ElideRight, text_width);
-        int name_width = name_metrics.horizontalAdvance(name);
+        int name_width = static_cast<int>(std::ceil(emoji::text_width(QFontMetricsF { name_font }, name)));
 
         if (author != nullptr) {
             author->push_back(QRect { rect.left() + LEFT, y, AVATAR, AVATAR });
@@ -534,7 +535,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
 
             painter->setFont(name_font);
             painter->setPen(row.author_color.isValid() ? row.author_color : palette.color(QPalette::Text));
-            painter->drawText(QPoint { text_left, y + name_metrics.ascent() }, name);
+            emoji::draw_text(*painter, QPointF { static_cast<qreal>(text_left), static_cast<qreal>(y + name_metrics.ascent()) }, name);
 
             int time_left = text_left + name_width + 8;
             painter->setFont(small);

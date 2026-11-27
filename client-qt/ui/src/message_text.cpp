@@ -5,8 +5,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "message_text.hpp"
+#include "emoji.hpp"
+#include "emoji_image.hpp"
 #include "style.hpp"
 
+#include <QFontMetricsF>
 #include <QPainter>
 #include <QTextLayout>
 
@@ -31,6 +34,8 @@ namespace {
     using markdown::Block;
     using markdown::Run;
 
+    const QChar NBSP = QChar::Nbsp;
+
     constexpr int QUOTE_INDENT = 14;
     constexpr int QUOTE_BAR = 3;
     constexpr int LIST_STEP = 18;
@@ -39,7 +44,35 @@ namespace {
     constexpr int CODE_GAP = 3;
     constexpr int HEADING_GAP = 4;
     constexpr double SMALL = 0.85;
+    constexpr double JUMBO = 2.8;
+    constexpr int JUMBO_MAX = 3;
+    constexpr int EMOJI_GAP = 1;
     constexpr std::array<double, 3> HEADING_SCALE { 1.5, 1.3, 1.15 };
+
+    // A message of up to JUMBO_MAX emoji and nothing else.
+    bool is_jumbo(const markdown::Document& document)
+    {
+        if (document.size() != 1 || document.front().kind != Block::Kind::PARAGRAPH || document.front().quote) {
+            return false;
+        }
+
+        QString text;
+
+        for (const Run& run : document.front().runs) {
+            if (run.style & markdown::EDITED) {
+                continue;
+            }
+
+            if (run.style != 0 || !run.url.isEmpty() || run.spoiler >= 0) {
+                return false;
+            }
+
+            text += run.text;
+        }
+
+        int count = emoji::count_if_only_emoji(text);
+        return count >= 1 && count <= JUMBO_MAX;
+    }
 
     QColor alpha(QColor color, int value)
     {
@@ -98,6 +131,17 @@ struct MessageText::Box {
     qreal height = 0;
     std::vector<Target> targets;
 
+    // An emoji is a no-break space in the layout, as wide as its drawing; the drawing goes over it.
+    struct Slot {
+        const emoji::Emoji* emoji = nullptr;
+        int spoiler = -1;
+        int index = 0;
+        int size = 0;
+        QRectF area;
+    };
+
+    std::vector<Slot> drawings;
+
     // Code blocks: the tinted box around the text.
     std::optional<QRectF> frame;
 
@@ -110,6 +154,7 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
     : palette_ { palette }
     , revealed_ { revealed }
 {
+    bool jumbo = is_jumbo(document);
     QFont code_font = monospace_font();
     QColor link = palette.color(QPalette::Link);
     QColor muted = palette.color(QPalette::PlaceholderText);
@@ -144,7 +189,7 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
                 continue;
             }
 
-            QFont run_font = base;
+            QFont run_font = jumbo && !(run.style & markdown::EDITED) ? scaled_font(base, JUMBO) : base;
 
             if (run.style & markdown::CODE && !code) {
                 run_font.setFamily(code_font.family());
@@ -196,11 +241,39 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
             }
 
             int start = static_cast<int>(text.size());
-            text += run.text;
-            formats.push_back({ .start = start, .length = static_cast<int>(run.text.size()), .format = format });
+
+            auto append = [&](QStringView piece, const QTextCharFormat& piece_format) {
+                if (!piece.isEmpty()) {
+                    formats.push_back({ .start = static_cast<int>(text.size()), .length = static_cast<int>(piece.size()), .format = piece_format });
+                    text += piece;
+                }
+            };
+
+            qsizetype copied = 0;
+
+            for (const emoji::Match& match : emoji::find_all(run.text)) {
+                append(QStringView { run.text }.sliced(copied, match.start - copied), format);
+
+                QFontMetricsF metrics { format.font() };
+                int size = static_cast<int>(std::lround(metrics.height()));
+                QFont stretched = format.font();
+                stretched.setLetterSpacing(QFont::AbsoluteSpacing, size + 2 * EMOJI_GAP - metrics.horizontalAdvance(QChar::Nbsp));
+
+                QTextCharFormat placeholder = format;
+                placeholder.setFont(stretched);
+
+                box->drawings.push_back({ .emoji = match.emoji, .spoiler = run.spoiler, .index = static_cast<int>(text.size()), .size = size, .area = {} });
+                append(QStringView { &NBSP, 1 }, placeholder);
+
+                copied = match.start + match.length;
+            }
+
+            append(QStringView { run.text }.sliced(copied), format);
+
+            int length = static_cast<int>(text.size()) - start;
 
             if (!run.url.isEmpty() || run.spoiler >= 0) {
-                box->targets.push_back({ start, static_cast<int>(run.text.size()), run.url, run.masked, run.spoiler });
+                box->targets.push_back({ start, length, run.url, run.masked, run.spoiler });
             }
         }
 
@@ -222,6 +295,13 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
         } else {
             box->origin = { text_x, y };
             y += height;
+        }
+
+        for (auto& slot : box->drawings) {
+            QTextLine line = box->layout->lineForTextPosition(slot.index);
+            QPointF corner { box->origin.x() + line.cursorToX(slot.index) + EMOJI_GAP, box->origin.y() + line.y() + (line.height() - slot.size) / 2 };
+
+            slot.area = QRectF { corner, QSizeF { static_cast<qreal>(slot.size), static_cast<qreal>(slot.size) } };
         }
 
         if (block.kind == Block::Kind::LIST_ITEM) {
@@ -278,6 +358,12 @@ void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color) c
         }
 
         box->layout->draw(&painter, box->origin);
+
+        for (const auto& slot : box->drawings) {
+            if (slot.spoiler < 0 || revealed_.contains(slot.spoiler)) {
+                emoji::draw(painter, *slot.emoji, slot.area);
+            }
+        }
     }
 
     painter.restore();

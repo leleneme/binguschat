@@ -21,7 +21,8 @@ class QToolButton;
 
 namespace binguschat::ui {
 
-// The text box: grows with its text, and takes local files dropped or pasted on it as attachments.
+// The text box: grows with its text, takes local files dropped or pasted on it as attachments, and
+// shows emoji as Twemoji.
 class ComposeEdit : public QPlainTextEdit {
     Q_OBJECT
 
@@ -41,6 +42,7 @@ signals:
 protected:
     [[nodiscard]] bool canInsertFromMimeData(const QMimeData* source) const override;
     void insertFromMimeData(const QMimeData* source) override;
+    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
 
