@@ -603,6 +603,26 @@ Every guild that is not active is polled in the background as described in
   everywhere, deletion, and signing out with and without servers, checking a
   restarted core keeps only the settings.
 
+### Implemented: guild management
+
+- **One command for everything a moderator changes**, `ManageGuild`, with the
+  guild's origin and a `GuildAction`: `UpdateGuild` (name, membership mode),
+  `CreateChannel`, `UpdateChannel` (name, topic, position, slowmode; only what
+  is set), `DeleteChannel`, `SetChannelOverride` (no values removes it),
+  `CreateRole`, `UpdateRole` (name, color, position, permissions),
+  `DeleteRole`, `SetMemberRoles`, `KickMember`, `BanMember` (optional reason),
+  `UnbanMember`, `ListBans`, `ListInvites`, `CreateInvite` (uses, lifetime),
+  `RevokeInvite` and `ListAudit` (newest first, `before` an entry ID).
+- Each answers `GuildActionDone` or `GuildActionFailed`. The answer carries
+  what the guild returned: a created channel's or role's ID, bans (with the
+  member's names), usable invites, a created invite's code (shown only then)
+  or a page of audit entries with `more` when older ones remain. IDs are
+  checked to be UUIDs before anything is sent.
+- Changes to the guild, its channels, roles and members load the guild again,
+  so a new `GuildStateChanged` follows even when the guild is not active.
+  The server enforces every permission and rank rule; the UI only uses
+  `GuildState::permissions` and `top_role_position` to decide what to offer.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |
@@ -896,6 +916,32 @@ system or the Qt installer.
     the login page at once, with no message, even offline.
   - Avatars are WebP: the Qt image formats plugin (`qt6-imageformats`) is
     required to show them.
+- **Guild settings** (implemented). Guild → Guild Settings… or the guild
+  list's context menu opens one window per guild, laid out like Settings: the
+  guild's name and address on the left, then Guild (Overview, Channels,
+  Roles), People (Members, Invites, Bans) and Moderation (Audit Log). A
+  section the user lacks the permission for is greyed out, with a tooltip
+  naming it. The window follows the guild's state as it changes; edits not yet
+  applied stay, and switching to another channel or role with some asks first.
+  Leaving the guild or signing out closes it.
+  - Overview: the name and who can join (open, invite only, closed), the
+    owner and the address. Read-only without Manage Guild.
+  - Channels: the channels in order with New Channel…, Delete (explaining
+    that messages stay until the operator purges them), Move Up and Move Down.
+    Properties: name, topic (counted to 1000) and slowmode. Permissions: each
+    role (overridden ones in bold) with a three-state box per channel
+    permission (allow, deny, follow the role) and what the role allows
+    guild-wide. Allowing needs the permission in that channel yourself.
+  - Roles: highest first, @everyone last, with New Role…, Delete and moving.
+    Name, color (a picker, or No Color) and the ten permissions with what each
+    allows. Roles at or above your highest are greyed out, and a role can only
+    gain permissions you have.
+  - Members: a searchable list with avatars, colored by highest role; for the
+    selected member their roles as checkboxes that apply at once, and Kick…
+    and Ban… (an optional reason) when you outrank them.
+  - Invites, Bans and Audit Log: tables loaded each time the page opens, with
+    Refresh. Create Invite… picks uses and lifetime and shows the address and
+    code once, with Copy; Revoke, Lift Ban and Load Older act on the list.
 - **Debug window** (implemented). F12 shows and hides a separate window, a
   developer console with two tabs: **Network** (HTTP requests and responses,
   WebSocket connects, frames and closes) and **Core** (the UI's commands and the

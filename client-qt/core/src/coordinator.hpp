@@ -66,6 +66,16 @@ using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedC
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
 [[nodiscard]] Failure failure_from(const net::ApiFailure& failure);
 
+// What a guild management request answers with.
+enum class ManageAnswer {
+    NOTHING,
+    CREATED,
+    BANS,
+    INVITES,
+    INVITE,
+    AUDIT,
+};
+
 // The coordinator's behavior: it owns all client state and is only ever touched by its own thread.
 // It never performs I/O; the network thread does that and reports back through its inbox.
 //
@@ -221,6 +231,13 @@ private:
         bool deleting = false;
     };
 
+    // A guild management command.
+    struct ManageFlow {
+        std::string origin;
+        ManageAnswer answer = ManageAnswer::NOTHING;
+        bool reload = false;
+    };
+
     // An account command the user gave, against the ID server.
     struct AccountFlow {
         enum class Kind {
@@ -256,7 +273,7 @@ private:
     struct RevokeFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
+        DownloadFlow, MessageActionFlow, ManageFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -372,6 +389,10 @@ private:
     void advance(RequestId request, UploadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result);
+
+    // Guild management, in coordinator_manage.cpp.
+    void handle_manage(ManageGuild&& command);
+    void advance(RequestId request, ManageFlow& flow, net::HttpResult&& result);
 
     // The account, in coordinator_account.cpp.
     void handle_sign_out(SignOut&& command);

@@ -265,6 +265,99 @@ namespace guild_api {
         return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}/messages/{}", origin, channel_id, message_id));
     }
 
+    HttpRequest update_guild(const std::string& origin, const GuildPatch& body)
+    {
+        return api_request(HttpMethod::PATCH, origin + "/api/v1/guild", body);
+    }
+
+    HttpRequest create_channel(const std::string& origin, const ChannelBody& body)
+    {
+        return api_request(HttpMethod::POST, origin + "/api/v1/channels", body);
+    }
+
+    HttpRequest update_channel(const std::string& origin, const std::string& channel_id, const ChannelPatch& body)
+    {
+        return api_request(HttpMethod::PATCH, std::format("{}/api/v1/channels/{}", origin, channel_id), body);
+    }
+
+    HttpRequest delete_channel(const std::string& origin, const std::string& channel_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}", origin, channel_id));
+    }
+
+    HttpRequest set_channel_override(const std::string& origin, const std::string& channel_id, const std::string& role_id,
+        const OverrideBody& body)
+    {
+        return api_request(HttpMethod::PUT, std::format("{}/api/v1/channels/{}/overrides/{}", origin, channel_id, role_id), body);
+    }
+
+    HttpRequest create_role(const std::string& origin, const RoleBody& body)
+    {
+        return api_request(HttpMethod::POST, origin + "/api/v1/roles", body);
+    }
+
+    HttpRequest update_role(const std::string& origin, const std::string& role_id, const RolePatch& body)
+    {
+        return api_request(HttpMethod::PATCH, std::format("{}/api/v1/roles/{}", origin, role_id), body);
+    }
+
+    HttpRequest delete_role(const std::string& origin, const std::string& role_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/roles/{}", origin, role_id));
+    }
+
+    HttpRequest set_member_roles(const std::string& origin, const std::string& member_id, const MemberRolesBody& body)
+    {
+        return api_request(HttpMethod::PUT, std::format("{}/api/v1/members/{}/roles", origin, member_id), body);
+    }
+
+    HttpRequest kick_member(const std::string& origin, const std::string& member_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/members/{}", origin, member_id));
+    }
+
+    HttpRequest bans(const std::string& origin)
+    {
+        return api_request(HttpMethod::GET, origin + "/api/v1/bans");
+    }
+
+    HttpRequest ban_member(const std::string& origin, const std::string& member_id, const BanBody& body)
+    {
+        return api_request(HttpMethod::PUT, std::format("{}/api/v1/bans/{}", origin, member_id), body);
+    }
+
+    HttpRequest unban_member(const std::string& origin, const std::string& member_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/bans/{}", origin, member_id));
+    }
+
+    HttpRequest invites(const std::string& origin)
+    {
+        return api_request(HttpMethod::GET, origin + "/api/v1/invites");
+    }
+
+    HttpRequest create_invite(const std::string& origin, const InviteBody& body)
+    {
+        return api_request(HttpMethod::POST, origin + "/api/v1/invites", body);
+    }
+
+    HttpRequest revoke_invite(const std::string& origin, const std::string& invite_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/invites/{}", origin, invite_id));
+    }
+
+    HttpRequest audit(const std::string& origin, const std::optional<std::string>& before)
+    {
+        // Entry IDs are UUIDs, so they need no escaping in the query.
+        std::string url = std::format("{}/api/v1/audit?limit={}", origin, AUDIT_PAGE_SIZE);
+
+        if (before) {
+            url += "&before=" + *before;
+        }
+
+        return api_request(HttpMethod::GET, std::move(url));
+    }
+
     HttpRequest poll(const std::string& origin, const std::optional<std::string>& after, std::chrono::seconds wait)
     {
         // Cursors are checked to be decimal digits before they are stored, so they need no escaping.

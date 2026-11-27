@@ -335,6 +335,123 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
 
 [[nodiscard]] HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id);
 
+// Guild management (guild spec §7).
+struct GuildPatch {
+    std::optional<std::string> name;
+    std::optional<std::string> membership_mode;
+};
+
+struct ChannelBody {
+    std::string name;
+    std::optional<std::string> topic;
+    int slowmode_seconds = 0;
+};
+
+struct ChannelPatch {
+    std::optional<std::string> name;
+    std::optional<std::string> topic;
+    std::optional<int> position;
+    std::optional<int> slowmode_seconds;
+};
+
+// Null values inherit the role's guild-wide setting; all null removes the override.
+struct OverrideBody {
+    std::optional<bool> view_channel;
+    std::optional<bool> read_history;
+    std::optional<bool> send_messages;
+    std::optional<bool> manage_messages;
+};
+
+struct RoleBody {
+    std::string name;
+    int color = 0;
+    PermissionSet permissions;
+};
+
+struct RolePatch {
+    std::optional<std::string> name;
+    std::optional<int> color;
+    std::optional<int> position;
+    std::optional<PermissionSet> permissions;
+};
+
+struct MemberRolesBody {
+    std::vector<std::string> role_ids;
+};
+
+struct BanBody {
+    std::optional<std::string> reason;
+};
+
+struct InviteBody {
+    int max_uses = 1;
+    std::int64_t expires_in_seconds = 0;
+};
+
+// A created channel or role; only its ID matters here.
+struct Created {
+    std::string id;
+};
+
+struct BanData {
+    std::string member_id;
+    std::optional<std::string> username;
+    std::optional<std::string> display_name;
+    std::optional<std::string> reason;
+    std::optional<std::string> created_by_member_id;
+    std::string created_at;
+};
+
+struct InviteData {
+    std::string id;
+    std::optional<std::string> created_by_member_id;
+    int remaining_uses = 0;
+    std::string created_at;
+    std::string expires_at;
+};
+
+struct CreatedInviteData {
+    std::string invite;
+    std::string id;
+    int remaining_uses = 0;
+    std::string expires_at;
+};
+
+struct AuditEntryData {
+    std::string id;
+    std::string action;
+    std::optional<std::string> actor_member_id;
+    std::optional<std::string> actor_name;
+    std::optional<std::string> target_member_id;
+    std::optional<std::string> target_member_name;
+    std::optional<std::string> target_role_id;
+    std::optional<std::string> target_role_name;
+    std::optional<std::string> target_channel_id;
+    std::optional<std::string> target_channel_name;
+    std::string created_at;
+};
+
+inline constexpr int AUDIT_PAGE_SIZE = 100;
+
+[[nodiscard]] HttpRequest update_guild(const std::string& origin, const GuildPatch& body);
+[[nodiscard]] HttpRequest create_channel(const std::string& origin, const ChannelBody& body);
+[[nodiscard]] HttpRequest update_channel(const std::string& origin, const std::string& channel_id, const ChannelPatch& body);
+[[nodiscard]] HttpRequest delete_channel(const std::string& origin, const std::string& channel_id);
+[[nodiscard]] HttpRequest set_channel_override(const std::string& origin, const std::string& channel_id, const std::string& role_id,
+    const OverrideBody& body);
+[[nodiscard]] HttpRequest create_role(const std::string& origin, const RoleBody& body);
+[[nodiscard]] HttpRequest update_role(const std::string& origin, const std::string& role_id, const RolePatch& body);
+[[nodiscard]] HttpRequest delete_role(const std::string& origin, const std::string& role_id);
+[[nodiscard]] HttpRequest set_member_roles(const std::string& origin, const std::string& member_id, const MemberRolesBody& body);
+[[nodiscard]] HttpRequest kick_member(const std::string& origin, const std::string& member_id);
+[[nodiscard]] HttpRequest bans(const std::string& origin);
+[[nodiscard]] HttpRequest ban_member(const std::string& origin, const std::string& member_id, const BanBody& body);
+[[nodiscard]] HttpRequest unban_member(const std::string& origin, const std::string& member_id);
+[[nodiscard]] HttpRequest invites(const std::string& origin);
+[[nodiscard]] HttpRequest create_invite(const std::string& origin, const InviteBody& body);
+[[nodiscard]] HttpRequest revoke_invite(const std::string& origin, const std::string& invite_id);
+[[nodiscard]] HttpRequest audit(const std::string& origin, const std::optional<std::string>& before);
+
 // One durable event, as the socket and background polls send it. `data` is the resource as it is
 // now, kept as raw JSON ("null" when it no longer exists).
 struct EventFrame {

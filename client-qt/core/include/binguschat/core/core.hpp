@@ -351,10 +351,116 @@ struct DeleteAccount {
     std::string password;
 };
 
+// Guild management, for members with the matching permission (guild spec §7). Each answers with
+// GuildActionDone or GuildActionFailed. Changes to the guild, its channels, roles and members also
+// load the guild again, so a new GuildStateChanged follows.
+namespace manage {
+
+    struct UpdateGuild {
+        std::optional<std::string> name;
+
+        // "open", "invite_only" or "closed".
+        std::optional<std::string> membership_mode;
+    };
+
+    struct CreateChannel {
+        std::string name;
+        std::string topic;
+        int slowmode_seconds = 0;
+    };
+
+    // Empty fields stay as they are; an empty topic removes it.
+    struct UpdateChannel {
+        std::string channel_id;
+        std::optional<std::string> name;
+        std::optional<std::string> topic;
+        std::optional<int> position;
+        std::optional<int> slowmode_seconds;
+    };
+
+    struct DeleteChannel {
+        std::string channel_id;
+    };
+
+    // An override with no values removes it.
+    struct SetChannelOverride {
+        std::string channel_id;
+        ChannelOverride value;
+    };
+
+    // New roles start just above everyone.
+    struct CreateRole {
+        std::string name;
+        int color = 0;
+        GuildPermissions permissions;
+    };
+
+    // Positions count from 1 (just above everyone) to the number of custom roles.
+    struct UpdateRole {
+        std::string role_id;
+        std::optional<std::string> name;
+        std::optional<int> color;
+        std::optional<int> position;
+        std::optional<GuildPermissions> permissions;
+    };
+
+    struct DeleteRole {
+        std::string role_id;
+    };
+
+    struct SetMemberRoles {
+        std::string member_id;
+        std::vector<std::string> role_ids;
+    };
+
+    struct KickMember {
+        std::string member_id;
+    };
+
+    struct BanMember {
+        std::string member_id;
+        std::optional<std::string> reason;
+    };
+
+    struct UnbanMember {
+        std::string member_id;
+    };
+
+    struct ListBans { };
+
+    struct ListInvites { };
+
+    struct CreateInvite {
+        int max_uses = 1;
+        std::chrono::seconds expires_in { 7 * 24 * 3600 };
+    };
+
+    struct RevokeInvite {
+        std::string invite_id;
+    };
+
+    // Newest first; `before` is the last entry ID already seen.
+    struct ListAudit {
+        std::optional<std::string> before;
+    };
+
+} // namespace manage
+
+using GuildAction = std::variant<manage::UpdateGuild, manage::CreateChannel, manage::UpdateChannel, manage::DeleteChannel,
+    manage::SetChannelOverride, manage::CreateRole, manage::UpdateRole, manage::DeleteRole, manage::SetMemberRoles, manage::KickMember,
+    manage::BanMember, manage::UnbanMember, manage::ListBans, manage::ListInvites, manage::CreateInvite, manage::RevokeInvite,
+    manage::ListAudit>;
+
+struct ManageGuild {
+    RequestId request;
+    std::string origin;
+    GuildAction action;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar>;
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, ManageGuild>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -602,10 +708,76 @@ struct MessageActionFailed {
     Failure failure;
 };
 
+struct Ban {
+    std::string member_id;
+    std::optional<std::string> username;
+    std::optional<std::string> display_name;
+    std::optional<std::string> reason;
+    std::optional<std::string> created_by_member_id;
+    WallTime created_at;
+};
+
+// A usable invite. Its code was shown only when it was created.
+struct Invite {
+    std::string id;
+    std::optional<std::string> created_by_member_id;
+    int remaining_uses = 0;
+    WallTime created_at;
+    WallTime expires_at;
+};
+
+struct CreatedInvite {
+    std::string code;
+    std::string id;
+    int remaining_uses = 0;
+    WallTime expires_at;
+};
+
+// Names are the current ones, empty when the member, role or channel is gone.
+struct AuditEntry {
+    std::string id;
+    std::string action;
+    std::optional<std::string> actor_member_id;
+    std::optional<std::string> actor_name;
+    std::optional<std::string> target_member_id;
+    std::optional<std::string> target_member_name;
+    std::optional<std::string> target_role_id;
+    std::optional<std::string> target_role_name;
+    std::optional<std::string> target_channel_id;
+    std::optional<std::string> target_channel_name;
+    WallTime created_at;
+};
+
+struct AuditPage {
+    std::vector<AuditEntry> entries;
+
+    // Older entries remain.
+    bool more = false;
+};
+
+// What a created channel or role was given.
+struct CreatedId {
+    std::string id;
+};
+
+using GuildActionResult = std::variant<std::monostate, CreatedId, std::vector<Ban>, std::vector<Invite>, CreatedInvite, AuditPage>;
+
+struct GuildActionDone {
+    RequestId request;
+    std::string origin;
+    GuildActionResult result;
+};
+
+struct GuildActionFailed {
+    RequestId request;
+    std::string origin;
+    Failure failure;
+};
+
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged>;
+    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;
