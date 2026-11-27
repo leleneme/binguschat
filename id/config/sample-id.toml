@@ -9,6 +9,10 @@ issuer = "https://id.example.com"
 [http]
 host = "127.0.0.1"
 port = 8080
+# Proxies (CIDRs) whose X-Forwarded-For is trusted for the client address. Empty: use the connection's address.
+trusted_proxies = []
+# Per client address, for public endpoints requested without a session.
+anonymous_requests_per_minute = 60
 
 [database]
 connection_string = "Host=localhost;Port=5432;Database=binguschat"

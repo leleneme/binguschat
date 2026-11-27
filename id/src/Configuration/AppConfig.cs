@@ -63,6 +63,13 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
         RuleFor(config => config.Http.Port)
             .InclusiveBetween(1, 65535);
 
+        RuleFor(config => config.Http.TrustedProxies)
+            .Must(networks => networks.Count <= 100 && networks.All(network => System.Net.IPNetwork.TryParse(network, out _)))
+            .WithMessage("must contain at most 100 CIDR networks");
+
+        RuleFor(config => config.Http.AnonymousRequestsPerMinute)
+            .InclusiveBetween(1, 1_000_000);
+
         RuleFor(config => config.Database.ConnectionString)
             .Must(ValidConnectionString)
             .WithMessage("must be a valid PostgreSQL connection string");
@@ -168,6 +175,8 @@ public sealed class HttpOptions : ConfigSection
 {
     public string Host { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 8080;
+    public List<string> TrustedProxies { get; set; } = [];
+    public int AnonymousRequestsPerMinute { get; set; } = 60;
 }
 
 public sealed class DatabaseOptions : ConfigSection

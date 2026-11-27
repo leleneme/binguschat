@@ -134,7 +134,11 @@ exception messages or stack traces. API responses use `no-store`; public avatar
 images use immutable caching. All responses use `nosniff`. Password/token/code record string representations are redacted.
 
 HTTP request rate limiting belongs to the reverse proxy. Configure limits there
-and restrict direct access to the service in deployments. The ID service keeps
+and restrict direct access to the service in deployments. The one exception is
+`GET /api/v1/users/<id>`, limited per client address to
+`http.anonymous_requests_per_minute` requests (default 60) with `429
+rate_limited`. `http.trusted_proxies` lists CIDR networks whose
+`X-Forwarded-For` is used for that address; empty uses the connection address. The ID service keeps
 verification-code guess limits, resend cooldowns and bounded hashing/email work.
 
 ## Blob storage
@@ -393,6 +397,10 @@ Authenticated requests use `Authorization: Bearer <token>`.
 
 - `GET /api/v1/me` returns your profile, private email/verification state,
   current `session_id`, and renewed `expires_at`. Avatar is a public URL or null.
+- `GET /api/v1/users/<id>` needs no authentication and returns `id`, `issuer`,
+  `username`, `display_name`, `bio`, `avatar` and `profile_version`. Unknown,
+  deleted and suspended accounts all return `404 user_not_found`. Responses are
+  cacheable for 60 seconds and carry an ETag from `profile_version`.
 - `GET /api/v1/me/sessions` returns an array of unexpired sessions with
   `session_id`, `created_at`, `last_activity_at`, `expires_at`, and `current`.
   Secrets and hashes are never returned.

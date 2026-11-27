@@ -43,6 +43,7 @@ public sealed class TestApplication : IAsyncDisposable
     public AppConfig Config { get; } = new()
     {
         Issuer = "https://id.test",
+        Http = new HttpOptions { AnonymousRequestsPerMinute = 1_000_000 },
         Administration = new() { Enabled = false },
         Retention = new() { Enabled = false },
         BlobScan = new() { Enabled = false }

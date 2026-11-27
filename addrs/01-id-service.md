@@ -128,8 +128,11 @@ Do not use permanent account lockout that outsiders can trigger.
 Login returns `200`. The service listens on plain HTTP behind a TLS-terminating
 reverse proxy. Outside Development it treats every request as HTTPS based on the
 HTTPS issuer, and ignores `X-Forwarded-*` headers rather than trusting the proxy.
-HTTP request rate limiting is handled by the reverse proxy,
-not by the ID service. Operators configure proxy limits for authentication and
+HTTP request rate limiting is handled by the reverse proxy, except for the
+public profile endpoint, which the ID service limits per client address
+(`http.anonymous_requests_per_minute`, default 60; `429 rate_limited`).
+`X-Forwarded-For` is honoured for that limit only from `http.trusted_proxies`.
+Operators configure proxy limits for authentication and
 registration endpoints and restrict direct access to the service in deployments.
 
 Login validates password encoding and the supported maximum length, without
@@ -481,6 +484,7 @@ redirects for authenticated requests.
 | `PATCH /api/v1/me/username` | ID session plus password; rename with cooldown and reservation |
 | `PUT /api/v1/me/avatar` | ID session; raw square PNG/JPEG/WebP body; returns public avatar URL and profile version |
 | `DELETE /api/v1/me/avatar` | ID session; remove avatar and increment profile version |
+| `GET /api/v1/users/:id` | Public profile of an active account by ID: `id`, `issuer`, `username`, `display_name`, `bio`, `avatar`, `profile_version`; `404 user_not_found` for unknown, deleted and suspended accounts; per-address rate limit; short public cache with `profile_version` ETag |
 | `GET /avatars/:hash.webp` | Public normalized WebP; immutable cache and ETag |
 | `POST /api/v1/me/password` | ID session plus current/new password; revoke sessions and increment generation |
 | `DELETE /api/v1/me` | ID session plus password; delete account |

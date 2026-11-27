@@ -166,6 +166,7 @@ public static class Program
         }
 
         app.UseApiResponses();
+        app.UseAnonymousLimits(config.Http);
 
         if (config.Web.Enabled)
         {
@@ -213,6 +214,7 @@ public static class Program
         services.AddScoped<SessionService>();
         services.AddScoped<GuildAdmissionService>();
         services.AddScoped<ProfileService>();
+        services.AddScoped<PublicProfileService>();
         services.AddScoped<PasswordService>();
         services.AddScoped<AccountService>();
         services.AddScoped<RetentionService>();
@@ -254,6 +256,7 @@ public static class Program
     private static void ConfigureHttp(WebApplicationBuilder builder, HttpOptions config)
     {
         builder.Services.AddScoped(typeof(ValidationFilter<>));
+        builder.Services.AddAnonymousLimits(config);
         builder.Services.AddOpenApi(options => options.AddOperationTransformer(ApiDocumentation.DescribeAsync));
 
         builder.Services.AddControllers()
