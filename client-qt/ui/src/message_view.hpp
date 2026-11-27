@@ -7,12 +7,16 @@
 #pragma once
 
 #include "bridge.hpp"
+#include "message_text.hpp"
 
 #include <QHash>
 #include <QListView>
 #include <QPixmap>
+#include <QSet>
 #include <QStyledItemDelegate>
 
+#include <memory>
+#include <optional>
 #include <vector>
 
 namespace binguschat::ui {
@@ -24,8 +28,7 @@ class PreviewAnimations;
 struct AttachmentRow;
 struct MessageRow;
 
-// Paints message rows: a day line, the avatar and name at the start of a group, the text with
-// mentions marked, attachments, and why an unsent message failed. Heights depend on the view's
+// Paints message rows: a day line, the avatar and name at the start of a group, the formatted text, attachments, and why an unsent message failed. Heights depend on the view's
 // width and are cached per row version.
 class MessageDelegate : public QStyledItemDelegate {
     Q_OBJECT
@@ -42,7 +45,16 @@ public:
     // Whether `point` is on the avatar or the name of the row's author (a group's first message).
     [[nodiscard]] bool author_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
+    // The link or hidden spoiler drawn under `point` (viewport coordinates) in the row at `option.rect`.
+    [[nodiscard]] std::optional<MessageText::Hit> text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+
+    // Shows a message's spoiler until the view is cleared or the message leaves it.
+    void reveal(const QString& key, int spoiler);
+
+    bool helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option, const QModelIndex& index) override;
+
     void clear_cache();
+    void clear_spoilers();
     void forget(const QString& key);
 
     // How many rows' heights are kept, for tests.
@@ -62,7 +74,9 @@ private:
 
     // Measures a row, and paints it when `painter` is set. Returns the height.
     int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-        std::vector<QRect>* author = nullptr) const;
+        std::vector<QRect>* author = nullptr, QRect* text_area = nullptr) const;
+
+    [[nodiscard]] std::shared_ptr<const MessageText> text_for(const QStyleOptionViewItem& option, const MessageRow& row, int width) const;
 
     struct Height {
         quint64 version = 0;
@@ -70,8 +84,18 @@ private:
         int height = 0;
     };
 
+    struct Laid {
+        quint64 version = 0;
+        int width = 0;
+        std::size_t palette = 0;
+        qsizetype revealed = 0;
+        std::shared_ptr<const MessageText> text;
+    };
+
     QListView* view_;
     mutable QHash<QString, Height> heights_;
+    mutable QHash<QString, Laid> texts_;
+    QHash<QString, QSet<int>> revealed_;
     QString self_avatar_;
     AvatarStore* avatars_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
@@ -110,6 +134,9 @@ public:
     [[nodiscard]] MessageDelegate* delegate() const noexcept;
     void scroll_to_bottom();
 
+    // The link under `point` (viewport coordinates); empty when there is none or a spoiler hides it.
+    [[nodiscard]] QString link_at(QPoint point) const;
+
     // The selected messages as text: one message alone, or "[time] Author: text" lines.
     [[nodiscard]] QString selected_text() const;
 
@@ -133,6 +160,8 @@ private:
     void check_older();
     [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] bool author_under(QPoint point, QModelIndex* index) const;
+    [[nodiscard]] std::optional<MessageText::Hit> text_under(QPoint point, QModelIndex* index) const;
+    void open_link(const QString& url, bool confirm);
 
     MessageModel* model_ = nullptr;
     MessageDelegate* delegate_ = nullptr;

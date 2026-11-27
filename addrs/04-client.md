@@ -744,6 +744,20 @@ system or the Qt installer.
     mentions the user is tinted, with a bar at the left. Edited messages end in a
     muted "(edited)"; deleted ones say so. Unsent messages are muted, and failed
     ones say why in red.
+  - Message text is formatted like Discord's markdown, parsed by the client
+    (`ui/src/markdown.*`) and laid out by one `MessageText` that measures, paints
+    and hit-tests from the same geometry. Blocks: `#`, `##`, `###` headings, `-#`
+    subtext, `>` and `>>>` quotes (a bar at the left), `-`/`*` and `1.` lists
+    (one nesting level, two-space indent) and fenced code blocks in a tinted box.
+    Inline: `**bold**`, `*italic*`/`_italic_`, `__underline__`, `~~strike~~`,
+    `` `code` ``, `||spoiler||` (hidden until clicked; revealed state is kept in
+    the view per message and forgotten with it), `[text](url)` and bare URLs,
+    and `\` escapes. Markers do not cross code, and code is never formatted.
+    Plain text looks as it always did. Only http and https links are links: shown
+    in the link color with a pointing hand and the URL as tooltip; a click opens
+    it with the desktop, after "Open <url>?" when the text is not the URL. The
+    message menu adds Copy Link over a link. Copying and notifications use the
+    text without markup.
   - Attachments are boxes with name and size; clicking one downloads it through
     the core (`FetchAttachment`) and opens it with the desktop's handler.
     Pictures (PNG, JPEG, GIF, WebP up to 16 MiB, with the size the guild

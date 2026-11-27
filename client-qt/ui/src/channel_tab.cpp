@@ -617,6 +617,10 @@ void ChannelTab::show_message_menu(QPoint position)
     QMenu menu { this };
 
     if (!row.deleted) {
+        if (QString link = message_view_->link_at(position); !link.isEmpty()) {
+            menu.addAction(tr("Copy &Link"), this, [link] { QGuiApplication::clipboard()->setText(link); });
+        }
+
         menu.addAction(tr("&Copy Text"), QKeySequence::Copy, this, [this] {
             QGuiApplication::clipboard()->setText(message_view_->selected_text());
         });

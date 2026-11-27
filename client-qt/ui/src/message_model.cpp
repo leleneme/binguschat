@@ -9,7 +9,6 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QLocale>
-#include <QRegularExpression>
 
 #include <algorithm>
 #include <ranges>
@@ -32,24 +31,15 @@ namespace {
         return member ? member_name(*member) : MessageModel::tr("Unknown member");
     }
 
-    // Writes mentions (<@member-id>) as @Name, and marks where they are.
+    markdown::Document parse_content(const core::GuildState* state, const QString& content)
+    {
+        return markdown::parse(content, [state](const QString& id) { return QStringLiteral("@") + author_name(state, id.toStdString()); });
+    }
+
     void render_text(const core::GuildState* state, const QString& content, MessageRow& row)
     {
-        static const QRegularExpression MENTION { QStringLiteral("<@([0-9A-Za-z-]{1,64})>") };
-
-        qsizetype from = 0;
-
-        for (const auto& match : MENTION.globalMatch(content)) {
-            row.text += content.mid(from, match.capturedStart() - from);
-
-            QString name = QStringLiteral("@") + author_name(state, match.captured(1).toStdString());
-            row.spans.push_back({ .kind = TextSpan::Kind::MENTION, .start = static_cast<int>(row.text.size()), .length = static_cast<int>(name.size()) });
-            row.text += name;
-
-            from = match.capturedEnd();
-        }
-
-        row.text += content.mid(from);
+        row.document = parse_content(state, content);
+        row.text = markdown::plain_text(row.document);
     }
 
     void set_author(const core::GuildState* state, const std::string& id, MessageRow& row)
@@ -151,9 +141,7 @@ QString member_name(const core::Member& member)
 
 QString readable_text(const core::GuildState* state, const QString& content)
 {
-    MessageRow row;
-    render_text(state, content, row);
-    return row.text;
+    return markdown::plain_text(parse_content(state, content));
 }
 
 bool MessageRow::same_as(const MessageRow& other) const
@@ -293,9 +281,7 @@ std::vector<MessageRow> MessageModel::build() const
         }
 
         if (row.edited_at.isValid()) {
-            QString edited = tr(" (edited)");
-            row.spans.push_back({ .kind = TextSpan::Kind::EDITED, .start = static_cast<int>(row.text.size()), .length = static_cast<int>(edited.size()) });
-            row.text += edited;
+            markdown::mark_edited(row.document, tr(" (edited)"));
         }
 
         for (const auto& attachment : message.attachments) {

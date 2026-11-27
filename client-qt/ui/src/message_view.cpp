@@ -15,18 +15,21 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QImageReader>
 #include <QKeyEvent>
 #include <QLocale>
+#include <QMessageBox>
 #include <QMovie>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
 #include <QScrollBar>
 #include <QSet>
-#include <QTextLayout>
 #include <QTimer>
+#include <QToolTip>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +48,9 @@ namespace {
     constexpr int GROUP_TOP = 8;
     constexpr int CONTINUE_TOP = 1;
     constexpr int BOTTOM = 2;
+
+    // Rows whose text layout is kept; more are dropped and laid out again when drawn.
+    constexpr int MAX_LAID_TEXTS = 300;
 
     // How close to the top before older history is asked for, in pixels.
     constexpr int OLDER_MARGIN = 300;
@@ -72,26 +78,6 @@ namespace {
     bool is_message(const MessageRow& row)
     {
         return row.kind == MessageRow::Kind::MESSAGE || row.kind == MessageRow::Kind::PENDING;
-    }
-
-    // Lays text out within `width`; returns its height.
-    qreal lay_out(QTextLayout& text, int width)
-    {
-        QTextOption option;
-        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        text.setTextOption(option);
-
-        qreal height = 0;
-        text.beginLayout();
-
-        for (QTextLine line = text.createLine(); line.isValid(); line = text.createLine()) {
-            line.setLineWidth(width);
-            line.setPosition({ 0, height });
-            height += line.height();
-        }
-
-        text.endLayout();
-        return height;
     }
 
     QString attachment_label(const AttachmentRow& attachment)
@@ -262,6 +248,42 @@ QSize MessageDelegate::sizeHint(const QStyleOptionViewItem& option, const QModel
     return { width, height };
 }
 
+std::optional<MessageText::Hit> MessageDelegate::text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    const MessageRow& row = model->row(index.row());
+
+    if (!is_message(row) || row.deleted) {
+        return std::nullopt;
+    }
+
+    QRect area;
+    layout(nullptr, option, row, option.rect, nullptr, nullptr, &area);
+
+    if (!area.contains(point)) {
+        return std::nullopt;
+    }
+
+    return text_for(option, row, area.width())->hit(point - area.topLeft());
+}
+
+void MessageDelegate::reveal(const QString& key, int spoiler)
+{
+    revealed_[key].insert(spoiler);
+}
+
+bool MessageDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option, const QModelIndex& index)
+{
+    if (event->type() == QEvent::ToolTip) {
+        if (auto hit = text_hit(option, index, event->pos()); hit && !hit->url.isEmpty()) {
+            QToolTip::showText(event->globalPos(), hit->url, view->viewport());
+            return true;
+        }
+    }
+
+    return QStyledItemDelegate::helpEvent(event, view, option, index);
+}
+
 int MessageDelegate::attachment_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
 {
     const auto* model = static_cast<const MessageModel*>(index.model());
@@ -343,6 +365,8 @@ void MessageDelegate::paint_preview(QPainter* painter, const QStyleOptionViewIte
 void MessageDelegate::forget(const QString& key)
 {
     heights_.remove(key);
+    texts_.remove(key);
+    revealed_.remove(key);
 }
 
 std::size_t MessageDelegate::cached_heights() const noexcept
@@ -353,10 +377,49 @@ std::size_t MessageDelegate::cached_heights() const noexcept
 void MessageDelegate::clear_cache()
 {
     heights_.clear();
+    texts_.clear();
+}
+
+void MessageDelegate::clear_spoilers()
+{
+    revealed_.clear();
+}
+
+std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionViewItem& option, const MessageRow& row, int width) const
+{
+    const QPalette& palette = option.palette;
+    std::size_t colors = 0;
+
+    for (auto role : { QPalette::Text, QPalette::PlaceholderText, QPalette::Link, QPalette::Mid }) {
+        colors = qHashMulti(colors, palette.color(role).rgba());
+    }
+
+    QSet<int> revealed = revealed_.value(row.key);
+    auto cached = texts_.constFind(row.key);
+
+    if (cached != texts_.cend() && cached->version == row.version && cached->width == width && cached->palette == colors
+        && cached->revealed == revealed.size()) {
+        return cached->text;
+    }
+
+    markdown::Document deleted;
+
+    if (row.deleted) {
+        deleted.push_back({ .runs = { markdown::styled(MessageView::tr("This message was deleted."), markdown::ITALIC) } });
+    }
+
+    // Layouts are cheap to rebuild; keeping every row's would grow with the history.
+    if (texts_.size() >= MAX_LAID_TEXTS) {
+        texts_.clear();
+    }
+
+    auto text = std::make_shared<const MessageText>(row.deleted ? deleted : row.document, width, option.font, palette, revealed);
+    texts_.insert(row.key, { row.version, width, colors, revealed.size(), text });
+    return text;
 }
 
 int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-    std::vector<QRect>* author) const
+    std::vector<QRect>* author, QRect* text_area) const
 {
     const QPalette& palette = option.palette;
     const QFont& base = option.font;
@@ -489,39 +552,20 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
     }
 
     // The text: a deleted message says so; unsent messages are muted until the guild has them.
-    QString text = row.deleted ? MessageView::tr("This message was deleted.") : row.text;
-    QFont text_font = base;
-    text_font.setItalic(row.deleted);
-
-    if (!text.isEmpty()) {
-        QTextLayout content { text, text_font };
-        QList<QTextLayout::FormatRange> formats;
-
-        for (const TextSpan& span : row.deleted ? QList<TextSpan> { } : row.spans) {
-            QTextCharFormat format;
-
-            if (span.kind == TextSpan::Kind::MENTION) {
-                format.setFont(bold_font(QFont { }), QTextCharFormat::FontPropertiesSpecifiedOnly);
-                format.setForeground(palette.color(QPalette::Link));
-                format.setBackground(alpha(palette.color(QPalette::Link), 36));
-            } else {
-                format.setForeground(palette.color(QPalette::PlaceholderText));
-                format.setFont(small, QTextCharFormat::FontPropertiesSpecifiedOnly);
-            }
-
-            formats.push_back({ .start = span.start, .length = span.length, .format = format });
-        }
-
-        content.setFormats(formats);
-        qreal height = lay_out(content, text_width);
+    if (row.deleted || !row.document.empty()) {
+        std::shared_ptr<const MessageText> text = text_for(option, row, text_width);
+        QPoint origin { text_left, y };
 
         if (painter != nullptr) {
             bool muted = row.deleted || row.kind == MessageRow::Kind::PENDING;
-            painter->setPen(palette.color(muted ? QPalette::PlaceholderText : QPalette::Text));
-            content.draw(painter, QPointF { static_cast<double>(text_left), static_cast<double>(y) });
+            text->paint(*painter, origin, palette.color(muted ? QPalette::PlaceholderText : QPalette::Text));
         }
 
-        y += static_cast<int>(std::ceil(height));
+        if (text_area != nullptr) {
+            *text_area = QRect { origin, QSize { text_width, text->height() } };
+        }
+
+        y += text->height();
     }
 
     // Attachments: pictures as previews, other files as boxes with the name and size. Clicking one opens it.
@@ -623,6 +667,7 @@ void MessageView::clear_messages()
 {
     model_->clear();
     stick_ = true;
+    delegate_->clear_spoilers();
 
     // Heights are kept per message; another channel has other messages.
     delegate_->clear_cache();
@@ -731,13 +776,6 @@ QString MessageView::selected_text() const
     auto text_of = [](const MessageRow& row) {
         QString text = row.text;
 
-        // Without the " (edited)" marker.
-        for (const TextSpan& span : row.spans) {
-            if (span.kind == TextSpan::Kind::EDITED) {
-                text.truncate(span.start);
-            }
-        }
-
         for (const AttachmentRow& attachment : row.attachments) {
             text += (text.isEmpty() ? QString { } : QStringLiteral("\n")) + attachment.filename;
         }
@@ -794,7 +832,7 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
 
     QPoint point = event->position().toPoint();
 
-    if (attachment_under(point, nullptr) >= 0 || author_under(point, nullptr)) {
+    if (attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || text_under(point, nullptr)) {
         viewport()->setCursor(Qt::PointingHandCursor);
     } else {
         viewport()->unsetCursor();
@@ -808,11 +846,24 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     bool left = event->button() == Qt::LeftButton;
     int attachment = left ? attachment_under(event->position().toPoint(), &index) : -1;
     bool author = left && author_under(event->position().toPoint(), &author_index);
+    QModelIndex text_index;
+    std::optional<MessageText::Hit> hit = left ? text_under(event->position().toPoint(), &text_index) : std::nullopt;
 
     QListView::mouseReleaseEvent(event);
 
     if (author) {
         emit author_clicked(model_->row(author_index.row()).author_id, event->globalPosition().toPoint());
+        return;
+    }
+
+    if (hit) {
+        if (hit->spoiler >= 0) {
+            delegate_->reveal(model_->row(text_index.row()).key, hit->spoiler);
+            viewport()->update();
+        } else {
+            open_link(hit->url, hit->masked);
+        }
+
         return;
     }
 
@@ -830,7 +881,7 @@ void MessageView::changeEvent(QEvent* event)
 {
     QListView::changeEvent(event);
 
-    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange) {
         delegate_->clear_cache();
         scheduleDelayedItemsLayout();
     }
@@ -855,6 +906,27 @@ void MessageView::check_older()
     }
 }
 
+QString MessageView::link_at(QPoint point) const
+{
+    auto hit = text_under(point, nullptr);
+    return hit ? hit->url : QString { };
+}
+
+void MessageView::open_link(const QString& url, bool confirm)
+{
+    if (confirm) {
+        QMessageBox box { QMessageBox::Question, tr("Open Link"), tr("Open %1?").arg(url), QMessageBox::Open | QMessageBox::Cancel, this };
+        box.setTextFormat(Qt::PlainText);
+        box.setDefaultButton(QMessageBox::Cancel);
+
+        if (box.exec() != QMessageBox::Open) {
+            return;
+        }
+    }
+
+    QDesktopServices::openUrl(QUrl { url });
+}
+
 int MessageView::attachment_under(QPoint point, QModelIndex* index) const
 {
     QModelIndex found = indexAt(point);
@@ -872,6 +944,25 @@ int MessageView::attachment_under(QPoint point, QModelIndex* index) const
     }
 
     return delegate_->attachment_at(option, found, point);
+}
+
+std::optional<MessageText::Hit> MessageView::text_under(QPoint point, QModelIndex* index) const
+{
+    QModelIndex found = indexAt(point);
+
+    if (!found.isValid() || model_->row(found.row()).document.empty()) {
+        return std::nullopt;
+    }
+
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(found);
+
+    if (index != nullptr) {
+        *index = found;
+    }
+
+    return delegate_->text_hit(option, found, point);
 }
 
 bool MessageView::author_under(QPoint point, QModelIndex* index) const

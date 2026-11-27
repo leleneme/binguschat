@@ -7,6 +7,7 @@
 #pragma once
 
 #include "bridge.hpp"
+#include "markdown.hpp"
 
 #include <QAbstractListModel>
 #include <QColor>
@@ -18,22 +19,6 @@
 #include <vector>
 
 namespace binguschat::ui {
-
-// A part of a message's text drawn differently from the rest.
-struct TextSpan {
-    enum class Kind {
-        // <@member-id>, shown as @Name.
-        MENTION,
-        // " (edited)" after the content.
-        EDITED,
-    };
-
-    Kind kind = Kind::MENTION;
-    int start = 0;
-    int length = 0;
-
-    bool operator==(const TextSpan&) const = default;
-};
 
 struct AttachmentRow {
     QString id;
@@ -75,9 +60,11 @@ struct MessageRow {
     QDateTime at;
     QDateTime edited_at;
 
-    // With mentions written as names. For START, the channel's name; for OLDER, empty.
+    // The content as people read it, mentions written as names. For START, the channel's name; for OLDER, empty.
     QString text;
-    QList<TextSpan> spans;
+
+    // The content formatted, with a muted "(edited)" at the end for edited messages.
+    markdown::Document document;
     QList<AttachmentRow> attachments;
 
     bool deleted = false;
@@ -110,7 +97,7 @@ struct MessageRow {
 // The color of the member's highest colored role; invalid when none has one.
 [[nodiscard]] QColor role_color(const core::GuildState* state, const core::Member* member);
 
-// A message's content as people read it: mentions (<@member-id>) as @Name.
+// A message's content as people read it: formatting removed, mentions (<@member-id>) as @Name.
 [[nodiscard]] QString readable_text(const core::GuildState* state, const QString& content);
 
 // The open channel's rows, oldest first. Each snapshot from the core replaces the rows, but rows

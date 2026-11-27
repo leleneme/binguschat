@@ -374,7 +374,6 @@ private slots:
         // Mentions read as names; the user's own mention marks the message.
         QCOMPARE(rows[1].author, QStringLiteral("Henrique"));
         QCOMPARE(rows[1].text, QStringLiteral("hi @Lena and @Unknown member"));
-        QCOMPARE(rows[1].spans.size(), 2);
         QVERIFY(rows[1].mentions_me && rows[1].group_start && rows[1].day_start);
 
         // The same author a minute later continues the group.
@@ -382,7 +381,8 @@ private slots:
 
         // A new day starts a new group.
         QVERIFY(rows[3].day_start && rows[3].group_start);
-        QCOMPARE(rows[3].text, QStringLiteral("tomorrow (edited)"));
+        QCOMPARE(rows[3].text, QStringLiteral("tomorrow"));
+        QVERIFY(rows[3].edited_at.isValid());
         QCOMPARE(rows[3].attachments.size(), 1);
         QVERIFY(rows[4].deleted && rows[4].text.isEmpty() && !rows[4].group_start);
 

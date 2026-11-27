@@ -83,8 +83,12 @@ add_library(binguschat_ui STATIC
     src/login_page.hpp
     src/main_window.cpp
     src/main_window.hpp
+    src/markdown.cpp
+    src/markdown.hpp
     src/message_model.cpp
     src/message_model.hpp
+    src/message_text.cpp
+    src/message_text.hpp
     src/message_view.cpp
     src/message_view.hpp
     src/notifications.cpp
