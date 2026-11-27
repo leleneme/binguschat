@@ -10,6 +10,7 @@
 #include "client_page.hpp"
 #include "debug_window.hpp"
 #include "guild_rail.hpp"
+#include "guild_settings.hpp"
 #include "guild_store.hpp"
 #include "join_dialog.hpp"
 #include "login_page.hpp"
@@ -122,6 +123,10 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
 
     // Without a reason the user left on purpose (signing out), and needs no notice.
     connect(guilds_, &GuildStore::guild_removed, this, [this](const QString& origin, const QString& reason) {
+        if (QPointer<GuildSettings> window = guild_settings_.take(origin)) {
+            window->close();
+        }
+
         if (!reason.isEmpty()) {
             statusBar()->showMessage(tr("Left %1: %2").arg(origin, reason), NOTICE_MS);
         }
@@ -129,6 +134,7 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
 
     connect(client_, &ClientPage::tabs_changed, this, [this] {
         refresh_action_->setEnabled(!client_->current_origin().isEmpty());
+        guild_settings_action_->setEnabled(!client_->current_origin().isEmpty());
 
         if (QString tabs = client_->saved_tabs(); tabs != saved_tabs_) {
             saved_tabs_ = tabs;
@@ -138,6 +144,7 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
 
     connect(client_, &ClientPage::join_requested, this, &MainWindow::join_guild);
     connect(client_, &ClientPage::settings_requested, this, &MainWindow::open_settings);
+    connect(client_, &ClientPage::guild_settings_requested, this, &MainWindow::open_guild_settings);
 
     // The header's button and the View menu stay in step; the action saves the setting.
     connect(client_, &ClientPage::member_list_toggled, this, [this](bool shown) { member_list_action_->setChecked(shown); });
@@ -277,6 +284,13 @@ void MainWindow::build_menus()
     refresh_action_->setShortcut(QKeySequence::Refresh);
     refresh_action_->setEnabled(false);
 
+    guild_settings_action_ = guild->addAction(tr("Guild &Settings…"), this, [this] {
+        if (!client_->current_origin().isEmpty()) {
+            open_guild_settings(client_->current_origin());
+        }
+    });
+    guild_settings_action_->setEnabled(false);
+
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     QAction* about = help->addAction(tr("&About Binguschat"), this, [this] {
         QMessageBox::about(this, tr("About Binguschat"), tr("Binguschat %1\nA federated chat client.").arg(QApplication::applicationVersion()));
@@ -382,6 +396,14 @@ void MainWindow::show_login(const QString& message)
         settings_->close();
     }
 
+    for (const QPointer<GuildSettings>& window : std::as_const(guild_settings_)) {
+        if (window) {
+            window->close();
+        }
+    }
+
+    guild_settings_.clear();
+
     account_ = { };
     join_action_->setEnabled(false);
     settings_action_->setEnabled(false);
@@ -429,6 +451,24 @@ void MainWindow::open_settings()
     connect(settings_, &SettingsDialog::member_list_chosen, member_list_action_, &QAction::setChecked);
 
     settings_->open();
+}
+
+void MainWindow::open_guild_settings(const QString& origin)
+{
+    if (pages_->currentWidget() != client_ || guilds_->find(origin) == nullptr || client_->avatars() == nullptr) {
+        return;
+    }
+
+    if (QPointer<GuildSettings> open = guild_settings_.value(origin)) {
+        open->raise();
+        open->activateWindow();
+        return;
+    }
+
+    auto* window = new GuildSettings { bridge_, *guilds_, *client_->avatars(), origin, this };
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    guild_settings_.insert(origin, window);
+    window->show();
 }
 
 SettingsDialog* MainWindow::settings() const

@@ -76,6 +76,8 @@ void ClientPage::show_guild_menu(QPoint position)
     }
 
     QMenu menu { this };
+    menu.addAction(tr("Guild &Settings…"), this, [this, origin] { emit guild_settings_requested(origin); });
+    menu.addSeparator();
     add_level_menu(menu, notifications_->guild_level(origin), notifications_->default_level(), tr("&Default (%1)"),
         [this, origin](NotifyLevel level) { notifications_->set_guild_level(origin, level); });
     menu.exec(rail_->viewport()->mapToGlobal(position));

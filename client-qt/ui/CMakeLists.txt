@@ -59,8 +59,18 @@ add_library(binguschat_ui STATIC
     src/debug_model.hpp
     src/debug_window.cpp
     src/debug_window.hpp
+    src/guild_channels_page.cpp
+    src/guild_lists_pages.cpp
+    src/guild_members_page.cpp
+    src/guild_overview_page.cpp
     src/guild_rail.cpp
     src/guild_rail.hpp
+    src/guild_roles_page.cpp
+    src/guild_settings.cpp
+    src/guild_settings.hpp
+    src/guild_settings_common.cpp
+    src/guild_settings_common.hpp
+    src/guild_settings_pages.hpp
     src/guild_store.cpp
     src/guild_store.hpp
     src/icons.cpp

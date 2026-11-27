@@ -100,6 +100,9 @@ signals:
     // The gear beside the account: open the settings.
     void settings_requested();
 
+    // Open the settings of a guild.
+    void guild_settings_requested(const QString& origin);
+
     // The user showed or hid the member list here (the header's button, or dragging it closed).
     void member_list_toggled(bool shown);
 

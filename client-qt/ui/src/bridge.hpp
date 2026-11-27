@@ -161,6 +161,10 @@ public:
     quint64 sign_out_everywhere(const QString& password);
     quint64 delete_account(const QString& password);
 
+    // Guild management, answered by guild_action_done or guild_action_failed. Changes to the guild
+    // also come as guild_state_changed once it has loaded them.
+    quint64 manage_guild(const QString& origin, core::GuildAction action);
+
     // Whether the core's debug log records: only while the debug window is open. Stopping forgets it.
     void set_debug_recording(bool recording);
 
@@ -233,6 +237,9 @@ signals:
     void account_action_done(quint64 request, const QString& recovery_code, bool email_sent);
     void account_action_failed(quint64 request, const QString& message);
     void sessions_listed(quint64 request, const QList<binguschat::ui::IdSessionRow>& sessions);
+
+    void guild_action_done(quint64 request, const QString& origin, const binguschat::core::GuildActionResult& result);
+    void guild_action_failed(quint64 request, const QString& origin, const QString& message);
 
     // `message` is ready to show to the user.
     void sign_in_failed(quint64 request, const QString& message);

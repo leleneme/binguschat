@@ -478,6 +478,11 @@ quint64 Bridge::submit(core::Command command)
     return core_->submit(std::move(command)) ? request : 0;
 }
 
+quint64 Bridge::manage_guild(const QString& origin, core::GuildAction action)
+{
+    return submit(core::ManageGuild { core_->next_request_id(), origin.toStdString(), std::move(action) });
+}
+
 void Bridge::set_debug_recording(bool recording)
 {
     core_->set_debug_recording(recording);
@@ -662,6 +667,12 @@ void Bridge::drain()
                            }
 
                            emit sessions_listed(listed.request.value, sessions);
+                       },
+                       [this](core::GuildActionDone& done) {
+                           emit guild_action_done(done.request.value, QString::fromStdString(done.origin), done.result);
+                       },
+                       [this](core::GuildActionFailed& failed) {
+                           emit guild_action_failed(failed.request.value, QString::fromStdString(failed.origin), action_message(failed.failure));
                        },
                        // Sends show through the channel's messages (ChannelMessagesChanged).
                        [](auto&) { },
