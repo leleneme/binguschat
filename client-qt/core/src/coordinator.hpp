@@ -100,6 +100,9 @@ enum class ManageAnswer {
     const std::string& url);
 [[nodiscard]] std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const Account& account);
 
+// Whether `url` is a picture on the ID server's own /avatars/ path, as the server publishes it.
+[[nodiscard]] bool is_issuer_avatar(const std::string& issuer, const std::string& url);
+
 // A message as the guild's JSON describes it; unset if it is not one.
 [[nodiscard]] std::optional<Message> parse_message(const std::string& json);
 
@@ -282,11 +285,17 @@ private:
         std::string url;
     };
 
+    // Fetching one user's public profile from their ID server.
+    struct ProfileFlow {
+        std::string issuer;
+        std::string subject;
+    };
+
     // A revocation sent while signing out. Nothing waits for it, and nothing depends on its answer.
     struct RevokeFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow>;
+        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, ProfileFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -365,6 +374,14 @@ private:
 
     using ChannelKey = std::pair<std::string, std::string>;
 
+    // An ID server's origin and a user's account ID.
+    using ProfileKey = std::pair<std::string, std::string>;
+
+    struct CachedProfile {
+        PublicProfile profile;
+        WallTime expires_at;
+    };
+
     void handle_ping(Ping&& ping);
     void handle_sign_in(SignIn&& command);
     void handle_join(JoinGuild&& command);
@@ -427,6 +444,11 @@ private:
     void advance(RequestId request, MemberAvatarFlow& flow, net::HttpResult&& result);
     void member_avatar_finished(const std::string& url, std::optional<Failure> failure);
     void run_member_avatars();
+
+    // Users' public profiles, in coordinator_profiles.cpp.
+    void handle_fetch_profile(FetchProfile&& command);
+    void advance(RequestId request, ProfileFlow& flow, net::HttpResult&& result);
+    void profile_finished(const ProfileKey& key, std::expected<PublicProfile, Failure> outcome);
 
     // Takes the ID server's description of the account (from /me or a profile change), saves it,
     // publishes it, and fetches a new avatar.
@@ -570,6 +592,10 @@ private:
 
     // Open channels, by (origin, channel ID).
     std::map<ChannelKey, Window> windows_;
+
+    // Public profiles fetched in the last minute, and the requests waiting for those on their way.
+    std::map<ProfileKey, CachedProfile> profiles_;
+    std::map<ProfileKey, std::vector<RequestId>> profile_waiting_;
 
     // Where attachments and avatars are downloaded.
     std::optional<std::filesystem::path> cache_directory_;

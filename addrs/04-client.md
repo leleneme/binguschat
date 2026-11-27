@@ -585,6 +585,20 @@ Every guild that is not active is polled in the background as described in
   user's own record current within moments of a change the client sees; other
   members' records lag until their clients do the same. The user's own messages
   and row show the account's.
+- **Public profiles.** `FetchProfile` (an issuer and the account ID guilds call
+  the member's `subject`) asks that user's own ID server for their current
+  profile with `GET {issuer}/api/v1/users/{id}`, answered by `ProfileFetched`
+  (username, display name, bio, avatar URL, profile version) or
+  `ProfileFetchFailed`. The request carries no token or cookie: the user's ID
+  session belongs to their own issuer only, and the endpoint is public. The
+  issuer must be a canonical origin the client accepts (HTTPS; HTTP on loopback
+  only in tests) and the subject a UUID, or the command fails with
+  `invalid_input` before anything is sent. The answer must name the requested
+  issuer and ID, else it fails as a protocol error; an avatar URL outside that
+  issuer's `/avatars/` path is dropped. A 404 `user_not_found` (unknown,
+  suspended or deleted) and a 429 `rate_limited` come as server failures with
+  those codes. Answers are kept for 60 seconds per issuer and subject, and
+  requests for a profile already on its way share its exchange.
 - **Settings commands**, each answered by `AccountActionDone` or
   `AccountActionFailed`: `UpdateProfile` (display name, bio), `SetAvatar` (the
   image bytes and type) and `RemoveAvatar`, `ChangeUsername`, `ChangeEmail`
@@ -608,7 +622,10 @@ Every guild that is not active is polled in the background as described in
   picks them up. Drafts saved after signing out are ignored.
 - **Tests** run against the fake ID server: profile changes, avatar upload,
   download, reuse after a restart and removal, unsafe avatar URLs, members'
-  avatars (one download for many requests, refused hosts, missing files), password
+  avatars (one download for many requests, refused hosts, missing files), public
+  profiles (no credentials, the 60-second reuse, shared requests, malformed
+  issuers and IDs, an answer about another account, foreign avatars, unknown
+  users), password
   change keeping guilds, session listing and revocation, signing out
   everywhere, deletion, and signing out with and without servers, checking a
   restarted core keeps only the settings.

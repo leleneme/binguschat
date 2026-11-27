@@ -264,6 +264,16 @@ struct FetchAvatar {
     std::string url;
 };
 
+// Asks a user's own ID server (`issuer`, a canonical origin) for their public profile, by the
+// account ID guilds call `subject`. Nothing identifying the signed-in user is sent. Answered by
+// ProfileFetched or ProfileFetchFailed. Answers are kept for 60 seconds, and requests for the same
+// profile that overlap share one exchange.
+struct FetchProfile {
+    RequestId request;
+    std::string issuer;
+    std::string subject;
+};
+
 // Account commands (client spec §9, settings). Each is answered by AccountActionDone or
 // AccountActionFailed; changes to the account also come as AccountUpdated.
 
@@ -488,7 +498,7 @@ struct SearchMessages {
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, ManageGuild, LeaveGuild, SearchMessages>;
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -577,6 +587,30 @@ struct AvatarReady {
 struct AvatarFailed {
     RequestId request;
     std::string url;
+    Failure failure;
+};
+
+// A user's public profile, as their own ID server publishes it. The avatar is unset unless it is a
+// picture on that server's /avatars/ path.
+struct PublicProfile {
+    std::string username;
+    std::string display_name;
+    std::string bio;
+    std::optional<std::string> avatar;
+    std::int64_t profile_version = 0;
+};
+
+struct ProfileFetched {
+    RequestId request;
+    std::string issuer;
+    std::string subject;
+    PublicProfile profile;
+};
+
+struct ProfileFetchFailed {
+    RequestId request;
+    std::string issuer;
+    std::string subject;
     Failure failure;
 };
 
@@ -831,7 +865,7 @@ struct MessagesFailed {
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed>;
+    IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

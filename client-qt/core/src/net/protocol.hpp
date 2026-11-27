@@ -65,6 +65,17 @@ struct ProfileResponse {
     std::int64_t profile_version = 0;
 };
 
+// What an ID server publishes about any of its users.
+struct PublicProfileResponse {
+    std::string id;
+    std::string issuer;
+    std::string username;
+    std::string display_name;
+    std::string bio;
+    std::optional<std::string> avatar;
+    std::int64_t profile_version = 0;
+};
+
 struct AvatarResponse {
     std::string avatar;
     std::int64_t profile_version = 0;
@@ -125,6 +136,9 @@ struct SessionData {
 [[nodiscard]] HttpRequest sessions(const std::string& issuer, const std::string& token);
 [[nodiscard]] HttpRequest revoke_session(const std::string& issuer, const std::string& token, const std::string& session_id);
 [[nodiscard]] HttpRequest delete_account(const std::string& issuer, const std::string& token, const PasswordBody& body);
+
+// A user's public profile (no session).
+[[nodiscard]] HttpRequest public_profile(const std::string& issuer, const std::string& subject);
 
 // A public avatar image (no session), saved to `destination`.
 [[nodiscard]] HttpRequest download_avatar(const std::string& url, const std::filesystem::path& destination);

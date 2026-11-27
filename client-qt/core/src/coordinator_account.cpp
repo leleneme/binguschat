@@ -33,15 +33,21 @@ namespace {
 
 } // namespace
 
-std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const std::string& issuer, const std::string& url)
+bool is_issuer_avatar(const std::string& issuer, const std::string& url)
 {
     // Only the ID server's own avatars, as it publishes them.
     std::string prefix = issuer + "/avatars/";
 
-    if (issuer.empty() || !url.starts_with(prefix) || !safe_file_name(std::string_view { url }.substr(prefix.size()))) {
+    return !issuer.empty() && url.starts_with(prefix) && safe_file_name(std::string_view { url }.substr(prefix.size()));
+}
+
+std::optional<std::filesystem::path> avatar_path(const std::filesystem::path& cache_directory, const std::string& issuer, const std::string& url)
+{
+    if (!is_issuer_avatar(issuer, url)) {
         return std::nullopt;
     }
 
+    std::string prefix = issuer + "/avatars/";
     std::string folder = issuer;
     std::ranges::replace_if(folder, [](char c) { return !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'); }, '_');
 

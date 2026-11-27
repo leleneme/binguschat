@@ -146,6 +146,11 @@ namespace id_api {
         return request;
     }
 
+    HttpRequest public_profile(const std::string& issuer, const std::string& subject)
+    {
+        return api_request(HttpMethod::GET, std::format("{}/api/v1/users/{}", issuer, subject));
+    }
+
     HttpRequest download_avatar(const std::string& url, const std::filesystem::path& destination)
     {
         HttpRequest request = api_request(HttpMethod::GET, url);

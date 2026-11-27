@@ -70,6 +70,10 @@ struct Seen {
     std::vector<std::string> ended;
     std::atomic<int> avatar_downloads = 0;
 
+    // Public profile lookups, and how many carried credentials.
+    std::atomic<int> profile_lookups = 0;
+    std::atomic<int> profile_credentials = 0;
+
     [[nodiscard]] std::vector<std::string> ends()
     {
         std::scoped_lock lock { mutex };
@@ -389,6 +393,30 @@ std::unique_ptr<FakeServer> id_server(std::shared_ptr<Seen> seen, std::optional<
                 ++seen->profile.version;
                 response.set_content(profile_body(), "application/json");
             }
+        });
+
+        // Public profiles: the last digits of the ID pick what the server answers.
+        server.Get(R"(/api/v1/users/([0-9a-f-]+))", [seen, origin](const httplib::Request& request, httplib::Response& response) {
+            ++seen->profile_lookups;
+
+            if (request.has_header("Authorization") || request.has_header("Cookie")) {
+                ++seen->profile_credentials;
+            }
+
+            std::string id = request.matches[1];
+
+            if (id.ends_with("3")) {
+                fail(response, 404, "user_not_found");
+                return;
+            }
+
+            std::string answered = id.ends_with("2") ? "10000000-0000-4000-8000-000000000009" : id;
+            std::string avatar = id.ends_with("4") ? "https://elsewhere.example/avatars/0a1b2c.webp" : origin + "/avatars/0a1b2c.webp";
+
+            response.set_content(std::format(R"({{"id":"{}","issuer":"{}","username":"joao","display_name":"João","bio":"Hello",)"
+                                             R"("avatar":"{}","profile_version":3}})",
+                                     answered, origin, avatar),
+                "application/json");
         });
 
         server.Get("/avatars/0a1b2c.webp", [seen](const httplib::Request&, httplib::Response& response) {
@@ -1553,6 +1581,99 @@ TEST_CASE("avatar URLs outside the ID server's avatars are not followed")
 
     account.avatar = "https://id.example/avatars/a/b.webp";
     CHECK_FALSE(detail::avatar_path(cache, account));
+}
+
+namespace {
+
+std::string profile_subject(int last)
+{
+    return std::format("10000000-0000-4000-8000-{:012}", last);
+}
+
+}
+
+TEST_CASE("a profile is fetched from its ID server without credentials, and kept for a minute")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    FakeClock clock { "2026-11-18T00:00:00Z" };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function() } };
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) });
+    auto fetched = client.until<ProfileFetched>();
+    CHECK(fetched.issuer == id->origin());
+    CHECK(fetched.subject == profile_subject(1));
+    CHECK(fetched.profile.username == "joao");
+    CHECK(fetched.profile.display_name == "João");
+    CHECK(fetched.profile.bio == "Hello");
+    CHECK(fetched.profile.avatar == id->origin() + "/avatars/0a1b2c.webp");
+    CHECK(fetched.profile.profile_version == 3);
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) });
+    CHECK(client.until<ProfileFetched>().profile.username == "joao");
+    CHECK(seen->profile_lookups == 1);
+
+    clock.advance(61s);
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) });
+    static_cast<void>(client.until<ProfileFetched>());
+    CHECK(seen->profile_lookups == 2);
+    CHECK(seen->profile_credentials == 0);
+}
+
+TEST_CASE("profile requests that overlap share one exchange")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    Client client;
+
+    RequestId first = client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) });
+    RequestId second = client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) });
+
+    CHECK(client.until<ProfileFetched>().request == first);
+    CHECK(client.until<ProfileFetched>().request == second);
+    CHECK(seen->profile_lookups == 1);
+}
+
+TEST_CASE("profile requests with a malformed issuer or subject are refused before anything is sent")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    Client strict { ClientOptions { .allow_loopback_http = false, .database = std::nullopt, .clock = { } } };
+    Client client;
+
+    strict.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) });
+    CHECK(strict.until<ProfileFetchFailed>().failure.kind == FailureKind::INVALID_INPUT);
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin() + "/", .subject = profile_subject(1) });
+    CHECK(client.until<ProfileFetchFailed>().failure.kind == FailureKind::INVALID_INPUT);
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = "u1" });
+    CHECK(client.until<ProfileFetchFailed>().failure.kind == FailureKind::INVALID_INPUT);
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) + "/../me" });
+    CHECK(client.until<ProfileFetchFailed>().failure.kind == FailureKind::INVALID_INPUT);
+
+    CHECK(seen->profile_lookups == 0);
+}
+
+TEST_CASE("a profile about another account is refused, a foreign avatar dropped, an unknown user reported")
+{
+    auto seen = std::make_shared<Seen>();
+    auto id = id_server(seen);
+    Client client;
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(2) });
+    CHECK(client.until<ProfileFetchFailed>().failure.kind == FailureKind::PROTOCOL);
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(4) });
+    auto fetched = client.until<ProfileFetched>();
+    CHECK(fetched.profile.display_name == "João");
+    CHECK_FALSE(fetched.profile.avatar);
+
+    client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(3) });
+    auto missing = client.until<ProfileFetchFailed>();
+    CHECK(missing.failure.kind == FailureKind::SERVER);
+    CHECK(missing.failure.code == "user_not_found");
 }
 
 TEST_CASE("changing the password gives a new recovery code and signs out, keeping guilds")
