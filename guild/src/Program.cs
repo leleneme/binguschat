@@ -142,6 +142,11 @@ public static class Program
         builder.Services.AddScoped<SearchService>();
         builder.Services.AddScoped<SnapshotService>();
         builder.Services.AddScoped<VoiceService>();
+        builder.Services.AddScoped<VoiceAdmission>();
+        builder.Services.AddScoped<VoiceWebhookService>();
+        builder.Services.AddSingleton<VoiceStates>();
+        builder.Services.AddSingleton<LiveKitWebhookVerifier>();
+        builder.Services.AddHostedService<VoiceReconciler>();
         builder.Services.AddSingleton<AttachmentStorage>();
         builder.Services.AddSingleton<UploadGates>();
         builder.Services.AddScoped<AttachmentService>();

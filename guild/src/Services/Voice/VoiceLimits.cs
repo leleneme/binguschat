@@ -16,6 +16,15 @@ public static class VoiceLimits
 public static class VoiceRooms
 {
     public static string Name(Guid guildId, Guid channelId) => $"{guildId}:{channelId}";
+
+    /// <summary>The channel of a room of this guild; null for any other room name.</summary>
+    public static Guid? ChannelOf(Guid guildId, string? room)
+    {
+        string[] parts = room?.Split(':') ?? [];
+
+        return parts.Length == 2 && Guid.TryParse(parts[0], out var guild) && guild == guildId &&
+            Guid.TryParse(parts[1], out var channel) && Name(guild, channel) == room ? channel : null;
+    }
 }
 
 /// <summary>Track sources as they appear in access token grants.</summary>

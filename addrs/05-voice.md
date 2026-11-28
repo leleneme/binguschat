@@ -81,9 +81,10 @@ member whose last guild session ends (logout, revocation or expiry).
 ## 4. Voice state
 
 The guild keeps who is in which voice channel, in memory, from LiveKit's
-webhooks: participant joined or left, track published or unpublished. At startup
-it rebuilds the state by listing each voice room's participants, since webhooks
-may have been missed while it was down.
+webhooks (§6). At startup it rebuilds the state by listing each voice room's
+participants, since webhooks may have been missed while it was down, and
+repeats that every five minutes. LiveKit being unreachable never blocks
+startup: the guild logs it and retries every 15 seconds.
 
 A member's voice state:
 
@@ -126,11 +127,32 @@ Server mutes, disconnects and permission changes are recorded in the audit log.
 
 ## 6. Webhooks
 
-LiveKit posts events to `POST /api/v1/voice/webhook`. The guild accepts a request
-only with a valid LiveKit signature (a token signed with the API secret carrying
-the body's SHA-256), ignores rooms that are not its voice channels, and handles
-each event idempotently. A participant whose identity is not a current member
-with `connect` is disconnected at once.
+LiveKit posts events to `POST /api/v1/voice/webhook`, which has no member
+session and answers `404` while voice is disabled. The `Authorization` header is
+a token signed with the API secret (HS256), issued by the API key, whose
+`sha256` claim is the base64 SHA-256 of the raw body. The guild answers
+`401 invalid_signature` to anything else. LiveKit's configuration lists the
+URL, and the key and secret it signs with are the guild's.
+
+The body is LiveKit's protobuf JSON: field names may be camelCase or snake_case,
+and a track's `source` is either its name (`CAMERA`, `MICROPHONE`,
+`SCREEN_SHARE`, `SCREEN_SHARE_AUDIO`) or its number (1 to 4). The `event` is
+handled as follows, and any other is ignored with `204`:
+
+| Event | Effect |
+| --- | --- |
+| `participant_joined` | The member is added to the channel's state. |
+| `participant_left`, `participant_connection_aborted` | The member is removed, unless the participant that left is not the one on record, as when another device already replaced it. |
+| `track_published`, `track_unpublished` | `camera` or `screen` is set for a member in that channel; microphone and screen audio do not show. |
+| `room_finished` | Everyone in the channel is removed. |
+
+Rooms that are not `{guild_id}:{voice channel id}` are ignored, and each event
+is idempotent. A participant who joins without being a current member with
+`connect` in the channel is disconnected at once. A member who joins while the
+state has them in another voice channel is disconnected from that one, so a
+member is in one channel from one device. Track events for a member the state
+does not have are ignored, since webhooks can arrive out of order; the next
+rebuild corrects the state.
 
 ## 7. Configuration
 

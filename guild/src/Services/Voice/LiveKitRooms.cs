@@ -8,7 +8,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Binguschat.Guild.Configuration;
 using Binguschat.Guild.Http;
@@ -33,12 +32,6 @@ public sealed class LiveKitRooms(HttpClient client, LiveKitTokens tokens, ILogge
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
-    private static readonly JsonSerializerOptions ResponseJson = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        NumberHandling = JsonNumberHandling.AllowReadingFromString
     };
 
     public static void Configure(IServiceProvider services, HttpClient client)
@@ -110,8 +103,7 @@ public sealed class LiveKitRooms(HttpClient client, LiveKitTokens tokens, ILogge
                 return Outcome<T>.Fail(Unavailable);
             }
 
-            var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-            var value = Normalize(body).Deserialize<T>(ResponseJson);
+            var value = LiveKitJson.Read<T>(await response.Content.ReadAsStringAsync(cancellationToken));
 
             return value is null ? Outcome<T>.Fail(Unavailable) : Outcome<T>.Success(value);
         }
@@ -119,36 +111,6 @@ public sealed class LiveKitRooms(HttpClient client, LiveKitTokens tokens, ILogge
         {
             logger.LogWarning("LiveKit {Method} failed ({Type}); check that the voice server is reachable at the configured api_url", method, error.GetType().Name);
             return Outcome<T>.Fail(Unavailable);
-        }
-    }
-
-    // Twirp answers with protobuf field names, but camelCase JSON is valid too; reading accepts both.
-    private static JsonNode? Normalize(JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject properties:
-                var result = new JsonObject();
-
-                foreach (var (name, value) in properties)
-                {
-                    result[JsonNamingPolicy.SnakeCaseLower.ConvertName(name)] = Normalize(value?.DeepClone());
-                }
-
-                return result;
-
-            case JsonArray items:
-                var list = new JsonArray();
-
-                foreach (var item in items)
-                {
-                    list.Add(Normalize(item?.DeepClone()));
-                }
-
-                return list;
-
-            default:
-                return node;
         }
     }
 }
