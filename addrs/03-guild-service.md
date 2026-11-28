@@ -734,8 +734,8 @@ audio. Do not implement ICE, DTLS-SRTP or an audio router from scratch.
 Voice admission needs short-lived, room-scoped credentials and active enforcement
 of bans, permissions and guild session deadlines at the media component. Media
 credentials expiring only at connection time are insufficient. Server transport
-encryption is not end-to-end encryption; select the media implementation and
-write its protocol/deployment spec before adding endpoints.
+encryption is not end-to-end encryption. [Voice and Video](05-voice.md) specifies
+voice channels on LiveKit.
 
 Defer attachments, rich embeds, reactions, search, direct messages, bots,
 multi-instance operation and end-to-end encryption. Future attachments use a
