@@ -224,6 +224,7 @@ QDialogButtonBox {
 }
 
 QPushButton {
+    font-weight: normal;
     min-height: 22px;
     padding: 0 10px;
     color: @text;
@@ -262,6 +263,7 @@ QPushButton:flat {
 }
 
 QToolButton {
+    font-weight: normal;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 5px;
