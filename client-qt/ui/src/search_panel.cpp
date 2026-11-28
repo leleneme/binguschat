@@ -9,7 +9,6 @@
 #include "avatar.hpp"
 #include "emoji_image.hpp"
 #include "guild_store.hpp"
-#include "icons.hpp"
 #include "message_model.hpp"
 #include "style.hpp"
 
@@ -252,14 +251,9 @@ SearchPanel::SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars
     header_->setFont(bold_font(header_->font()));
     header_->setWordWrap(true);
 
-    auto* close = new IconButton { QStringLiteral("x"), this };
-    close->setObjectName("search_close");
-    close->setToolTip(tr("Close Search (Esc)"));
-
     auto* head = new QHBoxLayout;
     head->setContentsMargins(10, 4, 8, 4);
     head->addWidget(header_, 1);
-    head->addWidget(close, 0, Qt::AlignTop);
 
     auto* body = new QWidget;
     results_ = new QVBoxLayout { body };
@@ -290,7 +284,6 @@ SearchPanel::SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars
     layout->addWidget(line);
     layout->addWidget(scroll, 1);
 
-    connect(close, &QToolButton::clicked, this, &SearchPanel::close_requested);
     connect(more_button_, &QPushButton::clicked, this, &SearchPanel::load_more);
 
     auto* escape = new QShortcut { QKeySequence { Qt::Key_Escape }, this };

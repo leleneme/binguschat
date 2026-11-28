@@ -450,8 +450,9 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     connect(search_, &QLineEdit::returnPressed, this, &ClientPage::run_search);
     connect(search_, &QLineEdit::textChanged, this, &ClientPage::update_search_icon);
 
+    // The cross ends the search, results and all; the magnifier only focuses the box.
     connect(search_icon_, &QAction::triggered, this, [this] {
-        search_->clear();
+        close_search();
         search_->setFocus();
     });
 
@@ -777,7 +778,7 @@ void ClientPage::show_channel(const QString& origin, const QString& channel_id)
 void ClientPage::update_search_icon()
 {
     QString name = search_->text().isEmpty() ? QStringLiteral("search") : QStringLiteral("x");
-    search_icon_->setIcon(feather_icon(name, 12, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+    search_icon_->setIcon(feather_icon(name, 14, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
 }
 
 void ClientPage::changeEvent(QEvent* event)
