@@ -395,6 +395,16 @@ QFrame#composer_box[focused="true"] {
     border: 2px solid @accent;
 }
 
+QFrame#composer_box[dropping="true"] {
+    border: 2px dashed @accent;
+}
+
+QLabel#drop_hint {
+    background: @content;
+    color: @accent;
+    border-radius: 4px;
+}
+
 QLineEdit#search {
     font-size: 12px;
     padding: 0 4px;

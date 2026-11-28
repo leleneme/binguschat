@@ -14,8 +14,11 @@
 #include <QWidget>
 
 class QCompleter;
+class QDragEnterEvent;
+class QDragMoveEvent;
 class QHBoxLayout;
 class QLabel;
+class QMimeData;
 class QStringListModel;
 class QToolButton;
 
@@ -43,6 +46,8 @@ signals:
 
 protected:
     [[nodiscard]] bool canInsertFromMimeData(const QMimeData* source) const override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
     void insertFromMimeData(const QMimeData* source) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -87,6 +92,12 @@ public:
     // Files to send with the message; while editing, those put aside with the draft.
     [[nodiscard]] QStringList files() const;
     void add_files(const QStringList& paths);
+
+    // Local files in a drag, or none when it holds anything else.
+    [[nodiscard]] static QStringList dropped_files(const QMimeData* data);
+
+    // Files are being dragged over the channel: the field says where they would go.
+    void set_dropping(bool dropping);
     void clear_files();
 
     // Puts the draft aside and edits a message; saving or Escape brings the draft back.
@@ -137,6 +148,7 @@ private:
     QToolButton* emoji_button_ = nullptr;
     EmojiPicker* emoji_picker_ = nullptr;
     QWidget* box_ = nullptr;
+    QLabel* drop_hint_ = nullptr;
     QWidget* files_box_ = nullptr;
     QHBoxLayout* files_layout_ = nullptr;
     QWidget* editing_bar_ = nullptr;

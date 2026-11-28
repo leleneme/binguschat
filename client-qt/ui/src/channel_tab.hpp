@@ -12,6 +12,10 @@
 #include <QSet>
 #include <QWidget>
 
+class QDragEnterEvent;
+class QDragLeaveEvent;
+class QDragMoveEvent;
+class QDropEvent;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
@@ -110,6 +114,12 @@ signals:
 
     // The profile of a message's author was asked for.
     void author_opened(const QString& origin, const QString& member_id);
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
     struct Place {

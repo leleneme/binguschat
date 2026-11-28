@@ -17,6 +17,7 @@
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QCompleter>
+#include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetricsF>
@@ -237,6 +238,27 @@ bool ComposeEdit::canInsertFromMimeData(const QMimeData* source) const
     return !local_files(source).isEmpty() || QPlainTextEdit::canInsertFromMimeData(source);
 }
 
+// Files are dropped on the channel as a whole, which shows where they go; text still lands here.
+void ComposeEdit::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (!local_files(event->mimeData()).isEmpty()) {
+        event->ignore();
+        return;
+    }
+
+    QPlainTextEdit::dragEnterEvent(event);
+}
+
+void ComposeEdit::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (!local_files(event->mimeData()).isEmpty()) {
+        event->ignore();
+        return;
+    }
+
+    QPlainTextEdit::dragMoveEvent(event);
+}
+
 void ComposeEdit::insertFromMimeData(const QMimeData* source)
 {
     // Files become attachments, not their paths as text.
@@ -395,6 +417,11 @@ Composer::Composer(QWidget* parent)
     attach_ = new IconButton { QStringLiteral("plus"), box_ };
     attach_->setObjectName("attach");
     attach_->setToolTip(tr("Attach Files"));
+
+    drop_hint_ = new QLabel { box_ };
+    drop_hint_->setObjectName("drop_hint");
+    drop_hint_->setAlignment(Qt::AlignCenter);
+    drop_hint_->hide();
 
     emoji_button_ = new IconButton { QStringLiteral("smile"), box_ };
     emoji_button_->setObjectName("emoji_button");
@@ -597,6 +624,23 @@ void Composer::clear_files()
     files_.clear();
     rebuild_files();
     update_state();
+}
+
+QStringList Composer::dropped_files(const QMimeData* data)
+{
+    return local_files(data);
+}
+
+void Composer::set_dropping(bool dropping)
+{
+    box_->setProperty("dropping", dropping);
+    box_->style()->unpolish(box_);
+    box_->style()->polish(box_);
+
+    drop_hint_->setText(tr("Drop to attach to #%1").arg(channel_name_));
+    drop_hint_->setGeometry(box_->rect().adjusted(2, 2, -2, -2));
+    drop_hint_->setVisible(dropping);
+    drop_hint_->raise();
 }
 
 void Composer::add_files(const QStringList& paths)

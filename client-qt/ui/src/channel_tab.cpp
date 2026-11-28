@@ -14,6 +14,7 @@
 #include "message_view.hpp"
 
 #include <QClipboard>
+#include <QDragEnterEvent>
 #include <QDesktopServices>
 #include <QGuiApplication>
 #include <QLabel>
@@ -195,6 +196,9 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
 
     composer_ = new Composer { this };
     composer_->hide();
+
+    // Files dropped anywhere on the channel go with the next message.
+    setAcceptDrops(true);
 
     auto* layout = new QVBoxLayout { this };
     layout->setContentsMargins(0, 0, 0, 0);
@@ -687,6 +691,36 @@ void ChannelTab::show_message_menu(QPoint position)
     }
 
     menu.exec(message_view_->viewport()->mapToGlobal(position));
+}
+
+void ChannelTab::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (!composer_->isVisible() || composer_->editing() || Composer::dropped_files(event->mimeData()).isEmpty()) {
+        event->ignore();
+        return;
+    }
+
+    event->acceptProposedAction();
+    composer_->set_dropping(true);
+}
+
+void ChannelTab::dragMoveEvent(QDragMoveEvent* event)
+{
+    event->acceptProposedAction();
+}
+
+void ChannelTab::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    composer_->set_dropping(false);
+    event->accept();
+}
+
+void ChannelTab::dropEvent(QDropEvent* event)
+{
+    composer_->set_dropping(false);
+    composer_->add_files(Composer::dropped_files(event->mimeData()));
+    composer_->setFocus();
+    event->acceptProposedAction();
 }
 
 void ChannelTab::open_attachment(const QString& attachment_id, const QString& filename)

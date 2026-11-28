@@ -885,9 +885,13 @@ system or the Qt installer.
     Its quote lines are left out, code fences are flattened, and attachment-only
     messages quote the file names. The mention is a real one, so it notifies the
     author. Nothing is sent to the server until the user sends.
-  - Files come from the attach button, or are dropped or pasted on the box (a
-    path is never inserted as text). Up to 10, each shown with a button to take
-    it off; unreadable and empty files are refused. A file alone is a message.
+  - Files come from the attach button, from pasting on the box, or from dropping
+    them anywhere on the channel (a path is never inserted as text). While files
+    are dragged over the channel, the box shows a dashed accent border and "Drop
+    to attach to #channel"; nothing is accepted while editing a message, or for
+    drags that mix local files with anything else. Up to 10, each shown with a
+    button to take it off; unreadable and empty files are refused. A file alone
+    is a message.
   - Without `send_messages` in the channel, the composer says so instead. With
     slowmode (and no `manage_messages`), the placeholder says how often.
   - Up in an empty box, or Edit Message, edits the user's latest message that
