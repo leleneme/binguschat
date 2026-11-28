@@ -9,6 +9,7 @@
 #include "coordinator.hpp"
 
 #include "backoff.hpp"
+#include "cache.hpp"
 #include "net/timestamp.hpp"
 
 #include <algorithm>
@@ -117,6 +118,10 @@ std::optional<Deadline> Coordinator::next_deadline()
         consider(*unsent);
     }
 
+    if (cache_directory_) {
+        consider(next_cache_sweep_);
+    }
+
     if (id_session_ && !keep_alive_.in_flight) {
         consider(keep_alive_.next_attempt);
         consider(id_session_->expires_at);
@@ -143,7 +148,25 @@ void Coordinator::on_deadline(Deadline)
     run_live();
     run_polls();
     run_unsent();
+    run_cache_sweep();
     update_connections();
+}
+
+void Coordinator::run_cache_sweep()
+{
+    if (!cache_directory_ || wall_now() < next_cache_sweep_) {
+        return;
+    }
+
+    next_cache_sweep_ = wall_now() + CACHE_SWEEP_INTERVAL;
+
+    std::optional<std::filesystem::path> keep;
+
+    if (id_session_) {
+        keep = avatar_path(*cache_directory_, id_session_->account);
+    }
+
+    save(storage::SweepCache { std::move(keep) });
 }
 
 void Coordinator::run_upkeep()

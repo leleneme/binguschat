@@ -15,10 +15,11 @@
 
 namespace binguschat::core::storage {
 
-Storage::Storage(Store store, std::shared_ptr<detail::Outbox> outbox, std::optional<std::filesystem::path> cache_directory)
+Storage::Storage(Store store, std::shared_ptr<detail::Outbox> outbox, std::optional<std::filesystem::path> cache_directory, std::shared_ptr<detail::DebugLog> debug)
     : store_ { std::move(store) }
     , outbox_ { std::move(outbox) }
     , cache_directory_ { std::move(cache_directory) }
+    , debug_ { std::move(debug) }
 {
 }
 
@@ -81,6 +82,10 @@ void Storage::handle(StorageMessage&& message)
 
                                     return store_.remove_guild(remove.origin);
                                 },
+                                [this](SweepCache& sweep) -> DbResult<void> {
+                                    sweep_cache(sweep);
+                                    return { };
+                                },
                                 [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },
                             },
         message);
@@ -88,6 +93,29 @@ void Storage::handle(StorageMessage&& message)
     if (!saved) {
         outbox_->push(StorageFailed { std::format("could not save: {}", saved.error().message) });
     }
+}
+
+void Storage::sweep_cache(const SweepCache& sweep)
+{
+    if (!cache_directory_) {
+        return;
+    }
+
+    auto swept = detail::sweep_cache(*cache_directory_, sweep.keep, std::filesystem::file_time_type::clock::now());
+
+    if (swept.files == 0 || !debug_ || !debug_->recording()) {
+        return;
+    }
+
+    debug_->add(DebugEntry { .id = 0,
+        .at = { },
+        .channel = DebugChannel::CORE,
+        .direction = DebugDirection::SENT,
+        .kind = "Cache",
+        .summary = std::format("removed {} cached files, {} bytes", swept.files, swept.bytes),
+        .answers = std::nullopt,
+        .metadata = { },
+        .raw = { } });
 }
 
 void Storage::on_unhandled(StorageMessage&& message)

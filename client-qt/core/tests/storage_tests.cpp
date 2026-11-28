@@ -261,3 +261,41 @@ TEST_CASE("forgetting a guild removes its downloaded attachments only")
     CHECK_FALSE(fs::exists(detail::attachment_folder(cache.path, "https://one.example")));
     CHECK(fs::exists(detail::attachment_path(cache.path, "https://two.example", "a1")));
 }
+
+TEST_CASE("the cache sweep removes old files, then the least recently used over the limit")
+{
+    TemporaryDirectory cache;
+    auto now = fs::file_time_type::clock::now();
+    constexpr std::uintmax_t MEBIBYTE = 1024 * 1024;
+
+    auto make = [&](const fs::path& path, std::uintmax_t size, std::chrono::hours age) {
+        touch(path);
+        fs::resize_file(path, size);
+        fs::last_write_time(path, now - age);
+    };
+
+    fs::path stale = cache.path / "attachments" / "guild" / "stale";
+    fs::path part = cache.path / "attachments" / "guild" / "big.part";
+    fs::path avatar = cache.path / "avatars" / "id" / "mine.webp";
+
+    make(stale, 10, 40 * 24h);
+    make(part, 10, 40 * 24h);
+    make(avatar, 10, 40 * 24h);
+    make(cache.path / "attachments" / "guild" / "oldest", 59 * MEBIBYTE, 3 * 24h);
+    make(cache.path / "attachments" / "guild" / "middle", 59 * MEBIBYTE, 2 * 24h);
+    make(cache.path / "avatars" / "id" / "newest", 59 * MEBIBYTE, 1h);
+
+    auto swept = detail::sweep_cache(cache.path, avatar, now);
+
+    CHECK(swept.files == 2);
+    CHECK_FALSE(fs::exists(stale));
+    CHECK_FALSE(fs::exists(cache.path / "attachments" / "guild" / "oldest"));
+    CHECK(fs::exists(cache.path / "attachments" / "guild" / "middle"));
+    CHECK(fs::exists(cache.path / "avatars" / "id" / "newest"));
+    CHECK(fs::exists(part));
+    CHECK(fs::exists(avatar));
+
+    // Serving a file refreshes it, so it outlives an older one next time.
+    detail::touch_cached_file(cache.path / "attachments" / "guild" / "middle");
+    CHECK(fs::last_write_time(cache.path / "attachments" / "guild" / "middle") > now - 1h);
+}

@@ -9,6 +9,7 @@
 
 #include "coordinator.hpp"
 
+#include "cache.hpp"
 #include "net/timestamp.hpp"
 
 #include <algorithm>
@@ -330,6 +331,7 @@ void Coordinator::handle_fetch_avatar(FetchAvatar&& command)
     }
 
     if (downloads_.member_avatar_done(command.url)) {
+        touch_cached_file(*path);
         outbox_->push(AvatarReady { command.request, command.url, *path });
         return;
     }

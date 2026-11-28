@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "debug_log.hpp"
 #include "outbox.hpp"
 #include "storage/store.hpp"
 
@@ -86,28 +87,38 @@ struct RemoveGuild {
     std::string origin;
 };
 
+// Removes cached attachments and avatars that went unused for too long, and the least recently
+// used ones while the cache is over its limit. `keep` is a file to leave alone (the account's avatar).
+struct SweepCache {
+    std::optional<std::filesystem::path> keep;
+};
+
 struct SaveSetting {
     std::string key;
     std::string value;
 };
 
 using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SaveGuildState, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
-    LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SaveSetting>;
+    LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SweepCache, SaveSetting>;
 
 // The storage thread's behavior: it owns the store and applies writes in the order they arrive.
 // Writes still queued when it stops are applied rather than dropped. A failed write is reported to
 // the UI as StorageFailed; the coordinator's in-memory state stays authoritative.
 class Storage {
 public:
-    Storage(Store store, std::shared_ptr<detail::Outbox> outbox, std::optional<std::filesystem::path> cache_directory = std::nullopt);
+    Storage(Store store, std::shared_ptr<detail::Outbox> outbox, std::optional<std::filesystem::path> cache_directory = std::nullopt,
+        std::shared_ptr<detail::DebugLog> debug = nullptr);
 
     void handle(StorageMessage&& message);
     void on_unhandled(StorageMessage&& message);
 
 private:
+    void sweep_cache(const SweepCache& sweep);
+
     Store store_;
     std::shared_ptr<detail::Outbox> outbox_;
     std::optional<std::filesystem::path> cache_directory_;
+    std::shared_ptr<detail::DebugLog> debug_;
 };
 
 } // namespace binguschat::core::storage

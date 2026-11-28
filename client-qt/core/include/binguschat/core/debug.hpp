@@ -44,7 +44,7 @@ struct DebugEntry {
     DebugChannel channel = DebugChannel::NETWORK;
     DebugDirection direction = DebugDirection::SENT;
 
-    // "HTTP", "WebSocket", "Command" or "Event".
+    // "HTTP", "WebSocket", "Command", "Event" or "Cache".
     std::string kind;
 
     // One line for a list.

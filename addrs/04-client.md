@@ -539,6 +539,17 @@ Every guild that is not active is polled in the background as described in
   complete files carry the final name). A file goes when its message is deleted
   or loses the attachment, and when the guild is forgotten on the device (leaving
   it or losing its session); signing out removes them all.
+- **Cache limits.** Downloaded attachments and avatars together stay under 150 MB
+  and are kept at most 30 days unused. A file counts as used when the core
+  serves it from disk (`AttachmentReady` for a file already there, a cached
+  avatar found by `Core::cached_avatar` or shown again) or downloads it; the
+  file's modification time records it, refreshed on each use. The core sweeps at
+  startup and every 6 hours, on the storage thread: files unused for 30 days go,
+  and when the rest is still over 150 MB the least recently used go until the
+  cache is under 80% of the limit. Files still downloading and the account's
+  current avatar are never removed. Failures are ignored, and the debug log
+  records what a sweep removed (`Cache`). A removed file is downloaded again
+  when needed.
 - **History cache.** Every message an open channel receives (pages, live events,
   sends, edits, deletes) is saved to `message_cache`, at most 500 per channel,
   a message replaced only by a newer revision. Opening a channel shows the cached

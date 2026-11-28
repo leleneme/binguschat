@@ -121,6 +121,7 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     }
 
     keep_alive_.next_attempt = wall_now();
+    next_cache_sweep_ = wall_now();
 }
 
 void Coordinator::on_start(Address<CoordinatorMessage> self)

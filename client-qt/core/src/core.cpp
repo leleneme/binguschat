@@ -6,6 +6,7 @@
 
 #include "binguschat/core/core.hpp"
 #include "binguschat/core/actor.hpp"
+#include "cache.hpp"
 #include "coordinator.hpp"
 #include "debug_log.hpp"
 #include "net/http_client.hpp"
@@ -74,6 +75,7 @@ namespace {
 
             if (path && std::filesystem::is_regular_file(*path, error)) {
                 account.avatar_file = path;
+                detail::touch_cached_file(*path);
             }
         }
 
@@ -170,7 +172,7 @@ struct Core::Impl {
         , debug { config.debug_capture ? std::make_shared<detail::DebugLog>() : nullptr }
         , outbox { std::make_shared<detail::Outbox>(config.outbox_capacity, std::move(wake), event_observer(debug)) }
         , http { net::HttpClientConfig { .debug = debug } }
-        , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox, config.cache_directory } }
+        , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox, config.cache_directory, debug } }
         , coordinator { "coordinator", config.inbox_capacity,
             detail::Coordinator { outbox, http, net::OriginPolicy { .allow_loopback_http = config.allow_loopback_http },
                 storage.address(), opened.state, config.wall_clock, config.cache_directory, debug } }
@@ -267,7 +269,13 @@ std::optional<std::filesystem::path> Core::cached_avatar(const std::string& issu
 
     auto path = detail::avatar_path(*impl_->cache_directory, issuer, url);
     std::error_code error;
-    return path && std::filesystem::is_regular_file(*path, error) ? path : std::nullopt;
+
+    if (!path || !std::filesystem::is_regular_file(*path, error)) {
+        return std::nullopt;
+    }
+
+    detail::touch_cached_file(*path);
+    return path;
 }
 
 RequestId Core::next_request_id() noexcept

@@ -565,6 +565,7 @@ private:
     void cancel_transfer(std::uint64_t request);
 
     void save(storage::StorageMessage message);
+    void run_cache_sweep();
 
     std::shared_ptr<Outbox> outbox_;
     net::HttpClient* http_;
@@ -618,6 +619,9 @@ private:
 
     // Internal request IDs have the top bit set, so they never collide with the UI's.
     std::uint64_t next_internal_ = std::uint64_t { 1 } << 63;
+
+    // When storage is next asked to sweep the cache directory.
+    WallTime next_cache_sweep_;
 
     std::uint64_t handled_ = 0;
 };

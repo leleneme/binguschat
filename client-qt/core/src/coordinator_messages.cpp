@@ -799,6 +799,7 @@ void Coordinator::handle_fetch_attachment(FetchAttachment&& command)
 
     // Downloads land under their final name only once complete, and an attachment never changes.
     if (downloads_.attachment_done(key) || std::filesystem::exists(attachment_path(command.origin, command.attachment_id), error)) {
+        touch_cached_file(attachment_path(command.origin, command.attachment_id));
         outbox_->push(AttachmentReady { command.request, command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id) });
         return;
     }
