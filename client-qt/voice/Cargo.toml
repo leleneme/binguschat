@@ -1,0 +1,19 @@
+[package]
+name = "binguschat_voice"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+livekit = { version = "=0.12.1", default-features = false, features = ["native", "rustls-tls-native-roots", "glib-main-loop"] }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "sync", "time"] }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

@@ -1,7 +1,7 @@
 # Voice Client
 
 **Project:** Binguschat
-**Status:** Findings from a working prototype, not yet in the client
+**Status:** Voice engine crate built (audio only); camera, screen and the client integration are not
 **Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera
 **Scope:** How the desktop client joins voice channels and sends and receives audio, camera and screen. The protocol is in [Voice and Video](05-voice.md).
 
@@ -28,12 +28,13 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
   start and stop, subscriptions); one event callback
   `void (*)(void* user, const BvEvent*)` with a tagged struct per event
   (connected, disconnected, participants, tracks, active speakers, levels,
-  errors) and a separate callback for remote video frames. Strings in events are
+  errors) and, once video is added, a separate callback for remote video frames. Strings in events are
   valid only during the call.
 - The C++ side translates each event and posts it to the coordinator's inbox,
   like the network thread does. It never blocks in the callback and never calls
   back into the engine from it. The Rust side owns its runtime and every SDK
-  thread and never sees Qt.
+  thread and never sees Qt. Events are queued and delivered one at a time, in
+  order, by one engine thread that holds no lock; `bv_engine_free` joins it.
 - Join tokens come from the guild (`POST /api/v1/channels/{id}/voice`) through
   the existing guild requests and are passed to the engine; a new token is asked
   for when reconnecting.
@@ -49,9 +50,11 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 | Screen | libwebrtc's `DesktopCapturer` (xdg-desktop-portal ScreenCast + PipeWire on Wayland, X11 otherwise), with Qt's `QScreenCapture` as a fallback | Verified on GNOME Wayland: the portal picker appears, then 1920×1080 frames flow. While the picker is open the capturer reports "temporary": show it as waiting, not as an error. No system audio from this path. |
 | Remote video | Rust delivers I420 planes; the UI copies them into a `QVideoFrame` | Subscribe only while a tile is visible (`set_subscribed`). Viewers start on a lower simulcast layer and step up. |
 
-Mute is muting the published microphone track. Deafen has no public switch on
-`PlatformAudio`: unsubscribe from or silence remote audio tracks instead (to be
-settled when building it).
+Mute is muting the published microphone track. Deafen disables the remote
+audio tracks (`RemoteAudioTrack::disable`) and disables each new one as it is
+subscribed: it is immediate, needs no signalling, and unlike unsubscribing it
+does not renegotiate when undone. Others still see the sender as speaking, since
+that is decided by the server.
 
 ## 3. Building
 
@@ -59,7 +62,8 @@ settled when building it).
   with `corrosion_import_crate(... LOCKED)`, so Cargo always runs `--locked`.
 - `Cargo.toml` pins every direct dependency exactly:
   `livekit = { version = "=0.12.1", default-features = false, features = ["native", "rustls-tls-native-roots", "glib-main-loop"] }`
-  plus exact `tokio` and `futures-util`. `Cargo.lock` is committed.
+  plus an exact `tokio`; `futures-util` joins when video frames are consumed.
+  `Cargo.lock` is committed.
   `rustls-tls-native-roots` makes the system's trusted certificates (Caddy's
   local CA in dev) work; `glib-main-loop` runs the GLib loop the portal needs.
 - libwebrtc is LiveKit's prebuilt release `webrtc-a545de4`,
@@ -67,8 +71,14 @@ settled when building it).
   `2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd`), fetched by
   CMake with `URL_HASH` and handed to the crate with
   `corrosion_set_env_vars(... LK_CUSTOM_WEBRTC=<dir>)`, so the crate's build
-  script downloads nothing. That tag is a constant inside `webrtc-sys-build`: a
-  check compares it with the CMake pin, and every bump updates both.
+  script downloads nothing. That tag is a constant inside `webrtc-sys-build`:
+  the configure step reads it from the locked crate (`cargo metadata`) and fails
+  if it differs from `BINGUSCHAT_WEBRTC_TAG` in `voice/CMakeLists.txt`, so every
+  bump updates both.
+- Only Linux x86-64 has an archive wired in. `BINGUSCHAT_BUILD_VOICE` defaults to
+  ON there and OFF elsewhere; turning it ON on another platform stops the
+  configure with an error naming the option. The configure also stops unless
+  `clang++` on `PATH` is version 21 or newer.
 - Panics abort (`panic = "abort"`) in every profile.
 - Linking: LiveKit, libwebrtc, BoringSSL, rustls, Tokio and the codecs are
   static. Dynamic: the C and C++ runtimes, glib, gobject, gio and libXtst (and
@@ -83,7 +93,8 @@ settled when building it).
   Our C++ only sees `extern "C"` plain types.
 - Costs on 24 threads: clean build about a minute (8 CPU-minutes, 1.3 GB peak
   memory); the release binary grows by about 36 MB stripped; a debug build tree
-  takes 2–3 GB (the debug static library alone is 541 MB).
+  takes 2–3 GB for the crate alone, 4 GB with libwebrtc's sources (the debug
+  static library alone is 541 MB).
 
 Bumping: change the `livekit` version, `cargo update -p livekit --precise …`,
 check the libwebrtc tag, update the zip URL and hash, clean build, and run the

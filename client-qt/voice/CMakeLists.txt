@@ -1,0 +1,75 @@
+# Copyright (c) 2026 leleneme
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# The voice engine: a Rust crate over the LiveKit SDK and a prebuilt libwebrtc, behind a C API.
+# Only Linux x86-64 has a libwebrtc archive wired in; configure with -DBINGUSCHAT_BUILD_VOICE=OFF
+# elsewhere.
+
+cmake_minimum_required(VERSION 3.31)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    message(FATAL_ERROR
+        "The voice engine builds on Linux x86-64 only so far "
+        "(found ${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}). "
+        "Configure with -DBINGUSCHAT_BUILD_VOICE=OFF.")
+endif()
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+include(FetchContent)
+include(VoiceToolchain)
+
+binguschat_voice_require_clang(21)
+
+# Corrosion builds the crate with Cargo and exposes it as a CMake target.
+FetchContent_Declare(Corrosion
+    URL https://github.com/corrosion-rs/corrosion/archive/refs/tags/v0.6.1.tar.gz
+    URL_HASH SHA256=e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    EXCLUDE_FROM_ALL)
+
+FetchContent_MakeAvailable(Corrosion)
+
+# LiveKit's prebuilt libwebrtc. The tag is also a constant inside the webrtc-sys-build crate that
+# Cargo.lock selects; it is checked below, and a bump changes both.
+set(BINGUSCHAT_WEBRTC_TAG webrtc-a545de4)
+
+corrosion_import_crate(
+    MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+    CRATES binguschat_voice
+    CRATE_TYPES staticlib
+    LOCKED)
+
+binguschat_voice_check_webrtc_pin(
+    "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+    "${BINGUSCHAT_WEBRTC_TAG}")
+
+FetchContent_Declare(libwebrtc
+    URL https://github.com/livekit/rust-sdks/releases/download/${BINGUSCHAT_WEBRTC_TAG}/webrtc-linux-x64-release.zip
+    URL_HASH SHA256=2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    EXCLUDE_FROM_ALL)
+
+FetchContent_MakeAvailable(libwebrtc)
+
+# The crate's build script then downloads nothing. Do not set a plain CC or CXX here: without
+# them it picks clang itself, which its C++ glue needs.
+corrosion_set_env_vars(binguschat_voice LK_CUSTOM_WEBRTC=${libwebrtc_SOURCE_DIR})
+
+# Corrosion misses the system libraries the dependency graph needs; check again after bumps.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(BINGUSCHAT_VOICE_SYSTEM REQUIRED IMPORTED_TARGET glib-2.0 gobject-2.0 gio-2.0 xtst)
+target_link_libraries(binguschat_voice INTERFACE PkgConfig::BINGUSCHAT_VOICE_SYSTEM)
+
+target_include_directories(binguschat_voice INTERFACE include)
+add_library(binguschat::voice ALIAS binguschat_voice)
+
+if(BINGUSCHAT_BUILD_TESTS)
+    add_executable(binguschat_voice_smoke tests/smoke.cpp)
+    target_link_libraries(binguschat_voice_smoke PRIVATE binguschat::voice binguschat::options)
+    add_test(NAME voice_smoke COMMAND binguschat_voice_smoke)
+    set_tests_properties(voice_smoke PROPERTIES TIMEOUT 60)
+endif()

@@ -1211,6 +1211,7 @@ client-qt/
   cmake/             shared compiler settings
   core/              project binguschat_core: protocol, state, threads, storage; no Qt
     tests/           doctest suites and fake servers
+  voice/             Rust crate binguschat_voice: voice engine behind a C API (see 06)
   ui/                project binguschat_ui: Qt 6 Widgets application
     tests/           QtTest suites, run headless
 ```

@@ -1,0 +1,144 @@
+// Copyright (c) 2026 leleneme
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use livekit::PlatformAudio;
+use tokio::runtime::{Builder, Runtime};
+
+use crate::audio::{self, AudioCommand, Processing};
+use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode};
+use crate::session::{self, Session};
+
+pub struct Shared {
+    pub emitter: Emitter,
+    state: Mutex<State>,
+}
+
+impl Shared {
+    pub fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[derive(Default)]
+pub struct State {
+    pub audio: Option<PlatformAudio>,
+    pub processing: Processing,
+    pub session: Option<Session>,
+    pub generation: u64,
+    pub microphone_muted: bool,
+    pub deafened: bool,
+    selected_input: Option<String>,
+    selected_output: Option<String>,
+}
+
+impl State {
+    pub fn selected_device(&self, kind: AudioKind) -> Option<&str> {
+        match kind {
+            AudioKind::Input => self.selected_input.as_deref(),
+            AudioKind::Output => self.selected_output.as_deref(),
+        }
+    }
+
+    pub fn select_device(&mut self, kind: AudioKind, name: String) {
+        match kind {
+            AudioKind::Input => self.selected_input = Some(name),
+            AudioKind::Output => self.selected_output = Some(name),
+        }
+    }
+}
+
+pub struct Engine {
+    runtime: Runtime,
+    shared: Arc<Shared>,
+    audio_commands: Sender<AudioCommand>,
+    audio_worker: JoinHandle<()>,
+    dispatcher: Dispatcher,
+}
+
+impl Engine {
+    pub fn new(deliver: impl Fn(&crate::event::Event) + Send + 'static) -> Option<Engine> {
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .thread_name("bv-runtime")
+            .build()
+            .ok()?;
+
+        let (emitter, dispatcher) = Dispatcher::start(deliver);
+
+        let state = State {
+            audio: audio::create_audio(Processing::default()).ok(),
+            ..State::default()
+        };
+        let shared = Arc::new(Shared { emitter, state: Mutex::new(state) });
+
+        let (audio_commands, audio_receiver) = mpsc::channel();
+        let worker_shared = shared.clone();
+        let audio_worker = thread::Builder::new()
+            .name("bv-audio".into())
+            .spawn(move || audio::run_worker(worker_shared, audio_receiver))
+            .ok()?;
+
+        Some(Engine { runtime, shared, audio_commands, audio_worker, dispatcher })
+    }
+
+    pub fn report(&self, code: ErrorCode, message: String) {
+        self.shared.emitter.error(code, message);
+    }
+
+    pub fn connect(&self, url: String, token: String) {
+        session::start(self.runtime.handle(), &self.shared, url, token);
+    }
+
+    pub fn disconnect(&self) {
+        session::stop(self.runtime.handle(), &self.shared);
+    }
+
+    pub fn set_microphone_muted(&self, muted: bool) {
+        let _runtime = self.runtime.enter();
+        session::set_microphone_muted(&self.shared, muted);
+    }
+
+    pub fn set_deafened(&self, deafened: bool) {
+        session::set_deafened(&self.shared, deafened);
+    }
+
+    pub fn list_audio_devices(&self, kind: AudioKind) {
+        let _ = self.audio_commands.send(AudioCommand::ListDevices(kind));
+    }
+
+    pub fn select_audio_device(&self, kind: AudioKind, name: String) {
+        let _ = self.audio_commands.send(AudioCommand::SelectDevice(kind, name));
+    }
+
+    pub fn set_processing(&self, change: impl FnOnce(&mut Processing)) {
+        change(&mut self.shared.state().processing);
+        let _ = self.audio_commands.send(AudioCommand::ApplyProcessing);
+    }
+
+    /// Leaves the room and stops every thread; no callback runs after it returns.
+    pub fn shutdown(self) {
+        self.dispatcher.stop();
+
+        let session = self.shared.state().session.take();
+        if let Some(room) = session.and_then(Session::into_room) {
+            let _ = self.runtime.block_on(async {
+                tokio::time::timeout(Duration::from_secs(2), room.close()).await
+            });
+        }
+
+        drop(self.audio_commands);
+        let _ = self.audio_worker.join();
+
+        self.runtime.shutdown_timeout(Duration::from_secs(2));
+        self.shared.state().audio = None;
+    }
+}
