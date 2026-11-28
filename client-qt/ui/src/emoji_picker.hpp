@@ -15,12 +15,15 @@
 
 #include <vector>
 
+class QAction;
 class QLabel;
 class QLineEdit;
 class QListView;
 
 namespace binguschat::ui {
 
+class CategoryButton;
+class ElidedLabel;
 class EmojiModel;
 class PictureButton;
 
@@ -55,7 +58,8 @@ private:
     int skin_tone_ = 0;
 };
 
-// A popup with every emoji by category, a search, the ones used most, and a choice of skin tone.
+// A fixed-size popup with every emoji by category, a search, the ones used most, and a choice of skin
+// tone.
 class EmojiPicker : public QFrame {
     Q_OBJECT
 
@@ -72,8 +76,12 @@ signals:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
+    void build_tone_chooser();
+    void open_tone_chooser();
+    void update_search_icon();
     void rebuild();
     void scroll_to_section(int section);
     void update_section();
@@ -84,11 +92,14 @@ private:
     QLineEdit* search_ = nullptr;
     QListView* view_ = nullptr;
     EmojiModel* model_ = nullptr;
+    QAction* search_icon_ = nullptr;
+    PictureButton* tone_button_ = nullptr;
+    QFrame* tone_chooser_ = nullptr;
     QLabel* preview_ = nullptr;
-    QLabel* name_ = nullptr;
-    QLabel* shortcode_ = nullptr;
+    ElidedLabel* name_ = nullptr;
+    ElidedLabel* shortcode_ = nullptr;
 
-    std::vector<PictureButton*> categories_;
+    std::vector<CategoryButton*> categories_;
     std::vector<PictureButton*> tones_;
 };
 

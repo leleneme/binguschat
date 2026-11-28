@@ -8,10 +8,12 @@
 
 #include "emoji.hpp"
 #include "emoji_image.hpp"
+#include "icons.hpp"
 #include "style.hpp"
 
 #include <QAbstractButton>
 #include <QAbstractListModel>
+#include <QAction>
 #include <QApplication>
 #include <QFontMetrics>
 #include <QGuiApplication>
@@ -38,20 +40,31 @@ namespace {
     const QString FREQUENT_SETTING = QStringLiteral("emoji.frequent");
     const QString SKIN_TONE_SETTING = QStringLiteral("emoji.skin_tone");
 
-    constexpr int COLUMNS = 9;
-    constexpr int CELL = 40;
+    constexpr int COLUMNS = 10;
+    constexpr int CELL = 42;
     constexpr int PICTURE = 28;
     constexpr int HEADER_HEIGHT = 30;
     constexpr int VISIBLE_ROWS = 8;
 
-    constexpr int CATEGORY_PICTURE = 20;
-    constexpr int TONE_PICTURE = 16;
+    constexpr int POPUP_WIDTH = 496;
+    constexpr int POPUP_HEIGHT = 430;
+    constexpr int MARGIN = 8;
+    constexpr int GAP = 6;
+    constexpr int TOP_ROW_HEIGHT = 28;
+    constexpr int FOOTER_HEIGHT = 40;
+    constexpr int CATEGORY_WIDTH = 40;
+    constexpr int CATEGORY_HEIGHT = 30;
+    constexpr int CATEGORY_ICON = 18;
+    constexpr int HEADER_ICON = 14;
+    constexpr int TONE_BUTTON = 22;
+    constexpr int TONE_PICTURE = 20;
 
     // The tab for frequently used emoji, then one for each group.
     constexpr int FREQUENT = 0;
     constexpr int CATEGORY_COUNT = 10;
 
     constexpr int EMOJI_ROLE = Qt::UserRole + 1;
+    constexpr int CATEGORY_ROLE = Qt::UserRole + 2;
 
     int category_of(emoji::Group group)
     {
@@ -89,22 +102,36 @@ namespace {
         return *emoji::match_at(QString::fromUtf8(utf8), 0)->emoji;
     }
 
-    const emoji::Emoji& category_emoji(int category)
+    QString category_icon(int category)
     {
-        static constexpr std::array<const char*, CATEGORY_COUNT> PICTURES {
-            "\xF0\x9F\x95\x90",         // clock
-            "\xF0\x9F\x98\x80",         // grinning face
-            "\xF0\x9F\x91\x8B",         // waving hand
-            "\xF0\x9F\x90\xBB",         // bear
-            "\xF0\x9F\x8D\x8E",         // red apple
-            "\xF0\x9F\x9A\x97",         // car
-            "\xE2\x9A\xBD",             // soccer ball
-            "\xF0\x9F\x92\xA1",         // light bulb
-            "\xE2\x9D\xA4\xEF\xB8\x8F", // red heart
-            "\xF0\x9F\x8F\x81",         // chequered flag
+        static const std::array<const char*, CATEGORY_COUNT> ICONS {
+            "clock",
+            "smile",
+            "user",
+            "feather",
+            "coffee",
+            "map",
+            "award",
+            "package",
+            "heart",
+            "flag",
         };
 
-        return find_emoji(PICTURES[static_cast<std::size_t>(category)]);
+        return category < 0 ? QStringLiteral("search") : QString::fromLatin1(ICONS[static_cast<std::size_t>(category)]);
+    }
+
+    void paint_highlight(QPainter& painter, const QWidget& widget, bool checked, bool hovered)
+    {
+        if (!checked && !hovered) {
+            return;
+        }
+
+        QColor fill = widget.palette().color(checked ? QPalette::Highlight : QPalette::PlaceholderText);
+        fill.setAlpha(checked ? 90 : 40);
+
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(fill);
+        painter.drawRoundedRect(QRectF { widget.rect() }.adjusted(1, 1, -1, -1), 5, 5);
     }
 
     // The emoji a skin tone variant belongs to.
@@ -239,6 +266,10 @@ public:
             return role == Qt::DisplayRole ? QVariant { QString::fromUtf8(emoji->name.data(), static_cast<qsizetype>(emoji->name.size())) } : QVariant { };
         }
 
+        if (role == CATEGORY_ROLE) {
+            return sections_[static_cast<std::size_t>(row.section)].category;
+        }
+
         return role == Qt::DisplayRole ? QVariant { sections_[static_cast<std::size_t>(row.section)].title } : QVariant { };
     }
 
@@ -339,10 +370,16 @@ namespace {
         void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
         {
             if (const auto* model = static_cast<const EmojiModel*>(index.model()); model != nullptr && model->is_heading(index.row())) {
+                QColor color = option.palette.color(QPalette::PlaceholderText);
+                QPixmap icon = feather_pixmap(category_icon(index.data(CATEGORY_ROLE).toInt()), HEADER_ICON, color, painter->device()->devicePixelRatioF());
+
+                QRect area = option.rect.adjusted(8, 0, 0, -3);
+                painter->drawPixmap(QRect { area.left(), area.bottom() - HEADER_ICON + 1, HEADER_ICON, HEADER_ICON }, icon);
+
                 painter->save();
                 painter->setFont(bold_font(scaled_font(option.font, 0.9)));
-                painter->setPen(option.palette.color(QPalette::PlaceholderText));
-                painter->drawText(option.rect.adjusted(8, 0, 0, -2), Qt::AlignLeft | Qt::AlignBottom, index.data().toString());
+                painter->setPen(color);
+                painter->drawText(area.adjusted(HEADER_ICON + 6, 0, 0, 3), Qt::AlignLeft | Qt::AlignBottom, index.data().toString());
                 painter->restore();
                 return;
             }
@@ -412,15 +449,7 @@ protected:
         QPainter painter { this };
         painter.setRenderHint(QPainter::Antialiasing);
 
-        if (isChecked() || underMouse()) {
-            QColor fill = palette().color(isChecked() ? QPalette::Highlight : QPalette::PlaceholderText);
-            fill.setAlpha(isChecked() ? 90 : 40);
-
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(fill);
-            painter.drawRoundedRect(QRectF { rect() }.adjusted(1, 1, -1, -1), 5, 5);
-        }
-
+        paint_highlight(painter, *this, isChecked(), underMouse());
         painter.setOpacity(isEnabled() ? 1.0 : 0.4);
 
         QRectF picture { 0, 0, static_cast<qreal>(side_), static_cast<qreal>(side_) };
@@ -431,6 +460,71 @@ protected:
 private:
     const emoji::Emoji* emoji_;
     int side_;
+};
+
+// A button in the column of categories, showing a Feather icon.
+class CategoryButton : public QAbstractButton {
+public:
+    CategoryButton(const QString& icon, QWidget* parent)
+        : QAbstractButton { parent }
+        , icon_ { icon }
+    {
+        setCheckable(true);
+        setFocusPolicy(Qt::NoFocus);
+        setAttribute(Qt::WA_Hover);
+        setCursor(Qt::PointingHandCursor);
+        setFixedSize(CATEGORY_WIDTH, CATEGORY_HEIGHT);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter { this };
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        paint_highlight(painter, *this, isChecked(), underMouse());
+
+        QColor color = palette().color(isChecked() || underMouse() ? QPalette::ButtonText : QPalette::PlaceholderText);
+        QRect area { 0, 0, CATEGORY_ICON, CATEGORY_ICON };
+        area.moveCenter(rect().center());
+
+        painter.drawPixmap(area, feather_pixmap(icon_, CATEGORY_ICON, color, devicePixelRatioF()));
+    }
+
+private:
+    QString icon_;
+};
+
+// A label that cuts its text short to the width it is given, and never asks for more.
+class ElidedLabel : public QLabel {
+public:
+    explicit ElidedLabel(QWidget* parent)
+        : QLabel { parent }
+    {
+        setTextFormat(Qt::PlainText);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+
+    void set_full_text(const QString& text)
+    {
+        full_ = text;
+        elide();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QLabel::resizeEvent(event);
+        elide();
+    }
+
+private:
+    void elide()
+    {
+        setText(fontMetrics().elidedText(full_, Qt::ElideRight, width()));
+    }
+
+    QString full_;
 };
 
 EmojiPreferences& EmojiPreferences::instance()
@@ -519,27 +613,45 @@ EmojiPicker::EmojiPicker(QWidget* parent)
     setObjectName("emoji_picker");
     setFrameShape(QFrame::StyledPanel);
     setAutoFillBackground(true);
+    setFixedSize(POPUP_WIDTH, POPUP_HEIGHT);
 
     search_ = new QLineEdit { this };
     search_->setObjectName("search");
     search_->setPlaceholderText(tr("Search emoji"));
     search_->setClearButtonEnabled(true);
+    search_->setFixedHeight(TOP_ROW_HEIGHT);
     search_->installEventFilter(this);
     setFocusProxy(search_);
 
-    auto* category_bar = new QHBoxLayout;
-    category_bar->setSpacing(0);
+    search_icon_ = search_->addAction(QIcon { }, QLineEdit::LeadingPosition);
+    update_search_icon();
+
+    const emoji::Emoji& hand = find_emoji("\xE2\x9C\x8B");
+
+    tone_button_ = new PictureButton { hand, TONE_PICTURE, this };
+    tone_button_->setCheckable(false);
+    tone_button_->setFixedSize(TOP_ROW_HEIGHT, TOP_ROW_HEIGHT);
+    tone_button_->setToolTip(tr("Skin tone"));
+    connect(tone_button_, &QAbstractButton::clicked, this, &EmojiPicker::open_tone_chooser);
+
+    auto* top_row = new QHBoxLayout;
+    top_row->setSpacing(GAP);
+    top_row->addWidget(search_, 1);
+    top_row->addWidget(tone_button_);
+
+    auto* category_column = new QVBoxLayout;
+    category_column->setSpacing(2);
 
     for (int category = 0; category < CATEGORY_COUNT; ++category) {
-        auto* button = new PictureButton { category_emoji(category), CATEGORY_PICTURE, this };
+        auto* button = new CategoryButton { category_icon(category), this };
         button->setToolTip(category_title(category));
 
         connect(button, &QAbstractButton::clicked, this, [this, category] { scroll_to_section(category); });
-        category_bar->addWidget(button);
+        category_column->addWidget(button);
         categories_.push_back(button);
     }
 
-    category_bar->addStretch();
+    category_column->addStretch();
 
     model_ = new EmojiModel { this };
 
@@ -566,68 +678,45 @@ EmojiPicker::EmojiPicker(QWidget* parent)
 
     // The scroll bar sits beside the columns; a width short of it would wrap them early.
     view_->verticalScrollBar()->ensurePolished();
-    view_->setFixedSize(COLUMNS * CELL + std::max(view_->verticalScrollBar()->sizeHint().width(), 12), VISIBLE_ROWS * CELL);
+    view_->setFixedWidth(COLUMNS * CELL + std::max(view_->verticalScrollBar()->sizeHint().width(), 12));
+
+    auto* middle = new QHBoxLayout;
+    middle->setSpacing(MARGIN);
+    middle->addLayout(category_column);
+    middle->addWidget(view_, 1);
 
     preview_ = new QLabel { this };
     preview_->setFixedSize(PICTURE + 4, PICTURE + 4);
 
-    shortcode_ = new QLabel { this };
+    shortcode_ = new ElidedLabel { this };
     shortcode_->setFont(bold_font(shortcode_->font()));
-    shortcode_->setTextFormat(Qt::PlainText);
 
-    name_ = new QLabel { this };
+    name_ = new ElidedLabel { this };
     name_->setForegroundRole(QPalette::PlaceholderText);
-    name_->setTextFormat(Qt::PlainText);
-    name_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     auto* text = new QVBoxLayout;
+    text->setContentsMargins(0, 0, 0, 0);
     text->setSpacing(0);
     text->addWidget(shortcode_);
     text->addWidget(name_);
 
-    auto* footer = new QHBoxLayout;
-    footer->setSpacing(6);
-    footer->addWidget(preview_);
-    footer->addLayout(text, 1);
+    auto* footer = new QWidget { this };
+    footer->setFixedHeight(FOOTER_HEIGHT);
 
-    static const std::array<const char*, 6> TONE_TOOLTIPS {
-        QT_TR_NOOP("Default skin tone"),
-        QT_TR_NOOP("Light skin tone"),
-        QT_TR_NOOP("Medium-light skin tone"),
-        QT_TR_NOOP("Medium skin tone"),
-        QT_TR_NOOP("Medium-dark skin tone"),
-        QT_TR_NOOP("Dark skin tone"),
-    };
-
-    const emoji::Emoji& hand = find_emoji("\xE2\x9C\x8B");
-
-    for (int tone = 0; tone <= 5; ++tone) {
-        auto* button = new PictureButton { emoji::with_skin_tone(hand, tone), TONE_PICTURE, this };
-        button->setToolTip(tr(TONE_TOOLTIPS[static_cast<std::size_t>(tone)]));
-
-        connect(button, &QAbstractButton::clicked, this, [this, tone] {
-            EmojiPreferences::instance().set_skin_tone(tone);
-
-            // The same rows, with other pictures: stay where they are.
-            int top = view_->indexAt(QPoint { CELL / 2, 4 }).row();
-            rebuild();
-
-            if (top >= 0 && top < model_->rowCount()) {
-                view_->scrollTo(model_->index(top, 0), QAbstractItemView::PositionAtTop);
-            }
-        });
-
-        footer->addWidget(button);
-        tones_.push_back(button);
-    }
+    auto* footer_layout = new QHBoxLayout { footer };
+    footer_layout->setContentsMargins(4, 0, 4, 0);
+    footer_layout->setSpacing(GAP);
+    footer_layout->addWidget(preview_);
+    footer_layout->addLayout(text, 1);
 
     auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(4);
-    layout->addWidget(search_);
-    layout->addLayout(category_bar);
-    layout->addWidget(view_);
-    layout->addLayout(footer);
+    layout->setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN);
+    layout->setSpacing(GAP);
+    layout->addLayout(top_row);
+    layout->addLayout(middle, 1);
+    layout->addWidget(footer);
+
+    build_tone_chooser();
 
     connect(search_, &QLineEdit::textChanged, this, &EmojiPicker::rebuild);
     connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, &EmojiPicker::update_section);
@@ -644,13 +733,80 @@ EmojiPicker::EmojiPicker(QWidget* parent)
     rebuild();
 }
 
+void EmojiPicker::build_tone_chooser()
+{
+    static const std::array<const char*, 6> TONE_TOOLTIPS {
+        QT_TR_NOOP("Default skin tone"),
+        QT_TR_NOOP("Light skin tone"),
+        QT_TR_NOOP("Medium-light skin tone"),
+        QT_TR_NOOP("Medium skin tone"),
+        QT_TR_NOOP("Medium-dark skin tone"),
+        QT_TR_NOOP("Dark skin tone"),
+    };
+
+    tone_chooser_ = new QFrame { this, Qt::Popup };
+    tone_chooser_->setObjectName("emoji_picker");
+    tone_chooser_->setFrameShape(QFrame::StyledPanel);
+    tone_chooser_->setAutoFillBackground(true);
+
+    auto* row = new QHBoxLayout { tone_chooser_ };
+    row->setContentsMargins(4, 4, 4, 4);
+    row->setSpacing(2);
+
+    const emoji::Emoji& hand = find_emoji("\xE2\x9C\x8B");
+
+    for (int tone = 0; tone <= 5; ++tone) {
+        auto* button = new PictureButton { emoji::with_skin_tone(hand, tone), PICTURE, tone_chooser_ };
+        button->setToolTip(tr(TONE_TOOLTIPS[static_cast<std::size_t>(tone)]));
+
+        connect(button, &QAbstractButton::clicked, this, [this, tone] {
+            tone_chooser_->hide();
+            EmojiPreferences::instance().set_skin_tone(tone);
+
+            // The same rows, with other pictures: stay where they are.
+            int top = view_->indexAt(QPoint { CELL / 2, 4 }).row();
+            rebuild();
+
+            if (top >= 0 && top < model_->rowCount()) {
+                view_->scrollTo(model_->index(top, 0), QAbstractItemView::PositionAtTop);
+            }
+
+            search_->setFocus();
+        });
+
+        row->addWidget(button);
+        tones_.push_back(button);
+    }
+}
+
+void EmojiPicker::open_tone_chooser()
+{
+    tone_chooser_->adjustSize();
+
+    QPoint corner = tone_button_->mapToGlobal(QPoint { tone_button_->width() - tone_chooser_->width(), tone_button_->height() + 2 });
+    tone_chooser_->move(corner);
+    tone_chooser_->show();
+}
+
+void EmojiPicker::update_search_icon()
+{
+    search_icon_->setIcon(feather_icon(QStringLiteral("search"), 14, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+}
+
+void EmojiPicker::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::PaletteChange && search_icon_ != nullptr) {
+        update_search_icon();
+    }
+
+    QFrame::changeEvent(event);
+}
+
 void EmojiPicker::open_at(const QPoint& corner)
 {
     search_->clear();
     rebuild();
     show_current();
-
-    adjustSize();
 
     QScreen* screen = QGuiApplication::screenAt(corner);
     QRect area = screen != nullptr ? screen->availableGeometry() : QRect { };
@@ -772,6 +928,8 @@ void EmojiPicker::rebuild()
         tones_[static_cast<std::size_t>(tone)]->setChecked(tone == preferences.skin_tone());
     }
 
+    tone_button_->set_emoji(emoji::with_skin_tone(find_emoji("\xE2\x9C\x8B"), preferences.skin_tone()));
+
     view_->verticalScrollBar()->setValue(0);
 
     if (!query.isEmpty()) {
@@ -824,18 +982,25 @@ void EmojiPicker::show_current()
 
     if (emoji == nullptr) {
         preview_->clear();
-        shortcode_->setText(tr("Pick an emoji"));
-        name_->clear();
+        shortcode_->set_full_text(tr("Pick an emoji"));
+        name_->set_full_text({ });
         return;
     }
 
     preview_->setPixmap(emoji::image(*emoji, PICTURE, devicePixelRatioF()));
 
-    std::span<const std::string_view> codes = emoji::shortcodes(base_of(*emoji));
-    shortcode_->setText(codes.empty() ? QString { } : QStringLiteral(":%1:").arg(QString::fromUtf8(codes.front().data(), static_cast<qsizetype>(codes.front().size()))));
-
     QString name = QString::fromUtf8(emoji->name.data(), static_cast<qsizetype>(emoji->name.size()));
-    name_->setText(QFontMetrics { name_->font() }.elidedText(name, Qt::ElideRight, std::max(name_->width(), 100)));
+    std::span<const std::string_view> codes = emoji::shortcodes(base_of(*emoji));
+
+    // Without a shortcode, the name takes its place.
+    if (codes.empty()) {
+        shortcode_->set_full_text(name);
+        name_->set_full_text({ });
+        return;
+    }
+
+    shortcode_->set_full_text(QStringLiteral(":%1:").arg(QString::fromUtf8(codes.front().data(), static_cast<qsizetype>(codes.front().size()))));
+    name_->set_full_text(name);
 }
 
 void EmojiPicker::pick(const QModelIndex& index)

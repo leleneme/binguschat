@@ -173,13 +173,23 @@ qt_add_resources(binguschat_ui "icons"
     PREFIX "/icons"
     BASE icons/feather
     FILES
+        icons/feather/award.svg
         icons/feather/bookmark.svg
         icons/feather/chevron-left.svg
         icons/feather/chevron-right.svg
+        icons/feather/clock.svg
+        icons/feather/coffee.svg
+        icons/feather/feather.svg
+        icons/feather/flag.svg
+        icons/feather/heart.svg
+        icons/feather/map.svg
+        icons/feather/package.svg
         icons/feather/plus.svg
         icons/feather/search.svg
         icons/feather/settings.svg
         icons/feather/sidebar.svg
+        icons/feather/smile.svg
+        icons/feather/user.svg
         icons/feather/x.svg)
 
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)

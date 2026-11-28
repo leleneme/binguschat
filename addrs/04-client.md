@@ -792,16 +792,22 @@ system or the Qt installer.
     nothing else shows them large. The composer keeps the emoji as text and
     draws the pictures over its glyphs, which are made transparent. Pictures are
     rendered from the SVG at the display's pixel ratio and cached.
-  - The composer's emoji button (beside Attach) opens a picker popup: a search
-    field (names and shortcodes, best match first), a tab for each of the nine
-    groups and for Frequently Used, a grid drawn with Twemoji (a `QListView` in
-    icon mode with a model and delegate, so only what is on screen is painted),
-    and a footer with the hovered emoji's `:shortcode:` and name. Clicking an
-    emoji inserts it at the cursor and closes the picker, or keeps it open with
-    Shift held. Arrows move, Enter inserts, Escape closes, and typing goes to the
-    search field. Six swatches choose the skin tone applied to the emoji that
-    have one. Frequently Used holds the 24 most used emoji; it and the skin tone
-    are kept as the settings `emoji.frequent` and `emoji.skin_tone`.
+  - The composer's emoji button (a Feather smile at the right end of the box)
+    opens a fixed-size picker popup (about 500 by 430) in the manner of Discord's:
+    a search field (names and shortcodes, best match first) with a magnifier,
+    and beside it one button showing the current skin tone's hand that opens a
+    chooser of the six tones; a column of Feather icons down the left for
+    Frequently Used and the nine groups, the current one highlighted; the grid
+    drawn with Twemoji (a `QListView` in icon mode with a model and delegate, so
+    only what is on screen is painted) in ten columns under section headings
+    with the category's icon; and a footer of fixed height with the hovered
+    emoji, its `:shortcode:` and its name, cut short when long, so nothing in
+    the popup changes its size. Clicking an emoji inserts it at the cursor and
+    closes the picker, or keeps it open with Shift held. Arrows move, Enter
+    inserts, Escape closes, and typing goes to the search field. The skin tone
+    applies to the emoji that have one. Frequently Used holds the 24 most used
+    emoji; it and the skin tone are kept as the settings `emoji.frequent` and
+    `emoji.skin_tone`.
   - Shortcodes in the composer: `:` and two characters (after the start of
     the text, a space or punctuation) open a list of matching shortcodes with
     their emoji, shortest first; Tab or Enter accepts, Escape dismisses, and
