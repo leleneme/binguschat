@@ -76,7 +76,8 @@ The client connects to LiveKit with it. Joining another voice channel of the
 same guild disconnects the member from the previous one.
 
 Leaving is the client disconnecting from LiveKit. The guild also disconnects a
-member whose last guild session ends (logout, revocation or expiry).
+member whose last guild session ends (logout, revocation or expiry), within 30
+seconds in the case of expiry (§5).
 
 ## 4. Voice state
 
@@ -143,12 +144,22 @@ A server mute lasts while the member stays in that channel, and is kept only
 in memory: leaving the channel, or the guild restarting, clears it. A member who
 reconnects from another device while muted gets a token without `microphone`.
 
-The guild re-checks every connected participant when something could change
-their rights: role or override changes, kicks, bans, leaving, session ends, and
-channel deletion. A participant who may no longer `connect` is disconnected;
-otherwise their grants are updated to the new permissions, and LiveKit
-unpublishes tracks the new grants no longer allow. Deleting a voice channel
-closes its room.
+The guild re-checks connected participants after anything that could change
+their rights, once the change is committed: a role's permissions changing or the
+role being deleted, a member's roles changing, a channel's overrides changing,
+a channel being deleted, a member being kicked, banned or leaving, ownership
+changing, and a member's last guild session ending by logout or revocation. It
+also re-checks everyone in voice every 30 seconds, which is how an expired
+session ends a call and how a LiveKit call that failed is repeated. A
+participant who may no longer view and `connect` to the channel, or is no longer
+an active member with a valid session, is disconnected; otherwise their grants
+are updated with the same rules as a join token (a server-muted member keeps
+`microphone` removed), and LiveKit unpublishes tracks the new grants no longer
+allow. Deleting a voice channel closes its room and drops its states.
+
+The work happens in the background after the database transaction commits, so
+LiveKit being slow or down never fails the change that triggered it; the guild
+logs it and the next check repeats the calls.
 
 Moderation is recorded in the audit log with the moderator as actor and the
 member and channel as targets: `voice.mute`, `voice.unmute` (only when the mute

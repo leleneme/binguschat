@@ -11,6 +11,7 @@ using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Events;
+using Binguschat.Guild.Services.Voice;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
@@ -22,7 +23,8 @@ public sealed class GuildSessionService(
     InviteService invites,
     GuildAdministration administration,
     EventLog events,
-    SessionDeadlines deadlines)
+    SessionDeadlines deadlines,
+    VoiceEnforcement voice)
 {
     public static readonly ApiFailure InvalidChallenge = new(400, "invalid_challenge", "Challenge is unknown, already used or expired");
     public static readonly ApiFailure MembershipRequired = new(403, "membership_required", "This identity is not a member of the guild");
@@ -204,6 +206,11 @@ public sealed class GuildSessionService(
         int revoked = await db.GuildSessions
             .Where(item => item.Id == sessionId && item.MemberId == memberId && item.RevokedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.RevokedAt, now), cancellationToken);
+
+        if (revoked == 1)
+        {
+            voice.Recheck([memberId]);
+        }
 
         return revoked == 1;
     }

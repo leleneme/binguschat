@@ -146,6 +146,8 @@ public static class Program
         builder.Services.AddScoped<VoiceWebhookService>();
         builder.Services.AddSingleton<VoiceStates>();
         builder.Services.AddSingleton<VoiceControl>();
+        builder.Services.AddSingleton<VoiceEnforcement>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<VoiceEnforcement>());
         builder.Services.AddSingleton<VoiceBroadcaster>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<VoiceBroadcaster>());
         builder.Services.AddSingleton<LiveKitWebhookVerifier>();
@@ -158,7 +160,7 @@ public static class Program
 
         builder.Services.AddSingleton<LiveKitTokens>();
         builder.Services.AddHttpClient<LiveKitRooms>(LiveKitRooms.Configure)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
 
         builder.Services.AddAuthentication(GuildSessionHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, GuildSessionHandler>(GuildSessionHandler.SchemeName, _ => { });

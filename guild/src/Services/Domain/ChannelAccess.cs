@@ -37,6 +37,16 @@ public sealed class ChannelAccess(GuildDbContext db)
             .Where(member => member.Value.TryGetValue(channelId, out var permissions) && permissions.ViewChannel)
             .Select(member => member.Key).ToHashSet();
 
+    /// <summary>Each member's permissions in the channel; members are missing if the channel no longer exists.</summary>
+    public async Task<Dictionary<Guid, ChannelPermissions>> InChannelAsync(
+        IReadOnlyCollection<Guid> memberIds, Guid channelId, CancellationToken cancellationToken)
+    {
+        var access = await ForMembersAsync(memberIds, channelId, cancellationToken);
+
+        return access.Where(member => member.Value.ContainsKey(channelId))
+            .ToDictionary(member => member.Key, member => member.Value[channelId]);
+    }
+
     public async Task<ChannelPermissions?> InChannelAsync(Actor actor, Guid channelId, CancellationToken cancellationToken)
     {
         var access = await ForMemberAsync(actor.MemberId, cancellationToken, channelId);

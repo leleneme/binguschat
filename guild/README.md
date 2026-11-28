@@ -60,6 +60,14 @@ a file holding the matching API secret of at least 32 characters. Startup fails
 if any is missing or malformed. Without voice, voice channels cannot be created
 or joined (`501 voice_unavailable`).
 
+Voice state (who is in which channel, and server mutes) lives in memory and is
+rebuilt from LiveKit's rooms at startup and every five minutes; LiveKit's
+webhooks (`POST /api/v1/voice/webhook`) keep it current in between, so LiveKit
+must be configured to post them to the guild. The guild re-checks members in
+voice after permission, role, channel, membership and session changes, and every
+30 seconds, disconnecting or restricting those who lost rights. See
+`addrs/05-voice.md`.
+
 Startup applies versioned migrations, then initializes a singleton guild row and
 an event head in one transaction. The guild gets a stable UUID. Its origin is
 persisted and must match configuration on subsequent startups; an accidental

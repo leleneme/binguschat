@@ -13,6 +13,7 @@ using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Events;
+using Binguschat.Guild.Services.Voice;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Administration;
@@ -25,6 +26,7 @@ public sealed class ControlService(
     EventLog events,
     EventHub hub,
     EventDispatcher dispatcher,
+    VoiceEnforcement voice,
     GuildIdentity identity,
     ILogger<ControlService> logger)
 {
@@ -51,6 +53,8 @@ public sealed class ControlService(
         {
             hub.CloseSession(id, EventCloseCodes.InvalidSession, "invalid_session");
         }
+
+        voice.RecheckAll();
 
         logger.LogInformation("Local operator revoked {Count} sessions ({Scope})", revoked, memberId is null ? "all" : "one member");
         return Outcome<RevokedSessionsResponse>.Success(new RevokedSessionsResponse(revoked));

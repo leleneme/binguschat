@@ -11,6 +11,7 @@ using Binguschat.Guild.Http;
 using Binguschat.Guild.Models;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
+using Binguschat.Guild.Services.Voice;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Events;
@@ -26,6 +27,7 @@ public sealed class EventDispatcher(
     EventSignal signal,
     IssuerPolicy policy,
     SessionDeadlines deadlines,
+    VoiceEnforcement voice,
     ILogger<EventDispatcher> logger) : BackgroundService
 {
     public const int BatchSize = 256;
@@ -258,6 +260,8 @@ public sealed class EventDispatcher(
             }
         }
 
+        RecheckVoice(events);
+
         var data = await services.GetRequiredService<EventHydrator>().HydrateAsync(events, cancellationToken);
         var connections = hub.Connections;
 
@@ -283,6 +287,29 @@ public sealed class EventDispatcher(
             if (item.Type == EventTypes.MemberRemoved && item.MemberId is { } removed)
             {
                 hub.CloseMember(removed, EventCloseCodes.Removed, "membership_ended");
+            }
+        }
+    }
+
+    // Committed changes that could alter what members in voice may do; the checks run in the background.
+    private void RecheckVoice(List<GuildEvent> events)
+    {
+        foreach (var item in events)
+        {
+            switch (item.Type)
+            {
+                case EventTypes.ChannelDeleted when item.ChannelId is { } channelId:
+                    voice.ChannelDeleted(channelId);
+                    voice.RecheckAll();
+                    break;
+
+                case EventTypes.RoleUpdated or EventTypes.RoleDeleted or EventTypes.ChannelPermissionsUpdated or EventTypes.GuildUpdated:
+                    voice.RecheckAll();
+                    break;
+
+                case EventTypes.MemberUpdated or EventTypes.MemberRemoved when item.MemberId is { } memberId:
+                    voice.Recheck([memberId]);
+                    break;
             }
         }
     }
