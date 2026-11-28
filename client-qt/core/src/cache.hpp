@@ -21,6 +21,12 @@ inline constexpr std::uintmax_t CACHE_LIMIT_BYTES = std::uintmax_t { 150 } * 102
 inline constexpr std::chrono::days CACHE_MAX_AGE { 30 };
 inline constexpr std::chrono::hours CACHE_SWEEP_INTERVAL { 6 };
 
+// Pictures pasted from the clipboard are attached once; the copy goes after this.
+inline constexpr std::chrono::days PASTED_MAX_AGE { 7 };
+
+// A download untouched for this long is a leftover of a crash.
+inline constexpr std::chrono::hours PART_MAX_AGE { 1 };
+
 // A sweep over the limit stops once the cache is this fraction of it.
 inline constexpr std::uintmax_t CACHE_SWEEP_TARGET_BYTES = CACHE_LIMIT_BYTES / 10 * 8;
 
@@ -42,5 +48,9 @@ struct SweepResult {
 // downloading (.part) and `keep` stay. Failures are ignored: it is a cache.
 SweepResult sweep_cache(const std::filesystem::path& cache_directory, const std::optional<std::filesystem::path>& keep,
     std::filesystem::file_time_type now);
+
+// Removes downloads that never finished (.part) under attachments/ and avatars/, and pasted
+// pictures older than PASTED_MAX_AGE.
+SweepResult clean_cache_leftovers(const std::filesystem::path& cache_directory, std::filesystem::file_time_type now);
 
 } // namespace binguschat::core::detail

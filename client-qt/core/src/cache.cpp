@@ -108,4 +108,36 @@ SweepResult sweep_cache(const std::filesystem::path& cache_directory, const std:
     return result;
 }
 
+SweepResult clean_cache_leftovers(const std::filesystem::path& cache_directory, std::filesystem::file_time_type now)
+{
+    SweepResult result;
+
+    auto remove_older_than = [&](const std::filesystem::path& folder, auto age, bool only_parts) {
+        std::error_code error;
+        std::filesystem::recursive_directory_iterator walk { folder, std::filesystem::directory_options::skip_permission_denied, error };
+
+        for (; !error && walk != std::filesystem::recursive_directory_iterator { }; walk.increment(error)) {
+            std::error_code entry_error;
+
+            if (!walk->is_regular_file(entry_error) || (only_parts && walk->path().extension() != ".part")) {
+                continue;
+            }
+
+            auto used = walk->last_write_time(entry_error);
+            auto size = walk->file_size(entry_error);
+
+            if (!entry_error && now - used > age && std::filesystem::remove(walk->path(), entry_error)) {
+                ++result.files;
+                result.bytes += size;
+            }
+        }
+    };
+
+    remove_older_than(cache_directory / "attachments", PART_MAX_AGE, true);
+    remove_older_than(cache_directory / "avatars", PART_MAX_AGE, true);
+    remove_older_than(cache_directory / "pasted", PASTED_MAX_AGE, false);
+
+    return result;
+}
+
 } // namespace binguschat::core::detail

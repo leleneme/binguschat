@@ -550,6 +550,8 @@ Every guild that is not active is polled in the background as described in
   current avatar are never removed. Failures are ignored, and the debug log
   records what a sweep removed (`Cache`). A removed file is downloaded again
   when needed.
+  At startup the core also removes downloads an earlier run left unfinished
+  (`.part` files untouched for an hour) and pasted pictures older than 7 days.
 - **History cache.** Every message an open channel receives (pages, live events,
   sends, edits, deletes) is saved to `message_cache`, at most 500 per channel,
   a message replaced only by a newer revision. Opening a channel shows the cached
@@ -930,7 +932,7 @@ system or the Qt installer.
     picture with no text alongside it (a screenshot, a browser's "Copy Image") is
     saved as `image-<time>.png`, owner-only, under the cache directory's
     `pasted/` and attached; signing out removes that folder, and pictures older
-    than a week go when the next one is pasted. While files
+    than a week go when the next one is pasted and when the core starts. While files
     are dragged over the channel, the box shows a dashed accent border and "Drop
     to attach to #channel"; nothing is accepted while editing a message, or for
     drags that mix local files with anything else. Up to 10, each shown with a

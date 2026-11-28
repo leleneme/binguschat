@@ -299,3 +299,31 @@ TEST_CASE("the cache sweep removes old files, then the least recently used over 
     detail::touch_cached_file(cache.path / "attachments" / "guild" / "middle");
     CHECK(fs::last_write_time(cache.path / "attachments" / "guild" / "middle") > now - 1h);
 }
+
+TEST_CASE("startup clean-up removes unfinished downloads and old pasted pictures")
+{
+    TemporaryDirectory cache;
+    auto now = fs::file_time_type::clock::now();
+
+    auto make = [&](const fs::path& path, std::chrono::minutes age) {
+        touch(path);
+        fs::last_write_time(path, now - age);
+    };
+
+    make(cache.path / "attachments" / "guild" / "crashed.part", 300min);
+    make(cache.path / "avatars" / "id" / "crashed.part", 300min);
+    make(cache.path / "attachments" / "guild" / "running.part", 1min);
+    make(cache.path / "attachments" / "guild" / "done", 300min);
+    make(cache.path / "pasted" / "image-old.png", 8 * 24h);
+    make(cache.path / "pasted" / "image-new.png", 24h);
+
+    auto removed = detail::clean_cache_leftovers(cache.path, now);
+
+    CHECK(removed.files == 3);
+    CHECK_FALSE(fs::exists(cache.path / "attachments" / "guild" / "crashed.part"));
+    CHECK_FALSE(fs::exists(cache.path / "avatars" / "id" / "crashed.part"));
+    CHECK_FALSE(fs::exists(cache.path / "pasted" / "image-old.png"));
+    CHECK(fs::exists(cache.path / "attachments" / "guild" / "running.part"));
+    CHECK(fs::exists(cache.path / "attachments" / "guild" / "done"));
+    CHECK(fs::exists(cache.path / "pasted" / "image-new.png"));
+}

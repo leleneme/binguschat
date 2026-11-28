@@ -86,6 +86,10 @@ void Storage::handle(StorageMessage&& message)
                                     sweep_cache(sweep);
                                     return { };
                                 },
+                                [this](CleanCache&) -> DbResult<void> {
+                                    clean_cache();
+                                    return { };
+                                },
                                 [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },
                             },
         message);
@@ -101,9 +105,19 @@ void Storage::sweep_cache(const SweepCache& sweep)
         return;
     }
 
-    auto swept = detail::sweep_cache(*cache_directory_, sweep.keep, std::filesystem::file_time_type::clock::now());
+    report(detail::sweep_cache(*cache_directory_, sweep.keep, std::filesystem::file_time_type::clock::now()));
+}
 
-    if (swept.files == 0 || !debug_ || !debug_->recording()) {
+void Storage::clean_cache()
+{
+    if (cache_directory_) {
+        report(detail::clean_cache_leftovers(*cache_directory_, std::filesystem::file_time_type::clock::now()));
+    }
+}
+
+void Storage::report(const detail::SweepResult& removed)
+{
+    if (removed.files == 0 || !debug_ || !debug_->recording()) {
         return;
     }
 
@@ -112,7 +126,7 @@ void Storage::sweep_cache(const SweepCache& sweep)
         .channel = DebugChannel::CORE,
         .direction = DebugDirection::SENT,
         .kind = "Cache",
-        .summary = std::format("removed {} cached files, {} bytes", swept.files, swept.bytes),
+        .summary = std::format("removed {} cached files, {} bytes", removed.files, removed.bytes),
         .answers = std::nullopt,
         .metadata = { },
         .raw = { } });

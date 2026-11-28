@@ -128,6 +128,10 @@ void Coordinator::on_start(Address<CoordinatorMessage> self)
 {
     self_ = std::move(self);
 
+    if (cache_directory_) {
+        save(storage::CleanCache { });
+    }
+
     // Requests need the coordinator's own address, so restored guilds start loading only now.
     for (const auto& [origin, record] : guilds_) {
         load_guild(origin);

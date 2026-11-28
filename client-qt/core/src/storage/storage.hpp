@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "cache.hpp"
 #include "debug_log.hpp"
 #include "outbox.hpp"
 #include "storage/store.hpp"
@@ -93,13 +94,16 @@ struct SweepCache {
     std::optional<std::filesystem::path> keep;
 };
 
+// Startup clean-up: downloads a crash left unfinished and old pasted pictures.
+struct CleanCache { };
+
 struct SaveSetting {
     std::string key;
     std::string value;
 };
 
 using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SaveGuildState, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
-    LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SweepCache, SaveSetting>;
+    LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SweepCache, CleanCache, SaveSetting>;
 
 // The storage thread's behavior: it owns the store and applies writes in the order they arrive.
 // Writes still queued when it stops are applied rather than dropped. A failed write is reported to
@@ -114,6 +118,8 @@ public:
 
 private:
     void sweep_cache(const SweepCache& sweep);
+    void clean_cache();
+    void report(const detail::SweepResult& removed);
 
     Store store_;
     std::shared_ptr<detail::Outbox> outbox_;
