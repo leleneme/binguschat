@@ -304,34 +304,22 @@ void ComposeEdit::changeEvent(QEvent* event)
 
 void ComposeEdit::fit()
 {
-    // The laid-out lines' own heights. (A block's bounding rectangle is no use here: the last one
-    // also holds the document's bottom margin, which would count twice.)
-    qreal text = 0;
+    // Every line counts as tall as the font's own, whatever its glyphs: emoji come from fallback fonts
+    // with other metrics, and the pictures drawn over them have no height of their own.
     int lines = 0;
 
     for (QTextBlock block = document()->firstBlock(); block.isValid(); block = block.next()) {
-        QTextLayout* layout = block.layout();
-
-        if (layout == nullptr || layout->lineCount() == 0) {
-            text += QFontMetricsF { font() }.lineSpacing();
-            ++lines;
-            continue;
-        }
-
-        text += layout->boundingRect().height();
-        lines += layout->lineCount();
+        lines += block.layout() != nullptr ? std::max(block.layout()->lineCount(), 1) : 1;
     }
 
     lines = std::max(lines, 1);
 
     // Past the last line shown, the box stops growing and scrolls.
     bool fits = lines <= MAX_LINES;
-
-    if (!fits) {
-        text = text * MAX_LINES / lines;
-    }
-
     setVerticalScrollBarPolicy(fits ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+
+    qreal one_line = QFontMetricsF { font() }.lineSpacing();
+    qreal text = one_line * std::min(lines, MAX_LINES);
 
     // The document's margin above and below, and the pixel the editor keeps before it scrolls.
     QMargins margins = contentsMargins();
@@ -339,7 +327,7 @@ void ComposeEdit::fit()
     int height = static_cast<int>(std::ceil(text)) + chrome;
 
     // One line's height: what the buttons beside the text match, so they line up with its first line.
-    int line = static_cast<int>(std::ceil(text / std::min(lines, MAX_LINES))) + chrome;
+    int line = static_cast<int>(std::ceil(one_line)) + chrome;
 
     if (line != line_height_) {
         line_height_ = line;
