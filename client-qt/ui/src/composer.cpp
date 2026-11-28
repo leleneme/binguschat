@@ -86,7 +86,7 @@ namespace {
         return Composer::tr("%n second(s)", nullptr, seconds);
     }
 
-    // Takes the colour out of the platform's emoji glyphs; ComposeEdit::paintEvent draws Twemoji over them.
+    // Takes the colour out of the platform's emoji glyphs where the font allows; ComposeEdit::paintEvent draws Twemoji over them.
     class EmojiHider : public QSyntaxHighlighter {
     public:
         explicit EmojiHider(QTextDocument* document)
@@ -254,6 +254,7 @@ void ComposeEdit::paintEvent(QPaintEvent* event)
 
     QPainter painter { viewport() };
     QRectF visible = event->rect();
+    QTextCursor cursor = textCursor();
 
     for (QTextBlock block = firstVisibleBlock(); block.isValid(); block = block.next()) {
         QRectF area = blockBoundingGeometry(block).translated(contentOffset());
@@ -279,6 +280,13 @@ void ComposeEdit::paintEvent(QPaintEvent* event)
             qreal left = line.cursorToX(start);
             qreal advance = line.cursorToX(end) - left;
             qreal size = std::floor(std::min(advance, line.height()));
+
+            // Colour glyphs keep their colours whatever the text's, so the platform's picture is
+            // painted over; the inset keeps a cursor just before it.
+            int position = block.position() + start;
+            bool selected = cursor.hasSelection() && position >= cursor.selectionStart() && position < cursor.selectionEnd();
+            QRectF cell { area.left() + left + 1, area.top() + line.y(), advance - 1, line.height() };
+            painter.fillRect(cell, QApplication::palette().color(selected ? QPalette::Highlight : QPalette::Base));
 
             QRectF target { area.left() + left + (advance - size) / 2, area.top() + line.y() + (line.height() - size) / 2, size, size };
             emoji::draw(painter, *match.emoji, target);
