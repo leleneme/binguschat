@@ -14,9 +14,15 @@ A channel has a `type`, `text` or `voice`, chosen at creation and never changed.
 Existing channels are `text`. Voice channels have no messages: sending, editing
 and history answer `422 not_a_text_channel`.
 
-Each voice channel is one LiveKit room, named `{guild_id}:{channel_id}`. A
-participant's identity is their member ID. A member is in at most one voice
-channel of a guild at a time.
+Each guild has its own LiveKit server, never shared: a LiveKit API key can sign
+tokens for any room on its server. Each voice channel is one room, named
+`{guild_id}:{channel_id}`. A participant's identity is their member ID. A member
+is in at most one voice channel of a guild at a time, from one device: a newer
+connection replaces the older one, which the client shows as "Joined from
+another device".
+
+Limits are fixed: at most 20 participants per voice channel, audio at up to
+64 kbps (Opus), and camera and screen video at up to 1080p.
 
 A participant publishes up to four tracks: microphone, camera, screen and screen
 audio. Others subscribe to what they want to hear or watch.
@@ -48,7 +54,8 @@ New roles and the everyone role default to `connect` and `speak`, without
 ```
 
 The guild checks that the channel is a voice channel the member may `connect`
-to, and that it is under its `user_limit` (0 for none). The token is a LiveKit
+to, and that it has fewer than 20 participants (`409 voice_channel_full`). The
+token is a LiveKit
 access token signed with the guild's API secret, valid for 10 minutes. LiveKit
 renews it for connected participants, so it only bounds how long a token can
 wait before use. It grants:
@@ -135,14 +142,16 @@ api_secret_file = "…"
 
 ## 8. Client
 
-- Voice channels show in the channel list with the members in them, their mute,
-  deafen, camera and screen icons, and who is speaking once the user has joined.
+- The channel list has two sections, "Text Channels" and "Voice Channels", each
+  in channel order. Voice channels show the members in them with their mute,
+  deafen, camera and screen icons; who is speaking shows only to participants.
 - Clicking a voice channel joins it, leaving any other voice channel first. A bar
   shows the channel with mute, deafen, camera, screen and disconnect buttons.
 - Mute stops sending the microphone; deafen also stops playing others and mutes.
   Both are reported with `PUT /api/v1/voice/self`.
-- Settings choose the microphone, speakers and camera, with a level meter.
-  Echo cancellation and noise suppression are on by default.
+- Settings choose the microphone, speakers and camera, with a level meter and
+  the voice activity sensitivity. Echo cancellation and noise suppression are on
+  by default.
 - Joining opens a call view with a tile per participant (avatar, or their
   camera), a larger tile for screen shares, and the speaking participant
   outlined. Video is only subscribed while visible.
@@ -153,5 +162,6 @@ api_secret_file = "…"
 ## 9. Not included
 
 End-to-end encryption of media, recording, moving members between channels,
-text chat in voice channels, private calls, stage or broadcast channels, and
-priority speaker.
+server deafen, push-to-talk, per-channel user limits and bitrates, text chat in
+voice channels, private calls, stage or broadcast channels, priority speaker, and
+custom channel categories.
