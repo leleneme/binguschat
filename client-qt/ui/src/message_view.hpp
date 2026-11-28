@@ -10,6 +10,7 @@
 #include "message_text.hpp"
 
 #include <QHash>
+#include <QElapsedTimer>
 #include <QListView>
 #include <QPixmap>
 #include <QSet>
@@ -49,6 +50,17 @@ public:
 
     // The link or hidden spoiler drawn under `point` (viewport coordinates) in the row at `option.rect`.
     [[nodiscard]] std::optional<MessageText::Hit> text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+
+    // The character position nearest `point` (viewport coordinates) in the row's text; with `clamp`,
+    // points above or below the text give its start or end, and rows without text give 0.
+    [[nodiscard]] std::optional<int> text_position(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point, bool clamp,
+        bool on_character = false) const;
+
+    // The row's text laid out; null when it has none.
+    [[nodiscard]] std::shared_ptr<const MessageText> text_of(const QStyleOptionViewItem& option, const MessageRow& row) const;
+
+    // The selected part of each message's text, by row key; rows with one do not draw their selected state.
+    void set_selection(QHash<QString, MessageText::Range> selection);
 
     // Shows a message's spoiler until the view is cleared or the message leaves it.
     void reveal(const QString& key, int spoiler);
@@ -98,6 +110,7 @@ private:
     mutable QHash<QString, Height> heights_;
     mutable QHash<QString, Laid> texts_;
     QHash<QString, QSet<int>> revealed_;
+    QHash<QString, MessageText::Range> selection_;
     QString self_avatar_;
     AvatarStore* avatars_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
@@ -139,8 +152,15 @@ public:
     // The link under `point` (viewport coordinates); empty when there is none or a spoiler hides it.
     [[nodiscard]] QString link_at(QPoint point) const;
 
-    // The selected messages as text: one message alone, or "[time] Author: text" lines.
+    // A message's text and the names of its attachments.
+    [[nodiscard]] static QString plain_text(const MessageRow& row);
+
+    // The selected text, from the first message to the last: one message's part alone, or
+    // "[time] Author: text" lines.
     [[nodiscard]] QString selected_text() const;
+
+    [[nodiscard]] bool has_text_selection() const noexcept;
+    void clear_text_selection();
 
 signals:
     void older_requested();
@@ -156,6 +176,7 @@ signals:
 protected:
     void updateGeometries() override;
     void keyPressEvent(QKeyEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
@@ -164,7 +185,24 @@ protected:
     void rowsAboutToBeRemoved(const QModelIndex& parent, int start, int end) override;
 
 private:
+    // A place in a message's text.
+    struct Cursor {
+        QString key;
+        int position = 0;
+
+        bool operator==(const Cursor&) const = default;
+    };
+
     void check_older();
+    [[nodiscard]] QStyleOptionViewItem option_for(const QModelIndex& index) const;
+
+    // The place under `point`; with `clamp`, the nearest one for points off the text.
+    [[nodiscard]] std::optional<Cursor> cursor_at(QPoint point, bool clamp, bool on_character = false) const;
+    [[nodiscard]] bool selection_contains(const Cursor& cursor) const;
+    bool select_unit(QPoint point);
+    void extend_selection(QPoint point);
+    void sync_selection();
+    void scroll_selecting();
     [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] bool author_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] std::optional<MessageText::Hit> text_under(QPoint point, QModelIndex* index) const;
@@ -181,6 +219,21 @@ private:
     QTimer* author_timer_ = nullptr;
     QString pending_author_;
     QPoint pending_point_;
+
+    // Text selection: where the press started and where the pointer is, and the part of each
+    // message between them.
+    std::optional<Cursor> anchor_;
+    std::optional<Cursor> focus_;
+    QHash<QString, MessageText::Range> selection_;
+    QPoint press_point_;
+    QPoint last_point_;
+    bool pressed_ = false;
+    bool dragged_ = false;
+    QTimer* scroll_timer_ = nullptr;
+
+    // A double click selected a word; a click soon after it selects the block.
+    QElapsedTimer word_clicked_;
+    QPoint word_point_;
 
     // The release that ends a double click is not a click.
     bool ignore_release_ = false;

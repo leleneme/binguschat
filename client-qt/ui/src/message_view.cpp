@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace binguschat::ui {
@@ -53,6 +54,9 @@ namespace {
 
     // Rows whose text layout is kept; more are dropped and laid out again when drawn.
     constexpr int MAX_LAID_TEXTS = 300;
+
+    // Dragging a selection past the view's edge scrolls this often.
+    constexpr int SCROLL_INTERVAL = 25;
 
     // How close to the top before older history is asked for, in pixels.
     constexpr int OLDER_MARGIN = 300;
@@ -267,6 +271,50 @@ std::optional<MessageText::Hit> MessageDelegate::text_hit(const QStyleOptionView
     }
 
     return text_for(option, row, area.width())->hit(point - area.topLeft());
+}
+
+std::optional<int> MessageDelegate::text_position(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point, bool clamp,
+    bool on_character) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    const MessageRow& row = model->row(index.row());
+
+    if (!is_message(row) || row.deleted || row.document.empty()) {
+        return clamp ? std::optional<int> { 0 } : std::nullopt;
+    }
+
+    QRect area;
+    layout(nullptr, option, row, option.rect, nullptr, nullptr, &area);
+
+    std::shared_ptr<const MessageText> text = text_for(option, row, area.width());
+
+    if (clamp) {
+        if (point.y() < area.top()) {
+            return 0;
+        }
+
+        if (point.y() > area.bottom()) {
+            return text->length();
+        }
+    } else if (!area.contains(point)) {
+        return std::nullopt;
+    }
+
+    return text->position_at(point - area.topLeft(), on_character);
+}
+
+std::shared_ptr<const MessageText> MessageDelegate::text_of(const QStyleOptionViewItem& option, const MessageRow& row) const
+{
+    if (!is_message(row) || row.deleted || row.document.empty()) {
+        return nullptr;
+    }
+
+    return text_for(option, row, std::max(60, view_->viewport()->width() - TEXT_X - RIGHT));
+}
+
+void MessageDelegate::set_selection(QHash<QString, MessageText::Range> selection)
+{
+    selection_ = std::move(selection);
 }
 
 void MessageDelegate::reveal(const QString& key, int spoiler)
@@ -490,7 +538,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
     // The message's own area: tinted when it mentions the user, selected or hovered.
     if (painter != nullptr) {
         QRect area { rect.left(), y, rect.width(), rect.bottom() - y + 1 };
-        bool selected = option.state.testFlag(QStyle::State_Selected);
+        bool selected = option.state.testFlag(QStyle::State_Selected) && selection_.isEmpty();
         bool hovered = option.state.testFlag(QStyle::State_MouseOver);
 
         if (row.mentions_me) {
@@ -560,7 +608,10 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
 
         if (painter != nullptr) {
             bool muted = row.deleted || row.kind == MessageRow::Kind::PENDING;
-            text->paint(*painter, origin, palette.color(muted ? QPalette::PlaceholderText : QPalette::Text));
+            auto selected = selection_.constFind(row.key);
+
+            text->paint(*painter, origin, palette.color(muted ? QPalette::PlaceholderText : QPalette::Text),
+                selected == selection_.cend() ? std::nullopt : std::optional { *selected });
         }
 
         if (text_area != nullptr) {
@@ -662,6 +713,14 @@ MessageView::MessageView(QWidget* parent)
     author_timer_ = new QTimer { this };
     author_timer_->setSingleShot(true);
     connect(author_timer_, &QTimer::timeout, this, [this] { emit author_clicked(pending_author_, pending_point_); });
+
+    scroll_timer_ = new QTimer { this };
+    scroll_timer_->setInterval(SCROLL_INTERVAL);
+    connect(scroll_timer_, &QTimer::timeout, this, [this] { scroll_selecting(); });
+
+    connect(model_, &QAbstractItemModel::rowsInserted, this, [this] { sync_selection(); });
+    connect(model_, &QAbstractItemModel::rowsRemoved, this, [this] { sync_selection(); });
+    connect(model_, &QAbstractItemModel::modelReset, this, [this] { clear_text_selection(); });
 }
 
 MessageModel* MessageView::messages() const noexcept
@@ -671,6 +730,7 @@ MessageModel* MessageView::messages() const noexcept
 
 void MessageView::clear_messages()
 {
+    clear_text_selection();
     model_->clear();
     stick_ = true;
     delegate_->clear_spoilers();
@@ -683,7 +743,13 @@ void MessageView::rowsAboutToBeRemoved(const QModelIndex& parent, int start, int
 {
     // Rows leaving the model (deleted messages, history trimmed) take their heights with them.
     for (int row = start; row <= end; ++row) {
-        delegate_->forget(model_->row(row).key);
+        const QString& key = model_->row(row).key;
+
+        if ((anchor_ && anchor_->key == key) || (focus_ && focus_->key == key)) {
+            clear_text_selection();
+        }
+
+        delegate_->forget(key);
     }
 
     QListView::rowsAboutToBeRemoved(parent, start, end);
@@ -772,38 +838,209 @@ void MessageView::scroll_to_bottom()
     verticalScrollBar()->setValue(verticalScrollBar()->maximum());
 }
 
+QString MessageView::plain_text(const MessageRow& row)
+{
+    QString text = row.text;
+
+    for (const AttachmentRow& attachment : row.attachments) {
+        text += (text.isEmpty() ? QString { } : QStringLiteral("\n")) + attachment.filename;
+    }
+
+    return text;
+}
+
 QString MessageView::selected_text() const
 {
-    QModelIndexList selected = selectionModel()->selectedRows();
-    std::ranges::sort(selected, { }, &QModelIndex::row);
+    QStringList parts;
+    QList<const MessageRow*> authors;
 
-    QStringList lines;
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        const MessageRow& message = model_->row(row);
+        auto range = selection_.constFind(message.key);
 
-    auto text_of = [](const MessageRow& row) {
-        QString text = row.text;
-
-        for (const AttachmentRow& attachment : row.attachments) {
-            text += (text.isEmpty() ? QString { } : QStringLiteral("\n")) + attachment.filename;
-        }
-
-        return text;
-    };
-
-    for (const QModelIndex& index : selected) {
-        const MessageRow& row = model_->row(index.row());
-
-        if (!is_message(row) || row.deleted) {
+        if (range == selection_.cend()) {
             continue;
         }
 
-        if (selected.size() == 1) {
-            return text_of(row);
+        std::shared_ptr<const MessageText> text = delegate_->text_of(option_for(model_->index(row)), message);
+
+        if (text == nullptr) {
+            continue;
         }
 
-        lines.push_back(QStringLiteral("[%1] %2: %3").arg(QLocale().toString(row.at, QLocale::ShortFormat), row.author, text_of(row)));
+        if (QString part = text->text(*range); !part.isEmpty()) {
+            parts.push_back(part);
+            authors.push_back(&message);
+        }
     }
 
-    return lines.join(QLatin1Char('\n'));
+    if (parts.size() <= 1) {
+        return parts.value(0);
+    }
+
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        const MessageRow& message = *authors[i];
+        parts[i] = QStringLiteral("[%1] %2: %3").arg(QLocale().toString(message.at, QLocale::ShortFormat), message.author, parts[i]);
+    }
+
+    return parts.join(u'\n');
+}
+
+bool MessageView::has_text_selection() const noexcept
+{
+    return !selection_.isEmpty();
+}
+
+void MessageView::clear_text_selection()
+{
+    pressed_ = false;
+    dragged_ = false;
+    scroll_timer_->stop();
+
+    if (!anchor_ && !focus_ && selection_.isEmpty()) {
+        return;
+    }
+
+    anchor_.reset();
+    focus_.reset();
+    sync_selection();
+}
+
+QStyleOptionViewItem MessageView::option_for(const QModelIndex& index) const
+{
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(index);
+    return option;
+}
+
+std::optional<MessageView::Cursor> MessageView::cursor_at(QPoint point, bool clamp, bool on_character) const
+{
+    if (clamp) {
+        point.setX(std::clamp(point.x(), 0, std::max(0, viewport()->width() - 1)));
+    }
+
+    QModelIndex index = indexAt(point);
+
+    // Past the first or last row, the nearest end of the text.
+    if (!index.isValid()) {
+        if (!clamp || model_->rowCount() == 0) {
+            return std::nullopt;
+        }
+
+        index = model_->index(point.y() < 0 ? 0 : model_->rowCount() - 1);
+        QRect rect = visualRect(index);
+        point.setY(point.y() < 0 ? rect.top() - 1 : rect.bottom() + 1);
+    }
+
+    std::optional<int> position = delegate_->text_position(option_for(index), index, point, clamp, on_character);
+
+    if (!position) {
+        return std::nullopt;
+    }
+
+    return Cursor { model_->row(index.row()).key, *position };
+}
+
+bool MessageView::selection_contains(const Cursor& cursor) const
+{
+    auto range = selection_.constFind(cursor.key);
+    return range != selection_.cend() && cursor.position >= range->from && cursor.position <= range->to;
+}
+
+bool MessageView::select_unit(QPoint point)
+{
+    auto cursor = cursor_at(point, false, true);
+
+    if (!cursor) {
+        return false;
+    }
+
+    bool repeated = word_clicked_.isValid() && word_clicked_.elapsed() <= QApplication::doubleClickInterval()
+        && (point - word_point_).manhattanLength() <= QApplication::startDragDistance();
+
+    QModelIndex index = model_->index(model_->find(cursor->key));
+    std::shared_ptr<const MessageText> text = delegate_->text_of(option_for(index), model_->row(index.row()));
+    std::optional<MessageText::Range> range = repeated ? text->block_at(cursor->position) : text->word_at(cursor->position);
+
+    if (!range) {
+        return false;
+    }
+
+    anchor_ = Cursor { cursor->key, range->from };
+    focus_ = Cursor { cursor->key, range->to };
+    pressed_ = false;
+    sync_selection();
+
+    if (repeated) {
+        word_clicked_.invalidate();
+    } else {
+        word_clicked_.start();
+        word_point_ = point;
+    }
+
+    return true;
+}
+
+void MessageView::extend_selection(QPoint point)
+{
+    last_point_ = point;
+
+    if (auto cursor = cursor_at(point, true)) {
+        focus_ = cursor;
+        sync_selection();
+    }
+}
+
+void MessageView::scroll_selecting()
+{
+    if (!pressed_ || !dragged_) {
+        scroll_timer_->stop();
+        return;
+    }
+
+    int height = viewport()->height();
+    int distance = last_point_.y() < 0 ? last_point_.y() : last_point_.y() >= height ? last_point_.y() - height + 1 : 0;
+
+    if (distance == 0) {
+        scroll_timer_->stop();
+        return;
+    }
+
+    int step = std::min(4 + std::abs(distance) / 3, 60);
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + (distance < 0 ? -step : step));
+    extend_selection(last_point_);
+}
+
+void MessageView::sync_selection()
+{
+    selection_.clear();
+
+    if (anchor_ && focus_ && *anchor_ != *focus_) {
+        int from_row = model_->find(anchor_->key);
+        int to_row = model_->find(focus_->key);
+
+        if (from_row >= 0 && to_row >= 0) {
+            Cursor from = *anchor_;
+            Cursor to = *focus_;
+
+            if (from_row > to_row || (from_row == to_row && from.position > to.position)) {
+                std::swap(from_row, to_row);
+                std::swap(from, to);
+            }
+
+            for (int row = from_row; row <= to_row; ++row) {
+                const MessageRow& message = model_->row(row);
+
+                if (is_message(message) && !message.deleted) {
+                    selection_.insert(message.key, { row == from_row ? from.position : 0, row == to_row ? to.position : std::numeric_limits<int>::max() });
+                }
+            }
+        }
+    }
+
+    delegate_->set_selection(selection_);
+    viewport()->update();
 }
 
 void MessageView::updateGeometries()
@@ -829,7 +1066,71 @@ void MessageView::keyPressEvent(QKeyEvent* event)
         return;
     }
 
+    if (event->key() == Qt::Key_Escape && (has_text_selection() || anchor_)) {
+        clear_text_selection();
+        event->accept();
+        return;
+    }
+
     QListView::keyPressEvent(event);
+}
+
+void MessageView::mousePressEvent(QMouseEvent* event)
+{
+    QPoint point = event->position().toPoint();
+
+    if (event->button() != Qt::LeftButton) {
+        std::optional<Cursor> cursor = cursor_at(point, false, true);
+
+        if (!cursor || !selection_contains(*cursor)) {
+            clear_text_selection();
+        }
+
+        QListView::mousePressEvent(event);
+        return;
+    }
+
+    setFocus(Qt::MouseFocusReason);
+    selectionModel()->clearSelection();
+
+    if (QModelIndex index = indexAt(point); index.isValid()) {
+        selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+    }
+
+    pressed_ = false;
+    dragged_ = false;
+    press_point_ = point;
+    last_point_ = point;
+
+    // A click soon after a double click selects the whole block.
+    if (word_clicked_.isValid() && word_clicked_.elapsed() <= QApplication::doubleClickInterval() && select_unit(point)) {
+        ignore_release_ = true;
+        event->accept();
+        return;
+    }
+
+    if (author_under(point, nullptr) || attachment_under(point, nullptr) >= 0) {
+        clear_text_selection();
+        return;
+    }
+
+    std::optional<Cursor> cursor = cursor_at(point, false);
+
+    if (!cursor) {
+        clear_text_selection();
+        return;
+    }
+
+    if (event->modifiers().testFlag(Qt::ShiftModifier) && anchor_) {
+        focus_ = cursor;
+        ignore_release_ = true;
+    } else {
+        anchor_ = cursor;
+        focus_ = cursor;
+    }
+
+    pressed_ = true;
+    sync_selection();
 }
 
 void MessageView::mouseMoveEvent(QMouseEvent* event)
@@ -838,8 +1139,27 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
 
     QPoint point = event->position().toPoint();
 
+    if (pressed_ && event->buttons().testFlag(Qt::LeftButton)) {
+        if (!dragged_ && (point - press_point_).manhattanLength() >= QApplication::startDragDistance()) {
+            dragged_ = true;
+        }
+
+        if (dragged_) {
+            extend_selection(point);
+
+            if (point.y() < 0 || point.y() >= viewport()->height()) {
+                scroll_timer_->start();
+            }
+        }
+
+        viewport()->setCursor(Qt::IBeamCursor);
+        return;
+    }
+
     if (attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || text_under(point, nullptr)) {
         viewport()->setCursor(Qt::PointingHandCursor);
+    } else if (cursor_at(point, false)) {
+        viewport()->setCursor(Qt::IBeamCursor);
     } else {
         viewport()->unsetCursor();
     }
@@ -857,7 +1177,11 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
 
     QListView::mouseReleaseEvent(event);
 
-    if (std::exchange(ignore_release_, false)) {
+    bool dragged = std::exchange(dragged_, false);
+    pressed_ = false;
+    scroll_timer_->stop();
+
+    if (std::exchange(ignore_release_, false) || dragged) {
         return;
     }
 
@@ -985,6 +1309,12 @@ void MessageView::mouseDoubleClickEvent(QMouseEvent* event)
         author_timer_->stop();
         ignore_release_ = true;
         emit author_opened(model_->row(author_index.row()).author_id);
+        event->accept();
+        return;
+    }
+
+    if (event->button() == Qt::LeftButton && select_unit(event->position().toPoint())) {
+        ignore_release_ = true;
         event->accept();
         return;
     }

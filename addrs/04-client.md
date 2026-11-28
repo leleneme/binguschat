@@ -853,8 +853,18 @@ system or the Qt installer.
   - The view stays at the bottom while the user is there, including through
     resizes, and keeps the first visible message in place when history loads
     above it.
-  - Selection is extended; Ctrl+C copies one message's text, or several as
-    "[time] Author: text" lines. The context menu has Copy Text, Open for each
+  - Text is selected as in a desktop app: press and drag by character, across
+    messages and with auto-scroll at the edges; double click selects a word and
+    triple click a block (double clicking an author still opens the profile);
+    Shift+click extends and Escape or a click elsewhere clears. The selection is
+    drawn with the palette's highlight, over emoji too, survives new messages and
+    scrolling, and is dropped when its messages are removed. Hidden spoilers and
+    the edited note are neither highlighted nor copied. A click without a drag
+    still opens links, reveals spoilers and opens attachments; a drag from them
+    selects. Ctrl+C copies the selection as the plain text shown (emoji as
+    characters, mentions as "@Name"): one message's part alone, or several as
+    "[time] Author: text" lines. The context menu has Copy (with a selection),
+    Copy Text (the whole message), Open for each
     attachment, Retry Sending and Discard (or Cancel Sending) for unsent
     messages, View Profile (the author's), Copy Message ID, Reply (off while editing), Edit Message for the
     user's own, and Delete

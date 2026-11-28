@@ -11,6 +11,7 @@
 
 #include <QFontMetricsF>
 #include <QPainter>
+#include <QTextBoundaryFinder>
 #include <QTextLayout>
 
 #include <algorithm>
@@ -100,6 +101,36 @@ namespace {
         return height;
     }
 
+    struct Span {
+        int start = 0;
+        int length = 0;
+    };
+
+    // `from` to `to` without the `skipped` spans, which are in order.
+    std::vector<Span> without(int from, int to, const std::vector<Span>& skipped)
+    {
+        std::vector<Span> pieces;
+        int start = from;
+
+        for (const Span& span : skipped) {
+            if (span.start + span.length <= start || span.start >= to) {
+                continue;
+            }
+
+            if (span.start > start) {
+                pieces.push_back({ start, span.start - start });
+            }
+
+            start = std::max(start, span.start + span.length);
+        }
+
+        if (start < to) {
+            pieces.push_back({ start, to - start });
+        }
+
+        return pieces;
+    }
+
     QFont block_font(const Block& block, const QFont& base)
     {
         switch (block.kind) {
@@ -131,6 +162,12 @@ struct MessageText::Box {
     qreal height = 0;
     std::vector<Target> targets;
 
+    // Where the block starts among the message's characters.
+    int offset = 0;
+
+    // Text that is neither highlighted nor copied: hidden spoilers and the edited note.
+    std::vector<Span> skipped;
+
     // An emoji is a no-break space in the layout, as wide as its drawing; the drawing goes over it.
     struct Slot {
         const emoji::Emoji* emoji = nullptr;
@@ -161,6 +198,7 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
     QColor text_color = palette.color(QPalette::Text);
 
     qreal y = 0;
+    int characters = 0;
     bool previous_quote = false;
 
     for (const Block& block : document) {
@@ -275,9 +313,16 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
             if (!run.url.isEmpty() || run.spoiler >= 0) {
                 box->targets.push_back({ start, length, run.url, run.masked, run.spoiler });
             }
+
+            if (run.style & markdown::EDITED || (run.spoiler >= 0 && !revealed.contains(run.spoiler))) {
+                box->skipped.push_back({ start, length });
+            }
         }
 
         text.replace(u'\n', QChar::LineSeparator);
+
+        box->offset = characters;
+        characters += static_cast<int>(text.size()) + 1;
 
         box->layout = std::make_unique<QTextLayout>(text, base);
         box->layout->setFormats(formats);
@@ -331,7 +376,7 @@ int MessageText::height() const noexcept
     return height_;
 }
 
-void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color) const
+void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color, std::optional<Range> selection) const
 {
     painter.save();
     painter.translate(origin);
@@ -357,7 +402,23 @@ void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color) c
             painter.drawText(box->marker_area, Qt::AlignRight | Qt::AlignTop, box->marker);
         }
 
-        box->layout->draw(&painter, box->origin);
+        QList<QTextLayout::FormatRange> highlighted;
+
+        if (selection) {
+            int size = static_cast<int>(box->layout->text().size());
+            int from = std::max(selection->from - box->offset, 0);
+            int to = std::min(selection->to - box->offset, size);
+
+            QTextCharFormat format;
+            format.setBackground(palette_.color(QPalette::Highlight));
+            format.setForeground(palette_.color(QPalette::HighlightedText));
+
+            for (const Span& piece : without(from, to, box->skipped)) {
+                highlighted.push_back({ .start = piece.start, .length = piece.length, .format = format });
+            }
+        }
+
+        box->layout->draw(&painter, box->origin, highlighted);
 
         for (const auto& slot : box->drawings) {
             if (slot.spoiler < 0 || revealed_.contains(slot.spoiler)) {
@@ -367,6 +428,147 @@ void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color) c
     }
 
     painter.restore();
+}
+
+int MessageText::length() const noexcept
+{
+    return boxes_.empty() ? 0 : boxes_.back()->offset + static_cast<int>(boxes_.back()->layout->text().size());
+}
+
+int MessageText::position_at(QPoint point, bool on_character) const
+{
+    if (boxes_.empty()) {
+        return 0;
+    }
+
+    const Box& last = *boxes_.back();
+
+    if (point.y() >= last.origin.y() + last.height + (last.frame ? CODE_PAD_Y : 0)) {
+        return length();
+    }
+
+    // The block is the last one that starts above the point.
+    const Box* found = nullptr;
+
+    for (const auto& box : boxes_) {
+        qreal top = box->frame ? box->frame->top() : box->origin.y();
+
+        if (top <= point.y()) {
+            found = box.get();
+        }
+    }
+
+    if (found == nullptr) {
+        return 0;
+    }
+
+    qreal y = point.y() - found->origin.y();
+
+    int count = found->layout->lineCount();
+
+    if (count == 0) {
+        return found->offset;
+    }
+
+    QTextLine line = found->layout->lineAt(count - 1);
+
+    for (int i = 0; i < count; ++i) {
+        QTextLine candidate = found->layout->lineAt(i);
+
+        if (y < candidate.y() + candidate.height()) {
+            line = candidate;
+            break;
+        }
+    }
+
+    qreal x = point.x() - found->origin.x();
+    int local = line.xToCursor(x, on_character ? QTextLine::CursorOnCharacter : QTextLine::CursorBetweenCharacters);
+
+    return found->offset + std::min(local, static_cast<int>(found->layout->text().size()));
+}
+
+std::optional<MessageText::Range> MessageText::block_at(int position) const
+{
+    const Box* found = nullptr;
+
+    for (const auto& box : boxes_) {
+        if (box->offset <= position) {
+            found = box.get();
+        }
+    }
+
+    if (found == nullptr) {
+        return std::nullopt;
+    }
+
+    return Range { found->offset, found->offset + static_cast<int>(found->layout->text().size()) };
+}
+
+std::optional<MessageText::Range> MessageText::word_at(int position) const
+{
+    std::optional<Range> block = block_at(position);
+
+    if (!block || block->to == block->from) {
+        return std::nullopt;
+    }
+
+    const Box* box = nullptr;
+
+    for (const auto& candidate : boxes_) {
+        if (candidate->offset == block->from) {
+            box = candidate.get();
+        }
+    }
+
+    int local = std::min(position - block->from, block->to - block->from - 1);
+    QTextBoundaryFinder finder { QTextBoundaryFinder::Word, box->layout->text() };
+
+    finder.setPosition(local);
+    qsizetype start = finder.isAtBoundary() ? local : finder.toPreviousBoundary();
+    qsizetype end = finder.toNextBoundary();
+
+    return Range { block->from + static_cast<int>(start), block->from + static_cast<int>(end < 0 ? block->to - block->from : end) };
+}
+
+QString MessageText::text(Range range) const
+{
+    QStringList pieces;
+
+    for (const auto& box : boxes_) {
+        QString layout_text = box->layout->text();
+        int size = static_cast<int>(layout_text.size());
+        int from = std::max(range.from - box->offset, 0);
+        int to = std::min(range.to - box->offset, size);
+
+        QString piece;
+
+        for (const Span& part : without(from, to, box->skipped)) {
+            for (int i = part.start; i < part.start + part.length; ++i) {
+                QChar c = layout_text[i];
+                auto slot = std::ranges::find(box->drawings, i, &Box::Slot::index);
+
+                if (slot != box->drawings.end()) {
+                    piece += emoji::text(*slot->emoji);
+                } else {
+                    piece += c == QChar::LineSeparator ? QChar { u'\n' } : c;
+                }
+            }
+        }
+
+        bool inside = range.from < box->offset && range.to > box->offset + size;
+
+        if (piece.isEmpty() && !inside) {
+            continue;
+        }
+
+        if (!piece.isEmpty() && from == 0 && !box->marker.isEmpty()) {
+            piece.prepend(box->marker + u' ');
+        }
+
+        pieces.push_back(piece);
+    }
+
+    return pieces.join(u'\n');
 }
 
 std::optional<MessageText::Hit> MessageText::hit(QPoint point) const

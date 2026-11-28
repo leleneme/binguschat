@@ -12,6 +12,7 @@
 #include <QPalette>
 #include <QPoint>
 #include <QSet>
+#include <QString>
 
 #include <memory>
 #include <optional>
@@ -32,6 +33,12 @@ public:
         int spoiler = -1;
     };
 
+    // A stretch of the message's text, in characters; blocks are one apart.
+    struct Range {
+        int from = 0;
+        int to = 0;
+    };
+
     // `revealed` holds the spoilers shown instead of hidden.
     MessageText(const markdown::Document& document, int width, const QFont& font, const QPalette& palette, const QSet<int>& revealed);
     ~MessageText();
@@ -42,7 +49,22 @@ public:
     [[nodiscard]] int height() const noexcept;
 
     // Draws it with its top left at `origin`; text without a color of its own is drawn in `color`.
-    void paint(QPainter& painter, QPoint origin, const QColor& color) const;
+    // `selection` is drawn highlighted.
+    void paint(QPainter& painter, QPoint origin, const QColor& color, std::optional<Range> selection = std::nullopt) const;
+
+    // The number of characters a selection can cover.
+    [[nodiscard]] int length() const noexcept;
+
+    // The character boundary nearest `point` (relative to the top left); the character under it
+    // with `on_character`. Points outside the text give its start or end.
+    [[nodiscard]] int position_at(QPoint point, bool on_character = false) const;
+
+    // The word and the block around `position`.
+    [[nodiscard]] std::optional<Range> word_at(int position) const;
+    [[nodiscard]] std::optional<Range> block_at(int position) const;
+
+    // What reads as the text of `range`: emoji as characters, hidden spoilers left out.
+    [[nodiscard]] QString text(Range range) const;
 
     // `point` is relative to the top left.
     [[nodiscard]] std::optional<Hit> hit(QPoint point) const;
