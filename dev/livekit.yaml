@@ -13,7 +13,7 @@ keys:
 webhook:
   api_key: devkey
   urls:
-    - http://host.containers.internal:8081/api/v1/voice/webhook
+    - http://127.0.0.1:8081/api/v1/voice/webhook
 
 logging:
   level: info

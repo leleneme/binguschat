@@ -51,19 +51,13 @@ services:
     image: docker.io/livekit/livekit-server:v1.13.11
     container_name: guild-livekit
     restart: unless-stopped
+    # On the host's network: webhooks reach the guild on 127.0.0.1, and media needs no port mappings.
+    network_mode: host
     # The address clients send media to: this machine by default, or its LAN address to call from
     # other devices (LIVEKIT_NODE_IP=192.168.0.224 just infra-up).
     command: --config /etc/livekit.yaml --node-ip ${LIVEKIT_NODE_IP:-127.0.0.1}
     volumes:
       - ./dev/livekit.yaml:/etc/livekit.yaml:ro,Z
-    extra_hosts:
-      - "host.containers.internal:host-gateway"
-    ports:
-      - "127.0.0.1:7880:7880"
-      - "7881:7881"
-      - "7882:7882/udp"
-    networks:
-      - binguschat-network
 
 networks:
   binguschat-network:

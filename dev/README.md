@@ -55,8 +55,9 @@ Caddy's own local CA.
 ## Voice
 
 `just infra-up` also starts LiveKit (`livekit/livekit-server`, pinned in
-`docker-compose.infra.yaml`) with `dev/livekit.yaml`: API key `devkey`, its development secret in
-that file, and webhooks sent to the guild on `127.0.0.1:8081`. Media is announced on `127.0.0.1`,
+`docker-compose.infra.yaml`) on the host's network with `dev/livekit.yaml`: API key `devkey`, its
+development secret in that file, and webhooks sent to the guild on `127.0.0.1:8081`. Signaling
+(7880) is reached through Caddy, media on 7881/TCP and 7882/UDP. Media is announced on `127.0.0.1`,
 so calls work between clients on this machine; to call from other devices, start it with this
 machine's LAN address: `LIVEKIT_NODE_IP=192.168.0.224 just infra-up`.
 
