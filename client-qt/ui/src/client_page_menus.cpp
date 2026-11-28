@@ -74,8 +74,11 @@ namespace {
 void ClientPage::show_guild_menu(QPoint position)
 {
     QModelIndex index = rail_->indexAt(position);
-    QString origin = index.data(GuildRail::ORIGIN).toString();
+    popup_guild_menu(index.data(GuildRail::ORIGIN).toString(), rail_->viewport()->mapToGlobal(position));
+}
 
+void ClientPage::popup_guild_menu(const QString& origin, QPoint global_position)
+{
     if (origin.isEmpty() || notifications_ == nullptr) {
         return;
     }
@@ -87,7 +90,7 @@ void ClientPage::show_guild_menu(QPoint position)
         [this, origin](NotifyLevel level) { notifications_->set_guild_level(origin, level); });
     menu.addSeparator();
     menu.addAction(tr("&Leave Guild…"), this, [this, origin] { emit leave_requested(origin); });
-    menu.exec(rail_->viewport()->mapToGlobal(position));
+    menu.exec(global_position);
 }
 
 void ClientPage::show_channel_menu(QPoint position)

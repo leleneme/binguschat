@@ -217,7 +217,13 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     auto* channel_layout = new QVBoxLayout { channel_column };
     channel_layout->setContentsMargins(0, 0, 0, 0);
     channel_layout->setSpacing(0);
-    channel_layout->addWidget(strip(channel_column, guild_header, "guild_strip", 10));
+
+    QWidget* guild_strip = strip(channel_column, guild_header, "guild_strip", 10);
+    guild_strip->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(guild_strip, &QWidget::customContextMenuRequested, this,
+        [this, guild_strip](QPoint position) { popup_guild_menu(origin_, guild_strip->mapToGlobal(position)); });
+
+    channel_layout->addWidget(guild_strip);
     channel_layout->addWidget(separator(channel_column));
     channel_layout->addWidget(channels_heading_);
     channel_layout->addWidget(channels_, 1);

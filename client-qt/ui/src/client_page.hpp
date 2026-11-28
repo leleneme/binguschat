@@ -141,6 +141,7 @@ private:
     void fill_members();
     void select_channel(const QString& channel_id);
     void show_guild_menu(QPoint position);
+    void popup_guild_menu(const QString& origin, QPoint global_position);
     void show_channel_menu(QPoint position);
     void show_member_menu(QPoint position);
 
