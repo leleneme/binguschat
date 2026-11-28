@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -51,6 +52,27 @@ QLabel* caption(const QString& text, QWidget* parent)
     font = scaled_font(font, 0.85);
     label->setFont(font);
     return label;
+}
+
+LinkLabel::LinkLabel(const QString& text, QWidget* parent)
+    : QLabel { text, parent }
+{
+    setTextFormat(Qt::PlainText);
+    setForegroundRole(QPalette::PlaceholderText);
+    setCursor(Qt::PointingHandCursor);
+
+    QFont link_font = font();
+    link_font.setUnderline(true);
+    setFont(link_font);
+}
+
+void LinkLabel::mouseReleaseEvent(QMouseEvent* event)
+{
+    QLabel::mouseReleaseEvent(event);
+
+    if (event->button() == Qt::LeftButton && rect().contains(event->position().toPoint())) {
+        emit clicked();
+    }
 }
 
 QFrame* rule(QWidget* parent)

@@ -22,7 +22,6 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace binguschat::ui {
@@ -68,10 +67,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     side_name_ = heading({ }, who);
     side_name_->setWordWrap(false);
 
-    auto* edit_profile = new QToolButton { who };
-    edit_profile->setText(tr("Edit Profile"));
-    edit_profile->setAutoRaise(true);
-    edit_profile->setForegroundRole(QPalette::PlaceholderText);
+    auto* edit_profile = new LinkLabel { tr("Edit Profile"), who };
 
     auto* who_text = new QVBoxLayout;
     who_text->setSpacing(0);
@@ -158,7 +154,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
 
     apply_error_colors();
 
-    connect(edit_profile, &QToolButton::clicked, this, [this] { show_page(Page::PROFILE); });
+    connect(edit_profile, &LinkLabel::clicked, this, [this] { show_page(Page::PROFILE); });
 
     connect(sections_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* current, QListWidgetItem* previous) {
         if (current == nullptr) {

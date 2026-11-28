@@ -40,6 +40,20 @@ QLabel* heading(const QString& text, QWidget* parent, double scale = 1.0);
 // A section's caption, small and upper-case, like the sidebar's.
 QLabel* caption(const QString& text, QWidget* parent);
 
+// Muted, underlined text that acts on a click, with none of a button's chrome.
+class LinkLabel : public QLabel {
+    Q_OBJECT
+
+public:
+    LinkLabel(const QString& text, QWidget* parent);
+
+signals:
+    void clicked();
+
+protected:
+    void mouseReleaseEvent(QMouseEvent* event) override;
+};
+
 QFrame* rule(QWidget* parent);
 
 // Each page scrolls on its own, with its title on top.
