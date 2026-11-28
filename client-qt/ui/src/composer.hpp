@@ -18,6 +18,7 @@
 #include <vector>
 
 class QDragEnterEvent;
+class QImage;
 class QDragMoveEvent;
 class QHBoxLayout;
 class QLabel;
@@ -45,6 +46,7 @@ public:
 
 signals:
     void files_dropped(const QStringList& paths);
+    void image_pasted(const QImage& image);
     void line_height_changed(int height);
 
 protected:
@@ -103,6 +105,9 @@ public:
     [[nodiscard]] QStringList files() const;
     void add_files(const QStringList& paths);
 
+    // Where pasted pictures are saved; without one they go to the system's temporary folder.
+    void set_paste_directory(const QString& directory);
+
     // Local files in a drag, or none when it holds anything else.
     [[nodiscard]] static QStringList dropped_files(const QMimeData* data);
 
@@ -142,6 +147,8 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
+    void attach_image(const QImage& image);
+
     void submit();
     void update_state();
     void update_completion();
@@ -162,6 +169,7 @@ private:
     QToolButton* attach_ = nullptr;
     QToolButton* emoji_button_ = nullptr;
     EmojiPicker* emoji_picker_ = nullptr;
+    QString paste_directory_;
     QWidget* box_ = nullptr;
     QLabel* drop_hint_ = nullptr;
     QWidget* files_box_ = nullptr;

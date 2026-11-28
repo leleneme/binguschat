@@ -15,18 +15,23 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
+#include <QDateTime>
+#include <QDir>
 #include <QDragEnterEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetricsF>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
 #include <QMimeData>
 #include <QPainter>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStyle>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
@@ -179,7 +184,7 @@ ComposeEdit::ComposeEdit(QWidget* parent)
 
 bool ComposeEdit::canInsertFromMimeData(const QMimeData* source) const
 {
-    return !local_files(source).isEmpty() || QPlainTextEdit::canInsertFromMimeData(source);
+    return !local_files(source).isEmpty() || source->hasImage() || QPlainTextEdit::canInsertFromMimeData(source);
 }
 
 // Files are dropped on the channel as a whole, which shows where they go; text still lands here.
@@ -208,6 +213,15 @@ void ComposeEdit::insertFromMimeData(const QMimeData* source)
     // Files become attachments, not their paths as text.
     if (QStringList files = local_files(source); !files.isEmpty()) {
         emit files_dropped(files);
+        return;
+    }
+
+    // A screenshot or a copied picture, but not text that some program also offers as an image.
+    if (source->hasImage() && !source->hasText()) {
+        if (auto image = qvariant_cast<QImage>(source->imageData()); !image.isNull()) {
+            emit image_pasted(image);
+        }
+
         return;
     }
 
@@ -424,6 +438,7 @@ Composer::Composer(QWidget* parent)
     });
     connect(editing_cancel, &QToolButton::clicked, this, &Composer::cancel_edit);
     connect(edit_, &ComposeEdit::files_dropped, this, &Composer::add_files);
+    connect(edit_, &ComposeEdit::image_pasted, this, &Composer::attach_image);
 
     connect(attach_, &QToolButton::clicked, this, [this] {
         QStringList paths = QFileDialog::getOpenFileNames(this, tr("Attach Files"));
@@ -584,6 +599,49 @@ void Composer::set_dropping(bool dropping)
     drop_hint_->setGeometry(box_->rect().adjusted(2, 2, -2, -2));
     drop_hint_->setVisible(dropping);
     drop_hint_->raise();
+}
+
+void Composer::set_paste_directory(const QString& directory)
+{
+    paste_directory_ = directory;
+}
+
+void Composer::attach_image(const QImage& image)
+{
+    if (editing()) {
+        emit notice(tr("Files cannot be added to a message already sent."));
+        return;
+    }
+
+    QDir directory { paste_directory_.isEmpty() ? QDir::tempPath() + QStringLiteral("/binguschat-pasted") : paste_directory_ };
+
+    if (!directory.mkpath(QStringLiteral("."))) {
+        emit notice(tr("The pasted picture could not be saved."));
+        return;
+    }
+
+    QFile::setPermissions(directory.absolutePath(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+
+    // Pictures stay until their message is sent, which may be after a restart; a week is plenty.
+    QDateTime week_ago = QDateTime::currentDateTime().addDays(-7);
+
+    for (const QFileInfo& old : directory.entryInfoList(QDir::Files)) {
+        if (old.lastModified() < week_ago) {
+            QFile::remove(old.absoluteFilePath());
+        }
+    }
+
+    QString name = QStringLiteral("image-%1.png").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
+    QString path = directory.filePath(name);
+    QSaveFile file { path };
+
+    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
+        emit notice(tr("The pasted picture could not be saved."));
+        return;
+    }
+
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    add_files({ path });
 }
 
 void Composer::add_files(const QStringList& paths)

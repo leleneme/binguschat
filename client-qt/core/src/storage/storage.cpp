@@ -50,6 +50,7 @@ void Storage::handle(StorageMessage&& message)
                                         std::error_code ignored;
                                         std::filesystem::remove_all(*forget.cache_directory / "attachments", ignored);
                                         std::filesystem::remove_all(*forget.cache_directory / "avatars", ignored);
+                                        std::filesystem::remove_all(*forget.cache_directory / "pasted", ignored);
                                     }
 
                                     return forgotten;

@@ -900,7 +900,11 @@ system or the Qt installer.
     messages quote the file names. The mention is a real one, so it notifies the
     author. Nothing is sent to the server until the user sends.
   - Files come from the attach button, from pasting on the box, or from dropping
-    them anywhere on the channel (a path is never inserted as text). While files
+    them anywhere on the channel (a path is never inserted as text). A pasted
+    picture with no text alongside it (a screenshot, a browser's "Copy Image") is
+    saved as `image-<time>.png`, owner-only, under the cache directory's
+    `pasted/` and attached; signing out removes that folder, and pictures older
+    than a week go when the next one is pasted. While files
     are dragged over the channel, the box shows a dashed accent border and "Drop
     to attach to #channel"; nothing is accepted while editing a message, or for
     drags that mix local files with anything else. Up to 10, each shown with a

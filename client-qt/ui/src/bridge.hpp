@@ -203,6 +203,10 @@ public:
     quint64 search_messages(const QString& origin, const QString& text, const QStringList& author_ids, const QStringList& channel_ids,
         const QStringList& mentions, std::optional<core::SearchHas> has, const QString& before);
 
+    // Where pictures pasted into the composer are kept until their messages are sent; signing out
+    // removes them. Empty without a cache directory.
+    [[nodiscard]] QString pasted_directory() const;
+
     // Whether the core's debug log records: only while the debug window is open. Stopping forgets it.
     void set_debug_recording(bool recording);
 
@@ -310,6 +314,7 @@ private:
     quint64 submit(core::Command command);
 
     std::unique_ptr<core::Core> core_;
+    QString pasted_directory_;
 };
 
 } // namespace binguschat::ui

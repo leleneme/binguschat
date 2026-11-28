@@ -195,6 +195,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     message_stack_->addWidget(message_view_);
 
     composer_ = new Composer { this };
+    composer_->set_paste_directory(bridge_.pasted_directory());
     composer_->set_avatars(&avatars);
     composer_->hide();
 
