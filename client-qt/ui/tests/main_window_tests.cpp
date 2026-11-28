@@ -19,7 +19,6 @@
 #include <QApplication>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QCompleter>
 #include <QFile>
 #include <QLabel>
 #include <QListWidget>
@@ -616,7 +615,7 @@ private slots:
         // "@" and a few letters offer the members; Enter picks one, a second Enter sends.
         editor->setFocus();
         QTest::keyClicks(editor, QStringLiteral("hi @Hen"));
-        QTRY_VERIFY(composer->findChild<QCompleter*>()->popup()->isVisible());
+        QTRY_VERIFY(composer->completions()->isVisible());
         QTest::keyClick(editor, Qt::Key_Return);
         QCOMPARE(editor->toPlainText(), QStringLiteral("hi @Henrique "));
         QCOMPARE(sends.size(), 0);

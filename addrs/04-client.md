@@ -809,13 +809,24 @@ system or the Qt installer.
     emoji; it and the skin tone are kept as the settings `emoji.frequent` and
     `emoji.skin_tone`.
   - Shortcodes in the composer: `:` and two characters (after the start of
-    the text, a space or punctuation) open a list of matching shortcodes with
-    their emoji, shortest first; Tab or Enter accepts, Escape dismisses, and
+    the text, a space or punctuation) open the suggestion panel (below) with
+    the matching shortcodes, shortest first, each with its emoji and name;
     accepting replaces `:pen` with the emoji. Typing the closing colon of a
     known name (`:pensive:`) converts it at once; pasting or deleting back to
     one does not. Nothing is offered inside inline code or an open code block,
     in a word that holds `://`, or where the colon follows a letter or digit
     (`12:30`). The text and the message hold the emoji, never the shortcode.
+  - The suggestion panel serves mentions and shortcodes. It is drawn inside the
+    window, directly above the composer box and as wide as it, over the
+    messages, and never takes focus, so the box keeps the keyboard. It has a
+    muted caption ("Members", "Emoji matching :pen") and up to ten 40 px rows.
+    A member row shows the avatar, the display name and, muted at the right, the
+    username; an emoji row shows the emoji, `:shortcode:` and the emoji's name
+    at the right. Up and Down move the highlight (wrapping), Tab or Enter
+    accepts it, Escape closes it, and everything else, Space included, types on;
+    hovering highlights a row and clicking accepts it. It closes when the
+    cursor leaves the token, the box loses focus or hides, the channel changes
+    or the message is sent, and follows the box when the window is resized.
   - Attachments are boxes with name and size; clicking one downloads it through
     the core (`FetchAttachment`) and opens it with the desktop's handler.
     Pictures (PNG, JPEG, GIF, WebP up to 16 MiB, with the size the guild
@@ -877,7 +888,10 @@ system or the Qt installer.
     sends nothing. Near the 4000 code point limit a counter shows what is left;
     over it, nothing is sent and the status bar says why.
   - Mentions are written as @Name and sent as `<@member-id>`. "@" at the start of
-    a word offers the guild's members by name; a name typed out in full is a
+    a word offers the guild's members, the user included: those whose display
+    name or username starts with what follows come first (display names before
+    usernames), then those that contain it, each group by name, ten at most;
+    "@" alone lists members by name. A name typed out in full is a
     mention too, but not inside a word ("lena@Emily"). Unknown IDs stay as typed.
   - Reply puts a quote of the message before the draft and the cursor on the empty
     line after it: `> @Author first line`, then up to three lines or 300

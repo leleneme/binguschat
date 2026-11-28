@@ -410,6 +410,12 @@ QLineEdit#search {
     padding: 0 4px;
 }
 
+QFrame#completion_panel {
+    background: @raised;
+    border: 1px solid @line;
+    border-radius: 6px;
+}
+
 QPlainTextEdit#composer, QPlainTextEdit#composer:focus {
     background: transparent;
     border: none;

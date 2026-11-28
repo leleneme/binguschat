@@ -7,23 +7,26 @@
 #pragma once
 
 #include "bridge.hpp"
+#include "completion_panel.hpp"
 
 #include <QHash>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
-class QCompleter;
+#include <vector>
+
 class QDragEnterEvent;
 class QDragMoveEvent;
 class QHBoxLayout;
 class QLabel;
 class QMimeData;
-class QStringListModel;
 class QToolButton;
 
 namespace binguschat::ui {
 
+class AvatarStore;
 class EmojiPicker;
 
 // The text box: grows with its text, takes local files dropped or pasted on it as attachments, and
@@ -65,9 +68,9 @@ private:
 [[nodiscard]] QString reply_quote(const QString& author_id, const QString& content, const QStringList& attachment_names);
 
 // Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
-// new line, the emoji button opens a picker, "@" completes member names, ":" and two letters
-// complete an emoji's shortcode (and ":name:" becomes the emoji), Up in an empty box edits the
-// user's last message, and Escape stops editing. Mentions are written as @Name and sent as
+// new line, the emoji button opens a picker, "@" suggests members and ":" and two letters suggest
+// emoji shortcodes (and ":name:" becomes the emoji), Up in an empty box edits the user's last
+// message, and Escape stops editing. Mentions are written as @Name and sent as
 // <@member-id>; emoji are sent as the emoji themselves.
 class Composer : public QWidget {
     Q_OBJECT
@@ -84,6 +87,13 @@ public:
     void set_channel(const GuildStatePtr& state, const QString& channel_id);
 
     [[nodiscard]] ComposeEdit* editor() const noexcept;
+
+    // The pictures suggested members show; the user's own comes from the account.
+    void set_avatars(AvatarStore* avatars);
+    void set_self_avatar(const QString& file);
+
+    // The list of suggestions over the box.
+    [[nodiscard]] CompletionPanel* completions() const noexcept;
 
     // The text as it would be sent (mentions as <@member-id>). While editing, the draft put aside.
     [[nodiscard]] QString draft() const;
@@ -129,6 +139,7 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 private:
     void submit();
@@ -136,7 +147,11 @@ private:
     void update_completion();
     [[nodiscard]] bool update_mention_completion();
     void update_shortcode_completion();
-    void complete(const QString& name);
+    void show_completions(const QString& caption, std::vector<Completion> entries);
+    void hide_completions();
+    void place_completions();
+    void pick(const Completion& completion);
+    void complete(const QString& name, const QString& id);
     void complete_shortcode(const QString& name);
     void convert_shortcode();
     void remove_file(const QString& path);
@@ -155,12 +170,22 @@ private:
     QLabel* counter_ = nullptr;
     QLabel* blocked_ = nullptr;
 
-    QCompleter* completer_ = nullptr;
-    QStringListModel* names_ = nullptr;
-
-    QCompleter* shortcode_completer_ = nullptr;
-    QStringListModel* shortcode_names_ = nullptr;
+    CompletionPanel* completions_ = nullptr;
+    QPointer<QWidget> completions_window_;
+    bool completing_mention_ = false;
     bool colon_typed_ = false;
+
+    // Members the panel suggests, by name or username.
+    struct Suggestion {
+        QString id;
+        QString name;
+        QString username;
+        QString issuer;
+        QString avatar;
+        bool self = false;
+    };
+
+    std::vector<Suggestion> suggestions_;
 
     // Member names and their IDs, for mentions; names the user picked win over others with the same name.
     QHash<QString, QString> members_;

@@ -195,6 +195,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     message_stack_->addWidget(message_view_);
 
     composer_ = new Composer { this };
+    composer_->set_avatars(&avatars);
     composer_->hide();
 
     // Files dropped anywhere on the channel go with the next message.
@@ -438,6 +439,7 @@ void ChannelTab::guild_changed(const QString& origin)
 void ChannelTab::set_self_avatar(const QString& file)
 {
     message_view_->set_self_avatar(file);
+    composer_->set_self_avatar(file);
 }
 
 MessageView* ChannelTab::messages() const noexcept

@@ -63,6 +63,8 @@ add_library(binguschat_ui STATIC
     src/client_page.hpp
     src/client_page_menus.cpp
     src/client_page_tabs.cpp
+    src/completion_panel.cpp
+    src/completion_panel.hpp
     src/composer.cpp
     src/composer.hpp
     src/debug_model.cpp
