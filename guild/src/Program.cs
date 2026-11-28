@@ -141,6 +141,7 @@ public static class Program
         builder.Services.AddScoped<MessageService>();
         builder.Services.AddScoped<SearchService>();
         builder.Services.AddScoped<SnapshotService>();
+        builder.Services.AddScoped<VoiceService>();
         builder.Services.AddSingleton<AttachmentStorage>();
         builder.Services.AddSingleton<UploadGates>();
         builder.Services.AddScoped<AttachmentService>();

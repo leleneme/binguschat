@@ -225,6 +225,7 @@ granted by another. Examples:
 | --- | --- |
 | `GET`/`POST /api/v1/channels`, `PATCH`/`DELETE /api/v1/channels/{id}` | Channels you can see; manage with `manage_channels` |
 | `PUT`/`DELETE /api/v1/channels/{id}/overrides/{roleId}` | Set or clear a role's override |
+| `POST /api/v1/channels/{id}/voice` | Join a voice channel: `{ url, token, expires_at }` (needs `connect`; `409 voice_channel_full`, `503 voice_unavailable` if LiveKit is down) |
 | `GET /api/v1/channels/{id}/messages?before=&after=&limit=` | History by cursor |
 | `POST /api/v1/channels/{id}/messages` | Send (`client_message_id` makes retries safe) |
 | `PATCH`/`DELETE /api/v1/channels/{id}/messages/{messageId}` | Edit (with `expected_revision`) or delete |

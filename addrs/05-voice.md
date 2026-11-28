@@ -53,9 +53,14 @@ New roles and the everyone role default to `connect` and `speak`, without
 { "url": "wss://…", "token": "…", "expires_at": "…" }
 ```
 
-The guild checks that the channel is a voice channel the member may `connect`
-to, and that it has fewer than 20 participants (`409 voice_channel_full`). The
-token is a LiveKit
+The guild checks that voice is enabled (`501 voice_unavailable` otherwise), that
+the channel is a voice channel the member can view (`404 channel_not_found`
+otherwise) and may `connect` to (`403 missing_permission`), and that it has fewer
+than 20 participants (`409 voice_channel_full`). A member already in the room may
+always get a token, so joining from another device works in a full channel. The
+guild lists the room's participants with LiveKit; a room that does not exist yet
+is empty, and LiveKit being unreachable or rejecting the guild answers
+`503 voice_unavailable`. The token is a LiveKit
 access token signed with the guild's API secret, valid for 10 minutes. LiveKit
 renews it for connected participants, so it only bounds how long a token can
 wait before use. It grants:
@@ -129,11 +134,15 @@ with `connect` is disconnected at once.
 
 ## 7. Configuration
 
-A guild without voice settings has no voice channels to offer: creating one
-answers `422 voice_unavailable`.
+A guild with voice disabled, the default, has no voice channels to offer: creating
+one and joining one answer `501 voice_unavailable`. Enabling it needs all four
+settings below, and the secret in `api_secret_file` must be at least 32
+characters. The guild signs tokens with `api_key` and the secret, and calls
+LiveKit's room API at `api_url` with short-lived server tokens.
 
 ```toml
 [voice]
+enabled = true
 url = "wss://livekit.example.com"   # what clients connect to
 api_url = "https://livekit.example.com"  # what the guild calls
 api_key = "…"
