@@ -7,15 +7,16 @@
 #include "channel_tab.hpp"
 
 #include "attachment_previews.hpp"
+#include "attachment_save.hpp"
 #include "avatar.hpp"
 #include "composer.hpp"
 #include "guild_store.hpp"
+#include "image_viewer.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
 
 #include <QClipboard>
 #include <QDragEnterEvent>
-#include <QDesktopServices>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
@@ -23,7 +24,6 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include <chrono>
@@ -189,7 +189,8 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     message_view_->setObjectName("messages");
     message_view_->viewport()->setBackgroundRole(QPalette::Base);
     message_view_->set_avatars(&avatars);
-    message_view_->set_previews(new AttachmentPreviews { bridge_, this });
+    previews_ = new AttachmentPreviews { bridge_, this };
+    message_view_->set_previews(previews_);
 
     message_stack_->addWidget(notice_page_);
     message_stack_->addWidget(message_view_);
@@ -271,8 +272,8 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     });
 
     connect(&bridge_, &Bridge::attachment_ready, this, [this](quint64 request, const QString& path) {
-        if (downloads_.remove(request)) {
-            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        if (auto name = downloads_.take(request); !name.isEmpty()) {
+            save_file(path, name);
         }
     });
 
@@ -283,7 +284,8 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     });
 
     connect(message_view_, &MessageView::older_requested, this, &ChannelTab::request_older);
-    connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::open_attachment);
+    connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::save_attachment);
+    connect(message_view_, &MessageView::picture_clicked, this, &ChannelTab::view_picture);
     connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
     connect(message_view_, &MessageView::author_opened, this, [this](const QString& member_id) { emit author_opened(origin_, member_id); });
     connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
@@ -637,8 +639,8 @@ void ChannelTab::show_message_menu(QPoint position)
 
         for (const AttachmentRow& attachment : row.attachments) {
             if (!attachment.id.isEmpty()) {
-                menu.addAction(tr("&Open “%1”").arg(attachment.filename), this, [this, attachment] {
-                    open_attachment(attachment.id, attachment.filename);
+                menu.addAction(tr("&Save “%1”…").arg(attachment.filename), this, [this, attachment] {
+                    save_attachment(attachment.id, attachment.filename);
                 });
             }
         }
@@ -726,12 +728,28 @@ void ChannelTab::dropEvent(QDropEvent* event)
     event->acceptProposedAction();
 }
 
-void ChannelTab::open_attachment(const QString& attachment_id, const QString& filename)
+void ChannelTab::save_attachment(const QString& attachment_id, const QString& filename)
 {
     if (quint64 request = bridge_.fetch_attachment(open_origin_, attachment_id); request != 0) {
         downloads_.insert(request, filename);
         emit status_message(tr("Downloading %1…").arg(filename));
     }
+}
+
+void ChannelTab::save_file(const QString& file, const QString& filename)
+{
+    if (QString notice = ui::save_attachment(this, file, filename).notice(); !notice.isEmpty()) {
+        emit status_message(notice);
+    }
+}
+
+void ChannelTab::view_picture(const ViewedPicture& picture)
+{
+    delete viewer_;
+
+    viewer_ = new ImageViewer { previews_, open_origin_, picture, window() };
+    connect(viewer_, &ImageViewer::notice, this, &ChannelTab::status_message);
+    viewer_->open();
 }
 
 void ChannelTab::save_draft()

@@ -828,13 +828,26 @@ system or the Qt installer.
     cursor leaves the token, the box loses focus or hides, the channel changes
     or the message is sent, and follows the box when the window is resized.
   - Attachments are boxes with name and size; clicking one downloads it through
-    the core (`FetchAttachment`) and opens it with the desktop's handler.
+    the core (`FetchAttachment`), asks for a folder (starting in the last one
+    used this session, else Downloads) and saves it there under its original
+    name, made safe (no path separators or control characters) and, when taken,
+    numbered before the extension ("name (1).ext"); a notice says where. The
+    cached file is named by its ID, so it is never opened directly.
     Pictures (PNG, JPEG, GIF, WebP up to 16 MiB, with the size the guild
     measured) show instead as previews, at most 400×300 and never enlarged.
     They download as their message comes into view, with a placeholder of the
     same size until then, so nothing jumps; an unsent picture shows from its
     file. Animated GIFs and WebPs play while they are on screen and start over
-    when they come back. Clicking a preview opens the picture.
+    when they come back. Clicking a preview opens the picture in a viewer over
+    the whole window: a dark backdrop (85% black in both themes) with the
+    picture fitted and centered, never enlarged, the sender and time at the top
+    left, and Download and Close buttons at the top right. A click on the
+    picture toggles actual size (twice that for one already shown whole),
+    around the clicked point; zoomed, dragging or the wheel pans. Escape, Close
+    or a click on the backdrop closes it, and the keyboard focus returns to
+    where it was. Animated pictures play. A picture not yet downloaded shows
+    "Loading…" in its place until the core delivers it, or the error; an unsent
+    one opens from its file. Download saves like any attachment.
   - Clicking a member in the member list, or the avatar or name that starts a
     group of messages, opens a profile card: a small popup, closed by a click
     outside or Escape, with the avatar, name, `@username`, "owner", the ID
@@ -875,7 +888,7 @@ system or the Qt installer.
     selects. Ctrl+C copies the selection as the plain text shown (emoji as
     characters, mentions as "@Name"): one message's part alone, or several as
     "[time] Author: text" lines. The context menu has Copy (with a selection),
-    Copy Text (the whole message), Open for each
+    Copy Text (the whole message), Save “file”… for each
     attachment, Retry Sending and Discard (or Cancel Sending) for unsent
     messages, View Profile (the author's), Copy Message ID, Reply (off while editing), Edit Message for the
     user's own, and Delete

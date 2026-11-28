@@ -1206,8 +1206,13 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     if (attachment >= 0) {
         const AttachmentRow& file = model_->row(index.row()).attachments.at(attachment);
 
-        // Unsent files have no ID yet; there is nothing to fetch.
-        if (!file.id.isEmpty()) {
+        if (file.image.isValid()) {
+            const MessageRow& row = model_->row(index.row());
+            QString caption = QStringLiteral("%1  ·  %2").arg(row.author, QLocale().toString(row.at, QLocale::ShortFormat));
+
+            emit picture_clicked({ file.id, file.filename, file.local_file, file.image, caption });
+        } else if (!file.id.isEmpty()) {
+            // Unsent files have no ID yet; there is nothing to fetch.
             emit attachment_clicked(file.id, file.filename);
         }
     }

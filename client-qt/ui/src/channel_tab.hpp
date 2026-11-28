@@ -9,6 +9,7 @@
 #include "bridge.hpp"
 
 #include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QWidget>
 
@@ -23,10 +24,13 @@ class QTimer;
 
 namespace binguschat::ui {
 
+class AttachmentPreviews;
 class AvatarStore;
 class Composer;
 class GuildStore;
+class ImageViewer;
 class MessageView;
+struct ViewedPicture;
 
 // Channels open in the core, counted by the tabs showing them: closed when the last one leaves.
 class OpenChannels {
@@ -138,7 +142,9 @@ private:
     void messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
     void set_message_status(const QString& text);
     void show_message_menu(QPoint position);
-    void open_attachment(const QString& attachment_id, const QString& filename);
+    void save_attachment(const QString& attachment_id, const QString& filename);
+    void save_file(const QString& file, const QString& filename);
+    void view_picture(const ViewedPicture& picture);
 
     void save_draft();
     void load_draft();
@@ -171,6 +177,8 @@ private:
     QLabel* notice_ = nullptr;
     QPushButton* notice_button_ = nullptr;
     MessageView* message_view_ = nullptr;
+    AttachmentPreviews* previews_ = nullptr;
+    QPointer<ImageViewer> viewer_;
     Composer* composer_ = nullptr;
     QTimer* draft_timer_ = nullptr;
 

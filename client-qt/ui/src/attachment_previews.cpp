@@ -30,8 +30,15 @@ AttachmentPreviews::AttachmentPreviews(Bridge& bridge, QObject* parent)
         }
     });
 
-    // A failed download keeps its placeholder; opening the file tries again.
-    connect(&bridge_, &Bridge::attachment_failed, this, [this](quint64 request, const QString&) { waiting_.remove(request); });
+    // A failed download keeps its placeholder; opening the picture tries again.
+    connect(&bridge_, &Bridge::attachment_failed, this, [this](quint64 request, const QString& message) {
+        if (auto key = waiting_.take(request); !key.isEmpty()) {
+            failed_.insert(key);
+
+            auto parts = key.split(u'\n');
+            emit failed(parts.value(0), parts.value(1), message);
+        }
+    });
 }
 
 QString AttachmentPreviews::file(const QString& origin, const QString& attachment_id)
@@ -55,6 +62,15 @@ QString AttachmentPreviews::file(const QString& origin, const QString& attachmen
     }
 
     return { };
+}
+
+QString AttachmentPreviews::fetch(const QString& origin, const QString& attachment_id)
+{
+    if (failed_.remove(preview_key(origin, attachment_id))) {
+        asked_.remove(preview_key(origin, attachment_id));
+    }
+
+    return file(origin, attachment_id);
 }
 
 } // namespace binguschat::ui

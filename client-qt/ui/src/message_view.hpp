@@ -7,6 +7,7 @@
 #pragma once
 
 #include "bridge.hpp"
+#include "image_viewer.hpp"
 #include "message_text.hpp"
 
 #include <QHash>
@@ -165,6 +166,7 @@ public:
 signals:
     void older_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
+    void picture_clicked(const ViewedPicture& picture);
 
     // The avatar or name of a message's author was clicked, at `global`. Sent once the click is
     // known not to be the start of a double click.

@@ -25,14 +25,19 @@ public:
     // The file once it is on this device; otherwise empty, and it is fetched once: `changed` says when.
     [[nodiscard]] QString file(const QString& origin, const QString& attachment_id);
 
+    // Like `file`, but asks again after a download failed.
+    [[nodiscard]] QString fetch(const QString& origin, const QString& attachment_id);
+
 signals:
     void changed();
+    void failed(const QString& origin, const QString& attachment_id, const QString& message);
 
 private:
     Bridge& bridge_;
     QHash<QString, QString> files_;
     QHash<quint64, QString> waiting_;
     QSet<QString> asked_;
+    QSet<QString> failed_;
 };
 
 } // namespace binguschat::ui

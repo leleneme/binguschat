@@ -51,6 +51,8 @@ FetchContent_MakeAvailable(adwaita_fonts twemoji)
 add_library(binguschat_ui STATIC
     src/attachment_previews.cpp
     src/attachment_previews.hpp
+    src/attachment_save.cpp
+    src/attachment_save.hpp
     src/avatar.cpp
     src/avatar.hpp
     src/avatar_cropper.cpp
@@ -97,6 +99,8 @@ add_library(binguschat_ui STATIC
     src/guild_store.hpp
     src/icons.cpp
     src/icons.hpp
+    src/image_viewer.cpp
+    src/image_viewer.hpp
     src/join_dialog.cpp
     src/join_dialog.hpp
     src/login_page.cpp
@@ -181,6 +185,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/chevron-right.svg
         icons/feather/clock.svg
         icons/feather/coffee.svg
+        icons/feather/download.svg
         icons/feather/feather.svg
         icons/feather/flag.svg
         icons/feather/heart.svg
@@ -192,7 +197,9 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/sidebar.svg
         icons/feather/smile.svg
         icons/feather/user.svg
-        icons/feather/x.svg)
+        icons/feather/x.svg
+        icons/feather/zoom-in.svg
+        icons/feather/zoom-out.svg)
 
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
