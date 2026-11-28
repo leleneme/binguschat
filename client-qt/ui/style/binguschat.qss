@@ -303,6 +303,53 @@ QToolButton#new_tab {
     border: none;
 }
 
+/* Check boxes and radio buttons: a visible outline when off, the accent when on. */
+
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 12px;
+    height: 12px;
+    border: 1px solid @text-2;
+    background: @content;
+}
+
+QCheckBox::indicator {
+    border-radius: 3px;
+}
+
+QRadioButton::indicator {
+    border-radius: 7px;
+}
+
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {
+    border-color: @accent;
+}
+
+QCheckBox::indicator:checked {
+    border-color: @accent;
+    background: @accent;
+    image: url(:/style/check.svg);
+}
+
+QRadioButton::indicator:checked {
+    border-color: @accent;
+    background: qradialgradient(cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5,
+        stop: 0 @accent, stop: 0.45 @accent, stop: 0.5 @content, stop: 1 @content);
+}
+
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
+    border-color: @scroll;
+}
+
+QCheckBox::indicator:checked:disabled {
+    background: @scroll;
+    border-color: @scroll;
+}
+
+QRadioButton::indicator:checked:disabled {
+    background: qradialgradient(cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5,
+        stop: 0 @scroll, stop: 0.45 @scroll, stop: 0.5 @content, stop: 1 @content);
+}
+
 /* Fields */
 
 QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox {

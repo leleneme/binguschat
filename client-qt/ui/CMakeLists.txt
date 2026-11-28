@@ -164,6 +164,7 @@ qt_add_resources(binguschat_ui "style"
     BASE style
     FILES
         style/binguschat.qss
+        style/check.svg
         style/tab-close.svg
         style/tab-close-hover.svg)
 
