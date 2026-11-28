@@ -31,6 +31,12 @@ public sealed class ChannelAccess(GuildDbContext db)
             member => member.Key,
             member => member.Value.Where(channel => channel.Value.ViewChannel).Select(channel => channel.Key).ToHashSet());
 
+    /// <summary>The members, of those given, who can view the channel.</summary>
+    public async Task<HashSet<Guid>> ViewersAsync(IReadOnlyCollection<Guid> memberIds, Guid channelId, CancellationToken cancellationToken) =>
+        (await ForMembersAsync(memberIds, channelId, cancellationToken))
+            .Where(member => member.Value.TryGetValue(channelId, out var permissions) && permissions.ViewChannel)
+            .Select(member => member.Key).ToHashSet();
+
     public async Task<ChannelPermissions?> InChannelAsync(Actor actor, Guid channelId, CancellationToken cancellationToken)
     {
         var access = await ForMemberAsync(actor.MemberId, cancellationToken, channelId);

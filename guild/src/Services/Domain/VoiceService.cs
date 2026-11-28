@@ -23,9 +23,11 @@ public sealed class VoiceService(
     GuildIdentity identity,
     AppConfig config,
     LiveKitRooms rooms,
-    LiveKitTokens tokens)
+    LiveKitTokens tokens,
+    VoiceStates states)
 {
     public static readonly ApiFailure Full = new(409, "voice_channel_full", "The voice channel is full");
+    public static readonly ApiFailure NotInVoice = new(409, "not_in_voice", "You are not in a voice channel");
 
     /// <summary>
     /// A token for the channel's room, granting only what the member's permissions in the channel allow.
@@ -78,6 +80,36 @@ public sealed class VoiceService(
         var token = tokens.ForParticipant(participant, name ?? participant, Grant(room, permissions), DateTimeOffset.UtcNow);
         return Outcome<VoiceJoinResponse>.Success(new VoiceJoinResponse(config.Voice.Url, token.Token, token.ExpiresAt));
     }
+
+    /// <summary>The voice states of the channels the member can view.</summary>
+    public async Task<Outcome<IReadOnlyList<VoiceStateResponse>>> ListAsync(Guid memberId, CancellationToken cancellationToken)
+    {
+        if (await administration.LoadActorAsync(memberId, cancellationToken) is null)
+        {
+            return Outcome<IReadOnlyList<VoiceStateResponse>>.Fail(GuildSessionService.InvalidSession);
+        }
+
+        var all = states.All();
+
+        if (all.Count == 0)
+        {
+            return Outcome<IReadOnlyList<VoiceStateResponse>>.Success([]);
+        }
+
+        var permissions = await access.ForMemberAsync(memberId, cancellationToken);
+
+        return Outcome<IReadOnlyList<VoiceStateResponse>>.Success(all
+            .Where(state => permissions.TryGetValue(state.ChannelId, out var channel) && channel.ViewChannel)
+            .OrderBy(state => state.ChannelId).ThenBy(state => state.MemberId)
+            .Select(VoiceStateResponse.Of)
+            .ToList());
+    }
+
+    /// <summary>Sets the mute and deafen others see for the member's current voice channel.</summary>
+    public Outcome<VoiceStateResponse> SetSelf(Guid memberId, bool selfMute, bool selfDeaf) =>
+        states.SetSelf(memberId, selfMute, selfDeaf) is { } state
+            ? Outcome<VoiceStateResponse>.Success(VoiceStateResponse.Of(state))
+            : Outcome<VoiceStateResponse>.Fail(NotInVoice);
 
     private static VideoGrant Grant(string room, ChannelPermissions permissions)
     {

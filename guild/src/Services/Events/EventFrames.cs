@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Guild.Services.Voice;
+
 namespace Binguschat.Guild.Services.Events;
 
 /// <summary>
@@ -25,4 +27,17 @@ public static class EventFrames
     /// that has since been deleted; it is null when the resource no longer exists.
     /// </summary>
     public sealed record Event(int V, string Op, string Cursor, string Type, Guid? ChannelId, Guid? ResourceId, int? Revision, object? Data);
+
+    /// <summary>
+    /// A member's voice state changed. Ephemeral: it has no cursor, is not in the event log and is not replayed.
+    /// <c>ChannelId</c> is null once the member left voice.
+    /// </summary>
+    public sealed record Voice(
+        int V, string Op, Guid MemberId, Guid? ChannelId, bool SelfMute, bool SelfDeaf, bool ServerMute, bool Camera, bool Screen)
+    {
+        public static Voice Of(VoiceState state) => new(
+            Version, "voice", state.MemberId, state.ChannelId, state.SelfMute, state.SelfDeaf, state.ServerMute, state.Camera, state.Screen);
+
+        public static Voice Left(VoiceState state) => new(Version, "voice", state.MemberId, null, false, false, false, false, false);
+    }
 }

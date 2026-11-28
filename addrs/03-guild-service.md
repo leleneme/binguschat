@@ -334,6 +334,7 @@ are `no-store`; authenticated resources are not publicly cacheable.
 | `GET /api/v1/invites` / `POST /api/v1/invites` / `DELETE /api/v1/invites/:id` | Manage invites |
 | `GET /api/v1/events` | WebSocket upgrade and resumable subscription |
 | `GET /api/v1/events/poll` | Background polling: relevant events and activity counts (§6) |
+| `GET /api/v1/voice` / `PUT /api/v1/voice/self` | Voice states of viewable voice channels; own mute and deafen (`addrs/05-voice.md`) |
 
 Routes are a starting contract; exact request/response fields should be specified
 alongside each implementation step. Ownership transfer is local administration
@@ -592,7 +593,12 @@ Types: `message.created|updated|deleted`, `channel.created|updated|deleted`,
 `channel.permissions_updated`, `role.created|updated|deleted`,
 `member.joined|updated|removed` and `guild.updated`. A dispatcher reads committed
 events from PostgreSQL in order (woken after commits, polling every second) and
-builds `data` from current state, so deleted content is never sent. Channel
+builds `data` from current state, so deleted content is never sent.
+Voice state changes are separate ephemeral frames,
+`{"v":1,"op":"voice","member_id","channel_id","self_mute","self_deaf","server_mute","camera","screen"}`,
+with no cursor: they are not in the event log or replays, `channel_id` is null
+once the member left voice, and only connected members who can view that voice
+channel receive them (`addrs/05-voice.md` §4). Channel
 events reach only members who can see the channel; permission-related events go
 to everyone so clients refresh their lists. One socket per session (a new one
 closes the old with 4004); queues are capped at 256 frames or 1 MiB (4008), inbound

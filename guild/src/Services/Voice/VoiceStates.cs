@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Guild.Services.Events;
+
 namespace Binguschat.Guild.Services.Voice;
 
 /// <summary>A member in a voice channel. <c>Sid</c> is the LiveKit participant, so a stale disconnect is recognized.</summary>
@@ -33,7 +35,7 @@ public sealed record VoiceParticipant(Guid MemberId, string? Sid, bool Camera, b
 /// Who is in which voice channel, in memory. A member is in at most one channel; joining another replaces
 /// the state, which also clears the server mute. Every method is idempotent.
 /// </summary>
-public sealed class VoiceStates
+public sealed class VoiceStates(VoiceBroadcaster broadcaster)
 {
     private readonly Lock gate = new();
     private readonly Dictionary<Guid, VoiceState> byMember = [];
@@ -74,12 +76,11 @@ public sealed class VoiceStates
 
             if (current?.ChannelId == channelId)
             {
-                byMember[participant.MemberId] = current with { Sid = participant.Sid, Camera = participant.Camera, Screen = participant.Screen };
+                Store(current, current with { Sid = participant.Sid, Camera = participant.Camera, Screen = participant.Screen });
                 return null;
             }
 
-            byMember[participant.MemberId] = new VoiceState(
-                participant.MemberId, channelId, participant.Sid, false, false, false, participant.Camera, participant.Screen);
+            Store(current, new VoiceState(participant.MemberId, channelId, participant.Sid, false, false, false, participant.Camera, participant.Screen));
 
             return current?.ChannelId;
         }
@@ -97,25 +98,21 @@ public sealed class VoiceStates
                 return false;
             }
 
-            return byMember.Remove(memberId);
+            Remove(current);
+            return true;
         }
     }
 
-    public bool SetTrack(Guid memberId, Guid channelId, bool camera, bool published)
+    public void SetTrack(Guid memberId, Guid channelId, bool camera, bool published)
     {
         lock (gate)
         {
             var current = byMember.GetValueOrDefault(memberId);
 
-            if (current is null || current.ChannelId != channelId)
+            if (current is not null && current.ChannelId == channelId)
             {
-                return false;
+                Store(current, camera ? current with { Camera = published } : current with { Screen = published });
             }
-
-            var next = camera ? current with { Camera = published } : current with { Screen = published };
-            byMember[memberId] = next;
-
-            return next != current;
         }
     }
 
@@ -128,7 +125,7 @@ public sealed class VoiceStates
 
             foreach (var state in removed)
             {
-                byMember.Remove(state.MemberId);
+                Remove(state);
             }
 
             return removed;
@@ -144,17 +141,56 @@ public sealed class VoiceStates
 
             foreach (var state in byMember.Values.Where(state => state.ChannelId == channelId && !present.Contains(state.MemberId)).ToList())
             {
-                byMember.Remove(state.MemberId);
+                Remove(state);
             }
 
             foreach (var participant in participants)
             {
                 var current = byMember.GetValueOrDefault(participant.MemberId);
 
-                byMember[participant.MemberId] = current?.ChannelId == channelId
+                Store(current, current?.ChannelId == channelId
                     ? current with { Sid = participant.Sid, Camera = participant.Camera, Screen = participant.Screen }
-                    : new VoiceState(participant.MemberId, channelId, participant.Sid, false, false, false, participant.Camera, participant.Screen);
+                    : new VoiceState(participant.MemberId, channelId, participant.Sid, false, false, false, participant.Camera, participant.Screen));
             }
         }
+    }
+
+    /// <summary>Sets what the member reports about themselves; null if they are not in a voice channel.</summary>
+    public VoiceState? SetSelf(Guid memberId, bool selfMute, bool selfDeaf)
+    {
+        lock (gate)
+        {
+            if (byMember.GetValueOrDefault(memberId) is not { } current)
+            {
+                return null;
+            }
+
+            var next = current with { SelfMute = selfMute, SelfDeaf = selfDeaf };
+            Store(current, next);
+
+            return next;
+        }
+    }
+
+    // Stores the next state and tells viewers of the channel what changed. Callers hold the lock.
+    private void Store(VoiceState? previous, VoiceState next)
+    {
+        byMember[next.MemberId] = next;
+
+        if (previous is not null && previous.ChannelId != next.ChannelId)
+        {
+            broadcaster.Publish(new VoiceChange(EventFrames.Voice.Left(previous), previous.ChannelId));
+        }
+
+        if (previous is null || previous.ChannelId != next.ChannelId || previous with { Sid = next.Sid } != next)
+        {
+            broadcaster.Publish(new VoiceChange(EventFrames.Voice.Of(next), next.ChannelId));
+        }
+    }
+
+    private void Remove(VoiceState previous)
+    {
+        byMember.Remove(previous.MemberId);
+        broadcaster.Publish(new VoiceChange(EventFrames.Voice.Left(previous), previous.ChannelId));
     }
 }

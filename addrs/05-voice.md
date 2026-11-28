@@ -95,14 +95,27 @@ A member's voice state:
 | `server_mute` | Set by a moderator |
 | `camera`, `screen` | Whether those tracks are published |
 
-`GET /api/v1/voice` lists the states of the voice channels the caller can view.
-Changes go over the guild socket as ephemeral `voice` frames with the same
-fields. They are not in the durable event log and are not replayed; after a
-reconnect the client fetches the list again.
+`GET /api/v1/voice` lists the states of the voice channels the caller can view
+(`view_channel`), or none while voice is disabled. Changes go over the guild
+socket as ephemeral `voice` frames with the same fields, only to connected
+members who can view that voice channel:
 
-`PUT /api/v1/voice/self` sets `self_mute` and `self_deaf` for the caller's
-current voice state. They are informational: the client mutes and deafens
-itself, and others see the icons.
+```json
+{ "v": 1, "op": "voice", "member_id": "…", "channel_id": "…",
+  "self_mute": false, "self_deaf": false, "server_mute": false, "camera": false, "screen": false }
+```
+
+`channel_id` is `null`, and the flags false, once the member leaves voice. A
+member who moves to another channel is sent as leaving the first and then
+joining the second, each to the viewers of that channel. Frames have no cursor,
+are not in the durable event log and are not replayed; after a reconnect, or
+after permissions change, the client fetches the list again.
+
+`PUT /api/v1/voice/self` with `{ "self_mute": bool, "self_deaf": bool }` (both
+required) sets them for the caller's current voice state and answers with it, or
+`409 not_in_voice` when the caller is not in a voice channel. They are
+informational: the client mutes and deafens itself, and others see the icons.
+They are cleared when the member leaves the channel.
 
 Who is speaking comes from LiveKit, and only participants of the call see it.
 

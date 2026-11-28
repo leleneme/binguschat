@@ -226,6 +226,8 @@ granted by another. Examples:
 | `GET`/`POST /api/v1/channels`, `PATCH`/`DELETE /api/v1/channels/{id}` | Channels you can see; manage with `manage_channels` |
 | `PUT`/`DELETE /api/v1/channels/{id}/overrides/{roleId}` | Set or clear a role's override |
 | `POST /api/v1/channels/{id}/voice` | Join a voice channel: `{ url, token, expires_at }` (needs `connect`; `409 voice_channel_full`, `503 voice_unavailable` if LiveKit is down) |
+| `GET /api/v1/voice` | Who is in the voice channels you can view, with `self_mute`, `self_deaf`, `server_mute`, `camera` and `screen` |
+| `PUT /api/v1/voice/self` | Report your `self_mute` and `self_deaf` (`409 not_in_voice`); changes reach sockets as ephemeral `voice` frames |
 | `POST /api/v1/voice/webhook` | LiveKit's event webhook, authenticated by its signature rather than a session (`401 invalid_signature`; `404` when voice is off) |
 | `GET /api/v1/channels/{id}/messages?before=&after=&limit=` | History by cursor |
 | `POST /api/v1/channels/{id}/messages` | Send (`client_message_id` makes retries safe) |
