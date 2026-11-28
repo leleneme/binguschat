@@ -145,6 +145,7 @@ public static class Program
         builder.Services.AddScoped<VoiceAdmission>();
         builder.Services.AddScoped<VoiceWebhookService>();
         builder.Services.AddSingleton<VoiceStates>();
+        builder.Services.AddSingleton<VoiceControl>();
         builder.Services.AddSingleton<VoiceBroadcaster>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<VoiceBroadcaster>());
         builder.Services.AddSingleton<LiveKitWebhookVerifier>();
@@ -176,6 +177,7 @@ public static class Program
         builder.Services.AddSingleton<IValidator<CreateChannelRequest>, CreateChannelRequestValidator>();
         builder.Services.AddSingleton<IValidator<UpdateChannelRequest>, UpdateChannelRequestValidator>();
         builder.Services.AddSingleton<IValidator<VoiceSelfRequest>, VoiceSelfRequestValidator>();
+        builder.Services.AddSingleton<IValidator<VoiceMemberRequest>, VoiceMemberRequestValidator>();
         builder.Services.AddSingleton<IValidator<SendMessageRequest>, SendMessageRequestValidator>();
         builder.Services.AddSingleton<IValidator<EditMessageRequest>, EditMessageRequestValidator>();
 

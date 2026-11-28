@@ -24,7 +24,8 @@ public sealed class VoiceService(
     AppConfig config,
     LiveKitRooms rooms,
     LiveKitTokens tokens,
-    VoiceStates states)
+    VoiceStates states,
+    VoiceControl control)
 {
     public static readonly ApiFailure Full = new(409, "voice_channel_full", "The voice channel is full");
     public static readonly ApiFailure NotInVoice = new(409, "not_in_voice", "You are not in a voice channel");
@@ -77,7 +78,8 @@ public sealed class VoiceService(
         var name = await db.Members.Where(member => member.Id == memberId)
             .Select(member => member.DisplayName ?? member.Username).SingleAsync(cancellationToken);
 
-        var token = tokens.ForParticipant(participant, name ?? participant, Grant(room, permissions), DateTimeOffset.UtcNow);
+        bool serverMuted = states.Get(memberId) is { ServerMute: true } current && current.ChannelId == channelId;
+        var token = tokens.ForParticipant(participant, name ?? participant, VoiceGrants.ForToken(room, permissions, serverMuted), DateTimeOffset.UtcNow);
         return Outcome<VoiceJoinResponse>.Success(new VoiceJoinResponse(config.Voice.Url, token.Token, token.ExpiresAt));
     }
 
@@ -111,35 +113,87 @@ public sealed class VoiceService(
             ? Outcome<VoiceStateResponse>.Success(VoiceStateResponse.Of(state))
             : Outcome<VoiceStateResponse>.Fail(NotInVoice);
 
-    private static VideoGrant Grant(string room, ChannelPermissions permissions)
+    /// <summary>
+    /// Server-mutes or unmutes a member in the channel. Needs moderate_voice and a higher rank than the target,
+    /// who must be in the channel. The change and its audit entry commit before LiveKit is told.
+    /// </summary>
+    public async Task<Outcome<VoiceStateResponse>> SetServerMuteAsync(
+        Guid actorId, Guid channelId, Guid targetId, bool serverMute, CancellationToken cancellationToken)
     {
-        var sources = new List<string>();
+        var authorized = await ModerateAsync(actorId, channelId, targetId, serverMute ? "voice.mute" : "voice.unmute",
+            changes: state => state.ServerMute != serverMute, cancellationToken);
 
-        if (permissions.Speak)
+        if (authorized.Failure is { } failure)
         {
-            sources.Add(TrackSources.Microphone);
+            return Outcome<VoiceStateResponse>.Fail(failure);
         }
 
-        if (permissions.Video)
+        if (states.SetServerMute(targetId, channelId, serverMute) is not { } state)
         {
-            sources.Add(TrackSources.Camera);
+            return Outcome<VoiceStateResponse>.Fail(LiveKitRooms.ParticipantNotFound);
         }
 
-        if (permissions.Stream)
+        var applied = await control.ApplyAsync(targetId, channelId, authorized.Value!, serverMute, muteMicrophone: serverMute, cancellationToken);
+
+        return applied.Failure is { } error ? Outcome<VoiceStateResponse>.Fail(error) : Outcome<VoiceStateResponse>.Success(VoiceStateResponse.Of(state));
+    }
+
+    /// <summary>Disconnects a member from the channel, under the same rules as <see cref="SetServerMuteAsync"/>.</summary>
+    public async Task<Outcome<bool>> DisconnectAsync(Guid actorId, Guid channelId, Guid targetId, CancellationToken cancellationToken)
+    {
+        var authorized = await ModerateAsync(actorId, channelId, targetId, "voice.disconnect", changes: _ => true, cancellationToken);
+
+        return authorized.Failure is { } failure
+            ? Outcome<bool>.Fail(failure)
+            : await control.DisconnectAsync(targetId, channelId, cancellationToken);
+    }
+
+    // Checks the rules and records the audit entry in one transaction. Returns the target's permissions in the channel.
+    private Task<Outcome<ChannelPermissions>> ModerateAsync(
+        Guid actorId, Guid channelId, Guid targetId, string action, Func<VoiceState, bool> changes, CancellationToken cancellationToken)
+    {
+        if (!config.Voice.Enabled)
         {
-            sources.Add(TrackSources.ScreenShare);
-            sources.Add(TrackSources.ScreenShareAudio);
+            return Task.FromResult(Outcome<ChannelPermissions>.Fail(ChannelService.VoiceUnavailable));
         }
 
-        return new VideoGrant
+        return administration.RunAsync<ChannelPermissions>(actorId, async (actor, now) =>
         {
-            RoomJoin = true,
-            Room = room,
-            CanPublish = sources.Count > 0,
-            CanSubscribe = true,
-            CanPublishData = false,
-            CanPublishSources = sources,
-            CanUpdateOwnMetadata = false
-        };
+            var viewable = await access.InChannelAsync(actor, channelId, cancellationToken);
+
+            bool voice = viewable is { ViewChannel: true } && await db.Channels.AnyAsync(channel =>
+                channel.Id == channelId && channel.Type == ChannelTypes.Voice && channel.DeletedAt == null, cancellationToken);
+
+            if (!voice)
+            {
+                return Outcome<ChannelPermissions>.Fail(ChannelService.NotFound);
+            }
+
+            if (!actor.Permissions.ModerateVoice)
+            {
+                return Outcome<ChannelPermissions>.Fail(GuildAdministration.MissingPermission);
+            }
+
+            if (states.Get(targetId) is not { } state || state.ChannelId != channelId)
+            {
+                return Outcome<ChannelPermissions>.Fail(LiveKitRooms.ParticipantNotFound);
+            }
+
+            if (!actor.Rank.Outranks(await administration.RankOfAsync(targetId, cancellationToken)))
+            {
+                return Outcome<ChannelPermissions>.Fail(GuildAdministration.InsufficientRank);
+            }
+
+            if (changes(state))
+            {
+                administration.Audit(actor.MemberId, action, now, targetMemberId: targetId, targetChannelId: channelId);
+            }
+
+            var target = await access.ForMemberAsync(targetId, cancellationToken, channelId);
+
+            return target.TryGetValue(channelId, out var permissions)
+                ? Outcome<ChannelPermissions>.Success(permissions)
+                : Outcome<ChannelPermissions>.Fail(LiveKitRooms.ParticipantNotFound);
+        }, cancellationToken);
     }
 }

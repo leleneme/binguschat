@@ -18,3 +18,13 @@ public sealed class VoiceSelfRequestValidator : AbstractValidator<VoiceSelfReque
         RuleFor(request => request.SelfDeaf).NotNull();
     }
 }
+
+public sealed record VoiceMemberRequest(bool? ServerMute);
+
+public sealed class VoiceMemberRequestValidator : AbstractValidator<VoiceMemberRequest>
+{
+    public VoiceMemberRequestValidator()
+    {
+        RuleFor(request => request.ServerMute).NotNull();
+    }
+}

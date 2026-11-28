@@ -172,6 +172,23 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
         }
     }
 
+    /// <summary>Sets the moderator's mute; null if the member is not in that channel.</summary>
+    public VoiceState? SetServerMute(Guid memberId, Guid channelId, bool serverMute)
+    {
+        lock (gate)
+        {
+            if (byMember.GetValueOrDefault(memberId) is not { } current || current.ChannelId != channelId)
+            {
+                return null;
+            }
+
+            var next = current with { ServerMute = serverMute };
+            Store(current, next);
+
+            return next;
+        }
+    }
+
     // Stores the next state and tells viewers of the channel what changed. Callers hold the lock.
     private void Store(VoiceState? previous, VoiceState next)
     {

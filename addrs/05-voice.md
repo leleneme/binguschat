@@ -121,13 +121,27 @@ Who is speaking comes from LiveKit, and only participants of the call see it.
 
 ## 5. Moderation and enforcement
 
-With `moderate_voice` and a higher rank than the target:
+With `moderate_voice` (checked in a channel the moderator can view) and a higher
+rank than the target, who cannot be the owner and must be in that channel:
 
-- `PUT /api/v1/channels/{id}/voice/members/{member_id}` with `{ "server_mute": bool }`.
-  Muting removes `microphone` from the target's publish grant and mutes the
-  published track; unmuting restores the grant if the member may still `speak`.
-- `DELETE /api/v1/channels/{id}/voice/members/{member_id}` disconnects them.
-  They may join again unless something else stops them.
+- `PUT /api/v1/channels/{id}/voice/members/{member_id}` with `{ "server_mute": bool }`
+  answers with the target's voice state. Muting removes `microphone` from the
+  target's publish grant and mutes the published track; unmuting restores the
+  grant if the member may still `speak`, and the client publishes again.
+- `DELETE /api/v1/channels/{id}/voice/members/{member_id}` disconnects them and
+  answers `204`. They may join again unless something else stops them.
+
+Both answer `404 channel_not_found` (not a voice channel the moderator can
+view), `403 missing_permission`, `404 participant_not_found` (the target is not
+in that channel's room), `403 insufficient_rank`, `501 voice_unavailable` while
+voice is disabled, and `503 voice_unavailable` when LiveKit cannot be reached.
+In the last case the change and its audit entry are already recorded; a mute is
+applied again by the next check of voice rights, a disconnect is repeated by the
+moderator.
+
+A server mute lasts while the member stays in that channel, and is kept only
+in memory: leaving the channel, or the guild restarting, clears it. A member who
+reconnects from another device while muted gets a token without `microphone`.
 
 The guild re-checks every connected participant when something could change
 their rights: role or override changes, kicks, bans, leaving, session ends, and
@@ -136,7 +150,9 @@ otherwise their grants are updated to the new permissions, and LiveKit
 unpublishes tracks the new grants no longer allow. Deleting a voice channel
 closes its room.
 
-Server mutes, disconnects and permission changes are recorded in the audit log.
+Moderation is recorded in the audit log with the moderator as actor and the
+member and channel as targets: `voice.mute`, `voice.unmute` (only when the mute
+changed) and `voice.disconnect`.
 
 ## 6. Webhooks
 
