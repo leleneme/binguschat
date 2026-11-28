@@ -99,11 +99,7 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     connect(client_, &ClientPage::channel_shown, notifications_, &NotificationCenter::channel_read);
 
     build_menus();
-
-    // Shown only while it has a notice, so no empty strip sits under the content.
-    statusBar()->setSizeGripEnabled(false);
-    statusBar()->hide();
-    connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& message) { statusBar()->setVisible(!message.isEmpty()); });
+    statusBar()->setSizeGripEnabled(true);
 
     set_menu_bar_kept(false);
     qApp->installEventFilter(this);
