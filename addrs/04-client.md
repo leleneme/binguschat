@@ -953,9 +953,9 @@ system or the Qt installer.
   - Icons are Feather's (MIT, `client-qt/ui/icons/feather`), bundled as SVG and
     drawn in the theme's colors: muted, the text color on hover. Dialog
     buttons have no icons.
-  - The composer's attach button (a plus) is one line of
-    text tall and shares the text's top, so it lines up with the first line;
-    the box has even room around them.
+  - The composer's attach button (a plus) and emoji button (a smile, at the
+    right end) are one line of text tall and share the text's top, so they line
+    up with the first line; the box has even room around them.
   - Guild icons are rounded rectangles (not circles) with the guild's initials on
     a color taken from its ID; faded until the guild has a state. A pill beside an
     icon marks the selected guild (tall) or unread messages (short); a red badge

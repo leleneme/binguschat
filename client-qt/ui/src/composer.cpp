@@ -106,28 +106,6 @@ namespace {
         }
     };
 
-    // The button that opens the emoji picker, showing a Twemoji face.
-    class EmojiButton : public QToolButton {
-    public:
-        using QToolButton::QToolButton;
-
-    protected:
-        void paintEvent(QPaintEvent* event) override
-        {
-            QToolButton::paintEvent(event);
-
-            QPainter painter { this };
-            painter.setOpacity(isEnabled() ? 1.0 : 0.4);
-
-            QRectF target { 0, 0, FACE, FACE };
-            target.moveCenter(QRectF { rect() }.center());
-            emoji::draw(painter, *emoji::match_at(QString::fromUtf8("\xF0\x9F\x99\x82"), 0)->emoji, target);
-        }
-
-    private:
-        static constexpr qreal FACE = 16;
-    };
-
     // A shortcode in the completion list: the emoji, then ":name:".
     class ShortcodeDelegate : public QStyledItemDelegate {
     public:
@@ -405,7 +383,7 @@ Composer::Composer(QWidget* parent)
     files_layout_->setSpacing(4);
     files_box_->hide();
 
-    // The field: attach, the text, and how much room is left near the limit.
+    // The field: attach, the text, how much room is left near the limit, and emoji.
     auto* frame = new QFrame { this };
     frame->setFrameShape(QFrame::StyledPanel);
     frame->setFrameShadow(QFrame::Sunken);
@@ -416,9 +394,8 @@ Composer::Composer(QWidget* parent)
     attach_->setObjectName("attach");
     attach_->setToolTip(tr("Attach Files"));
 
-    emoji_button_ = new EmojiButton { box_ };
+    emoji_button_ = new IconButton { QStringLiteral("smile"), box_ };
     emoji_button_->setObjectName("emoji_button");
-    emoji_button_->setAutoRaise(true);
     emoji_button_->setToolTip(tr("Emoji"));
 
     edit_ = new ComposeEdit { box_ };
@@ -428,15 +405,15 @@ Composer::Composer(QWidget* parent)
     counter_->setObjectName("counter");
     counter_->hide();
 
-    // The text and the attach button share the box's top, at one line's height each, with even room
-    // around them: one line sits in the middle, and the button stays by the first line as it grows.
+    // The text and the buttons share the box's top, at one line's height each, with even room
+    // around them: one line sits in the middle, and the buttons stay by the first line as it grows.
     auto* box_layout = new QHBoxLayout { box_ };
-    box_layout->setContentsMargins(4, 4, 8, 4);
+    box_layout->setContentsMargins(4, 4, 4, 4);
     box_layout->setSpacing(4);
     box_layout->addWidget(attach_, 0, Qt::AlignTop);
-    box_layout->addWidget(emoji_button_, 0, Qt::AlignTop);
     box_layout->addWidget(edit_, 1, Qt::AlignTop);
     box_layout->addWidget(counter_, 0, Qt::AlignBottom);
+    box_layout->addWidget(emoji_button_, 0, Qt::AlignTop);
 
     auto match_line = [this](int line) {
         attach_->setFixedSize(line, line);
@@ -1125,7 +1102,7 @@ void Composer::open_emoji_picker()
         });
     }
 
-    emoji_picker_->open_at(emoji_button_->mapToGlobal(QPoint { 0, -4 }));
+    emoji_picker_->open_at(emoji_button_->mapToGlobal(QPoint { emoji_button_->width() - emoji_picker_->width(), -4 }));
 }
 
 void Composer::rebuild_files()
