@@ -100,6 +100,17 @@ struct FoundMessage {
     QStringList attachments;
 };
 
+// A member in a voice channel, as the guild reports it.
+struct VoiceMemberState {
+    QString member_id;
+    QString channel_id;
+    bool self_mute = false;
+    bool self_deaf = false;
+    bool server_mute = false;
+    bool camera = false;
+    bool screen = false;
+};
+
 // The only place the UI touches the core (client spec §5). It submits commands, and when the core
 // wakes it, drains events on the UI thread and turns them into Qt signals. Core commands and events
 // stay on this side of the bridge; widgets see Qt types, plus the core's immutable guild states.
@@ -203,6 +214,18 @@ public:
     quint64 search_messages(const QString& origin, const QString& text, const QStringList& author_ids, const QStringList& channel_ids,
         const QStringList& mentions, std::optional<core::SearchHas> has, const QString& before);
 
+    // Voice, one call at a time. Joining leaves the current call; progress comes as
+    // voice_connection_changed and failures as voice_failed.
+    void join_voice(const QString& origin, const QString& channel_id);
+    void leave_voice();
+    void set_voice_muted(bool muted);
+    void set_voice_deafened(bool deafened);
+
+    // Answered by audio_devices_listed, or voice_failed. Choosing is remembered across runs.
+    quint64 list_audio_devices(core::AudioKind kind);
+    quint64 select_audio_device(core::AudioKind kind, const QString& name);
+    void set_audio_processing(bool echo_cancellation, bool noise_suppression, bool auto_gain);
+
     // Where pictures pasted into the composer are kept until their messages are sent; signing out
     // removes them. Empty without a cache directory.
     [[nodiscard]] QString pasted_directory() const;
@@ -303,6 +326,23 @@ signals:
     // the device are gone. Otherwise it expired or was revoked (or the password changed), and
     // guild sessions stay until their own deadlines.
     void signed_out(const QString& message, bool requested);
+
+    // The call's state; `reason` is empty unless disconnected.
+    void voice_connection_changed(const QString& origin, const QString& channel_id, binguschat::core::VoiceConnection state, const QString& reason);
+
+    // Everyone in the voice channels of an active guild.
+    void voice_states_changed(const QString& origin, const QList<binguschat::ui::VoiceMemberState>& states);
+
+    // Member IDs speaking in the call now.
+    void voice_speakers_changed(const QStringList& member_ids);
+
+    // The microphone's level in the call, 0 to 1.
+    void voice_level_changed(float level);
+
+    void audio_devices_listed(quint64 request, binguschat::core::AudioKind kind, const QStringList& devices, const QString& current);
+
+    // `code` is the server's or the engine's; `message` is the one the server or engine gave.
+    void voice_failed(quint64 request, const QString& code, const QString& message);
 
     // Events were lost while the UI was not draining; views must reload their state.
     void events_dropped(quint64 count);

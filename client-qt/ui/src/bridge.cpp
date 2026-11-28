@@ -560,6 +560,41 @@ quint64 Bridge::search_messages(const QString& origin, const QString& text, cons
     });
 }
 
+void Bridge::join_voice(const QString& origin, const QString& channel_id)
+{
+    submit(core::JoinVoice { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
+}
+
+void Bridge::leave_voice()
+{
+    submit(core::LeaveVoice { core_->next_request_id() });
+}
+
+void Bridge::set_voice_muted(bool muted)
+{
+    submit(core::SetVoiceMuted { core_->next_request_id(), muted });
+}
+
+void Bridge::set_voice_deafened(bool deafened)
+{
+    submit(core::SetVoiceDeafened { core_->next_request_id(), deafened });
+}
+
+quint64 Bridge::list_audio_devices(core::AudioKind kind)
+{
+    return submit(core::ListAudioDevices { core_->next_request_id(), kind });
+}
+
+quint64 Bridge::select_audio_device(core::AudioKind kind, const QString& name)
+{
+    return submit(core::SelectAudioDevice { core_->next_request_id(), kind, name.toStdString() });
+}
+
+void Bridge::set_audio_processing(bool echo_cancellation, bool noise_suppression, bool auto_gain)
+{
+    submit(core::SetAudioProcessing { core_->next_request_id(), echo_cancellation, noise_suppression, auto_gain });
+}
+
 void Bridge::set_debug_recording(bool recording)
 {
     core_->set_debug_recording(recording);
@@ -790,6 +825,48 @@ void Bridge::drain()
                        },
                        [this](core::MessagesFailed& failed) {
                            emit messages_search_failed(failed.request.value, QString::fromStdString(failed.origin), search_message(failed.failure));
+                       },
+                       [this](core::VoiceConnectionChanged& changed) {
+                           emit voice_connection_changed(QString::fromStdString(changed.origin), QString::fromStdString(changed.channel_id),
+                               changed.state, QString::fromStdString(changed.reason));
+                       },
+                       [this](core::VoiceStatesChanged& changed) {
+                           QList<VoiceMemberState> states;
+
+                           for (const auto& state : changed.states) {
+                               states.push_back({ .member_id = QString::fromStdString(state.member_id),
+                                   .channel_id = QString::fromStdString(state.channel_id),
+                                   .self_mute = state.self_mute,
+                                   .self_deaf = state.self_deaf,
+                                   .server_mute = state.server_mute,
+                                   .camera = state.camera,
+                                   .screen = state.screen });
+                           }
+
+                           emit voice_states_changed(QString::fromStdString(changed.origin), states);
+                       },
+                       [this](core::VoiceSpeakers& speakers) {
+                           QStringList ids;
+
+                           for (const auto& id : speakers.identities) {
+                               ids.push_back(QString::fromStdString(id));
+                           }
+
+                           emit voice_speakers_changed(ids);
+                       },
+                       [this](core::VoiceLevel& level) { emit voice_level_changed(level.level); },
+                       [this](core::AudioDevicesListed& listed) {
+                           QStringList devices;
+
+                           for (const auto& device : listed.devices) {
+                               devices.push_back(QString::fromStdString(device));
+                           }
+
+                           emit audio_devices_listed(listed.request.value, listed.kind, devices,
+                               listed.current ? QString::fromStdString(*listed.current) : QString { });
+                       },
+                       [this](core::VoiceFailed& failed) {
+                           emit voice_failed(failed.request.value, QString::fromStdString(failed.code), QString::fromStdString(failed.message));
                        },
                        // Sends show through the channel's messages (ChannelMessagesChanged).
                        [](auto&) { },

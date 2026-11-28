@@ -97,8 +97,14 @@ void ClientPage::show_channel_menu(QPoint position)
 {
     QModelIndex index = channels_->indexAt(position);
     QString channel_id = index.data(CHANNEL_ID).toString();
+    int kind = index.data(CHANNEL_KIND).toInt();
 
-    if (channel_id.isEmpty()) {
+    if (kind == VOICE_MEMBER) {
+        show_voice_member_menu(index, channels_->viewport()->mapToGlobal(position));
+        return;
+    }
+
+    if (channel_id.isEmpty() || kind != TEXT_CHANNEL) {
         return;
     }
 
@@ -142,6 +148,40 @@ void ClientPage::show_member_menu(QPoint position)
     });
 
     menu.exec(members_->viewport()->mapToGlobal(position));
+}
+
+void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_position)
+{
+    QString member_id = index.data(MEMBER_ID).toString();
+    QString channel_id = index.data(CHANNEL_ID).toString();
+    int flags = index.data(VOICE_FLAGS).toInt();
+
+    const GuildEntry* guild = store_.find(origin_);
+    const core::GuildState* state = guild != nullptr ? guild->state.get() : nullptr;
+    const core::Member* member = state != nullptr ? find_member(*state, member_id.toStdString()) : nullptr;
+
+    QMenu menu { this };
+    menu.addAction(tr("View &Profile"), this, [this, member_id] { open_profile(origin_, member_id); });
+
+    bool moderate = state != nullptr && member != nullptr && state->permissions.moderate_voice && member_id.toStdString() != state->self.id
+        && outranks(*state, member_rank(*state, *member));
+
+    if (moderate) {
+        bool muted = (flags & VOICE_SERVER_MUTE) != 0;
+        menu.addSeparator();
+
+        menu.addAction(muted ? tr("Server &Unmute") : tr("Server &Mute"), this, [this, channel_id, member_id, muted] {
+            quint64 request = bridge_.manage_guild(origin_, core::manage::ServerMuteVoice { channel_id.toStdString(), member_id.toStdString(), !muted });
+            moderation_requests_.insert(request);
+        });
+
+        menu.addAction(tr("&Disconnect"), this, [this, channel_id, member_id] {
+            quint64 request = bridge_.manage_guild(origin_, core::manage::DisconnectVoice { channel_id.toStdString(), member_id.toStdString() });
+            moderation_requests_.insert(request);
+        });
+    }
+
+    menu.exec(global_position);
 }
 
 void ClientPage::show_profile(const QString& origin, const QString& member_id, QPoint anchor, bool left)

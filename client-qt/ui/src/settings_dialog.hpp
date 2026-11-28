@@ -11,17 +11,20 @@
 
 #include <QDialog>
 #include <QImage>
+#include <QSet>
 
 #include <expected>
 #include <functional>
 
 class QButtonGroup;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPlainTextEdit;
+class QProgressBar;
 class QPushButton;
 class QStackedWidget;
 class QTreeWidget;
@@ -29,7 +32,9 @@ class QTreeWidget;
 namespace binguschat::ui {
 
 class AvatarWidget;
+class MicrophoneMeter;
 class NotificationCenter;
+class VoiceStore;
 
 // An image made ready for the ID server: square, at most 1024 pixels wide, as PNG, or JPEG when the
 // PNG would pass 5 MiB.
@@ -101,10 +106,11 @@ public:
         DEVICES,
         APPEARANCE,
         NOTIFICATIONS,
+        VOICE,
     };
 
     // Without `notifications`, the Notifications page only says they are not available.
-    SettingsDialog(Bridge& bridge, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
+    SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
         QWidget* parent = nullptr);
 
     void set_account(const AccountInfo& account);
@@ -127,6 +133,9 @@ private:
     QWidget* build_devices_page();
     QWidget* build_appearance_page();
     QWidget* build_notifications_page();
+    QWidget* build_voice_page();
+    void load_devices();
+    void update_meter();
 
     void edit_username();
     void edit_email();
@@ -144,6 +153,7 @@ private:
     void show_sessions(const QList<IdSessionRow>& sessions);
 
     Bridge& bridge_;
+    VoiceStore& voice_;
     NotificationCenter* notifications_ = nullptr;
     AccountInfo account_;
 
@@ -186,6 +196,18 @@ private:
     // Appearance.
     QButtonGroup* themes_ = nullptr;
     QCheckBox* member_list_ = nullptr;
+
+    // Voice & Audio.
+    QComboBox* input_device_ = nullptr;
+    QComboBox* output_device_ = nullptr;
+    QCheckBox* echo_cancellation_ = nullptr;
+    QCheckBox* noise_suppression_ = nullptr;
+    QCheckBox* auto_gain_ = nullptr;
+    QProgressBar* level_ = nullptr;
+    MicrophoneMeter* meter_ = nullptr;
+
+    // Requests for devices, for the answers that failed.
+    QSet<quint64> device_requests_;
 };
 
 } // namespace binguschat::ui

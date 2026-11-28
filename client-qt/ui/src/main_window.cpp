@@ -18,6 +18,7 @@
 #include "notifications.hpp"
 #include "settings_dialog.hpp"
 #include "style.hpp"
+#include "voice_store.hpp"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -61,7 +62,8 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
 
     starting_ = new QWidget { pages_ };
     login_ = new LoginPage { bridge_, pages_ };
-    client_ = new ClientPage { bridge_, *guilds_, pages_ };
+    voice_ = new VoiceStore { bridge_, this };
+    client_ = new ClientPage { bridge_, *guilds_, *voice_, pages_ };
 
     pages_->addWidget(starting_);
     pages_->addWidget(login_);
@@ -472,7 +474,7 @@ void MainWindow::open_settings()
         return;
     }
 
-    settings_ = new SettingsDialog { bridge_, account_, theme_mode(), member_list_action_->isChecked(), notifications_, this };
+    settings_ = new SettingsDialog { bridge_, *voice_, account_, theme_mode(), member_list_action_->isChecked(), notifications_, this };
     settings_->setAttribute(Qt::WA_DeleteOnClose);
 
     connect(settings_, &SettingsDialog::theme_chosen, this, &MainWindow::apply_theme);
@@ -594,6 +596,7 @@ void MainWindow::apply_settings(const QHash<QString, QString>& settings)
     client_->restore_tabs(saved_tabs_);
     notifications_->apply_settings(settings);
     EmojiPreferences::instance().restore(settings);
+    voice_->restore(settings);
 }
 
 } // namespace binguschat::ui

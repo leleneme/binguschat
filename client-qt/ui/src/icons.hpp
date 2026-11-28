@@ -25,6 +25,9 @@ public:
 
     [[nodiscard]] QSize sizeHint() const override;
 
+    // Another icon, by its Feather name.
+    void set_icon(const QString& icon);
+
 protected:
     void paintEvent(QPaintEvent* event) override;
 

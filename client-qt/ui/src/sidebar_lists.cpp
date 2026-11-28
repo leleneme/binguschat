@@ -10,6 +10,7 @@
 #include "client_page.hpp"
 #include "emoji.hpp"
 #include "emoji_image.hpp"
+#include "icons.hpp"
 #include "style.hpp"
 
 #include <QAbstractItemView>
@@ -18,6 +19,7 @@
 #include <QPixmapCache>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -36,6 +38,27 @@ QSize RowDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelInde
     return { size.width() + 12, size.height() + 6 };
 }
 
+ChannelDelegate::ChannelDelegate(AvatarStore& avatars, std::function<QString(const QString&)> own_picture, QObject* parent)
+    : RowDelegate { parent }
+    , avatars_ { avatars }
+    , own_picture_ { std::move(own_picture) }
+{
+}
+
+QSize ChannelDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    QSize size = RowDelegate::sizeHint(option, index);
+
+    switch (index.data(CHANNEL_KIND).toInt()) {
+    case SECTION_HEADING:
+        return { size.width(), 28 };
+    case VOICE_MEMBER:
+        return { size.width(), VOICE_AVATAR_SIDE + 8 };
+    default:
+        return size;
+    }
+}
+
 void ChannelDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
     QStyleOptionViewItem item = option;
@@ -44,13 +67,43 @@ void ChannelDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
     QString name = item.text;
     item.text.clear();
 
+    int kind = index.data(CHANNEL_KIND).toInt();
+
+    if (kind == SECTION_HEADING) {
+        paint_heading(painter, item, name);
+        return;
+    }
+
     const QWidget* widget = item.widget;
     QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
     style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
 
+    if (kind == VOICE_MEMBER) {
+        paint_voice_member(painter, item, index, name);
+    } else {
+        paint_text(painter, item, index, name);
+    }
+}
+
+void ChannelDelegate::paint_heading(QPainter* painter, const QStyleOptionViewItem& item, const QString& name) const
+{
+    QFont font = bold_font(item.font);
+    font.setPixelSize(11);
+
+    painter->save();
+    painter->setFont(font);
+    painter->setPen(item.palette.color(QPalette::PlaceholderText));
+    painter->drawText(QRectF { item.rect }.adjusted(10, 0, -10, -3), Qt::AlignLeft | Qt::AlignBottom, name);
+    painter->restore();
+}
+
+void ChannelDelegate::paint_text(QPainter* painter, const QStyleOptionViewItem& item, const QModelIndex& index, const QString& name) const
+{
     bool selected = item.state.testFlag(QStyle::State_Selected);
+    bool voice = index.data(CHANNEL_KIND).toInt() == VOICE_CHANNEL;
+    bool in_call = index.data(VOICE_FLAGS).toInt() & VOICE_IN_CALL;
     QColor text = selected ? QColor { Qt::white } : item.palette.color(QPalette::Text);
-    QColor glyph_color = selected ? QColor { 255, 255, 255, 217 } : item.palette.color(QPalette::PlaceholderText);
+    QColor glyph_color = selected ? QColor { 255, 255, 255, 217 } : in_call ? online_color() : item.palette.color(QPalette::PlaceholderText);
     QRectF area = QRectF { item.rect }.adjusted(10, 0, -8, 0);
 
     painter->save();
@@ -78,16 +131,88 @@ void ChannelDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
     }
 
     QRectF glyph { area.left(), area.top(), 14, area.height() };
-    QFont regular = item.font;
-    regular.setWeight(QFont::Normal);
-    regular.setVariableAxis(QFont::Tag { "wght" }, 400.0F);
-    painter->setFont(regular);
-    painter->setPen(glyph_color);
-    painter->drawText(glyph, Qt::AlignCenter, QStringLiteral("#"));
+
+    if (voice) {
+        qreal ratio = item.widget != nullptr ? item.widget->devicePixelRatioF() : 1.0;
+        QRectF icon { 0, 0, 14, 14 };
+        icon.moveCenter(glyph.center());
+        painter->drawPixmap(icon.topLeft(), feather_pixmap(QStringLiteral("volume-2"), 14, glyph_color, ratio));
+    } else {
+        QFont regular = item.font;
+        regular.setWeight(QFont::Normal);
+        regular.setVariableAxis(QFont::Tag { "wght" }, 400.0F);
+        painter->setFont(regular);
+        painter->setPen(glyph_color);
+        painter->drawText(glyph, Qt::AlignCenter, QStringLiteral("#"));
+    }
 
     area.setLeft(glyph.right() + 4);
     painter->setFont(item.font);
     painter->setPen(text);
+
+    QFontMetricsF metrics { item.font };
+    QString shown = emoji::elided_text(metrics, name, area.width());
+    emoji::draw_text(*painter, QPointF { area.left(), area.top() + (area.height() - metrics.height()) / 2 + metrics.ascent() }, shown);
+
+    painter->restore();
+}
+
+void ChannelDelegate::paint_voice_member(QPainter* painter, const QStyleOptionViewItem& item, const QModelIndex& index, const QString& name) const
+{
+    int flags = index.data(VOICE_FLAGS).toInt();
+    qreal ratio = item.widget != nullptr ? item.widget->devicePixelRatioF() : 1.0;
+    QRectF area = QRectF { item.rect }.adjusted(28, 0, -8, 0);
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+
+    // The icons, from the right.
+    struct Icon {
+        const char* name;
+        bool shown;
+        QColor color;
+    };
+
+    QColor muted = item.palette.color(QPalette::PlaceholderText);
+    const std::array<Icon, 4> icons { {
+        { "monitor", (flags & VOICE_SCREEN) != 0, muted },
+        { "video", (flags & VOICE_CAMERA) != 0, muted },
+        { "volume-x", (flags & VOICE_SELF_DEAF) != 0, muted },
+        { "mic-off", (flags & (VOICE_SELF_MUTE | VOICE_SERVER_MUTE)) != 0, (flags & VOICE_SERVER_MUTE) != 0 ? error_color() : muted },
+    } };
+
+    constexpr int ICON_SIDE = 14;
+
+    for (const Icon& icon : icons) {
+        if (!icon.shown) {
+            continue;
+        }
+
+        QRectF box { area.right() - ICON_SIDE, area.center().y() - ICON_SIDE / 2.0, ICON_SIDE, ICON_SIDE };
+        painter->drawPixmap(box.topLeft(), feather_pixmap(QString::fromLatin1(icon.name), ICON_SIDE, icon.color, ratio));
+        area.setRight(box.left() - 4);
+    }
+
+    QString id = index.data(MEMBER_ID).toString();
+    QString file = own_picture_(id);
+
+    if (file.isEmpty()) {
+        file = avatars_.file(index.data(MEMBER_ISSUER).toString(), index.data(MEMBER_AVATAR).toString());
+    }
+
+    QRectF avatar { area.left(), area.center().y() - VOICE_AVATAR_SIDE / 2.0, VOICE_AVATAR_SIDE, VOICE_AVATAR_SIDE };
+    paint_avatar(*painter, avatar, avatar_pixmap(file, VOICE_AVATAR_SIDE, ratio), name, id);
+
+    if ((flags & VOICE_SPEAKING) != 0) {
+        double radius = VOICE_AVATAR_SIDE * 0.25 + 1;
+        painter->setPen(QPen { online_color(), 2 });
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRoundedRect(avatar.adjusted(-1, -1, 1, 1), radius, radius);
+    }
+
+    area.setLeft(avatar.right() + 7);
+    painter->setFont(item.font);
+    painter->setPen(item.palette.color(QPalette::Text));
 
     QFontMetricsF metrics { item.font };
     QString shown = emoji::elided_text(metrics, name, area.width());

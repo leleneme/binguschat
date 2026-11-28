@@ -12,7 +12,7 @@ project(binguschat_ui
     LANGUAGES CXX)
 
 # Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Svg Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Multimedia Svg Widgets)
 
 # Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
 if(UNIX AND NOT APPLE)
@@ -115,6 +115,8 @@ add_library(binguschat_ui STATIC
     src/message_text.hpp
     src/message_view.cpp
     src/message_view.hpp
+    src/microphone_meter.cpp
+    src/microphone_meter.hpp
     src/notifications.cpp
     src/notifications.hpp
     src/profile_card.cpp
@@ -137,12 +139,15 @@ add_library(binguschat_ui STATIC
     src/settings_dialog.hpp
     src/settings_forms.cpp
     src/settings_profile_page.cpp
+    src/settings_voice_page.cpp
     src/sidebar_lists.cpp
     src/sidebar_lists.hpp
     src/style.cpp
     src/style.hpp
     src/tab_strip.cpp
-    src/tab_strip.hpp)
+    src/tab_strip.hpp
+    src/voice_store.cpp
+    src/voice_store.hpp)
 
 qt_add_resources(binguschat_ui "fonts"
     BIG_RESOURCES
@@ -188,15 +193,23 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/download.svg
         icons/feather/feather.svg
         icons/feather/flag.svg
+        icons/feather/headphones.svg
         icons/feather/heart.svg
         icons/feather/map.svg
+        icons/feather/mic-off.svg
+        icons/feather/mic.svg
+        icons/feather/monitor.svg
         icons/feather/package.svg
+        icons/feather/phone-off.svg
         icons/feather/plus.svg
         icons/feather/search.svg
         icons/feather/settings.svg
         icons/feather/sidebar.svg
         icons/feather/smile.svg
         icons/feather/user.svg
+        icons/feather/video.svg
+        icons/feather/volume-2.svg
+        icons/feather/volume-x.svg
         icons/feather/x.svg
         icons/feather/zoom-in.svg
         icons/feather/zoom-out.svg)
@@ -204,7 +217,7 @@ qt_add_resources(binguschat_ui "icons"
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(binguschat_ui
-    PUBLIC binguschat::core Qt6::Svg Qt6::Widgets
+    PUBLIC binguschat::core Qt6::Multimedia Qt6::Svg Qt6::Widgets
     PRIVATE binguschat::options)
 
 if(TARGET Qt6::DBus)

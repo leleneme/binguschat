@@ -74,6 +74,12 @@ QSize IconButton::sizeHint() const
     return { 24, 22 };
 }
 
+void IconButton::set_icon(const QString& icon)
+{
+    icon_ = icon;
+    update();
+}
+
 void IconButton::paintEvent(QPaintEvent* event)
 {
     QToolButton::paintEvent(event);

@@ -41,8 +41,21 @@ QStatusBar {
     border: none;
 }
 
-#account_bar {
+#account_bar, #call_bar {
     background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @chrome-top, stop: 1 @chrome-bottom);
+}
+
+QLabel#call_state {
+    font-size: 12px;
+    color: @online;
+}
+
+QLabel#call_state[phase="connecting"], QLabel#call_state[phase="reconnecting"] {
+    color: @accent;
+}
+
+QLabel#call_where {
+    font-size: 11px;
 }
 
 QLabel#account_name {
@@ -291,13 +304,15 @@ QToolButton:hover {
     background: @hover;
 }
 
-QToolButton#open_settings, QToolButton#toggle_members, QToolButton#attach, QToolButton#emoji_button, QToolButton#back, QToolButton#forward,
+QToolButton#open_settings, QToolButton#mute, QToolButton#deafen, QToolButton#call_disconnect, QToolButton#toggle_members,
+QToolButton#attach, QToolButton#emoji_button, QToolButton#back, QToolButton#forward,
 QToolButton#pins {
     border: 1px solid @control-line;
     background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @control-top, stop: 1 @control-bottom);
 }
 
-QToolButton#open_settings:hover, QToolButton#toggle_members:hover, QToolButton#attach:hover, QToolButton#emoji_button:hover, QToolButton#back:hover,
+QToolButton#open_settings:hover, QToolButton#mute:hover, QToolButton#deafen:hover, QToolButton#call_disconnect:hover,
+QToolButton#toggle_members:hover, QToolButton#attach:hover, QToolButton#emoji_button:hover, QToolButton#back:hover,
 QToolButton#forward:hover, QToolButton#pins:hover {
     border-color: @line;
 }
@@ -315,6 +330,11 @@ QToolButton#forward {
 
 QToolButton#toggle_members:checked {
     background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @select-top, stop: 1 @select-bottom);
+    border-color: rgba(0, 0, 0, 77);
+}
+
+QToolButton#mute:checked, QToolButton#deafen:checked {
+    background: @offline;
     border-color: rgba(0, 0, 0, 77);
 }
 
@@ -420,6 +440,19 @@ QPlainTextEdit#composer, QPlainTextEdit#composer:focus {
     background: transparent;
     border: none;
     padding: 0;
+}
+
+/* The microphone's level in the settings. */
+
+QProgressBar#voice_level {
+    border: 1px solid @control-line;
+    border-radius: 5px;
+    background: @content;
+}
+
+QProgressBar#voice_level::chunk {
+    border-radius: 4px;
+    background: @online;
 }
 
 /* Scroll bars: thin, without arrows. */

@@ -345,6 +345,11 @@ QColor error_color()
     return (dark() ? DARK : LIGHT).error;
 }
 
+QColor online_color()
+{
+    return (dark() ? DARK : LIGHT).online;
+}
+
 QColor badge_color()
 {
     return (dark() ? DARK : LIGHT).badge;

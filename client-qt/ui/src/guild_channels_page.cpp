@@ -6,6 +6,7 @@
 
 #include "guild_settings_common.hpp"
 #include "guild_settings_pages.hpp"
+#include "icons.hpp"
 #include "settings_common.hpp"
 #include "sidebar_lists.hpp"
 
@@ -14,12 +15,15 @@
 #include <QCoreApplication>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QInputDialog>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSignalBlocker>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -77,6 +81,48 @@ namespace {
         return a.view_channel == b.view_channel && a.read_history == b.read_history && a.send_messages == b.send_messages
             && a.manage_messages == b.manage_messages && a.connect == b.connect && a.speak == b.speak && a.video == b.video
             && a.stream == b.stream;
+    }
+
+    struct NewChannel {
+        QString name;
+        bool voice = false;
+    };
+
+    // The name and the kind of channel to create; nothing if the user cancels.
+    std::optional<NewChannel> ask_new_channel(QWidget* parent)
+    {
+        QDialog dialog { parent };
+        dialog.setWindowTitle(GuildPage::tr("New Channel"));
+
+        auto* name = new QLineEdit { &dialog };
+        auto* text = new QRadioButton { GuildPage::tr("Text"), &dialog };
+        auto* voice = new QRadioButton { GuildPage::tr("Voice"), &dialog };
+        text->setChecked(true);
+
+        auto* buttons = new QDialogButtonBox { QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog };
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
+
+        auto* layout = new QVBoxLayout { &dialog };
+        layout->addWidget(caption(GuildPage::tr("Channel Name"), &dialog));
+        layout->addWidget(name);
+        layout->addSpacing(8);
+        layout->addWidget(caption(GuildPage::tr("Type"), &dialog));
+        layout->addWidget(text);
+        layout->addWidget(voice);
+        layout->addSpacing(8);
+        layout->addWidget(buttons);
+        dialog.setMinimumWidth(320);
+
+        QObject::connect(name, &QLineEdit::textChanged, &dialog,
+            [name, buttons] { buttons->button(QDialogButtonBox::Ok)->setEnabled(!name->text().trimmed().isEmpty()); });
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+        if (dialog.exec() != QDialog::Accepted) {
+            return std::nullopt;
+        }
+
+        return NewChannel { name->text().trimmed(), voice->isChecked() };
     }
 
     class ChannelsPage : public GuildPage {
@@ -335,8 +381,13 @@ namespace {
             channels_->clear();
 
             for (const auto& item : state_->channels) {
-                auto* row = new QListWidgetItem { QStringLiteral("# ") + QString::fromStdString(item.name), channels_ };
+                bool voice = item.type == "voice";
+                auto* row = new QListWidgetItem { voice ? QString::fromStdString(item.name) : QStringLiteral("# ") + QString::fromStdString(item.name), channels_ };
                 row->setData(ID, QString::fromStdString(item.id));
+
+                if (voice) {
+                    row->setIcon(feather_icon(QStringLiteral("volume-2"), 14, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+                }
             }
         }
 
@@ -404,7 +455,14 @@ namespace {
             bool editable = outranks(*state_, shown->position);
             core::ChannelOverride value = shown_override(role_id_);
 
+            const core::Channel* current = channel();
+            bool voice = current != nullptr && current->type == "voice";
+
             for (std::size_t index = 0; index < checks_.size(); ++index) {
+                bool applies = (index >= TEXT_CHANNEL_PERMISSIONS) == voice;
+                checks_.at(index)->setVisible(applies);
+                inherited_.at(index)->setVisible(applies);
+
                 QSignalBlocker blocker { checks_.at(index) };
                 checks_.at(index)->setCheckState(check_state(value.*override_field(index)));
                 checks_.at(index)->setEnabled(editable);
@@ -426,8 +484,9 @@ namespace {
             std::optional<bool> wanted = override_value(checked);
 
             // Allowing needs the permission here yourself, unless the role already had it.
-            std::array<bool, 4> own { current->permissions.view_channel, current->permissions.read_history, current->permissions.send_messages,
-                current->permissions.manage_messages };
+            std::array<bool, 8> own { current->permissions.view_channel, current->permissions.read_history, current->permissions.send_messages,
+                current->permissions.manage_messages, current->permissions.connect, current->permissions.speak, current->permissions.video,
+                current->permissions.stream };
 
             if (wanted == true && !own.at(index) && saved_override(role_id_).*override_field(index) != true) {
                 QSignalBlocker blocker { checks_.at(index) };
@@ -600,17 +659,16 @@ namespace {
 
         void create()
         {
-            bool accepted = false;
-            QString name = QInputDialog::getText(this, tr("New Channel"), tr("Channel name:"), QLineEdit::Normal, { }, &accepted).trimmed();
+            std::optional<NewChannel> chosen = ask_new_channel(this);
 
-            if (!accepted || name.isEmpty()) {
+            if (!chosen) {
                 return;
             }
 
-            footer_->set_status(tr("Creating #%1…").arg(name));
+            footer_->set_status(tr("Creating %1…").arg(chosen->name));
 
             actions_.run(
-                core::manage::CreateChannel { .name = name.toStdString(), .topic = { }, .slowmode_seconds = 0 },
+                core::manage::CreateChannel { .name = chosen->name.toStdString(), .topic = { }, .slowmode_seconds = 0, .type = chosen->voice ? "voice" : "text" },
                 [this](const core::GuildActionResult& result) {
                     footer_->set_status({ });
 
@@ -687,8 +745,8 @@ namespace {
         QComboBox* slowmode_ = nullptr;
         QListWidget* roles_ = nullptr;
         QLabel* override_title_ = nullptr;
-        std::array<QCheckBox*, 4> checks_ { };
-        std::array<QLabel*, 4> inherited_ { };
+        std::array<QCheckBox*, 8> checks_ { };
+        std::array<QLabel*, 8> inherited_ { };
         EditFooter* footer_ = nullptr;
     };
 

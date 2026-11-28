@@ -24,6 +24,7 @@ inline constexpr int MEMBER_ID = Qt::UserRole + 2;
 inline constexpr int MEMBER_ISSUER = Qt::UserRole + 3;
 inline constexpr int MEMBER_AVATAR = Qt::UserRole + 4;
 inline constexpr int MEMBER_AVATAR_SIDE = 24;
+inline constexpr int VOICE_AVATAR_SIDE = 20;
 
 // Rows with some air around them, and a selection inset from the edges.
 class RowDelegate : public QStyledItemDelegate {
@@ -34,12 +35,49 @@ public:
     [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 };
 
-// A channel row: a muted "#", the name (semibold while unread), and the unread count in a badge.
+// What a row of the channel list is. Rows without a kind are text channels.
+inline constexpr int CHANNEL_KIND = Qt::UserRole + 6;
+
+enum ChannelKind {
+    TEXT_CHANNEL,
+    SECTION_HEADING,
+    VOICE_CHANNEL,
+
+    // A member in the voice channel above; CHANNEL_ID is that channel, and MEMBER_* the member.
+    VOICE_MEMBER,
+};
+
+// On voice rows: for a member, how they appear; for a channel, whether it is the user's call.
+inline constexpr int VOICE_FLAGS = Qt::UserRole + 7;
+
+enum VoiceFlag {
+    VOICE_SELF_MUTE = 1,
+    VOICE_SELF_DEAF = 2,
+    VOICE_SERVER_MUTE = 4,
+    VOICE_CAMERA = 8,
+    VOICE_SCREEN = 16,
+    VOICE_SPEAKING = 32,
+    VOICE_IN_CALL = 64,
+};
+
+// The channel list: text channels with a muted "#", the name (semibold while unread) and the unread
+// count in a badge; section headings; voice channels with a speaker; and the members in them, with
+// an outline while they speak and icons for how they are muted.
 class ChannelDelegate : public RowDelegate {
 public:
-    using RowDelegate::RowDelegate;
+    // `own_picture` as for MemberDelegate.
+    ChannelDelegate(AvatarStore& avatars, std::function<QString(const QString&)> own_picture, QObject* parent);
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+    [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+
+private:
+    void paint_text(QPainter* painter, const QStyleOptionViewItem& item, const QModelIndex& index, const QString& name) const;
+    void paint_heading(QPainter* painter, const QStyleOptionViewItem& item, const QString& name) const;
+    void paint_voice_member(QPainter* painter, const QStyleOptionViewItem& item, const QModelIndex& index, const QString& name) const;
+
+    AvatarStore& avatars_;
+    std::function<QString(const QString&)> own_picture_;
 };
 
 // The member list: each member with their avatar (initials until it arrives). Pictures are asked

@@ -123,9 +123,9 @@ void EditFooter::update_buttons()
     apply_->setEnabled(dirty_ && !busy_);
 }
 
-const std::array<PermissionText, 6>& guild_permission_texts()
+const std::array<PermissionText, 7>& guild_permission_texts()
 {
-    static const std::array<PermissionText, 6> TEXTS { {
+    static const std::array<PermissionText, 7> TEXTS { {
         { &core::GuildPermissions::manage_guild, QT_TRANSLATE_NOOP("GuildSettings", "Manage Guild"),
             QT_TRANSLATE_NOOP("GuildSettings", "Rename the guild, choose who can join and read the audit log.") },
         { &core::GuildPermissions::manage_roles, QT_TRANSLATE_NOOP("GuildSettings", "Manage Roles"),
@@ -138,14 +138,16 @@ const std::array<PermissionText, 6>& guild_permission_texts()
             QT_TRANSLATE_NOOP("GuildSettings", "Remove members ranked below them. They can join again.") },
         { &core::GuildPermissions::ban_members, QT_TRANSLATE_NOOP("GuildSettings", "Ban Members"),
             QT_TRANSLATE_NOOP("GuildSettings", "Remove members ranked below them for good, and lift bans.") },
+        { &core::GuildPermissions::moderate_voice, QT_TRANSLATE_NOOP("GuildSettings", "Moderate Voice"),
+            QT_TRANSLATE_NOOP("GuildSettings", "Mute and disconnect members ranked below them in voice channels.") },
     } };
 
     return TEXTS;
 }
 
-const std::array<PermissionText, 4>& channel_permission_texts()
+const std::array<PermissionText, 8>& channel_permission_texts()
 {
-    static const std::array<PermissionText, 4> TEXTS { {
+    static const std::array<PermissionText, 8> TEXTS { {
         { &core::GuildPermissions::view_channel, QT_TRANSLATE_NOOP("GuildSettings", "View Channels"),
             QT_TRANSLATE_NOOP("GuildSettings", "See the channel and new messages in it.") },
         { &core::GuildPermissions::read_history, QT_TRANSLATE_NOOP("GuildSettings", "Read Message History"),
@@ -154,6 +156,14 @@ const std::array<PermissionText, 4>& channel_permission_texts()
             QT_TRANSLATE_NOOP("GuildSettings", "Write in the channel.") },
         { &core::GuildPermissions::manage_messages, QT_TRANSLATE_NOOP("GuildSettings", "Manage Messages"),
             QT_TRANSLATE_NOOP("GuildSettings", "Delete messages of members ranked below them.") },
+        { &core::GuildPermissions::connect, QT_TRANSLATE_NOOP("GuildSettings", "Connect"),
+            QT_TRANSLATE_NOOP("GuildSettings", "Join the voice channel.") },
+        { &core::GuildPermissions::speak, QT_TRANSLATE_NOOP("GuildSettings", "Speak"),
+            QT_TRANSLATE_NOOP("GuildSettings", "Talk in the voice channel.") },
+        { &core::GuildPermissions::video, QT_TRANSLATE_NOOP("GuildSettings", "Video"),
+            QT_TRANSLATE_NOOP("GuildSettings", "Share their camera in the voice channel.") },
+        { &core::GuildPermissions::stream, QT_TRANSLATE_NOOP("GuildSettings", "Stream"),
+            QT_TRANSLATE_NOOP("GuildSettings", "Share their screen in the voice channel.") },
     } };
 
     return TEXTS;
@@ -161,11 +171,15 @@ const std::array<PermissionText, 4>& channel_permission_texts()
 
 std::optional<bool> core::ChannelOverride::* override_field(std::size_t index)
 {
-    static constexpr std::array<std::optional<bool> core::ChannelOverride::*, 4> FIELDS {
+    static constexpr std::array<std::optional<bool> core::ChannelOverride::*, 8> FIELDS {
         &core::ChannelOverride::view_channel,
         &core::ChannelOverride::read_history,
         &core::ChannelOverride::send_messages,
         &core::ChannelOverride::manage_messages,
+        &core::ChannelOverride::connect,
+        &core::ChannelOverride::speak,
+        &core::ChannelOverride::video,
+        &core::ChannelOverride::stream,
     };
 
     return FIELDS.at(index);

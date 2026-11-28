@@ -45,10 +45,11 @@ namespace {
 
 } // namespace
 
-SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
+SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
     QWidget* parent)
     : QDialog { parent }
     , bridge_ { bridge }
+    , voice_ { voice }
     , notifications_ { notifications }
 {
     setWindowTitle(tr("Settings"));
@@ -110,6 +111,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     add_caption(tr("App Settings"));
     add_section(tr("Appearance"), static_cast<int>(Page::APPEARANCE));
     add_section(tr("Notifications"), static_cast<int>(Page::NOTIFICATIONS));
+    add_section(tr("Voice & Audio"), static_cast<int>(Page::VOICE));
 
     auto* spacer = new QListWidgetItem { sections_ };
     spacer->setFlags(Qt::NoItemFlags);
@@ -135,6 +137,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
     pages_->addWidget(build_devices_page());
     pages_->addWidget(build_appearance_page());
     pages_->addWidget(build_notifications_page());
+    pages_->addWidget(build_voice_page());
 
     // The window's own title bar closes it (and Escape); the page needs no button of its own.
     auto* content_layout = new QHBoxLayout { content };
@@ -172,6 +175,11 @@ SettingsDialog::SettingsDialog(Bridge& bridge, const AccountInfo& account, Theme
         }
 
         pages_->setCurrentIndex(value);
+        update_meter();
+
+        if (static_cast<Page>(value) == Page::VOICE) {
+            load_devices();
+        }
 
         if (static_cast<Page>(value) == Page::DEVICES && sessions_request_ == 0) {
             load_sessions();

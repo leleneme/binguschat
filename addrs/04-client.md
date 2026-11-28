@@ -1094,6 +1094,23 @@ system or the Qt installer.
     their count in a badge, like folders in a mail client; the open channel is
     always read. Counts come from background polls and live
     events and are kept in memory only.
+  - Voice channels (implemented, audio only) follow under a Voice Channels
+    heading, with a speaker instead of #; the Text Channels heading stays above
+    the list. Under each, the members in it (from `VoiceStatesChanged`) with a
+    small avatar and, at the right, icons for muted (red when a moderator did
+    it), deafened, camera and screen. A member speaking shows a green outline,
+    only while the user is in the call. Clicking a voice channel joins it (and
+    does nothing if already in it); it is never the open channel. Right-clicking
+    a member there offers View Profile and, with Moderate Voice and a higher
+    rank, Server Mute or Unmute and Disconnect.
+  - A call bar above the account box shows while a call exists: Connecting…,
+    Voice Connected or Reconnecting…, the channel and guild, and Disconnect.
+    The account box has mute and deafen toggles (red while on) that also work
+    outside calls and last until the app closes; deafening shows muted too.
+    While in a call, the view timer repeats ViewGuild for the call's guild as
+    well, or the core would drop its voice states after ten minutes.
+    `VoiceFailed` and the disconnect reasons that need words (removed,
+    joined from another device, connection lost) show in the status bar.
   - Members are grouped under their highest role, then the rest, by name.
   - Join Guild takes an address and an optional invite, asks before following a
     guild to another address, and explains refusals in plain words.
@@ -1156,7 +1173,7 @@ system or the Qt installer.
     `notify.channel:<origin> <channel>`, in the core's settings store.
 - **Settings** (implemented). A window like Discord's settings: on the left the
   account (avatar, name, Edit Profile), then User Settings (My Account,
-  Profile, Devices), App Settings (Appearance), and Log Out in red; on the right
+  Profile, Devices), App Settings (Appearance, Notifications, Voice & Audio), and Log Out in red; on the right
   the page, scrolling on its own. The window's title bar and Escape close it;
   there is no close button of its own.
   - My Account: a card with the avatar, name and @username, and the display
@@ -1203,17 +1220,23 @@ system or the Qt installer.
     owner and the address. Read-only without Manage Guild.
   - Channels: the channels in order with New Channel…, Delete (explaining
     that messages stay until the operator purges them), Move Up and Move Down.
-    Properties: name, topic (counted to 1000) and slowmode. Permissions: each
-    role (overridden ones in bold) with a three-state box per channel
-    permission (allow, deny, follow the role) and what the role allows
+    New Channel… asks for the name and Text or Voice. Properties: name,
+    topic (counted to 1000) and slowmode. Permissions: each role (overridden
+    ones in bold) with a three-state box per channel permission (the text ones
+    for text channels; Connect, Speak, Video and Stream for voice ones) (allow, deny, follow the role) and what the role allows
     guild-wide. Allowing needs the permission in that channel yourself.
   - Roles: highest first, @everyone last, with New Role…, Delete and moving.
-    Name, color (a picker, or No Color) and the ten permissions with what each
-    allows. Roles at or above your highest are greyed out, and a role can only
+    Name, color (a picker, or No Color) and the permissions (guild, text channel
+    and voice channel, including Moderate Voice) with what each allows. Roles at or above your highest are greyed out, and a role can only
     gain permissions you have.
   - Members: a searchable list with avatars, colored by highest role; for the
     selected member their roles as checkboxes that apply at once, and Kick…
     and Ban… (an optional reason) when you outrank them.
+  - Voice & Audio: input and output device (by name; `ListAudioDevices`,
+    `SelectAudioDevice`), the input level (Qt Multimedia's `QAudioSource` on
+    the chosen input while the page is open outside a call, `VoiceLevel` in
+    one), and echo cancellation, noise suppression and automatic gain, which
+    follow the saved settings.
   - Invites, Bans and Audit Log: tables loaded each time the page opens, with
     Refresh. Create Invite… picks uses and lifetime and shows the address and
     code once, with Copy; Revoke, Lift Ban and Load Older act on the list.

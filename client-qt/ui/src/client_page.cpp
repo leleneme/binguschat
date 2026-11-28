@@ -10,6 +10,7 @@
 #include "bridge.hpp"
 #include "avatar.hpp"
 #include "composer.hpp"
+#include "guild_settings_common.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
@@ -21,6 +22,7 @@
 #include "search_query.hpp"
 #include "sidebar_lists.hpp"
 #include "tab_strip.hpp"
+#include "voice_store.hpp"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -42,6 +44,7 @@
 #include <QTabBar>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QScrollBar>
 #include <QStandardItemModel>
 #include <QTimer>
 #include <QToolButton>
@@ -120,10 +123,11 @@ namespace {
 
 } // namespace
 
-ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
+ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWidget* parent)
     : QWidget { parent }
     , bridge_ { bridge }
     , store_ { store }
+    , voice_ { voice }
     , open_channels_ { bridge }
 {
     drafts_ = new DraftStore { bridge_, this };
@@ -170,10 +174,12 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channels_->setModel(channel_model_);
     channels_->setFrameShape(QFrame::NoFrame);
     channels_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    channels_->setUniformItemSizes(true);
     channels_->viewport()->installEventFilter(this);
     sidebar_list(channels_);
-    channels_->setItemDelegate(new ChannelDelegate { channels_ });
+
+    channels_->setItemDelegate(new ChannelDelegate { *avatars_,
+        [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; }, channels_ });
+    connect(avatars_, &AvatarStore::changed, channels_->viewport(), qOverload<>(&QWidget::update));
 
     channels_heading_ = muted_label(channel_column);
     channels_heading_->setObjectName("channels_heading");
@@ -191,6 +197,18 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     account_handle_ = muted_label(account);
     account_handle_->setObjectName("account_handle");
 
+    // The names give way to the buttons when the column is narrow.
+    account_name_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    account_handle_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
+    mute_button_ = new IconButton { QStringLiteral("mic"), account };
+    mute_button_->setObjectName("mute");
+    mute_button_->setCheckable(true);
+
+    deafen_button_ = new IconButton { QStringLiteral("headphones"), account };
+    deafen_button_->setObjectName("deafen");
+    deafen_button_->setCheckable(true);
+
     auto* settings = new IconButton { QStringLiteral("settings"), account };
     settings->setObjectName("open_settings");
     settings->setToolTip(tr("User Settings"));
@@ -205,9 +223,42 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     account_layout->setSpacing(8);
     account_layout->addWidget(account_avatar_);
     account_layout->addLayout(account_names, 1);
+    account_layout->addWidget(mute_button_);
+    account_layout->addWidget(deafen_button_);
     account_layout->addWidget(settings);
 
     connect(settings, &QToolButton::clicked, this, &ClientPage::settings_requested);
+    connect(mute_button_, &QToolButton::clicked, &voice_, &VoiceStore::toggle_muted);
+    connect(deafen_button_, &QToolButton::clicked, &voice_, &VoiceStore::toggle_deafened);
+
+    // Above the account: the call, while there is one.
+    call_bar_ = new QWidget { channel_column };
+    call_bar_->setAttribute(Qt::WA_StyledBackground);
+    call_bar_->setObjectName("call_bar");
+
+    call_state_ = bold_label(call_bar_);
+    call_state_->setObjectName("call_state");
+    call_where_ = muted_label(call_bar_);
+    call_where_->setObjectName("call_where");
+    call_where_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
+    auto* disconnect_button = new IconButton { QStringLiteral("phone-off"), call_bar_ };
+    disconnect_button->setObjectName("call_disconnect");
+    disconnect_button->setToolTip(tr("Disconnect"));
+
+    auto* call_text = new QVBoxLayout;
+    call_text->setSpacing(0);
+    call_text->addWidget(call_state_);
+    call_text->addWidget(call_where_);
+
+    auto* call_layout = new QHBoxLayout { call_bar_ };
+    call_layout->setContentsMargins(10, 8, 10, 8);
+    call_layout->setSpacing(8);
+    call_layout->addLayout(call_text, 1);
+    call_layout->addWidget(disconnect_button);
+    call_bar_->hide();
+
+    connect(disconnect_button, &QToolButton::clicked, &voice_, &VoiceStore::leave);
 
     // Guild operators need the account ID, not the username, to make someone an owner.
     account->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -236,6 +287,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     channel_layout->addWidget(channels_heading_);
     channel_layout->addWidget(channels_, 1);
     channel_layout->addWidget(separator(channel_column));
+    channel_layout->addWidget(call_bar_);
     channel_layout->addWidget(account);
 
     auto* content_column = new QWidget { splitter_ };
@@ -441,9 +493,42 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     view_timer_ = new QTimer { this };
     view_timer_->setInterval(VIEW_INTERVAL);
 
+    // The guild of a call stays active too, or its voice states would be dropped mid-call.
     connect(view_timer_, &QTimer::timeout, this, [this] {
         if (!origin_.isEmpty()) {
             bridge_.view_guild(origin_);
+        }
+
+        if (voice_.in_call() && voice_.call_origin() != origin_) {
+            bridge_.view_guild(voice_.call_origin());
+        }
+    });
+
+    connect(&voice_, &VoiceStore::call_changed, this, [this] {
+        update_call();
+        update_speaking();
+    });
+
+    connect(&voice_, &VoiceStore::speakers_changed, this, &ClientPage::update_speaking);
+    connect(&voice_, &VoiceStore::notice, this, &ClientPage::status_message);
+
+    connect(&voice_, &VoiceStore::states_changed, this, [this](const QString& origin) {
+        if (origin == origin_) {
+            fill_channels();
+        }
+    });
+
+    connect(&bridge_, &Bridge::guild_action_failed, this, [this](quint64 request, const QString&, const QString& message) {
+        if (moderation_requests_.remove(request)) {
+            emit status_message(message);
+        }
+    });
+
+    connect(&bridge_, &Bridge::guild_action_done, this, [this](quint64 request) { moderation_requests_.remove(request); });
+
+    connect(channels_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
+        if (index.data(CHANNEL_KIND).toInt() == VOICE_CHANNEL) {
+            voice_.join(origin_, index.data(CHANNEL_ID).toString());
         }
     });
 
@@ -557,7 +642,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     });
 
     connect(channels_->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& current) {
-        if (current.isValid()) {
+        if (current.isValid() && current.data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
             select_channel(current.data(CHANNEL_ID).toString());
         }
     });
@@ -569,6 +654,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
 
     add_tab({ }, { });
     follow_tab();
+    update_call();
 }
 
 ClientPage::~ClientPage()
@@ -602,7 +688,7 @@ bool ClientPage::eventFilter(QObject* watched, QEvent* event)
     }
 
     if (watched == channels_->viewport() && (middle || control)) {
-        if (QModelIndex index = channels_->indexAt(mouse->position().toPoint()); index.isValid()) {
+        if (QModelIndex index = channels_->indexAt(mouse->position().toPoint()); index.isValid() && index.data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
             open_in_new_tab(origin_, index.data(CHANNEL_ID).toString());
             return true;
         }
@@ -809,6 +895,10 @@ void ClientPage::guild_changed(const QString& origin)
         }
     }
 
+    if (origin == voice_.call_origin()) {
+        update_call();
+    }
+
     if (origin != origin_) {
         return;
     }
@@ -895,9 +985,15 @@ void ClientPage::fill_channels()
 {
     const GuildEntry* guild = store_.find(origin_);
 
+    // The list is rebuilt whenever someone joins or leaves a call; the reader keeps their place.
+    int scrolled = channels_->verticalScrollBar()->value();
+
     QSignalBlocker blocker { channels_->selectionModel() };
     channel_model_->clear();
-    channels_heading_->setVisible(guild != nullptr && guild->state && !guild->state->channels.empty());
+
+    bool any_text = guild != nullptr && guild->state
+        && std::ranges::any_of(guild->state->channels, [](const core::Channel& channel) { return channel.type != "voice"; });
+    channels_heading_->setVisible(any_text);
 
     if (guild == nullptr || !guild->state) {
         return;
@@ -906,6 +1002,10 @@ void ClientPage::fill_channels()
     QModelIndex selected;
 
     for (const auto& channel : guild->state->channels) {
+        if (channel.type == "voice") {
+            continue;
+        }
+
         QString id = QString::fromStdString(channel.id);
         quint64 unread = guild->unread.value(id);
         auto* row = new QStandardItem { QString::fromStdString(channel.name) };
@@ -929,18 +1029,175 @@ void ClientPage::fill_channels()
         }
     }
 
+    fill_voice_channels(*guild->state);
+
     if (selected.isValid()) {
         channels_->setCurrentIndex(selected);
+        channels_->verticalScrollBar()->setValue(scrolled);
         return;
     }
 
     channels_->setCurrentIndex({ });
 
-    if (pick_first_channel_ && channel_model_->rowCount() > 0) {
+    if (pick_first_channel_ && channel_model_->rowCount() > 0 && channel_model_->index(0, 0).data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
         pick_first_channel_ = false;
         blocker.unblock();
         channels_->setCurrentIndex(channel_model_->index(0, 0));
     }
+
+    channels_->verticalScrollBar()->setValue(scrolled);
+}
+
+void ClientPage::fill_voice_channels(const core::GuildState& state)
+{
+    if (!std::ranges::any_of(state.channels, [](const core::Channel& channel) { return channel.type == "voice"; })) {
+        return;
+    }
+
+    auto unselectable = [](QStandardItem* row, int kind) {
+        row->setData(kind, CHANNEL_KIND);
+        row->setEditable(false);
+        row->setSelectable(false);
+    };
+
+    auto* heading = new QStandardItem { tr("Voice Channels").toUpper() };
+    unselectable(heading, SECTION_HEADING);
+    heading->setEnabled(false);
+    channel_model_->appendRow(heading);
+
+    const QList<VoiceMemberState>& states = voice_.states(origin_);
+    bool here = voice_.in_call() && voice_.call_origin() == origin_;
+
+    for (const auto& channel : state.channels) {
+        if (channel.type != "voice") {
+            continue;
+        }
+
+        QString id = QString::fromStdString(channel.id);
+        auto* row = new QStandardItem { QString::fromStdString(channel.name) };
+        row->setData(id, CHANNEL_ID);
+        row->setData(voice_.in_channel(origin_, id) ? VOICE_IN_CALL : 0, VOICE_FLAGS);
+        unselectable(row, VOICE_CHANNEL);
+        channel_model_->appendRow(row);
+
+        struct Present {
+            QString name;
+            const VoiceMemberState* voice;
+            const core::Member* member;
+        };
+
+        std::vector<Present> present;
+
+        for (const auto& voice : states) {
+            if (voice.channel_id != id) {
+                continue;
+            }
+
+            const core::Member* member = find_member(state, voice.member_id.toStdString());
+            present.push_back({ member != nullptr ? member_name(*member) : voice.member_id.left(8), &voice, member });
+        }
+
+        std::ranges::sort(present, [](const Present& a, const Present& b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
+
+        for (const auto& [name, voice, member] : present) {
+            auto* entry = new QStandardItem { name };
+            entry->setData(id, CHANNEL_ID);
+            entry->setData(voice->member_id, MEMBER_ID);
+            entry->setData(member != nullptr ? QString::fromStdString(member->issuer) : QString { }, MEMBER_ISSUER);
+            entry->setData(member != nullptr && member->avatar ? QString::fromStdString(*member->avatar) : QString { }, MEMBER_AVATAR);
+
+            int flags = (voice->self_mute ? VOICE_SELF_MUTE : 0) | (voice->self_deaf ? VOICE_SELF_DEAF : 0)
+                | (voice->server_mute ? VOICE_SERVER_MUTE : 0) | (voice->camera ? VOICE_CAMERA : 0) | (voice->screen ? VOICE_SCREEN : 0)
+                | (here && voice_.speaking(voice->member_id) ? VOICE_SPEAKING : 0);
+
+            entry->setData(flags, VOICE_FLAGS);
+            unselectable(entry, VOICE_MEMBER);
+            channel_model_->appendRow(entry);
+        }
+    }
+}
+
+void ClientPage::update_speaking()
+{
+    bool here = voice_.in_call() && voice_.call_origin() == origin_;
+
+    for (int row = 0; row < channel_model_->rowCount(); ++row) {
+        QStandardItem* item = channel_model_->item(row);
+
+        if (item->data(CHANNEL_KIND).toInt() == VOICE_MEMBER) {
+            int flags = item->data(VOICE_FLAGS).toInt() & ~VOICE_SPEAKING;
+
+            if (here && voice_.speaking(item->data(MEMBER_ID).toString())) {
+                flags |= VOICE_SPEAKING;
+            }
+
+            if (flags != item->data(VOICE_FLAGS).toInt()) {
+                item->setData(flags, VOICE_FLAGS);
+            }
+        } else if (item->data(CHANNEL_KIND).toInt() == VOICE_CHANNEL) {
+            int flags = voice_.in_channel(origin_, item->data(CHANNEL_ID).toString()) ? VOICE_IN_CALL : 0;
+
+            if (flags != item->data(VOICE_FLAGS).toInt()) {
+                item->setData(flags, VOICE_FLAGS);
+            }
+        }
+    }
+}
+
+void ClientPage::update_call()
+{
+    bool muted = voice_.muted() || voice_.deafened();
+
+    mute_button_->setChecked(muted);
+    mute_button_->set_icon(muted ? QStringLiteral("mic-off") : QStringLiteral("mic"));
+    mute_button_->setToolTip(muted ? tr("Unmute") : tr("Mute"));
+
+    deafen_button_->setChecked(voice_.deafened());
+    deafen_button_->set_icon(voice_.deafened() ? QStringLiteral("volume-x") : QStringLiteral("headphones"));
+    deafen_button_->setToolTip(voice_.deafened() ? tr("Undeafen") : tr("Deafen"));
+
+    call_bar_->setVisible(voice_.in_call());
+
+    if (!voice_.in_call()) {
+        return;
+    }
+
+    auto [name, text] = [&]() -> std::pair<const char*, QString> {
+        switch (voice_.phase()) {
+        case VoiceStore::Phase::CONNECTED:
+            return { "connected", tr("Voice Connected") };
+        case VoiceStore::Phase::RECONNECTING:
+            return { "reconnecting", tr("Reconnecting…") };
+        case VoiceStore::Phase::CONNECTING:
+        case VoiceStore::Phase::IDLE:
+            break;
+        }
+
+        return { "connecting", tr("Connecting…") };
+    }();
+
+    call_state_->setText(text);
+
+    if (call_state_->property("phase").toString() != QLatin1StringView { name }) {
+        call_state_->setProperty("phase", QLatin1StringView { name });
+        call_state_->style()->unpolish(call_state_);
+        call_state_->style()->polish(call_state_);
+    }
+
+    const GuildEntry* guild = store_.find(voice_.call_origin());
+    QString channel = voice_.call_channel();
+
+    if (guild != nullptr && guild->state) {
+        auto found = std::ranges::find(guild->state->channels, voice_.call_channel().toStdString(), &core::Channel::id);
+
+        if (found != guild->state->channels.end()) {
+            channel = QString::fromStdString(found->name);
+        }
+    }
+
+    QString where = guild != nullptr ? QStringLiteral("%1 / %2").arg(channel, guild->name()) : channel;
+    call_where_->setText(where);
+    call_where_->setToolTip(where);
 }
 
 void ClientPage::fill_members()

@@ -12,6 +12,7 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QWidget>
 
 class QAction;
@@ -32,10 +33,12 @@ class AvatarWidget;
 class Composer;
 class GuildRail;
 class GuildStore;
+class IconButton;
 struct GuildEntry;
 class MessageView;
 class NotificationCenter;
 class SearchPanel;
+class VoiceStore;
 
 // The signed-in client: the guild rail, the selected guild's channels with the account at the
 // bottom, the message area, and the member list.
@@ -46,7 +49,7 @@ public:
     // A channel row's new messages since the user last looked.
     static constexpr int CHANNEL_UNREAD = Qt::UserRole + 5;
 
-    ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent = nullptr);
+    ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWidget* parent = nullptr);
     ~ClientPage() override;
 
     ClientPage(const ClientPage&) = delete;
@@ -138,6 +141,7 @@ private:
     void unread_changed(const QString& origin);
     void show_connection(const GuildEntry* guild);
     void fill_channels();
+    void fill_voice_channels(const core::GuildState& state);
     void update_channel_badges();
     void fill_members();
     void select_channel(const QString& channel_id);
@@ -145,6 +149,11 @@ private:
     void popup_guild_menu(const QString& origin, QPoint global_position);
     void show_channel_menu(QPoint position);
     void show_member_menu(QPoint position);
+    void show_voice_member_menu(const QModelIndex& index, QPoint global_position);
+
+    // The call bar and the account's mute and deafen buttons follow the call.
+    void update_call();
+    void update_speaking();
 
     // The member's profile card beside `anchor` (global), to its left when `left`; nothing if the
     // guild's state does not have them.
@@ -176,6 +185,7 @@ private:
 
     Bridge& bridge_;
     GuildStore& store_;
+    VoiceStore& voice_;
     OpenChannels open_channels_;
     DraftStore* drafts_ = nullptr;
 
@@ -209,6 +219,15 @@ private:
     AvatarWidget* account_avatar_ = nullptr;
     QLabel* account_name_ = nullptr;
     QLabel* account_handle_ = nullptr;
+    IconButton* mute_button_ = nullptr;
+    IconButton* deafen_button_ = nullptr;
+
+    QWidget* call_bar_ = nullptr;
+    QLabel* call_state_ = nullptr;
+    QLabel* call_where_ = nullptr;
+
+    // Guild actions a moderator asked for from the channel list.
+    QSet<quint64> moderation_requests_;
 
     SearchPanel* search_panel_ = nullptr;
     bool member_list_ = true;

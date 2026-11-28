@@ -29,6 +29,9 @@ ThemeMode theme_mode() noexcept;
 // Text that reports a failure, in the current theme.
 [[nodiscard]] QColor error_color();
 
+// Speaking, connected: green.
+[[nodiscard]] QColor online_color();
+
 // The fill of unread and mention counts, which carry white text.
 [[nodiscard]] QColor badge_color();
 

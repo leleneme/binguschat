@@ -31,7 +31,7 @@ namespace binguschat::ui {
 namespace {
 
     constexpr int ID = Qt::UserRole + 1;
-    constexpr std::size_t PERMISSIONS = 10;
+    constexpr std::size_t PERMISSIONS = 15;
 
     // Every permission in the order the boxes show them.
     std::array<const PermissionText*, PERMISSIONS> all_permissions()
@@ -199,8 +199,11 @@ namespace {
             };
 
             add_group(tr("Guild Permissions"), { }, guild_permission_texts().begin(), guild_permission_texts().end());
-            add_group(tr("Channel Permissions"), tr("Each channel can allow or deny these for the role."), channel_permission_texts().begin(),
-                channel_permission_texts().end());
+            auto text_end = channel_permission_texts().begin() + TEXT_CHANNEL_PERMISSIONS;
+
+            add_group(tr("Text Channel Permissions"), tr("Each channel can allow or deny these for the role."), channel_permission_texts().begin(),
+                text_end);
+            add_group(tr("Voice Channel Permissions"), { }, text_end, channel_permission_texts().end());
 
             layout->addStretch();
 
