@@ -828,10 +828,10 @@ system or the Qt installer.
     cursor leaves the token, the box loses focus or hides, the channel changes
     or the message is sent, and follows the box when the window is resized.
   - Attachments are boxes with name and size; clicking one downloads it through
-    the core (`FetchAttachment`), asks for a folder (starting in the last one
-    used this session, else Downloads) and saves it there under its original
+    the core (`FetchAttachment`) and opens a save dialog suggesting its original
     name, made safe (no path separators or control characters) and, when taken,
-    numbered before the extension ("name (1).ext"); a notice says where. The
+    numbered before the extension ("name (1).ext"), in the last folder used this
+    session, else Downloads; the user can change both. A notice says where. The
     cached file is named by its ID, so it is never opened directly.
     Pictures (PNG, JPEG, GIF, WebP up to 16 MiB, with the size the guild
     measured) show instead as previews, at most 400×300 and never enlarged.

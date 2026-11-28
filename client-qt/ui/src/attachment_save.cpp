@@ -83,20 +83,29 @@ SaveResult save_attachment(QWidget* parent, const QString& file, const QString& 
         start = QDir::homePath();
     }
 
-    QString folder = QFileDialog::getExistingDirectory(parent, QCoreApplication::translate("SaveResult", "Save to Folder"), start);
+    QDir directory { start };
+    QString suggested = directory.filePath(free_name(directory, safe_name(filename)));
+    QString target = QFileDialog::getSaveFileName(parent, QCoreApplication::translate("SaveResult", "Save File"), suggested);
 
-    if (folder.isEmpty()) {
+    if (target.isEmpty()) {
         return { };
     }
 
-    last_folder = folder;
+    QFileInfo chosen { target };
+    last_folder = chosen.absolutePath();
 
-    QDir directory { folder };
-    SaveResult result { SaveResult::Status::SAVED, folder, free_name(directory, safe_name(filename)), { } };
+    SaveResult result { SaveResult::Status::SAVED, chosen.absolutePath(), chosen.fileName(), { } };
+
+    // The dialog already asked before replacing a file, and a copy never overwrites.
+    if (chosen.exists() && !QFile::remove(target)) {
+        result.status = SaveResult::Status::FAILED;
+        result.error = QCoreApplication::translate("SaveResult", "the existing file could not be replaced");
+        return result;
+    }
 
     QFile source { file };
 
-    if (!source.copy(directory.filePath(result.name))) {
+    if (!source.copy(target)) {
         result.status = SaveResult::Status::FAILED;
         result.error = source.errorString();
     }

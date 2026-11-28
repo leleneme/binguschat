@@ -30,8 +30,8 @@ struct SaveResult {
     [[nodiscard]] QString notice() const;
 };
 
-// Asks for a folder, starting in the last one used and else the Downloads folder, and copies `file`
-// there under the attachment's `filename`.
+// Asks where to save `file`, suggesting the attachment's `filename` in the last folder used, else the
+// Downloads folder, and copies it there.
 [[nodiscard]] SaveResult save_attachment(QWidget* parent, const QString& file, const QString& filename);
 
 } // namespace binguschat::ui
