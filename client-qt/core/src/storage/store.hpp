@@ -94,8 +94,9 @@ public:
     DbResult<void> save_draft(const Draft& draft);
 
     // Adds or updates cached messages of one guild (a message is replaced only by a newer revision),
-    // then keeps at most MAX_CACHED_PER_CHANNEL of the newest per channel touched.
-    DbResult<void> cache_messages(std::string_view origin, const std::vector<Message>& messages);
+    // then keeps at most MAX_CACHED_PER_CHANNEL of the newest per channel touched. Returns the IDs of
+    // attachments the replaced copies had and the new ones no longer do (a deleted message's).
+    DbResult<std::vector<std::string>> cache_messages(std::string_view origin, const std::vector<Message>& messages);
 
     // The newest `limit` cached messages of a channel, oldest first, and whether older ones are cached.
     DbResult<std::pair<std::vector<Message>, bool>> cached_messages(std::string_view origin, std::string_view channel_id, int limit);

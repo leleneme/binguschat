@@ -10,6 +10,7 @@
 #include "coordinator.hpp"
 
 #include "backoff.hpp"
+#include "cache.hpp"
 #include "net/json.hpp"
 #include "net/timestamp.hpp"
 #include "validation.hpp"
@@ -842,11 +843,7 @@ void Coordinator::download_finished(const DownloadFlow& flow, std::optional<Fail
 
 std::filesystem::path Coordinator::attachment_path(const std::string& origin, const std::string& attachment_id) const
 {
-    // One folder per guild, named after its origin with anything unusual replaced.
-    std::string folder = origin;
-    std::ranges::replace_if(folder, [](char c) { return !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'); }, '_');
-
-    return *cache_directory_ / "attachments" / folder / attachment_id;
+    return detail::attachment_path(*cache_directory_, origin, attachment_id);
 }
 
 std::string Coordinator::new_uuid()

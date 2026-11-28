@@ -5,7 +5,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "binguschat/core/paths.hpp"
+#include "cache.hpp"
+#include "outbox.hpp"
 #include "storage/schema.hpp"
+#include "storage/storage.hpp"
 #include "storage/store.hpp"
 
 #include <doctest/doctest.h>
@@ -13,6 +16,7 @@
 #include <chrono>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <map>
 #include <optional>
 #include <random>
@@ -72,6 +76,27 @@ GuildRecord guild_at(std::string origin)
             .revalidation_due = true,
         },
     };
+}
+
+void touch(const fs::path& path)
+{
+    fs::create_directories(path.parent_path());
+    std::ofstream { path } << "picture";
+}
+
+Message message_with(std::string id, int revision, std::vector<std::string> attachments)
+{
+    Message message;
+    message.id = std::move(id);
+    message.channel_id = "c1";
+    message.revision = revision;
+    message.cursor = "10";
+
+    for (auto& attachment : attachments) {
+        message.attachments.emplace_back().id = std::move(attachment);
+    }
+
+    return message;
 }
 
 EnvironmentLookup environment(std::map<std::string, std::string> variables)
@@ -193,4 +218,46 @@ TEST_CASE("a data folder holds the database, with configuration and cache inside
 
     auto relative = directories_in("profiles/../emily");
     CHECK(relative.data == fs::current_path() / "emily");
+}
+
+TEST_CASE("a tombstone removes the cached files of its attachments")
+{
+    TemporaryDirectory cache;
+    std::string origin = "https://guild.example";
+    auto store = Store::open_in_memory();
+    REQUIRE(store);
+
+    Storage storage { std::move(*store), std::make_shared<detail::Outbox>(8, nullptr), cache.path };
+
+    touch(detail::attachment_path(cache.path, origin, "a1"));
+    touch(detail::attachment_path(cache.path, origin, "a2"));
+    touch(detail::attachment_path(cache.path, origin, "other"));
+
+    storage.handle(CacheMessages { origin, { message_with("m1", 1, { "a1", "a2" }) } });
+    CHECK(fs::exists(detail::attachment_path(cache.path, origin, "a1")));
+
+    Message tombstone = message_with("m1", 2, { });
+    tombstone.deleted = true;
+    storage.handle(CacheMessages { origin, { tombstone } });
+
+    CHECK_FALSE(fs::exists(detail::attachment_path(cache.path, origin, "a1")));
+    CHECK_FALSE(fs::exists(detail::attachment_path(cache.path, origin, "a2")));
+    CHECK(fs::exists(detail::attachment_path(cache.path, origin, "other")));
+}
+
+TEST_CASE("forgetting a guild removes its downloaded attachments only")
+{
+    TemporaryDirectory cache;
+    auto store = Store::open_in_memory();
+    REQUIRE(store);
+
+    Storage storage { std::move(*store), std::make_shared<detail::Outbox>(8, nullptr), cache.path };
+
+    touch(detail::attachment_path(cache.path, "https://one.example", "a1"));
+    touch(detail::attachment_path(cache.path, "https://two.example", "a1"));
+
+    storage.handle(RemoveGuild { "https://one.example" });
+
+    CHECK_FALSE(fs::exists(detail::attachment_folder(cache.path, "https://one.example")));
+    CHECK(fs::exists(detail::attachment_path(cache.path, "https://two.example", "a1")));
 }

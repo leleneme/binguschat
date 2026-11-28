@@ -7,6 +7,7 @@
 #include "storage/storage.hpp"
 
 #include "binguschat/core/overloaded.hpp"
+#include "cache.hpp"
 
 #include <filesystem>
 #include <format>
@@ -14,9 +15,10 @@
 
 namespace binguschat::core::storage {
 
-Storage::Storage(Store store, std::shared_ptr<detail::Outbox> outbox)
+Storage::Storage(Store store, std::shared_ptr<detail::Outbox> outbox, std::optional<std::filesystem::path> cache_directory)
     : store_ { std::move(store) }
     , outbox_ { std::move(outbox) }
+    , cache_directory_ { std::move(cache_directory) }
 {
 }
 
@@ -30,7 +32,23 @@ void Storage::handle(StorageMessage&& message)
                                 [this](SavePending& save) { return store_.save_pending(save.message); },
                                 [this](RemovePending& remove) { return store_.remove_pending(remove.client_message_id); },
                                 [this](SaveDraftMessage& save) { return store_.save_draft(save.draft); },
-                                [this](CacheMessages& cache) { return store_.cache_messages(cache.origin, cache.messages); },
+                                [this](CacheMessages& cache) -> DbResult<void> {
+                                    auto cached = store_.cache_messages(cache.origin, cache.messages);
+
+                                    if (!cached) {
+                                        return std::unexpected { std::move(cached.error()) };
+                                    }
+
+                                    // Files are best effort: whatever cannot be removed now is only a cache.
+                                    if (cache_directory_) {
+                                        for (const auto& id : *cached) {
+                                            std::error_code ignored;
+                                            std::filesystem::remove(detail::attachment_path(*cache_directory_, cache.origin, id), ignored);
+                                        }
+                                    }
+
+                                    return { };
+                                },
                                 [this](LoadCachedChannel& load) -> DbResult<void> {
                                     auto cached = store_.cached_messages(load.origin, load.channel_id, load.limit);
 
@@ -55,7 +73,14 @@ void Storage::handle(StorageMessage&& message)
 
                                     return forgotten;
                                 },
-                                [this](RemoveGuild& remove) { return store_.remove_guild(remove.origin); },
+                                [this](RemoveGuild& remove) {
+                                    if (cache_directory_) {
+                                        std::error_code ignored;
+                                        std::filesystem::remove_all(detail::attachment_folder(*cache_directory_, remove.origin), ignored);
+                                    }
+
+                                    return store_.remove_guild(remove.origin);
+                                },
                                 [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },
                             },
         message);

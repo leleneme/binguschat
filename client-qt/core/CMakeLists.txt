@@ -133,6 +133,7 @@ add_library(binguschat_core
     src/coordinator_search.cpp
     src/poll_ranking.cpp
     src/coordinator_upkeep.cpp
+    src/cache.cpp
     src/downloads.cpp
     src/outgoing_queue.cpp
     src/fatal.cpp

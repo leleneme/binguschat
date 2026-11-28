@@ -536,7 +536,9 @@ Every guild that is not active is polled in the background as described in
   `.part` name and renamed once complete; error answers never become files.
   Requests for a download in progress wait for it; one already fetched, in this
   run or an earlier one, answers at once (attachments never change, and only
-  complete files carry the final name). Signing out removes them.
+  complete files carry the final name). A file goes when its message is deleted
+  or loses the attachment, and when the guild is forgotten on the device (leaving
+  it or losing its session); signing out removes them all.
 - **History cache.** Every message an open channel receives (pages, live events,
   sends, edits, deletes) is saved to `message_cache`, at most 500 per channel,
   a message replaced only by a newer revision. Opening a channel shows the cached

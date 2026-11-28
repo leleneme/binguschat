@@ -660,7 +660,7 @@ DbResult<void> Store::save_draft(const Draft& draft)
         draft.content);
 }
 
-DbResult<void> Store::cache_messages(std::string_view origin, const std::vector<Message>& messages)
+DbResult<std::vector<std::string>> Store::cache_messages(std::string_view origin, const std::vector<Message>& messages)
 {
     auto transaction = Transaction::begin(database_);
 
@@ -669,6 +669,34 @@ DbResult<void> Store::cache_messages(std::string_view origin, const std::vector<
     }
 
     std::vector<std::string> channels;
+    std::vector<std::string> dropped;
+
+    // The cached copy a newer revision of the message replaces.
+    auto replaced_copy = [&](const Message& message) -> DbResult<std::optional<Message>> {
+        auto statement = database_.prepare("SELECT revision, data FROM message_cache WHERE origin = ? AND id = ?");
+
+        if (!statement) {
+            return failed(statement);
+        }
+
+        for (auto bound : { statement->bind(1, origin), statement->bind(2, message.id) }) {
+            if (!bound) {
+                return std::unexpected { std::move(bound.error()) };
+            }
+        }
+
+        auto row = statement->step();
+
+        if (!row) {
+            return failed(row);
+        }
+
+        if (!*row || statement->column_int(0) >= message.revision) {
+            return std::nullopt;
+        }
+
+        return message_from(statement->column_text(1));
+    };
 
     for (const auto& message : messages) {
         std::int64_t cursor = 0;
@@ -678,6 +706,20 @@ DbResult<void> Store::cache_messages(std::string_view origin, const std::vector<
             continue;
         }
 
+        auto replaced = replaced_copy(message);
+
+        if (!replaced) {
+            return std::unexpected { std::move(replaced.error()) };
+        }
+
+        if (*replaced) {
+            for (const auto& attachment : (*replaced)->attachments) {
+                if (std::ranges::find(message.attachments, attachment.id, &Attachment::id) == message.attachments.end()) {
+                    dropped.push_back(attachment.id);
+                }
+            }
+        }
+
         auto saved = database_.run(R"sql(
             INSERT INTO message_cache (origin, channel_id, id, cursor, revision, data) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (origin, id) DO UPDATE SET revision = excluded.revision, data = excluded.data
@@ -685,7 +727,7 @@ DbResult<void> Store::cache_messages(std::string_view origin, const std::vector<
             origin, message.channel_id, message.id, cursor, std::int64_t { message.revision }, message_json(message));
 
         if (!saved) {
-            return saved;
+            return std::unexpected { std::move(saved.error()) };
         }
 
         if (std::ranges::find(channels, message.channel_id) == channels.end()) {
@@ -701,11 +743,15 @@ DbResult<void> Store::cache_messages(std::string_view origin, const std::vector<
             origin, channel, std::int64_t { MAX_CACHED_PER_CHANNEL - 1 });
 
         if (!pruned) {
-            return pruned;
+            return std::unexpected { std::move(pruned.error()) };
         }
     }
 
-    return transaction->commit();
+    if (auto committed = transaction->commit(); !committed) {
+        return std::unexpected { std::move(committed.error()) };
+    }
+
+    return dropped;
 }
 
 DbResult<std::pair<std::vector<Message>, bool>> Store::cached_messages(std::string_view origin, std::string_view channel_id, int limit)

@@ -80,6 +80,8 @@ struct ForgetAccount {
     std::optional<std::filesystem::path> cache_directory;
 };
 
+// A guild forgotten on this device: its session, state and cached history, and its downloaded
+// attachments under `cache_directory`.
 struct RemoveGuild {
     std::string origin;
 };
@@ -97,7 +99,7 @@ using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, Sav
 // the UI as StorageFailed; the coordinator's in-memory state stays authoritative.
 class Storage {
 public:
-    Storage(Store store, std::shared_ptr<detail::Outbox> outbox);
+    Storage(Store store, std::shared_ptr<detail::Outbox> outbox, std::optional<std::filesystem::path> cache_directory = std::nullopt);
 
     void handle(StorageMessage&& message);
     void on_unhandled(StorageMessage&& message);
@@ -105,6 +107,7 @@ public:
 private:
     Store store_;
     std::shared_ptr<detail::Outbox> outbox_;
+    std::optional<std::filesystem::path> cache_directory_;
 };
 
 } // namespace binguschat::core::storage

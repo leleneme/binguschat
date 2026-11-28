@@ -170,7 +170,7 @@ struct Core::Impl {
         , debug { config.debug_capture ? std::make_shared<detail::DebugLog>() : nullptr }
         , outbox { std::make_shared<detail::Outbox>(config.outbox_capacity, std::move(wake), event_observer(debug)) }
         , http { net::HttpClientConfig { .debug = debug } }
-        , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox } }
+        , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox, config.cache_directory } }
         , coordinator { "coordinator", config.inbox_capacity,
             detail::Coordinator { outbox, http, net::OriginPolicy { .allow_loopback_http = config.allow_loopback_http },
                 storage.address(), opened.state, config.wall_clock, config.cache_directory, debug } }
