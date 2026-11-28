@@ -22,6 +22,35 @@ namespace binguschat::ui {
 
 namespace {
 
+    // Every class Qt gives a platform theme font (QApplication's widget font hash).
+    constexpr std::array THEMED_CLASSES {
+        "QAbstractButton",
+        "QAbstractItemView",
+        "QCheckBox",
+        "QComboBox",
+        "QComboLineEdit",
+        "QComboMenuItem",
+        "QDockWidgetTitle",
+        "QGroupBox",
+        "QHeaderView",
+        "QLabel",
+        "QListView",
+        "QMdiSubWindowTitleBar",
+        "QMenu",
+        "QMenuBar",
+        "QMenuItem",
+        "QMessageBox",
+        "QMiniFont",
+        "QPushButton",
+        "QRadioButton",
+        "QSmallFont",
+        "QStatusBar",
+        "QTabBar",
+        "QTipLabel",
+        "QToolButton",
+    };
+
+
     constexpr int FONT_PIXELS = 14;
 
     const QString SANS_FAMILY = QStringLiteral("Adwaita Sans");
@@ -252,6 +281,16 @@ namespace {
         const Tokens& tokens = dark() ? DARK : LIGHT;
         QApplication::setPalette(palette_for(tokens));
         qApp->setStyleSheet(fill_in(sheet, tokens));
+
+        // Setting a style sheet reloads the platform theme's fonts for each widget class (GTK's
+        // makes buttons bold), and those win over the application font.
+        QFont font { SANS_FAMILY };
+        font.setPixelSize(FONT_PIXELS);
+        QApplication::setFont(font);
+
+        for (const char* name : THEMED_CLASSES) {
+            QApplication::setFont(font, name);
+        }
     }
 
 } // namespace
@@ -263,10 +302,6 @@ void install_style(QApplication& application)
     for (const char* file : FONT_FILES) {
         QFontDatabase::addApplicationFont(QString::fromLatin1(file));
     }
-
-    QFont font { SANS_FAMILY };
-    font.setPixelSize(FONT_PIXELS);
-    QApplication::setFont(font);
 
     installed = true;
     current_mode = ThemeMode::SYSTEM;
