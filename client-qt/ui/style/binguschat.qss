@@ -241,6 +241,10 @@ QPushButton:pressed {
     background: @control-bottom;
 }
 
+QPushButton:focus {
+    border-color: @accent;
+}
+
 QPushButton:default {
     color: white;
     border-color: rgba(0, 0, 0, 77);
@@ -251,15 +255,28 @@ QPushButton:disabled {
     color: @text-2;
 }
 
+QPushButton:default:focus {
+    border-color: @text;
+}
+
 QPushButton:default:disabled {
     color: @text-2;
     border-color: @control-line;
     background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @control-top, stop: 1 @control-bottom);
 }
 
-QPushButton:flat {
-    border: none;
+QPushButton:flat, QPushButton:flat:default {
+    color: @text;
+    border: 1px solid transparent;
     background: transparent;
+}
+
+QPushButton:flat:focus {
+    border-color: @accent;
+}
+
+QPushButton:flat:disabled {
+    color: @text-2;
 }
 
 QToolButton {
