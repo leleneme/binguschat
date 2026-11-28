@@ -179,8 +179,8 @@ QTabBar#tabs::tab {
     font-size: 12px;
 }
 
-QTabBar#tabs::tab:first {
-    border-left: 1px solid @line;
+QTabBar#tabs::tab:last, QTabBar#tabs::tab:only-one {
+    border-right: none;
 }
 
 QTabBar#tabs::tab:hover:!selected {

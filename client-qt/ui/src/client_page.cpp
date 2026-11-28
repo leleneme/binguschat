@@ -75,6 +75,14 @@ namespace {
         return line;
     }
 
+    QFrame* vertical_line(QWidget* parent)
+    {
+        auto* line = new QFrame { parent };
+        line->setFrameShape(QFrame::VLine);
+        line->setFrameShadow(QFrame::Sunken);
+        return line;
+    }
+
     QLabel* muted_label(QWidget* parent)
     {
         auto* label = new QLabel { parent };
@@ -293,12 +301,18 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     search_icon_ = search_->addAction(QIcon { }, QLineEdit::TrailingPosition);
     update_search_icon();
 
+    auto* tabs_area = new QHBoxLayout;
+    tabs_area->setSpacing(0);
+    tabs_area->addWidget(vertical_line(tab_header));
+    tabs_area->addWidget(new TabScroller { tab_bar_, tab_header }, 1);
+    tabs_area->addWidget(vertical_line(tab_header));
+
     auto* tab_header_layout = new QHBoxLayout { tab_header };
     tab_header_layout->setContentsMargins(8, 0, 8, 0);
     tab_header_layout->setSpacing(6);
     tab_header_layout->addLayout(history);
     tab_header_layout->addSpacing(2);
-    tab_header_layout->addWidget(new TabScroller { tab_bar_, tab_header }, 1);
+    tab_header_layout->addLayout(tabs_area, 1);
     tab_header_layout->addWidget(new_tab_button);
     tab_header_layout->addSpacing(6);
     tab_header_layout->addWidget(pins);
