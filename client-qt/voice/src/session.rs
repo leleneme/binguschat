@@ -11,7 +11,6 @@ use std::time::Duration;
 use livekit::options::TrackPublishOptions;
 use livekit::prelude::*;
 use livekit::DisconnectReason;
-use livekit::webrtc::stats::RtcStats;
 use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
 use tokio::time::{self, MissedTickBehavior};
@@ -367,7 +366,7 @@ async fn publish_microphone(shared: Arc<Shared>, generation: u64, room: Arc<Room
                 apply_mute(&publication, true);
             }
 
-            let level_task = tokio::spawn(poll_level(shared.clone(), generation, track));
+            let level_task = tokio::spawn(poll_level(shared.clone(), generation, room.local_participant(), track));
             session.microphone = Some(Microphone { publication, level_task: level_task.abort_handle() });
         }
         Err(message) => {
@@ -395,7 +394,7 @@ async fn publish_microphone_track(
     Ok((publication, track))
 }
 
-async fn poll_level(shared: Arc<Shared>, generation: u64, track: LocalAudioTrack) {
+async fn poll_level(shared: Arc<Shared>, generation: u64, participant: LocalParticipant, track: LocalAudioTrack) {
     let mut interval = time::interval(LEVEL_INTERVAL);
     interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
@@ -404,16 +403,9 @@ async fn poll_level(shared: Arc<Shared>, generation: u64, track: LocalAudioTrack
     loop {
         interval.tick().await;
 
-        let level = if track.is_muted() {
-            0.0
-        } else {
-            match track.get_stats().await {
-                Ok(stats) => audio_level(&stats),
-                Err(_) => continue,
-            }
-        };
+        let level = if track.is_muted() { 0.0 } else { participant.audio_level().clamp(0.0, 1.0) };
 
-        if last == 0.0 && level == 0.0 {
+        if level == last {
             continue;
         }
 
@@ -424,17 +416,6 @@ async fn poll_level(shared: Arc<Shared>, generation: u64, track: LocalAudioTrack
         last = level;
         shared.emitter.emit(Event::LocalAudioLevel { level });
     }
-}
-
-fn audio_level(stats: &[RtcStats]) -> f32 {
-    stats
-        .iter()
-        .find_map(|stat| match stat {
-            RtcStats::MediaSource(source) => Some(source.audio.audio_level as f32),
-            _ => None,
-        })
-        .unwrap_or(0.0)
-        .clamp(0.0, 1.0)
 }
 
 fn source_of(source: TrackSource) -> Source {
