@@ -377,6 +377,9 @@ namespace manage {
         std::string name;
         std::string topic;
         int slowmode_seconds = 0;
+
+        // "text" or "voice"; a voice channel needs a guild with voice enabled.
+        std::string type = "text";
     };
 
     // Empty fields stay as they are; an empty topic removes it.
@@ -454,12 +457,25 @@ namespace manage {
         std::optional<std::string> before;
     };
 
+    // Needs moderate_voice and a higher rank than the member, who must be in that voice channel. The
+    // change comes back as a voice state, so the guild is not loaded again.
+    struct ServerMuteVoice {
+        std::string channel_id;
+        std::string member_id;
+        bool muted = false;
+    };
+
+    struct DisconnectVoice {
+        std::string channel_id;
+        std::string member_id;
+    };
+
 } // namespace manage
 
 using GuildAction = std::variant<manage::UpdateGuild, manage::CreateChannel, manage::UpdateChannel, manage::DeleteChannel,
     manage::SetChannelOverride, manage::CreateRole, manage::UpdateRole, manage::DeleteRole, manage::SetMemberRoles, manage::KickMember,
     manage::BanMember, manage::UnbanMember, manage::ListBans, manage::ListInvites, manage::CreateInvite, manage::RevokeInvite,
-    manage::ListAudit>;
+    manage::ListAudit, manage::ServerMuteVoice, manage::DisconnectVoice>;
 
 struct ManageGuild {
     RequestId request;
@@ -495,10 +511,68 @@ struct SearchMessages {
     std::optional<std::string> before;
 };
 
+// Voice (client spec §6, voice). One call at a time across all guilds; the commands below answer
+// with VoiceFailed, or with state changes (VoiceConnectionChanged and the rest) as the call goes on.
+// A build without the voice engine answers every one of them with VoiceFailed "voice_unsupported".
+
+// Joins a voice channel with the guild session, leaving the current call first, in any guild.
+// Progress comes as VoiceConnectionChanged; VoiceFailed says why joining stopped.
+struct JoinVoice {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+};
+
+// Leaves the current call. No reply beyond VoiceConnectionChanged.
+struct LeaveVoice {
+    RequestId request;
+};
+
+// Mutes the microphone. No reply; the state is reported to the guild while in a call.
+struct SetVoiceMuted {
+    RequestId request;
+    bool muted = false;
+};
+
+// Stops playing the others, and mutes too, as long as it lasts. No reply.
+struct SetVoiceDeafened {
+    RequestId request;
+    bool deafened = false;
+};
+
+enum class AudioKind {
+    INPUT,
+    OUTPUT,
+};
+
+// Asks for the audio devices of a kind. Answered by AudioDevicesListed or VoiceFailed.
+struct ListAudioDevices {
+    RequestId request;
+    AudioKind kind = AudioKind::INPUT;
+};
+
+// Uses the device with this exact name, now if a call is running, and from then on: names, not
+// indexes, identify devices across runs. Answered by AudioDevicesListed, or VoiceFailed (and nothing
+// is remembered) when the device cannot be used.
+struct SelectAudioDevice {
+    RequestId request;
+    AudioKind kind = AudioKind::INPUT;
+    std::string name;
+};
+
+// Remembered across runs; all three are on by default. No reply.
+struct SetAudioProcessing {
+    RequestId request;
+    bool echo_cancellation = true;
+    bool noise_suppression = true;
+    bool auto_gain = true;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages>;
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetAudioProcessing>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -862,10 +936,70 @@ struct MessagesFailed {
     Failure failure;
 };
 
+enum class VoiceConnection {
+    CONNECTING,
+    CONNECTED,
+
+    // The connection dropped and is being restored, or a new token is being fetched.
+    RECONNECTING,
+    DISCONNECTED,
+};
+
+// The call's state, for the guild and channel of the current JoinVoice. `reason` is empty except
+// when disconnected: "client" (the user left, or joined another channel), "connect_failed",
+// "connection_lost", "duplicate_identity" (joined from another device), "participant_removed" (a
+// moderator disconnected the user, or the guild ended the call), "room_deleted", "server_shutdown",
+// "guild_session_ended", "signed_out", or the server's error code when the guild refused the join.
+// Only connection_lost is retried, once, with a fresh token.
+struct VoiceConnectionChanged {
+    std::string origin;
+    std::string channel_id;
+    VoiceConnection state = VoiceConnection::DISCONNECTED;
+    std::string reason;
+};
+
+// Who is in which voice channel of a guild: every state, for the channels the user can view. Sent
+// for active guilds only (loaded when the socket is ready, kept current by its voice frames and
+// loaded again after permission changes); empty when a guild stops being active.
+struct VoiceStatesChanged {
+    std::string origin;
+    std::vector<VoiceState> states;
+};
+
+// Member IDs of those speaking in the call now; empty when nobody is.
+struct VoiceSpeakers {
+    std::vector<std::string> identities;
+};
+
+// The microphone's level, 0 to 1, in steps of 0.02, sent only when it changes.
+struct VoiceLevel {
+    float level = 0;
+};
+
+// The audio devices of a kind, by name, and the one in use if known. `request` is the one that asked
+// (ListAudioDevices or SelectAudioDevice).
+struct AudioDevicesListed {
+    RequestId request;
+    AudioKind kind = AudioKind::INPUT;
+    std::vector<std::string> devices;
+    std::optional<std::string> current;
+};
+
+// A voice command or the call failed. `code` is the server's code (voice_unavailable,
+// missing_permission, channel_not_found, voice_channel_full, ...) or a fixed word (voice_unsupported,
+// cancelled, connect_failed, audio_unavailable, device_not_found, ...). `request` is zero for
+// failures no command asked for.
+struct VoiceFailed {
+    RequestId request;
+    std::string code;
+    std::string message;
+};
+
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed>;
+    IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, VoiceConnectionChanged, VoiceStatesChanged,
+    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

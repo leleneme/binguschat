@@ -131,6 +131,7 @@ add_library(binguschat_core
     src/coordinator_manage.cpp
     src/coordinator_messages.cpp
     src/coordinator_search.cpp
+    src/coordinator_voice.cpp
     src/poll_ranking.cpp
     src/coordinator_upkeep.cpp
     src/cache.cpp
@@ -162,6 +163,14 @@ target_link_libraries(binguschat_core
 
 if(WIN32)
     target_link_libraries(binguschat_core PRIVATE shell32 ole32)
+endif()
+
+# Without the voice engine, voice commands are answered with an error (voice_unsupported).
+if(BINGUSCHAT_BUILD_VOICE)
+    target_sources(binguschat_core PRIVATE src/voice_engine.cpp)
+    target_link_libraries(binguschat_core PRIVATE binguschat::voice)
+else()
+    target_sources(binguschat_core PRIVATE src/voice_engine_stub.cpp)
 endif()
 
 # Development aid: drives the core from a terminal against real servers (see dev/README.md).

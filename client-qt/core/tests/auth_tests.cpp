@@ -247,7 +247,8 @@ constexpr int FAKE_MEMBER_COUNT = 250;
 
 constexpr std::string_view PERMISSIONS_ALL = R"({"manage_guild":true,"manage_roles":true,"manage_invites":true,"kick_members":true,)"
                                              R"("ban_members":true,"manage_channels":true,"view_channel":true,"read_history":true,)"
-                                             R"("send_messages":true,"manage_messages":true})";
+                                             R"("send_messages":true,"manage_messages":true,"connect":true,"speak":true,"video":true,"stream":true,)"
+                                             R"("moderate_voice":true})";
 
 std::string fake_member_id(int index)
 {
@@ -518,11 +519,14 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                             R"("membership_mode":"invite_only","owner_member_id":"{}"}},)"
                             R"("self":{{"member":{},"permissions":{},"top_role_position":1}},)"
                             R"("channels":[)"
-                            R"({{"id":"20000000-0000-4000-8000-000000000002","name":"random","topic":null,"position":2,)"
-                            R"("slowmode_seconds":0,"permissions":{{"view_channel":true,"read_history":true,"send_messages":true,"manage_messages":false}},"overrides":null}},)"
-                            R"({{"id":"20000000-0000-4000-8000-000000000001","name":"general","topic":"Hi","position":1,)"
-                            R"("slowmode_seconds":5,"permissions":{{"view_channel":true,"read_history":true,"send_messages":false,"manage_messages":false}},)"
-                            R"("overrides":[{{"role_id":"30000000-0000-4000-8000-000000000001","view_channel":null,"read_history":null,"send_messages":false,"manage_messages":null}}]}}],)"
+                            R"({{"id":"20000000-0000-4000-8000-000000000002","name":"random","type":"text","topic":null,"position":2,)"
+                            R"("slowmode_seconds":0,"permissions":{{"view_channel":true,"read_history":true,"send_messages":true,"manage_messages":false,)"
+                            R"("connect":true,"speak":true,"video":false,"stream":false}},"overrides":null}},)"
+                            R"({{"id":"20000000-0000-4000-8000-000000000001","name":"general","type":"text","topic":"Hi","position":1,)"
+                            R"("slowmode_seconds":5,"permissions":{{"view_channel":true,"read_history":true,"send_messages":false,"manage_messages":false,)"
+                            R"("connect":true,"speak":true,"video":false,"stream":false}},)"
+                            R"("overrides":[{{"role_id":"30000000-0000-4000-8000-000000000001","view_channel":null,"read_history":null,"send_messages":false,"manage_messages":null,)"
+                            R"("connect":null,"speak":null,"video":null,"stream":null}}]}}],)"
                             R"("roles":[)"
                             R"({{"id":"30000000-0000-4000-8000-000000000000","name":"@everyone","color":0,"position":0,"is_everyone":true,"permissions":{}}},)"
                             R"({{"id":"30000000-0000-4000-8000-000000000001","name":"Mods","color":255,"position":1,"is_everyone":false,"permissions":{}}}]}})",

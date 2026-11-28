@@ -43,6 +43,11 @@ namespace {
             .read_history = set.read_history,
             .send_messages = set.send_messages,
             .manage_messages = set.manage_messages,
+            .connect = set.connect,
+            .speak = set.speak,
+            .video = set.video,
+            .stream = set.stream,
+            .moderate_voice = set.moderate_voice,
         };
     }
 
@@ -116,9 +121,14 @@ namespace {
                 return std::unexpected { protocol_failure("a channel has a malformed ID") };
             }
 
+            if (channel.type != "text" && channel.type != "voice") {
+                return std::unexpected { protocol_failure("a channel has an unknown type") };
+            }
+
             Channel converted {
                 .id = std::move(channel.id),
                 .name = std::move(channel.name),
+                .type = std::move(channel.type),
                 .topic = std::move(channel.topic),
                 .position = channel.position,
                 .slowmode_seconds = channel.slowmode_seconds,
@@ -127,6 +137,10 @@ namespace {
                     .read_history = channel.permissions.read_history,
                     .send_messages = channel.permissions.send_messages,
                     .manage_messages = channel.permissions.manage_messages,
+                    .connect = channel.permissions.connect,
+                    .speak = channel.permissions.speak,
+                    .video = channel.permissions.video,
+                    .stream = channel.permissions.stream,
                 },
                 .overrides = { },
             };
@@ -138,6 +152,10 @@ namespace {
                     .read_history = override.read_history,
                     .send_messages = override.send_messages,
                     .manage_messages = override.manage_messages,
+                    .connect = override.connect,
+                    .speak = override.speak,
+                    .video = override.video,
+                    .stream = override.stream,
                 });
             }
 
@@ -282,6 +300,13 @@ void Coordinator::load_finished(const std::string& origin, bool loaded)
     if (reload_.erase(origin) > 0 && guilds_.contains(origin)) {
         load_guild(origin);
         return;
+    }
+
+    // A socket that is already up has no frame to say what permission changes hid or showed.
+    if (loaded) {
+        if (auto live = live_.find(origin); live != live_.end() && live->second.ready) {
+            load_voice_states(origin);
+        }
     }
 
     // Events that arrived on the socket meanwhile go on top of whatever state there is now.

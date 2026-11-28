@@ -30,6 +30,13 @@ struct GuildPermissions {
     bool read_history = false;
     bool send_messages = false;
     bool manage_messages = false;
+
+    // The role's guild-wide defaults for voice channels, and the right to moderate others in them.
+    bool connect = false;
+    bool speak = false;
+    bool video = false;
+    bool stream = false;
+    bool moderate_voice = false;
 };
 
 // The caller's effective permissions in one channel, as computed by the guild.
@@ -38,6 +45,10 @@ struct ChannelPermissions {
     bool read_history = false;
     bool send_messages = false;
     bool manage_messages = false;
+    bool connect = false;
+    bool speak = false;
+    bool video = false;
+    bool stream = false;
 };
 
 // A role's per-channel override; an empty value inherits the role's guild-wide setting.
@@ -47,11 +58,18 @@ struct ChannelOverride {
     std::optional<bool> read_history;
     std::optional<bool> send_messages;
     std::optional<bool> manage_messages;
+    std::optional<bool> connect;
+    std::optional<bool> speak;
+    std::optional<bool> video;
+    std::optional<bool> stream;
 };
 
 struct Channel {
     std::string id;
     std::string name;
+
+    // "text" or "voice", fixed when the channel is created.
+    std::string type = "text";
     std::optional<std::string> topic;
     int position = 0;
     int slowmode_seconds = 0;
@@ -85,6 +103,18 @@ struct Member {
     std::optional<WallTime> joined_at;
     bool is_owner = false;
     std::vector<std::string> role_ids;
+};
+
+// A member in a voice channel, as the guild reports it. Voice states change too often to live in
+// GuildState: they arrive as VoiceStatesChanged, for active guilds only.
+struct VoiceState {
+    std::string member_id;
+    std::string channel_id;
+    bool self_mute = false;
+    bool self_deaf = false;
+    bool server_mute = false;
+    bool camera = false;
+    bool screen = false;
 };
 
 struct GuildState {

@@ -127,6 +127,10 @@ std::optional<Deadline> Coordinator::next_deadline()
         consider(id_session_->expires_at);
     }
 
+    if (voice_self_retry_at_) {
+        consider(*voice_self_retry_at_);
+    }
+
     if (!earliest) {
         return std::nullopt;
     }
@@ -148,6 +152,7 @@ void Coordinator::on_deadline(Deadline)
     run_live();
     run_polls();
     run_unsent();
+    run_voice();
     run_cache_sweep();
     update_connections();
 }
@@ -491,6 +496,9 @@ void Coordinator::lose_guild(const std::string& origin, Failure reason)
 
 void Coordinator::forget_guild(const std::string& origin, Failure reason, Event announcement)
 {
+    end_voice_in(origin, "guild_session_ended");
+    drop_voice_states(origin, false);
+
     // Whatever the old session still has in flight must not act on a later one for this origin.
     std::vector<RequestId> abandoned;
 

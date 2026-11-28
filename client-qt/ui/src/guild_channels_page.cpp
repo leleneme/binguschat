@@ -75,7 +75,8 @@ namespace {
     bool same(const core::ChannelOverride& a, const core::ChannelOverride& b)
     {
         return a.view_channel == b.view_channel && a.read_history == b.read_history && a.send_messages == b.send_messages
-            && a.manage_messages == b.manage_messages;
+            && a.manage_messages == b.manage_messages && a.connect == b.connect && a.speak == b.speak && a.video == b.video
+            && a.stream == b.stream;
     }
 
     class ChannelsPage : public GuildPage {
@@ -299,7 +300,8 @@ namespace {
                 }
             }
 
-            return core::ChannelOverride { .role_id = role_id, .view_channel = { }, .read_history = { }, .send_messages = { }, .manage_messages = { } };
+            return core::ChannelOverride { .role_id = role_id, .view_channel = { }, .read_history = { }, .send_messages = { }, .manage_messages = { },
+                .connect = { }, .speak = { }, .video = { }, .stream = { } };
         }
 
         [[nodiscard]] core::ChannelOverride shown_override(const std::string& role_id) const

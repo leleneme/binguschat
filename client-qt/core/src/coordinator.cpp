@@ -116,6 +116,10 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     }
 
     // Unsent messages go out again in order; failed ones wait for the user.
+    for (const auto& setting : restored.settings) {
+        restore_voice_setting(setting);
+    }
+
     for (auto& message : restored.pending) {
         unsent_.add(std::move(message), wall_now());
     }
@@ -170,6 +174,13 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](ManageGuild& manage) { handle_manage(std::move(manage)); },
                                       [this](LeaveGuild& leave) { handle_leave(std::move(leave)); },
                                       [this](SearchMessages& search) { handle_search(std::move(search)); },
+                                      [this](JoinVoice& join) { handle_join_voice(std::move(join)); },
+                                      [this](LeaveVoice& leave) { handle_leave_voice(std::move(leave)); },
+                                      [this](SetVoiceMuted& muted) { handle_voice_muted(std::move(muted)); },
+                                      [this](SetVoiceDeafened& deafened) { handle_voice_deafened(std::move(deafened)); },
+                                      [this](ListAudioDevices& list) { handle_list_devices(std::move(list)); },
+                                      [this](SelectAudioDevice& select) { handle_select_device(std::move(select)); },
+                                      [this](SetAudioProcessing& processing) { handle_audio_processing(std::move(processing)); },
                                       [this](UpdateProfile& update) {
                                           net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };
                                           start_account(update.request, { .kind = AccountFlow::Kind::PROFILE }, [&](const auto& issuer, const auto& token) {
@@ -237,6 +248,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                    [this](HttpDone& done) { handle_http(std::move(done)); },
                    [this](SocketReport& report) { handle_socket(std::move(report)); },
                    [this](CachedChannelLoaded& loaded) { handle_cached_channel(std::move(loaded)); },
+                   [this](VoiceEngineEvent& event) { handle_voice_event(std::move(event)); },
                },
         message);
 
@@ -668,6 +680,9 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [](const RevokeFlow&) { },
                    [&](const MemberAvatarFlow& avatar) { member_avatar_finished(avatar.url, std::move(reason)); },
                    [&](const ProfileFlow& profile) { profile_finished({ profile.issuer, profile.subject }, std::unexpected { std::move(reason) }); },
+                   [&](const VoiceJoinFlow&) { voice_join_failed(request, std::move(reason)); },
+                   [&](const VoiceStatesFlow& states) { finish_voice_states(states.origin, std::nullopt); },
+                   [&](const VoiceSelfFlow&) { voice_self_finished(std::move(reason)); },
                },
         flow);
 }

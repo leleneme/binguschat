@@ -411,6 +411,32 @@ namespace guild_api {
         return api_request(HttpMethod::GET, std::move(url));
     }
 
+    HttpRequest join_voice(const std::string& origin, const std::string& channel_id)
+    {
+        return api_request(HttpMethod::POST, std::format("{}/api/v1/channels/{}/voice", origin, channel_id));
+    }
+
+    HttpRequest voice_states(const std::string& origin)
+    {
+        return api_request(HttpMethod::GET, origin + "/api/v1/voice");
+    }
+
+    HttpRequest set_voice_self(const std::string& origin, const VoiceSelfBody& body)
+    {
+        return api_request(HttpMethod::PUT, origin + "/api/v1/voice/self", body);
+    }
+
+    HttpRequest set_voice_server_mute(const std::string& origin, const std::string& channel_id, const std::string& member_id,
+        const VoiceMuteBody& body)
+    {
+        return api_request(HttpMethod::PUT, std::format("{}/api/v1/channels/{}/voice/members/{}", origin, channel_id, member_id), body);
+    }
+
+    HttpRequest disconnect_voice_member(const std::string& origin, const std::string& channel_id, const std::string& member_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}/voice/members/{}", origin, channel_id, member_id));
+    }
+
     HttpRequest poll(const std::string& origin, const std::optional<std::string>& after, std::chrono::seconds wait)
     {
         // Cursors are checked to be decimal digits before they are stored, so they need no escaping.

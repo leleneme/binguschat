@@ -19,6 +19,7 @@
 #include "outgoing_queue.hpp"
 #include "poll_ranking.hpp"
 #include "storage/storage.hpp"
+#include "voice_engine.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -60,7 +61,7 @@ struct CachedChannelLoaded {
     storage::CachedChannel cached;
 };
 
-using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded>;
+using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceEngineEvent>;
 
 // How a failed API call is reported to the UI.
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
@@ -89,6 +90,11 @@ enum class ManageAnswer {
 // Session upkeep (client spec §6) runs on the actor's timers: guild sessions are renewed daily and
 // revalidated from about day 20 of their 30-day freshness, the ID session is refreshed daily.
 // Schedules use wall-clock time, because server deadlines are wall-clock times.
+//
+// Voice (client spec §6, voice): the coordinator owns the one VoiceEngine, created when the first voice
+// command arrives, and the one call. The engine's events come back through the inbox like network
+// results. Voice states per guild are kept here and published as VoiceStatesChanged rather than in
+// GuildState, which is saved and republished whole.
 //
 // Guilds the user is viewing are active (client spec §6, guild connections): each has a live event
 // socket on its own thread, and its events are applied to the published state. Every other guild
@@ -291,11 +297,23 @@ private:
         std::string subject;
     };
 
+    // Asking a guild for a token to join a voice channel; also the second try after a lost connection.
+    struct VoiceJoinFlow { };
+
+    // Loading a guild's voice states.
+    struct VoiceStatesFlow {
+        std::string origin;
+    };
+
+    // Reporting the user's own mute and deafen.
+    struct VoiceSelfFlow { };
+
     // A revocation sent while signing out. Nothing waits for it, and nothing depends on its answer.
     struct RevokeFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, ProfileFlow>;
+        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, ProfileFlow,
+        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -372,6 +390,47 @@ private:
         bool fetched = false;
     };
 
+    // The call: at most one, in any guild.
+    struct VoiceCall {
+        enum class Phase {
+            // Waiting for the guild's token.
+            REQUESTING,
+            // The engine has the token.
+            CONNECTING,
+            CONNECTED,
+            RECONNECTING,
+        };
+
+        std::string origin;
+        std::string channel_id;
+
+        // The JoinVoice that started it, which failures are reported against.
+        RequestId request;
+        Phase phase = Phase::REQUESTING;
+
+        // The token request in flight, if any.
+        std::optional<RequestId> token_request;
+
+        // A fresh token was asked for after the connection was lost; once per connected call.
+        bool renewing = false;
+        bool renewed = false;
+    };
+
+    // Device and processing choices, kept in the settings store.
+    struct VoiceSettings {
+        std::optional<std::string> input;
+        std::optional<std::string> output;
+        bool echo_cancellation = true;
+        bool noise_suppression = true;
+        bool auto_gain = true;
+    };
+
+    // A SelectAudioDevice waiting for the engine to say whether it worked.
+    struct DeviceSelection {
+        RequestId request;
+        std::string name;
+    };
+
     using ChannelKey = std::pair<std::string, std::string>;
 
     // An ID server's origin and a user's account ID.
@@ -425,6 +484,47 @@ private:
     void advance(RequestId request, ManageFlow& flow, net::HttpResult&& result);
     void handle_leave(LeaveGuild&& command);
     void advance(RequestId request, LeaveFlow& flow, net::HttpResult&& result);
+
+    // Voice, in coordinator_voice.cpp.
+    void handle_join_voice(JoinVoice&& command);
+    void handle_leave_voice(LeaveVoice&& command);
+    void handle_voice_muted(SetVoiceMuted&& command);
+    void handle_voice_deafened(SetVoiceDeafened&& command);
+    void handle_list_devices(ListAudioDevices&& command);
+    void handle_select_device(SelectAudioDevice&& command);
+    void handle_audio_processing(SetAudioProcessing&& command);
+    void handle_voice_event(VoiceEngineEvent&& event);
+    void voice_connected();
+    void voice_disconnected(const std::string& reason);
+    void voice_error(voice::Error&& error);
+    void voice_devices(voice::Devices&& devices);
+    void advance(RequestId request, VoiceJoinFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, VoiceStatesFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, VoiceSelfFlow& flow, net::HttpResult&& result);
+    void voice_join_failed(RequestId request, Failure reason);
+    void finish_voice_states(const std::string& origin, std::optional<std::vector<VoiceState>>&& states);
+    void voice_self_finished(std::optional<Failure> failure);
+    bool ensure_engine();
+    void request_voice_token();
+    void publish_voice(const VoiceCall& call, VoiceConnection state, const std::string& reason);
+
+    // Ends the call, telling the engine, and publishes why.
+    void end_voice(const std::string& reason);
+
+    // Ends the call if it is in this guild.
+    void end_voice_in(const std::string& origin, const std::string& reason);
+    void finish_voice(const std::string& reason);
+    void apply_voice_audio();
+    void restore_voice_setting(const Setting& setting);
+    void save_voice_setting(const std::string& key, const std::string& value);
+    void report_voice_self();
+    void run_voice();
+    void load_voice_states(const std::string& origin);
+
+    // Applies a voice frame from the socket; false if it is malformed.
+    bool apply_voice_frame(const std::string& origin, net::guild_api::VoiceStateData&& data);
+    void publish_voice_states(const std::string& origin);
+    void drop_voice_states(const std::string& origin, bool announce);
 
     // Message search, in coordinator_search.cpp.
     void handle_search(SearchMessages&& command);
@@ -616,6 +716,32 @@ private:
     KeepAlive keep_alive_;
     std::function<WallTime()> wall_clock_;
     std::mt19937_64 random_;
+
+    // Voice. The engine starts with the first voice command, and applies the settings then.
+    std::unique_ptr<VoiceEngine> engine_;
+    std::optional<VoiceCall> voice_;
+    VoiceSettings voice_settings_;
+    bool voice_muted_ = false;
+    bool voice_deafened_ = false;
+
+    // Requests for device lists the engine has not answered yet, oldest first.
+    std::deque<RequestId> device_lists_[2];
+    std::optional<DeviceSelection> selecting_[2];
+
+    // Answers the engine owes for the settings applied when it started, to be dropped.
+    int startup_device_events_ = 0;
+    std::vector<std::string> speaking_;
+    float voice_level_ = 0;
+    bool voice_self_in_flight_ = false;
+    bool voice_self_dirty_ = false;
+    int voice_self_attempts_ = 0;
+    std::optional<WallTime> voice_self_retry_at_;
+
+    // By origin: only for active guilds. Frames that arrive while the list loads wait for it.
+    std::unordered_map<std::string, std::vector<VoiceState>> voice_states_;
+    std::unordered_map<std::string, std::vector<net::guild_api::VoiceStateData>> voice_buffered_;
+    std::unordered_set<std::string> voice_loading_;
+    std::unordered_set<std::string> voice_reload_;
 
     // Internal request IDs have the top bit set, so they never collide with the UI's.
     std::uint64_t next_internal_ = std::uint64_t { 1 } << 63;

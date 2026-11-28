@@ -1,7 +1,7 @@
 # Voice Client
 
 **Project:** Binguschat
-**Status:** Voice engine crate built (audio only); camera, screen and the client integration are not
+**Status:** Voice engine crate built (audio only) and used by the client core; camera, screen and the UI are not
 **Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera
 **Scope:** How the desktop client joins voice channels and sends and receives audio, camera and screen. The protocol is in [Voice and Video](05-voice.md).
 
@@ -80,6 +80,15 @@ that is decided by the server.
   configure with an error naming the option. The configure also stops unless
   `clang++` on `PATH` is version 21 or newer.
 - Panics abort (`panic = "abort"`) in every profile.
+- Symbol isolation: libwebrtc's BoringSSL (and other libraries inside it) define names
+  that libssl, libcrypto and others also export, and a definition in the executable
+  replaces the shared library's for every caller: libcurl crashed in its first
+  certificate check. The crate's archive is therefore linked into one relocatable
+  object (`ld -r`, taking only what the C API reaches) whose strong symbols are
+  made local except `bv_*` (`objcopy --localize-symbols`); weak ones stay, since
+  localizing a merged definition breaks the copies the linker dropped. The result,
+  `libbinguschat_voice_isolated.a`, is `binguschat::voice`; the crate's own target
+  is not linked directly. Needs binutils and awk.
 - Linking: LiveKit, libwebrtc, BoringSSL, rustls, Tokio and the codecs are
   static. Dynamic: the C and C++ runtimes, glib, gobject, gio and libXtst (and
   their dependencies). Corrosion misses glib, gobject, gio and Xtst, so they are

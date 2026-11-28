@@ -199,6 +199,11 @@ struct PermissionSet {
     bool read_history = false;
     bool send_messages = false;
     bool manage_messages = false;
+    bool connect = false;
+    bool speak = false;
+    bool video = false;
+    bool stream = false;
+    bool moderate_voice = false;
 };
 
 struct ChannelPermissions {
@@ -206,6 +211,10 @@ struct ChannelPermissions {
     bool read_history = false;
     bool send_messages = false;
     bool manage_messages = false;
+    bool connect = false;
+    bool speak = false;
+    bool video = false;
+    bool stream = false;
 };
 
 struct ChannelOverride {
@@ -214,11 +223,16 @@ struct ChannelOverride {
     std::optional<bool> read_history;
     std::optional<bool> send_messages;
     std::optional<bool> manage_messages;
+    std::optional<bool> connect;
+    std::optional<bool> speak;
+    std::optional<bool> video;
+    std::optional<bool> stream;
 };
 
 struct Channel {
     std::string id;
     std::string name;
+    std::string type;
     std::optional<std::string> topic;
     int position = 0;
     int slowmode_seconds = 0;
@@ -380,6 +394,7 @@ struct ChannelBody {
     std::string name;
     std::optional<std::string> topic;
     int slowmode_seconds = 0;
+    std::string type;
 };
 
 struct ChannelPatch {
@@ -395,6 +410,10 @@ struct OverrideBody {
     std::optional<bool> read_history;
     std::optional<bool> send_messages;
     std::optional<bool> manage_messages;
+    std::optional<bool> connect;
+    std::optional<bool> speak;
+    std::optional<bool> video;
+    std::optional<bool> stream;
 };
 
 struct RoleBody {
@@ -487,6 +506,42 @@ inline constexpr int AUDIT_PAGE_SIZE = 100;
 [[nodiscard]] HttpRequest create_invite(const std::string& origin, const InviteBody& body);
 [[nodiscard]] HttpRequest revoke_invite(const std::string& origin, const std::string& invite_id);
 [[nodiscard]] HttpRequest audit(const std::string& origin, const std::optional<std::string>& before);
+
+// What joining a voice channel answers with: where to connect and the token to do it with.
+struct VoiceJoin {
+    std::string url;
+    std::string token;
+    std::string expires_at;
+};
+
+// A member's voice state, from GET /voice and as the socket's `voice` frame carries it (whose `v`
+// and `op` are skipped). `channel_id` is null once the member has left voice.
+struct VoiceStateData {
+    std::string member_id;
+    std::optional<std::string> channel_id;
+    bool self_mute = false;
+    bool self_deaf = false;
+    bool server_mute = false;
+    bool camera = false;
+    bool screen = false;
+};
+
+struct VoiceSelfBody {
+    bool self_mute = false;
+    bool self_deaf = false;
+};
+
+struct VoiceMuteBody {
+    bool server_mute = false;
+};
+
+// Voice (voice spec §3 to §5). The requests need the guild session.
+[[nodiscard]] HttpRequest join_voice(const std::string& origin, const std::string& channel_id);
+[[nodiscard]] HttpRequest voice_states(const std::string& origin);
+[[nodiscard]] HttpRequest set_voice_self(const std::string& origin, const VoiceSelfBody& body);
+[[nodiscard]] HttpRequest set_voice_server_mute(const std::string& origin, const std::string& channel_id, const std::string& member_id,
+    const VoiceMuteBody& body);
+[[nodiscard]] HttpRequest disconnect_voice_member(const std::string& origin, const std::string& channel_id, const std::string& member_id);
 
 // One durable event, as the socket and background polls send it. `data` is the resource as it is
 // now, kept as raw JSON ("null" when it no longer exists).

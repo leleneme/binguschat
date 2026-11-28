@@ -29,7 +29,7 @@ Non-goals for now:
 
 - Mobile apps (the core must allow them; section 9).
 - Web technology in the client: no embedded browser, Electron, Tauri or CEF.
-- A plugin system, themes beyond light/dark, or voice.
+- A plugin system or themes beyond light/dark.
 
 ## 2. Technology decisions
 
@@ -140,7 +140,7 @@ public:
 ```
 
 - `Command` and `Event` are `std::variant`s of plain core structs (`SignIn`,
-  `JoinGuild`, `SendMessage`, `LoadHistory`, ...; results by request ID, state
+  `JoinGuild`, `SendMessage`, `LoadHistory`, `JoinVoice`, ...; results by request ID, state
   changes, connection status, and prompts that need the user).
 - Core types use `std::string` (UTF-8), `std::chrono` and our own ID types. The
   desktop converts to `QString` and Qt models at its edge; Qt types never enter
@@ -404,6 +404,11 @@ background retries never come sooner than it.
   per-channel overrides). The client does not recompute them; it reloads when
   permission-related events arrive (with live events). Overrides are only present
   for members who may manage channels.
+- **Channels and voice.** A channel has a `type`, `text` or `voice`; its
+  permissions and overrides also carry `connect`, `speak`, `video` and `stream`.
+  Roles carry the same four as guild-wide defaults, and `moderate_voice`, so a
+  role edited by the UI round-trips them. States saved by an older client lack
+  these fields and are dropped like any unreadable cache.
 - **Cache.** Every published state is also saved (section 8). At startup the
   saved states come in `Restored.states`, marked `cached`, so the UI has
   channels, roles and members before any guild answers; each guild's own state
@@ -654,7 +659,10 @@ Every guild that is not active is polled in the background as described in
   `CreateRole`, `UpdateRole` (name, color, position, permissions),
   `DeleteRole`, `SetMemberRoles`, `KickMember`, `BanMember` (optional reason),
   `UnbanMember`, `ListBans`, `ListInvites`, `CreateInvite` (uses, lifetime),
-  `RevokeInvite` and `ListAudit` (newest first, `before` an entry ID).
+  `RevokeInvite`, `ListAudit` (newest first, `before` an entry ID),
+  `ServerMuteVoice` and `DisconnectVoice` (a member in a voice channel; these
+  two do not load the guild again, the member's voice state follows on the
+  socket). `CreateChannel` takes the channel's `type`.
 - Each answers `GuildActionDone` or `GuildActionFailed`. The answer carries
   what the guild returned: a created channel's or role's ID, bans (with the
   member's names), usable invites, a created invite's code (shown only then)
@@ -669,6 +677,63 @@ Every guild that is not active is polled in the background as described in
   cache, polls, socket, unsent messages and drafts), without `GuildSessionLost`.
   `GuildLeaveFailed` forgets nothing: the guild could not be reached, or the
   owner (`owner_cannot_leave`) has to transfer ownership first.
+
+### Implemented: voice
+
+The call and the audio live in the voice engine ([Voice Client](06-voice-client.md));
+the coordinator owns it and the one call. The engine is created by the first
+voice command, with the saved settings applied, and its events reach the inbox
+without ever being dropped (`Address::reply`); the callback only translates and
+posts. A build without `BINGUSCHAT_BUILD_VOICE` has a stub instead: every voice
+command is answered with `VoiceFailed` `voice_unsupported`.
+
+- **Commands**: `JoinVoice` (origin, channel), `LeaveVoice`, `SetVoiceMuted`,
+  `SetVoiceDeafened`, `ListAudioDevices` (input or output), `SelectAudioDevice`
+  (by name) and `SetAudioProcessing` (echo cancellation, noise suppression, gain
+  control). Mute, deafen and processing have no reply.
+- **Events**: `VoiceConnectionChanged` (origin, channel, `connecting`,
+  `connected`, `reconnecting` or `disconnected` with a reason), `VoiceStatesChanged`,
+  `VoiceSpeakers` (member IDs), `VoiceLevel` (0 to 1 in steps of 0.02, only
+  when it changes), `AudioDevicesListed` and `VoiceFailed` (request, code, message).
+- **Joining.** `POST /api/v1/channels/{id}/voice` through the guild-call path,
+  then the engine connects with the URL (`wss://`) and token; the token is
+  never logged. One call at a time across all guilds: joining another channel,
+  of any guild, ends the current call first (reason `client`). Refusals
+  (`voice_unavailable`, `missing_permission`, `channel_not_found`,
+  `voice_channel_full`, network) arrive as `VoiceFailed` for the request, then
+  `disconnected` with the code as the reason. `LeaveVoice` or a newer join
+  while the token is awaited answers the join with `VoiceFailed` `cancelled`.
+- **Ending.** The call also ends, with `disconnected`, when the guild session is
+  lost, the guild is left, or the user signs out. Reasons the engine reports
+  (`participant_removed`, `duplicate_identity`, `room_deleted`, ...) pass through
+  and are never retried. When the engine gives up reconnecting
+  (`connection_lost`; it restores dropped connections itself, shown as
+  `reconnecting`), the guild is asked for a new token and the engine connects
+  once more, once per connected call; if that fails the call ends.
+- **Mute and deafen** apply to the engine at once; deafening also mutes, and
+  undeafening restores the user's own mute. While connected they are reported
+  with `PUT /api/v1/voice/self`, one report at a time, again after every
+  (re)connect, and again after a second when the guild has not yet seen the
+  join (`not_in_voice`, up to five times).
+- **Voice states** are not part of `GuildState`, which is saved and published
+  whole: they change with every join, mute and camera toggle. Each active guild
+  has a list from `GET /api/v1/voice`, loaded when its socket is ready (so on
+  activation and after every reconnect) and again after a structural reload,
+  since permission changes send no frame. `voice` frames update it in place (a
+  frame that arrives while the list loads waits for it) and each change
+  publishes `VoiceStatesChanged` with the guild's whole list. A guild that
+  stops being active publishes an empty list: states are not tracked for
+  polled guilds.
+- **Settings** (the settings store): `voice.input` and `voice.output` (device
+  names; a choice is saved once the engine reports using it),
+  `voice.echo_cancellation`, `voice.noise_suppression` and `voice.auto_gain`
+  (`true` or `false`, on by default). They are applied when the engine starts.
+- **Debug log**: commands and events are recorded like the others, `VoiceLevel`
+  excepted (ten a second); tokens are redacted in the recorded HTTP traffic.
+- **Linking.** libwebrtc's static BoringSSL defines names OpenSSL also uses,
+  and in one executable those definitions replaced libcurl's: the first HTTPS
+  request crashed. The build reduces the crate's library to the C API's symbols
+  (`voice/cmake/IsolateSymbols.cmake`) and `binguschat::voice` is that library.
 
 ## 7. Libraries
 

@@ -53,6 +53,11 @@ namespace {
             .read_history = permissions.read_history,
             .send_messages = permissions.send_messages,
             .manage_messages = permissions.manage_messages,
+            .connect = permissions.connect,
+            .speak = permissions.speak,
+            .video = permissions.video,
+            .stream = permissions.stream,
+            .moderate_voice = permissions.moderate_voice,
         };
     }
 
@@ -75,7 +80,7 @@ namespace {
                               },
                               [&](manage::CreateChannel& create) -> std::expected<Planned, Failure> {
                                   return reloading(api::create_channel(origin,
-                                                       { std::move(create.name), non_empty(std::move(create.topic)), create.slowmode_seconds }),
+                                                       { std::move(create.name), non_empty(std::move(create.topic)), create.slowmode_seconds, std::move(create.type) }),
                                       ManageAnswer::CREATED);
                               },
                               [&](manage::UpdateChannel& update) -> std::expected<Planned, Failure> {
@@ -100,7 +105,8 @@ namespace {
 
                                   const ChannelOverride& value = set.value;
                                   return reloading(api::set_channel_override(origin, set.channel_id, value.role_id,
-                                      { value.view_channel, value.read_history, value.send_messages, value.manage_messages }));
+                                      { value.view_channel, value.read_history, value.send_messages, value.manage_messages, value.connect, value.speak,
+                                          value.video, value.stream }));
                               },
                               [&](manage::CreateRole& create) -> std::expected<Planned, Failure> {
                                   return reloading(api::create_role(origin, { std::move(create.name), create.color, to_wire(create.permissions) }),
@@ -177,6 +183,20 @@ namespace {
                                   }
 
                                   return Planned { api::audit(origin, list.before), ManageAnswer::AUDIT };
+                              },
+                              [&](manage::ServerMuteVoice& mute) -> std::expected<Planned, Failure> {
+                                  if (!ids({ mute.channel_id, mute.member_id })) {
+                                      return bad_id;
+                                  }
+
+                                  return Planned { api::set_voice_server_mute(origin, mute.channel_id, mute.member_id, { mute.muted }) };
+                              },
+                              [&](manage::DisconnectVoice& disconnect) -> std::expected<Planned, Failure> {
+                                  if (!ids({ disconnect.channel_id, disconnect.member_id })) {
+                                      return bad_id;
+                                  }
+
+                                  return Planned { api::disconnect_voice_member(origin, disconnect.channel_id, disconnect.member_id) };
                               },
                           },
             action);

@@ -59,13 +59,44 @@ FetchContent_MakeAvailable(libwebrtc)
 # them it picks clang itself, which its C++ glue needs.
 corrosion_set_env_vars(binguschat_voice LK_CUSTOM_WEBRTC=${libwebrtc_SOURCE_DIR})
 
+# libwebrtc brings its own BoringSSL (and more) under the names libssl, libcrypto and others use: in
+# one executable they would replace libcurl's OpenSSL. binguschat::voice is the crate's library
+# reduced to the C API's symbols; the crate's own target is not for linking.
+find_program(BINGUSCHAT_VOICE_AWK NAMES awk REQUIRED)
+
+set(BINGUSCHAT_VOICE_ISOLATED "${CMAKE_CURRENT_BINARY_DIR}/libbinguschat_voice_isolated.a")
+
+add_custom_command(
+    OUTPUT "${BINGUSCHAT_VOICE_ISOLATED}"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DARCHIVE=$<TARGET_FILE:binguschat_voice-static>"
+        "-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/include/binguschat_voice.h"
+        "-DOUTPUT=${BINGUSCHAT_VOICE_ISOLATED}"
+        "-DLINKER=${CMAKE_LINKER}"
+        "-DNM=${CMAKE_NM}"
+        "-DOBJCOPY=${CMAKE_OBJCOPY}"
+        "-DAR=${CMAKE_AR}"
+        "-DAWK=${BINGUSCHAT_VOICE_AWK}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/IsolateSymbols.cmake"
+    DEPENDS binguschat_voice-static
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/IsolateSymbols.cmake"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/binguschat_voice.h"
+    COMMENT "Hiding the voice engine's internal symbols"
+    VERBATIM)
+
+add_custom_target(binguschat_voice_isolate DEPENDS "${BINGUSCHAT_VOICE_ISOLATED}")
+
+add_library(binguschat_voice_engine STATIC IMPORTED GLOBAL)
+set_target_properties(binguschat_voice_engine PROPERTIES IMPORTED_LOCATION "${BINGUSCHAT_VOICE_ISOLATED}")
+add_dependencies(binguschat_voice_engine binguschat_voice_isolate)
+
 # Corrosion misses the system libraries the dependency graph needs; check again after bumps.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(BINGUSCHAT_VOICE_SYSTEM REQUIRED IMPORTED_TARGET glib-2.0 gobject-2.0 gio-2.0 xtst)
-target_link_libraries(binguschat_voice INTERFACE PkgConfig::BINGUSCHAT_VOICE_SYSTEM)
+target_link_libraries(binguschat_voice_engine INTERFACE PkgConfig::BINGUSCHAT_VOICE_SYSTEM)
 
-target_include_directories(binguschat_voice INTERFACE include)
-add_library(binguschat::voice ALIAS binguschat_voice)
+target_include_directories(binguschat_voice_engine INTERFACE include)
+add_library(binguschat::voice ALIAS binguschat_voice_engine)
 
 if(BINGUSCHAT_BUILD_TESTS)
     add_executable(binguschat_voice_smoke tests/smoke.cpp)

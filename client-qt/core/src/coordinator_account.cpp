@@ -430,6 +430,8 @@ void Coordinator::forget_account(Failure reason, bool revoke_id_session)
 
 void Coordinator::clear_account_state()
 {
+    end_voice("signed_out");
+
     guilds_.clear();
     upkeep_.clear();
     polls_.clear();
@@ -439,6 +441,10 @@ void Coordinator::clear_account_state()
     windows_.clear();
     unsent_.clear();
     reload_.clear();
+    voice_states_.clear();
+    voice_buffered_.clear();
+    voice_loading_.clear();
+    voice_reload_.clear();
     downloads_.forget_finished();
 }
 
