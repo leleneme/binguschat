@@ -7,6 +7,7 @@
 
 This builds on the [Guild Service](03-guild-service.md), which stays the
 authority for membership, permissions and moderation. LiveKit only carries media.
+The desktop client's side is in [Voice Client](06-voice-client.md).
 
 ## 1. Model
 
