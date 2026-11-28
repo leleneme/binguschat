@@ -15,7 +15,15 @@ public sealed record CreateChannelRequest(string? Name, string? Topic, int? Slow
 public sealed record UpdateChannelRequest(string? Name, string? Topic, int? Position, int? SlowmodeSeconds);
 
 /// <summary>A role's complete override in one channel: null (or omitted) inherits the role's guild-wide value.</summary>
-public sealed record ChannelOverrideRequest(bool? ViewChannel, bool? ReadHistory, bool? SendMessages, bool? ManageMessages);
+public sealed record ChannelOverrideRequest(
+    bool? ViewChannel,
+    bool? ReadHistory,
+    bool? SendMessages,
+    bool? ManageMessages,
+    bool? Connect = null,
+    bool? Speak = null,
+    bool? Video = null,
+    bool? Stream = null);
 
 public sealed class CreateChannelRequestValidator : AbstractValidator<CreateChannelRequest>
 {

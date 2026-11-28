@@ -206,11 +206,14 @@ Moderation and role changes are written to `audit_entries`. Full rules are in
 
 ## Channels and messages
 
-Roles also carry `manage_channels` and four channel permissions: `view_channel`,
-`read_history`, `send_messages` and `manage_messages`. The everyone role can view,
-read and send by default, so new channels work for everyone without setup.
+Roles also carry `manage_channels`, `moderate_voice` and eight channel permissions:
+`view_channel`, `read_history`, `send_messages`, `manage_messages`, and for voice
+channels `connect`, `speak`, `video` and `stream`. The everyone role can view,
+read and send by default, and join voice channels and speak, so new channels work
+for everyone without setup. New roles start with `connect` and `speak`, which
+existing roles also received.
 
-Per channel, any role can override those four with `true` or `false`; anything
+Per channel, any role can override the channel permissions with `true` or `false`; anything
 left unset inherits the role's guild-wide value. Each role is resolved on its own
 and the results are combined, so a `false` on one role never removes a `true`
 granted by another. Examples:

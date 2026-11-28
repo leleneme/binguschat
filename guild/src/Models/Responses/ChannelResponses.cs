@@ -20,4 +20,13 @@ public sealed record ChannelResponse(
     ChannelPermissions Permissions,
     IReadOnlyList<ChannelOverrideResponse>? Overrides);
 
-public sealed record ChannelOverrideResponse(Guid RoleId, bool? ViewChannel, bool? ReadHistory, bool? SendMessages, bool? ManageMessages);
+public sealed record ChannelOverrideResponse(
+    Guid RoleId,
+    bool? ViewChannel,
+    bool? ReadHistory,
+    bool? SendMessages,
+    bool? ManageMessages,
+    bool? Connect,
+    bool? Speak,
+    bool? Video,
+    bool? Stream);

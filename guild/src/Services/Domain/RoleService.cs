@@ -43,9 +43,9 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
                 return Outcome<RoleResponse>.Fail(GuildAdministration.MissingPermission);
             }
 
-            var permissions = (request.Permissions ?? new PermissionPatch()).ApplyTo(PermissionSet.None);
+            var permissions = (request.Permissions ?? new PermissionPatch()).ApplyTo(PermissionSet.NewRole);
 
-            if (!actor.Permissions.CanGrant(PermissionSet.None, permissions))
+            if (!actor.Permissions.CanGrant(PermissionSet.NewRole, permissions))
             {
                 return Outcome<RoleResponse>.Fail(GuildAdministration.CannotGrant);
             }
@@ -125,7 +125,12 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
                 .SetProperty(item => item.ViewChannel, role.ViewChannel)
                 .SetProperty(item => item.ReadHistory, role.ReadHistory)
                 .SetProperty(item => item.SendMessages, role.SendMessages)
-                .SetProperty(item => item.ManageMessages, role.ManageMessages), cancellationToken);
+                .SetProperty(item => item.ManageMessages, role.ManageMessages)
+                .SetProperty(item => item.ModerateVoice, role.ModerateVoice)
+                .SetProperty(item => item.Connect, role.Connect)
+                .SetProperty(item => item.Speak, role.Speak)
+                .SetProperty(item => item.Video, role.Video)
+                .SetProperty(item => item.Stream, role.Stream), cancellationToken);
 
             if (request.Position is { } position && position != role.Position)
             {

@@ -35,7 +35,9 @@ public sealed class GuildSetupService(GuildDbContext db, AppConfig config, Guild
                 Position = 0,
                 ViewChannel = true,
                 ReadHistory = true,
-                SendMessages = true
+                SendMessages = true,
+                Connect = true,
+                Speak = true
             });
             await db.SaveChangesAsync(cancellationToken);
         }

@@ -19,4 +19,8 @@ public sealed class ChannelRoleOverride
     public bool? ReadHistory { get; set; }
     public bool? SendMessages { get; set; }
     public bool? ManageMessages { get; set; }
+    public bool? Connect { get; set; }
+    public bool? Speak { get; set; }
+    public bool? Video { get; set; }
+    public bool? Stream { get; set; }
 }

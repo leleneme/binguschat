@@ -79,7 +79,7 @@ public sealed class ChannelAccess(GuildDbContext db)
     public static ChannelPermissions Resolve(IEnumerable<Role> roles, IEnumerable<ChannelRoleOverride> overrides)
     {
         var byRole = overrides.ToDictionary(item => item.RoleId);
-        bool view = false, read = false, send = false, manage = false;
+        bool view = false, read = false, send = false, manage = false, connect = false, speak = false, video = false, stream = false;
 
         foreach (var role in roles)
         {
@@ -88,8 +88,12 @@ public sealed class ChannelAccess(GuildDbContext db)
             read |= item?.ReadHistory ?? role.ReadHistory;
             send |= item?.SendMessages ?? role.SendMessages;
             manage |= item?.ManageMessages ?? role.ManageMessages;
+            connect |= item?.Connect ?? role.Connect;
+            speak |= item?.Speak ?? role.Speak;
+            video |= item?.Video ?? role.Video;
+            stream |= item?.Stream ?? role.Stream;
         }
 
-        return view ? new ChannelPermissions(true, read, send, manage) : ChannelPermissions.None;
+        return view ? new ChannelPermissions(true, read, send, manage, connect, speak, video, stream) : ChannelPermissions.None;
     }
 }

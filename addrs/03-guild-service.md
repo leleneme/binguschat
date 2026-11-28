@@ -152,12 +152,14 @@ Start with text channels, a guild-wide `everyone` role, custom roles and one
 owner. Defer categories, per-member channel overrides and explicit deny rules.
 
 Permission names are explicit, for example `view_channel`, `read_history`,
-`send_messages`, `manage_messages`, `manage_channels`, `manage_roles`,
-`manage_invites`, `manage_guild`, `kick_members` and `ban_members`. Unknown names
+`send_messages`, `manage_messages`, `connect`, `speak`, `video`, `stream`,
+`manage_channels`, `manage_roles`, `manage_invites`, `manage_guild`,
+`kick_members`, `ban_members` and `moderate_voice`. Unknown names
 are rejected. Channel grants affect channel permissions only, never guild administration.
 
 Guild role grants are combined by union. Channel permissions (`view_channel`,
-`read_history`, `send_messages`, `manage_messages`) on a role are its guild-wide
+`read_history`, `send_messages`, `manage_messages`, and the voice permissions
+`connect`, `speak`, `video`, `stream`) on a role are its guild-wide
 defaults; a channel can override any of them per role with true or false, and an
 unset (null) override inherits the default. Each role is resolved on its own
 (override, else default) and the results are combined by union, so a false on one
@@ -545,7 +547,11 @@ to sign-in, administration, `ctl owner set` and messages alike.
 **Permissions.** Roles gain `manage_channels`, `view_channel`, `read_history`,
 `send_messages` and `manage_messages`. New guilds (and existing ones, by
 migration) give the everyone role `view_channel`, `read_history` and
-`send_messages`, so every channel is usable without configuration.
+`send_messages`, so every channel is usable without configuration. Voice adds
+the channel permissions `connect`, `speak`, `video` and `stream` (resolved and
+overridden like the others, see [Voice and Video](05-voice.md)) and the guild
+permission `moderate_voice`; existing roles, the everyone role and new roles get
+`connect` and `speak`.
 `channel_role_overrides` holds nullable per-role values; a row with nothing set is
 deleted. Editing overrides needs `manage_channels`, a role strictly below the
 actor's highest, and the actor's own effective permission in that channel for any

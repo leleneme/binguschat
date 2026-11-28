@@ -215,7 +215,8 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
                 .ExecuteDeleteAsync(cancellationToken);
 
             // An override with nothing set means "inherit everything", which is the same as no row.
-            if (request is not { ViewChannel: null, ReadHistory: null, SendMessages: null, ManageMessages: null })
+            if (request is not { ViewChannel: null, ReadHistory: null, SendMessages: null, ManageMessages: null,
+                Connect: null, Speak: null, Video: null, Stream: null })
             {
                 db.ChannelRoleOverrides.Add(new ChannelRoleOverride
                 {
@@ -224,7 +225,11 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
                     ViewChannel = request.ViewChannel,
                     ReadHistory = request.ReadHistory,
                     SendMessages = request.SendMessages,
-                    ManageMessages = request.ManageMessages
+                    ManageMessages = request.ManageMessages,
+                    Connect = request.Connect,
+                    Speak = request.Speak,
+                    Video = request.Video,
+                    Stream = request.Stream
                 });
             }
 
@@ -258,7 +263,11 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
         Allowed(request.ViewChannel, current?.ViewChannel, actor.ViewChannel) &&
         Allowed(request.ReadHistory, current?.ReadHistory, actor.ReadHistory) &&
         Allowed(request.SendMessages, current?.SendMessages, actor.SendMessages) &&
-        Allowed(request.ManageMessages, current?.ManageMessages, actor.ManageMessages);
+        Allowed(request.ManageMessages, current?.ManageMessages, actor.ManageMessages) &&
+        Allowed(request.Connect, current?.Connect, actor.Connect) &&
+        Allowed(request.Speak, current?.Speak, actor.Speak) &&
+        Allowed(request.Video, current?.Video, actor.Video) &&
+        Allowed(request.Stream, current?.Stream, actor.Stream);
 
     // Newly setting true needs the permission; keeping an existing true, false or inherit is always allowed.
     private static bool Allowed(bool? requested, bool? current, bool actorHas) => requested != true || current == true || actorHas;
@@ -299,5 +308,6 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
         new(channel.Id, channel.Name, channel.Topic, channel.Type, channel.Position, channel.SlowmodeSeconds, permissions, overrides);
 
     private static ChannelOverrideResponse Describe(ChannelRoleOverride item) =>
-        new(item.RoleId, item.ViewChannel, item.ReadHistory, item.SendMessages, item.ManageMessages);
+        new(item.RoleId, item.ViewChannel, item.ReadHistory, item.SendMessages, item.ManageMessages,
+            item.Connect, item.Speak, item.Video, item.Stream);
 }

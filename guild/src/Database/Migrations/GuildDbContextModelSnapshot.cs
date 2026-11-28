@@ -270,6 +270,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("role_id");
 
+                    b.Property<bool?>("Connect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("connect");
+
                     b.Property<bool?>("ManageMessages")
                         .HasColumnType("boolean")
                         .HasColumnName("manage_messages");
@@ -281,6 +285,18 @@ namespace Binguschat.Guild.Database.Migrations
                     b.Property<bool?>("SendMessages")
                         .HasColumnType("boolean")
                         .HasColumnName("send_messages");
+
+                    b.Property<bool?>("Speak")
+                        .HasColumnType("boolean")
+                        .HasColumnName("speak");
+
+                    b.Property<bool?>("Stream")
+                        .HasColumnType("boolean")
+                        .HasColumnName("stream");
+
+                    b.Property<bool?>("Video")
+                        .HasColumnType("boolean")
+                        .HasColumnName("video");
 
                     b.Property<bool?>("ViewChannel")
                         .HasColumnType("boolean")
@@ -727,6 +743,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("color");
 
+                    b.Property<bool>("Connect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("connect");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -755,6 +775,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("manage_roles");
 
+                    b.Property<bool>("ModerateVoice")
+                        .HasColumnType("boolean")
+                        .HasColumnName("moderate_voice");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -773,9 +797,21 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("send_messages");
 
+                    b.Property<bool>("Speak")
+                        .HasColumnType("boolean")
+                        .HasColumnName("speak");
+
+                    b.Property<bool>("Stream")
+                        .HasColumnType("boolean")
+                        .HasColumnName("stream");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<bool>("Video")
+                        .HasColumnType("boolean")
+                        .HasColumnName("video");
 
                     b.Property<bool>("ViewChannel")
                         .HasColumnType("boolean")
