@@ -40,7 +40,8 @@ public sealed class LiveKitWebhookVerifier(AppConfig config)
                 return false;
             }
 
-            if (Time(root, "exp") is { } expires && expires + Skew < now || Time(root, "nbf") is { } notBefore && notBefore - Skew > now)
+            // A signature without an expiry would stay replayable forever; LiveKit always sets one.
+            if (Time(root, "exp") is not { } expires || expires + Skew < now || Time(root, "nbf") is { } notBefore && notBefore - Skew > now)
             {
                 return false;
             }
