@@ -672,6 +672,9 @@ EmojiPicker::EmojiPicker(QWidget* parent)
     view_->setFocusPolicy(Qt::NoFocus);
     view_->setFrameShape(QFrame::NoFrame);
     view_->setMouseTracking(true);
+
+    // Pointing at a cell half out of view leaves the list where it is; the keys scroll on their own.
+    view_->setAutoScroll(false);
     view_->setBackgroundRole(QPalette::Window);
     view_->viewport()->setBackgroundRole(QPalette::Window);
     view_->verticalScrollBar()->setSingleStep(CELL / 2);
