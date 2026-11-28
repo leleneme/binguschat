@@ -132,6 +132,7 @@ private:
     void show_guild(const QString& origin);
     void run_search();
     void close_search();
+    void update_search_icon();
     void update_side();
     void guild_changed(const QString& origin);
     void unread_changed(const QString& origin);

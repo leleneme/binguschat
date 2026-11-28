@@ -281,7 +281,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     search_->setMinimumWidth(120);
     search_->setMaximumWidth(200);
     search_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    search_->setClearButtonEnabled(true);
     search_->installEventFilter(this);
     search_->setToolTip(tr("Search the messages of this guild. Press Enter to search, Escape to close.\n\n"
                            "from:name  messages by a member\n"
@@ -291,8 +290,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
                            "Quotes keep names with spaces and exact phrases together: from:Lena \"good morning\".\n"
                            "OR and -word also work."));
 
-    QColor search_color = palette().color(QPalette::PlaceholderText);
-    search_icon_ = search_->addAction(feather_icon(QStringLiteral("search"), 12, search_color, devicePixelRatioF()), QLineEdit::LeadingPosition);
+    search_icon_ = search_->addAction(QIcon { }, QLineEdit::TrailingPosition);
+    update_search_icon();
 
     auto* tab_header_layout = new QHBoxLayout { tab_header };
     tab_header_layout->setContentsMargins(8, 0, 8, 0);
@@ -435,6 +434,13 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, QWidget* parent)
     });
 
     connect(search_, &QLineEdit::returnPressed, this, &ClientPage::run_search);
+    connect(search_, &QLineEdit::textChanged, this, &ClientPage::update_search_icon);
+
+    connect(search_icon_, &QAction::triggered, this, [this] {
+        search_->clear();
+        search_->setFocus();
+    });
+
     connect(search_panel_, &SearchPanel::close_requested, this, &ClientPage::close_search);
 
     connect(search_panel_, &SearchPanel::channel_chosen, this, [this](const QString& origin, const QString& channel_id) {
@@ -753,10 +759,17 @@ void ClientPage::show_channel(const QString& origin, const QString& channel_id)
     emit tabs_changed();
 }
 
+// The magnifier, or while there is text the cross that clears it, in the same place.
+void ClientPage::update_search_icon()
+{
+    QString name = search_->text().isEmpty() ? QStringLiteral("search") : QStringLiteral("x");
+    search_icon_->setIcon(feather_icon(name, 12, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+}
+
 void ClientPage::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::PaletteChange && search_icon_ != nullptr) {
-        search_icon_->setIcon(feather_icon(QStringLiteral("search"), 12, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+        update_search_icon();
     }
 
     QWidget::changeEvent(event);
