@@ -44,7 +44,7 @@ public static class ControlClient
           owner set <issuer> <subject> [--replace]
           membership set open | invite_only | closed
           sessions revoke --member <member-id> | --all
-          channels create <name> [--topic <text>] [--slowmode <seconds>]
+          channels create <name> [--topic <text>] [--slowmode <seconds>] [--voice]
           channels deleted
           channels purge <channel-id> --confirm
           invites list [--after <invite-id>]
@@ -167,30 +167,30 @@ public static class ControlClient
     {
         string? topic = null;
         int? slowmode = null;
+        bool voice = false;
         request = new CreateChannelRequest(name, null, null);
 
-        if (flags.Length > 4 || flags.Length % 2 != 0)
-        {
-            return false;
-        }
-
-        for (int index = 0; index < flags.Length; index += 2)
+        for (int index = 0; index < flags.Length; index++)
         {
             switch (flags[index])
             {
-                case "--topic" when topic is null:
-                    topic = flags[index + 1];
+                case "--voice" when !voice:
+                    voice = true;
                     break;
-                case "--slowmode" when slowmode is null &&
+                case "--topic" when topic is null && index + 1 < flags.Length:
+                    topic = flags[++index];
+                    break;
+                case "--slowmode" when slowmode is null && index + 1 < flags.Length &&
                     int.TryParse(flags[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds):
                     slowmode = seconds;
+                    index++;
                     break;
                 default:
                     return false;
             }
         }
 
-        request = new CreateChannelRequest(name, topic, slowmode);
+        request = new CreateChannelRequest(name, topic, slowmode, voice ? ChannelTypes.Voice : null);
         return true;
     }
 

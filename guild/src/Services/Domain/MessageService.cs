@@ -54,6 +54,11 @@ public sealed partial class MessageService(
             return Outcome<IReadOnlyList<MessageResponse>>.Fail(ChannelService.NotFound);
         }
 
+        if (await IsVoiceAsync(channelId, cancellationToken))
+        {
+            return Outcome<IReadOnlyList<MessageResponse>>.Fail(ChannelService.NotATextChannel);
+        }
+
         if (!permissions.ReadHistory)
         {
             return Outcome<IReadOnlyList<MessageResponse>>.Fail(GuildAdministration.MissingPermission);
@@ -189,6 +194,11 @@ public sealed partial class MessageService(
                 ? await db.Messages.SingleOrDefaultAsync(item => item.Id == messageId && item.ChannelId == channelId, cancellationToken)
                 : null;
 
+            if (permissions is { ViewChannel: true } && await IsVoiceAsync(channelId, cancellationToken))
+            {
+                return Outcome<bool>.Fail(ChannelService.NotATextChannel);
+            }
+
             if (message is null)
             {
                 return Outcome<bool>.Fail(permissions is { ViewChannel: true } ? NotFound : ChannelService.NotFound);
@@ -235,7 +245,7 @@ public sealed partial class MessageService(
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
-    // A live channel where the actor can see and send.
+    // A live text channel where the actor can see and send.
     private async Task<(Channel? Channel, ChannelPermissions? Permissions, ApiFailure? Failure)> UsableChannelAsync(
         Actor actor, Guid channelId, CancellationToken cancellationToken)
     {
@@ -247,8 +257,16 @@ public sealed partial class MessageService(
             return (null, null, ChannelService.NotFound);
         }
 
+        if (channel.Type == ChannelTypes.Voice)
+        {
+            return (null, null, ChannelService.NotATextChannel);
+        }
+
         return permissions.SendMessages ? (channel, permissions, null) : (null, null, GuildAdministration.MissingPermission);
     }
+
+    private Task<bool> IsVoiceAsync(Guid channelId, CancellationToken cancellationToken) =>
+        db.Channels.AnyAsync(channel => channel.Id == channelId && channel.Type == ChannelTypes.Voice, cancellationToken);
 
     private async Task<ApiFailure?> RateLimitAsync(
         Actor actor, Channel channel, ChannelPermissions permissions, DateTimeOffset now, CancellationToken cancellationToken)

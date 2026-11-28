@@ -238,6 +238,11 @@ a guild or testing:
 just guild ctl channels create random --topic "Anything goes" --slowmode 5
 ```
 
+`--voice` adds a voice channel instead, which needs `[voice]` to be enabled.
+Voice channels have no messages: sending, editing, deleting, history and
+searching one answer `422 not_a_text_channel`. Channels report their `type`
+(`text` or `voice`), chosen at creation.
+
 It goes after the existing channels and is audited as `ctl.channel.create`.
 
 ## Attachments

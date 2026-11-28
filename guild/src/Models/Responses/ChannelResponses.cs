@@ -14,6 +14,7 @@ public sealed record ChannelResponse(
     Guid Id,
     string Name,
     string? Topic,
+    string Type,
     int Position,
     int SlowmodeSeconds,
     ChannelPermissions Permissions,

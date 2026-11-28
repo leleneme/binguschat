@@ -53,7 +53,7 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
                 EventTypes.MessageCreated or EventTypes.MessageUpdated or EventTypes.MessageDeleted when messages.TryGetValue(id, out var message) =>
                     message,
                 EventTypes.ChannelCreated or EventTypes.ChannelUpdated when channels.TryGetValue(id, out var channel) =>
-                    new ChannelEventData(channel.Id, channel.Name, channel.Topic, channel.Position, channel.SlowmodeSeconds),
+                    new ChannelEventData(channel.Id, channel.Name, channel.Topic, channel.Type, channel.Position, channel.SlowmodeSeconds),
                 EventTypes.RoleCreated or EventTypes.RoleUpdated when roles.TryGetValue(id, out var role) => RoleService.Describe(role),
                 EventTypes.MemberJoined or EventTypes.MemberUpdated when members.TryGetValue(id, out var member) => member,
                 EventTypes.GuildUpdated => guild,
@@ -73,5 +73,5 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
     /// Channel fields shared by every viewer. Effective permissions differ per member, so clients read them
     /// from <c>GET /api/v1/channels</c>, and refresh it after permission events.
     /// </summary>
-    public sealed record ChannelEventData(Guid Id, string Name, string? Topic, int Position, int SlowmodeSeconds);
+    public sealed record ChannelEventData(Guid Id, string Name, string? Topic, string Type, int Position, int SlowmodeSeconds);
 }

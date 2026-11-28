@@ -8,7 +8,8 @@ using FluentValidation;
 
 namespace Binguschat.Guild.Models.Requests;
 
-public sealed record CreateChannelRequest(string? Name, string? Topic, int? SlowmodeSeconds);
+/// <summary>The type is <c>text</c> or <c>voice</c>, text when omitted, and never changes.</summary>
+public sealed record CreateChannelRequest(string? Name, string? Topic, int? SlowmodeSeconds, string? Type = null);
 
 /// <summary>Omitted fields keep their value; an empty topic clears it.</summary>
 public sealed record UpdateChannelRequest(string? Name, string? Topic, int? Position, int? SlowmodeSeconds);
@@ -24,6 +25,7 @@ public sealed class CreateChannelRequestValidator : AbstractValidator<CreateChan
             .WithMessage("must contain 1 to 100 Unicode characters without control characters");
         RuleFor(request => request.Topic).Must(ChannelRules.ValidTopic).WithMessage("must contain at most 1000 Unicode characters");
         RuleFor(request => request.SlowmodeSeconds).InclusiveBetween(0, ChannelRules.MaxSlowmodeSeconds);
+        RuleFor(request => request.Type).Must(type => type is null || ChannelTypes.IsKnown(type)).WithMessage("must be text or voice");
     }
 }
 

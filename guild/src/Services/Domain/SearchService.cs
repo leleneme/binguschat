@@ -53,6 +53,13 @@ public sealed class SearchService(GuildDbContext db, GuildAdministration adminis
 
         // Permissions first: only readable channels are ever searched, whatever the filters ask for.
         var permissions = await access.ForMemberAsync(actor.MemberId, cancellationToken);
+        var named = permissions.Where(entry => entry.Value.ViewChannel && search.Channels.Contains(entry.Key)).Select(entry => entry.Key).ToList();
+
+        if (named.Count > 0 && await db.Channels.AnyAsync(channel => named.Contains(channel.Id) && channel.Type == ChannelTypes.Voice, cancellationToken))
+        {
+            return Outcome<IReadOnlyList<MessageResponse>>.Fail(ChannelService.NotATextChannel);
+        }
+
         var channels = permissions
             .Where(entry => entry.Value is { ViewChannel: true, ReadHistory: true })
             .Select(entry => entry.Key)

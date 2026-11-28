@@ -554,8 +554,13 @@ value newly set to true. Hidden and missing channels both return
 
 **Channels.** `GET /api/v1/channels` lists visible channels in order with the
 caller's effective permissions (and overrides, for channel managers).
-`POST`, `PATCH /{id}` (`name`, `topic`, `position`, `slowmode_seconds` up to six
-hours) and `DELETE /{id}` need `manage_channels`; positions are dense from 0.
+`POST` (`name`, `topic`, `slowmode_seconds` up to six hours, and `type`: `text`, the
+default, or `voice`, never changed), `PATCH /{id}` (`name`, `topic`, `position`,
+`slowmode_seconds`) and `DELETE /{id}` need `manage_channels`; positions are dense
+from 0. Channels, snapshots and `channel.*` events carry `type`. Voice channels
+have no messages: sending, editing, deleting, history and a search naming one
+answer `422 not_a_text_channel`; creating one in a guild without voice answers
+`501 voice_unavailable` ([Voice and Video](05-voice.md)).
 Deleting hides the channel; its messages stay until an explicit purge.
 `PUT`/`DELETE /api/v1/channels/{id}/overrides/{roleId}` set or clear an override.
 
@@ -690,7 +695,7 @@ emits `channel.created`. Operator actions are recorded in the audit log.
 
 The same binary supports `ctl status`, `ctl owner set <issuer> <subject>`,
 `ctl membership set open | invite_only | closed`, `ctl sessions revoke --member <id> | --all`,
-`ctl channels create <name> [--topic <text>] [--slowmode <seconds>]`, `ctl channels deleted`,
+`ctl channels create <name> [--topic <text>] [--slowmode <seconds>] [--voice]`, `ctl channels deleted`,
 `ctl channels purge <id> --confirm`, `ctl issuers` and `ctl diagnostics`.
 Owner setup creates a pending identity without a fabricated profile or session;
 ID proof verification is still required once authentication is implemented.

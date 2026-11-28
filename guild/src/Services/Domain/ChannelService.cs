@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Guild.Configuration;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Http;
@@ -15,14 +16,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
 
-/// <summary>Text channels and their per-role overrides. Positions are dense, starting at 0.</summary>
-public sealed class ChannelService(GuildDbContext db, GuildAdministration administration, ChannelAccess access, EventLog events)
+/// <summary>Text and voice channels and their per-role overrides. Positions are dense, starting at 0.</summary>
+public sealed class ChannelService(GuildDbContext db, GuildAdministration administration, ChannelAccess access, EventLog events, AppConfig config)
 {
     public const int MaxChannels = 500;
 
     // Hidden and missing channels look the same, so channel IDs reveal nothing to members who cannot see them.
     public static readonly ApiFailure NotFound = new(404, "channel_not_found", "Channel not found");
     public static readonly ApiFailure TooMany = new(409, "too_many_channels", "The guild has the maximum number of channels");
+    public static readonly ApiFailure NotATextChannel = new(422, "not_a_text_channel", "Voice channels have no messages");
+    public static readonly ApiFailure VoiceUnavailable = new(501, "voice_unavailable", "This guild does not offer voice");
 
     public async Task<Outcome<IReadOnlyList<ChannelResponse>>> ListAsync(Guid memberId, CancellationToken cancellationToken)
     {
@@ -56,11 +59,14 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
                 return Outcome<ChannelResponse>.Fail(GuildAdministration.MissingPermission);
             }
 
-            if (await AddAsync(actor.MemberId, "channel.create", request, now, cancellationToken) is not { } channel)
+            var added = await AddAsync(actor.MemberId, "channel.create", request, now, cancellationToken);
+
+            if (added.Failure is { } failure)
             {
-                return Outcome<ChannelResponse>.Fail(TooMany);
+                return Outcome<ChannelResponse>.Fail(failure);
             }
 
+            var channel = added.Value!;
             var permissions = await PermissionsAfterSaveAsync(actor, channel.Id, cancellationToken);
             return Outcome<ChannelResponse>.Success(WithOverrides(channel, permissions, []));
         }, cancellationToken);
@@ -68,30 +74,41 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
     public Task<Outcome<OperatorChannelResponse>> CreateAsOperatorAsync(CreateChannelRequest request, CancellationToken cancellationToken) =>
         events.RunAsync(async now =>
         {
-            if (await AddAsync(null, "ctl.channel.create", request, now, cancellationToken) is not { } channel)
+            var added = await AddAsync(null, "ctl.channel.create", request, now, cancellationToken);
+
+            if (added.Failure is { } failure)
             {
-                return Outcome<OperatorChannelResponse>.Fail(TooMany);
+                return Outcome<OperatorChannelResponse>.Fail(failure);
             }
 
+            var channel = added.Value!;
+
             return Outcome<OperatorChannelResponse>.Success(
-                new OperatorChannelResponse(channel.Id, channel.Name, channel.Topic, channel.Position, channel.SlowmodeSeconds));
+                new OperatorChannelResponse(channel.Id, channel.Name, channel.Topic, channel.Type, channel.Position, channel.SlowmodeSeconds));
         }, cancellationToken);
 
-    // Null when the guild already has the maximum number of channels.
-    private async Task<Channel?> AddAsync(
+    private async Task<Outcome<Channel>> AddAsync(
         Guid? actorId, string action, CreateChannelRequest request, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        string type = request.Type ?? ChannelTypes.Text;
+
+        if (type == ChannelTypes.Voice && !config.Voice.Enabled)
+        {
+            return Outcome<Channel>.Fail(VoiceUnavailable);
+        }
+
         var live = await LiveChannelsAsync(cancellationToken);
 
         if (live.Count >= MaxChannels)
         {
-            return null;
+            return Outcome<Channel>.Fail(TooMany);
         }
 
         var channel = new Channel
         {
             Name = request.Name!,
             Topic = string.IsNullOrEmpty(request.Topic) ? null : request.Topic,
+            Type = type,
             Position = live.Count,
             SlowmodeSeconds = request.SlowmodeSeconds ?? 0,
             CreatedAt = now
@@ -100,7 +117,7 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
         db.Channels.Add(channel);
         administration.Audit(actorId, action, now, targetChannelId: channel.Id);
         await administration.EmitAsync(EventTypes.ChannelCreated, now, cancellationToken, channelId: channel.Id, resourceId: channel.Id);
-        return channel;
+        return Outcome<Channel>.Success(channel);
     }
 
     public Task<Outcome<ChannelResponse>> UpdateAsync(
@@ -276,10 +293,10 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
     }
 
     private static ChannelResponse Describe(Channel channel, ChannelPermissions permissions, IEnumerable<ChannelRoleOverride>? overrides) =>
-        new(channel.Id, channel.Name, channel.Topic, channel.Position, channel.SlowmodeSeconds, permissions, overrides?.Select(Describe).ToList());
+        new(channel.Id, channel.Name, channel.Topic, channel.Type, channel.Position, channel.SlowmodeSeconds, permissions, overrides?.Select(Describe).ToList());
 
     private static ChannelResponse WithOverrides(Channel channel, ChannelPermissions permissions, IReadOnlyList<ChannelOverrideResponse> overrides) =>
-        new(channel.Id, channel.Name, channel.Topic, channel.Position, channel.SlowmodeSeconds, permissions, overrides);
+        new(channel.Id, channel.Name, channel.Topic, channel.Type, channel.Position, channel.SlowmodeSeconds, permissions, overrides);
 
     private static ChannelOverrideResponse Describe(ChannelRoleOverride item) =>
         new(item.RoleId, item.ViewChannel, item.ReadHistory, item.SendMessages, item.ManageMessages);
