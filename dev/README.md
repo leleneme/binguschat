@@ -9,6 +9,7 @@ Caddy's own local CA.
 | `https://id.bingus.internal` | `127.0.0.1:8080` | ID server |
 | `https://guild.bingus.internal` | `127.0.0.1:8081` | Guild server (HTTP and WebSockets) |
 | `https://old-guild.bingus.internal` | (Caddy itself) | A "moved" guild whose discovery names the one above, to try the origin-change prompt |
+| `wss://livekit.bingus.internal` | `127.0.0.1:7880` | LiveKit signaling for voice (media goes straight to ports 7881/TCP and 7882/UDP) |
 
 ## One-time setup
 
@@ -50,6 +51,14 @@ Caddy's own local CA.
    `just dev-trust`. This asks for sudo and adds the CA to the system store, which both the guild
    (.NET, through OpenSSL) and the client (libcurl, through OpenSSL) use. Undo it with
    `caddy untrust`.
+
+## Voice
+
+`just infra-up` also starts LiveKit (`livekit/livekit-server`, pinned in
+`docker-compose.infra.yaml`) with `dev/livekit.yaml`: API key `devkey`, its development secret in
+that file, and webhooks sent to the guild on `127.0.0.1:8081`. Media is announced on `127.0.0.1`,
+so calls work between clients on this machine; to call from other devices, start it with this
+machine's LAN address: `LIVEKIT_NODE_IP=192.168.0.224 just infra-up`.
 
 ## Every day
 

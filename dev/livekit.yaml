@@ -1,0 +1,19 @@
+# LiveKit for local development only. The key below is a development key; a real guild gets its own.
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  # Every media stream through one UDP port, so the container needs a single mapping.
+  udp_port: 7882
+  use_external_ip: false
+
+keys:
+  devkey: binguschat-local-development-secret-0001
+
+webhook:
+  api_key: devkey
+  urls:
+    - http://host.containers.internal:8081/api/v1/voice/webhook
+
+logging:
+  level: info

@@ -15,6 +15,10 @@ guild.bingus.internal {
 	reverse_proxy 127.0.0.1:8081
 }
 
+livekit.bingus.internal {
+	reverse_proxy 127.0.0.1:7880
+}
+
 old-guild.bingus.internal {
 	header Content-Type application/json
 	header Cache-Control no-store
