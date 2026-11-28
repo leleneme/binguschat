@@ -29,6 +29,7 @@ public sealed class AppConfig : ConfigSection
     public AttachmentOptions Attachments { get; set; } = new();
     public EventOptions Events { get; set; } = new();
     public RetentionOptions Retention { get; set; } = new();
+    public VoiceOptions Voice { get; set; } = new();
 }
 
 public sealed class GuildOptions : ConfigSection
@@ -88,6 +89,7 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
         RuleFor(config => config.Attachments).SetValidator(new AttachmentOptionsValidator());
         RuleFor(config => config.Events.RetentionHours).InclusiveBetween(1, 168);
         RuleFor(config => config.Retention.AuditDays).InclusiveBetween(1, 3650);
+        RuleFor(config => config.Voice).SetValidator(new VoiceOptionsValidator());
     }
 
     private static void ValidateKnownSettings(AppConfig config, ValidationContext<AppConfig> context)
@@ -97,7 +99,7 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             ("", config), ("guild.", config.Guild), ("http.", config.Http),
             ("database.", config.Database), ("administration.", config.Administration),
             ("issuers.", config.Issuers), ("sessions.", config.Sessions), ("attachments.", config.Attachments),
-            ("events.", config.Events), ("retention.", config.Retention),
+            ("events.", config.Events), ("retention.", config.Retention), ("voice.", config.Voice),
             .. config.Issuers.Pinned.Select((pin, index) => ($"issuers.pinned[{index}].", (ConfigSection)pin))
         ];
 

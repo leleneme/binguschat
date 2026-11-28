@@ -16,6 +16,7 @@ using Binguschat.Guild.Services.Attachments;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Events;
 using Binguschat.Guild.Services.Domain;
+using Binguschat.Guild.Services.Voice;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
@@ -145,6 +146,10 @@ public static class Program
         builder.Services.AddScoped<AttachmentService>();
         builder.Services.AddSingleton<AttachmentCleanupWorker>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<AttachmentCleanupWorker>());
+
+        builder.Services.AddSingleton<LiveKitTokens>();
+        builder.Services.AddHttpClient<LiveKitRooms>(LiveKitRooms.Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
         builder.Services.AddAuthentication(GuildSessionHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, GuildSessionHandler>(GuildSessionHandler.SchemeName, _ => { });

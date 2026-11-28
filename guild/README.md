@@ -53,6 +53,13 @@ validators. Unknown settings and invalid origins fail startup. Errors do not
 print connection strings or passwords. Relative control-directory paths resolve
 against the configuration file.
 
+Voice is off unless `[voice]` sets `enabled = true`, which needs this guild's own
+LiveKit server: `url` (the `ws`/`wss` address clients connect to), `api_url`
+(the `http`/`https` address the guild calls), `api_key`, and `api_secret_file`,
+a file holding the matching API secret of at least 32 characters. Startup fails
+if any is missing or malformed. Without voice, voice channels cannot be created
+or joined (`501 voice_unavailable`).
+
 Startup applies versioned migrations, then initializes a singleton guild row and
 an event head in one transaction. The guild gets a stable UUID. Its origin is
 persisted and must match configuration on subsequent startups; an accidental

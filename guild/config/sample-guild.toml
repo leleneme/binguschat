@@ -55,3 +55,14 @@ retention_hours = 24
 [retention]
 # Days to keep moderation audit entries (1-3650), independently of messages.
 audit_days = 180
+
+[voice]
+# Voice channels need this guild's own LiveKit server; leave disabled otherwise.
+enabled = false
+# What clients connect to (ws or wss).
+url = "wss://livekit.example.com"
+# What the guild calls (http or https), possibly an internal address.
+api_url = "https://livekit.example.com"
+api_key = "..."
+# File holding the API secret, relative to this file: at least 32 characters, kept private.
+api_secret_file = "../data/livekit-secret"

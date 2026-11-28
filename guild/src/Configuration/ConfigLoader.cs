@@ -35,6 +35,9 @@ public static class ConfigLoader
             throw new InvalidOperationException("Invalid TOML configuration; check field names and types");
         }
 
+        var directory = Path.GetDirectoryName(path)!;
+        config.Voice.ApiSecret = ReadSecret(config.Voice, directory);
+
         var validation = new ConfigValidator().Validate(config);
         if (!validation.IsValid)
         {
@@ -42,8 +45,26 @@ public static class ConfigLoader
             throw new InvalidOperationException("Invalid configuration: " + string.Join("; ", errors));
         }
 
-        config.Administration.Directory = Path.GetFullPath(config.Administration.Directory, Path.GetDirectoryName(path)!);
-        config.Attachments.Directory = Path.GetFullPath(config.Attachments.Directory, Path.GetDirectoryName(path)!);
+        config.Administration.Directory = Path.GetFullPath(config.Administration.Directory, directory);
+        config.Attachments.Directory = Path.GetFullPath(config.Attachments.Directory, directory);
         return config;
+    }
+
+    // An unreadable or missing file yields an empty secret, which validation reports.
+    private static string ReadSecret(VoiceOptions voice, string directory)
+    {
+        if (!voice.Enabled || string.IsNullOrWhiteSpace(voice.ApiSecretFile) || voice.ApiSecretFile.Contains('\0'))
+        {
+            return "";
+        }
+
+        try
+        {
+            return File.ReadAllText(Path.GetFullPath(voice.ApiSecretFile, directory)).Trim();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
     }
 }
