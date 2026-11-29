@@ -12,6 +12,7 @@
 #include <QAbstractListModel>
 #include <QColor>
 #include <QDateTime>
+#include <QHash>
 #include <QList>
 #include <QSize>
 #include <QString>
@@ -129,13 +130,24 @@ public:
     [[nodiscard]] QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
 
 private:
+    // A message's text as parsed, which stays right while its revision and the guild state do.
+    struct Parsed {
+        int revision = 0;
+        const core::GuildState* state = nullptr;
+        markdown::Document document;
+        QString text;
+    };
+
     void rebuild();
-    [[nodiscard]] std::vector<MessageRow> build() const;
+    [[nodiscard]] std::vector<MessageRow> build();
 
     GuildStatePtr guild_;
     ChannelMessagesPtr messages_;
     std::vector<MessageRow> rows_;
     quint64 next_version_ = 1;
+
+    // By message ID, for the messages of the last build only.
+    QHash<QString, Parsed> parsed_;
 };
 
 } // namespace binguschat::ui

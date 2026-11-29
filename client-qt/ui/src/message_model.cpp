@@ -173,6 +173,7 @@ void MessageModel::clear()
     beginResetModel();
     messages_.reset();
     rows_.clear();
+    parsed_.clear();
     endResetModel();
 }
 
@@ -236,7 +237,7 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
     }
 }
 
-std::vector<MessageRow> MessageModel::build() const
+std::vector<MessageRow> MessageModel::build()
 {
     std::vector<MessageRow> rows;
 
@@ -263,6 +264,9 @@ std::vector<MessageRow> MessageModel::build() const
 
     std::string self_id = state ? state->self.id : std::string { };
 
+    // Parsing every message's markdown again on each change is what an update would cost otherwise.
+    QHash<QString, Parsed> parsed;
+
     for (const auto& message : messages_->messages) {
         MessageRow row;
         row.kind = MessageRow::Kind::MESSAGE;
@@ -277,7 +281,16 @@ std::vector<MessageRow> MessageModel::build() const
         }
 
         if (message.content && !message.deleted) {
-            render_text(state, QString::fromStdString(*message.content), row);
+            auto cached = parsed_.find(row.id);
+
+            if (cached == parsed_.end() || cached->revision != message.revision || cached->state != state) {
+                render_text(state, QString::fromStdString(*message.content), row);
+                parsed.insert(row.id, Parsed { message.revision, state, row.document, row.text });
+            } else {
+                row.document = cached->document;
+                row.text = cached->text;
+                parsed.insert(row.id, std::move(cached.value()));
+            }
         }
 
         if (row.edited_at.isValid()) {
@@ -331,6 +344,7 @@ std::vector<MessageRow> MessageModel::build() const
         previous = &row;
     }
 
+    parsed_ = std::move(parsed);
     return rows;
 }
 
