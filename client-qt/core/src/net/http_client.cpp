@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cctype>
 #include <climits>
+#include <cstdint>
 #include <format>
 #include <ranges>
 #include <vector>
@@ -67,6 +68,16 @@ namespace {
 
     // Opens a new owner-only file for writing, replacing any file of that name; creates its
     // directory owner-only. Null on failure.
+    // Two downloads of the same file at once each write their own, and the last to finish wins.
+    std::filesystem::path partial_path(const std::filesystem::path& path)
+    {
+        static std::atomic<std::uint64_t> next { 0 };
+
+        std::filesystem::path partial = path;
+        partial += std::format(".{}.part", next.fetch_add(1, std::memory_order_relaxed));
+        return partial;
+    }
+
     File create_private_file(const std::filesystem::path& path)
     {
         namespace fs = std::filesystem;
@@ -249,8 +260,7 @@ namespace {
                 curl_easy_getinfo(transfer.easy.get(), CURLINFO_RESPONSE_CODE, &status);
 
                 if (status >= 200 && status < 300) {
-                    transfer.partial = *transfer.response_file;
-                    transfer.partial += ".part";
+                    transfer.partial = partial_path(*transfer.response_file);
                     transfer.download = create_private_file(transfer.partial);
 
                     if (!transfer.download) {
@@ -499,8 +509,7 @@ namespace {
             // A successful download, possibly empty: it takes its name only now, complete.
             if (transfer.response_file && status >= 200 && status < 300) {
                 if (!transfer.download) {
-                    transfer.partial = *transfer.response_file;
-                    transfer.partial += ".part";
+                    transfer.partial = partial_path(*transfer.response_file);
                     transfer.download = create_private_file(transfer.partial);
                 }
 
