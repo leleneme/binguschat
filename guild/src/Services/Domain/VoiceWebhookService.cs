@@ -15,6 +15,7 @@ public sealed class VoiceWebhookService(
     VoiceAdmission admission,
     VoiceStates states,
     LiveKitRooms rooms,
+    VoiceEnforcement enforcement,
     ILogger<VoiceWebhookService> logger)
 {
     public async Task HandleAsync(LiveKitWebhook webhook, CancellationToken cancellationToken)
@@ -55,12 +56,17 @@ public sealed class VoiceWebhookService(
             return;
         }
 
-        if (states.Joined(admitted, channelId) is not { } previous)
+        var previous = states.Joined(admitted, channelId);
+
+        // The token may predate a mute or a lost permission.
+        enforcement.Recheck([admitted.MemberId]);
+
+        if (previous is null)
         {
             return;
         }
 
-        var removal = await rooms.RemoveParticipantAsync(VoiceRooms.Name(identity.GuildId, previous), participant.Identity, cancellationToken);
+        var removal = await rooms.RemoveParticipantAsync(VoiceRooms.Name(identity.GuildId, previous.Value), participant.Identity, cancellationToken);
 
         if (removal.Failure is { } failure && failure != LiveKitRooms.ParticipantNotFound)
         {

@@ -37,9 +37,10 @@ public sealed class VoiceEnforcement(
 
     private readonly Channel<Request> requests = Channel.CreateUnbounded<Request>(new UnboundedChannelOptions { SingleReader = true });
 
-    // Only used by the worker: the grants last applied to each member, so unchanged ones are not sent again,
-    // and rooms of deleted channels that could not be closed yet.
-    private readonly Dictionary<Guid, string> applied = [];
+    // Only used by the worker: the grants last applied to each member's participant, so unchanged ones are not
+    // sent again, and rooms of deleted channels that could not be closed yet. A new participant, as when the member
+    // reconnects with an older token, gets its grants again.
+    private readonly Dictionary<Guid, Applied> applied = [];
     private readonly HashSet<Guid> unclosed = [];
 
     /// <summary>Re-checks these members once the change that may affect them is committed.</summary>
@@ -166,7 +167,7 @@ public sealed class VoiceEnforcement(
             return Reached(disconnected.Failure);
         }
 
-        string grants = string.Join(',', VoiceGrants.ForParticipant(permissions, state.ServerMute).CanPublishSources);
+        var grants = new Applied(state.Sid, string.Join(',', VoiceGrants.ForParticipant(permissions, state.ServerMute).CanPublishSources));
 
         if (applied.GetValueOrDefault(state.MemberId) == grants)
         {
@@ -236,6 +237,8 @@ public sealed class VoiceEnforcement(
             .Select(session => session.MemberId)
             .ToHashSet();
     }
+
+    private sealed record Applied(string? Sid, string Grants);
 
     private sealed record Request(List<Guid>? MemberIds, Guid? DeletedChannel);
 
