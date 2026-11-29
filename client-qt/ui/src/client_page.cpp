@@ -602,6 +602,19 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWi
     });
 
     connect(&store_, &GuildStore::guild_removed, this, [this](const QString& origin) {
+        // Profiles show the guild's members, which it no longer shares.
+        for (auto window = profile_windows_.begin(); window != profile_windows_.end();) {
+            if (window.key().startsWith(origin + QLatin1Char('\n'))) {
+                if (*window) {
+                    (*window)->close();
+                }
+
+                window = profile_windows_.erase(window);
+            } else {
+                ++window;
+            }
+        }
+
         for (int index = 0; index < tab_bar_->count(); ++index) {
             if (ChannelTab* tab = tab_at(index); tab->origin() == origin) {
                 tab->show_channel({ }, { });

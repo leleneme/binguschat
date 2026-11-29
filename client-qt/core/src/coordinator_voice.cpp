@@ -721,7 +721,7 @@ void Coordinator::publish_voice_states(const std::string& origin)
     outbox_->push(VoiceStatesChanged { origin, voice_states_[origin] });
 }
 
-void Coordinator::drop_voice_states(const std::string& origin, bool announce)
+void Coordinator::drop_voice_states(const std::string& origin)
 {
     auto found = voice_states_.find(origin);
     bool had_states = found != voice_states_.end() && !found->second.empty();
@@ -731,7 +731,7 @@ void Coordinator::drop_voice_states(const std::string& origin, bool announce)
     voice_loading_.erase(origin);
     voice_reload_.erase(origin);
 
-    if (announce && had_states) {
+    if (had_states) {
         outbox_->push(VoiceStatesChanged { origin, { } });
     }
 }

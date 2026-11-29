@@ -508,7 +508,7 @@ void Coordinator::lose_guild(const std::string& origin, Failure reason)
 void Coordinator::forget_guild(const std::string& origin, Failure reason, Event announcement)
 {
     end_voice_in(origin, "guild_session_ended");
-    drop_voice_states(origin, false);
+    drop_voice_states(origin);
 
     // Whatever the old session still has in flight must not act on a later one for this origin.
     std::vector<RequestId> abandoned;

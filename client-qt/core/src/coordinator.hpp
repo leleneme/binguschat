@@ -540,7 +540,8 @@ private:
     // Applies a voice frame from the socket; false if it is malformed.
     bool apply_voice_frame(const std::string& origin, net::guild_api::VoiceStateData&& data);
     void publish_voice_states(const std::string& origin);
-    void drop_voice_states(const std::string& origin, bool announce);
+    // Forgets the guild's voice states and tells the UI they are gone.
+    void drop_voice_states(const std::string& origin);
 
     // Message search, in coordinator_search.cpp.
     void handle_search(SearchMessages&& command);

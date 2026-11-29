@@ -261,6 +261,16 @@ NotificationCenter::NotificationCenter(Bridge& bridge, GuildStore& guilds, Avata
         }
     });
 
+    // A guild that is gone has nothing to open.
+    connect(&guilds_, &GuildStore::guild_removed, this, [this](const QString& origin) {
+        for (const QString& key : waiting_.keys()) {
+            if (key.startsWith(origin + u'\n')) {
+                waiting_.remove(key);
+                notifier_.close(key);
+            }
+        }
+    });
+
     // Signing out on purpose: nothing of that account's should stay on screen.
     connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
         if (!requested) {

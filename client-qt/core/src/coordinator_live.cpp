@@ -92,7 +92,7 @@ void Coordinator::deactivate(const std::string& origin)
     // Closes the socket normally. Nothing keeps the voice states current any more.
     live_.erase(found);
     buffered_.erase(origin);
-    drop_voice_states(origin, true);
+    drop_voice_states(origin);
 
     // Background polling continues from the last event applied.
     if (auto guild = guilds_.find(origin); guild != guilds_.end()) {
