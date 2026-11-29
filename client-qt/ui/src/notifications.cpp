@@ -21,6 +21,7 @@
 #endif
 
 #include <algorithm>
+#include <optional>
 
 namespace binguschat::ui {
 
@@ -116,6 +117,14 @@ namespace {
 
         void show(const QString& key, const DesktopNotification& notification) override
         {
+            // Until the server gives the first one an ID, another would open a second popup: it
+            // replaces the first once the ID is known.
+            if (pending_.contains(key)) {
+                waiting_.insert(key, notification);
+                closing_.remove(key);
+                return;
+            }
+
             QVariantMap hints;
             hints.insert(QStringLiteral("category"), QStringLiteral("im.received"));
             hints.insert(QStringLiteral("desktop-entry"), QStringLiteral("binguschat"));
@@ -140,7 +149,18 @@ namespace {
                 finished->deleteLater();
                 pending_.remove(key);
 
+                std::optional<DesktopNotification> next;
+
+                if (auto found = waiting_.find(key); found != waiting_.end()) {
+                    next = std::move(found.value());
+                    waiting_.erase(found);
+                }
+
                 if (reply.isError()) {
+                    if (next) {
+                        show(key, *next);
+                    }
+
                     return;
                 }
 
@@ -152,11 +172,17 @@ namespace {
 
                 ids_.insert(key, reply.value());
                 keys_.insert(reply.value(), key);
+
+                if (next) {
+                    show(key, *next);
+                }
             });
         }
 
         void close(const QString& key) override
         {
+            waiting_.remove(key);
+
             if (pending_.contains(key)) {
                 closing_.insert(key);
             }
@@ -198,6 +224,7 @@ namespace {
 
         QDBusConnection bus_;
         QHash<QString, uint> ids_;
+        QHash<QString, DesktopNotification> waiting_;
         QHash<uint, QString> keys_;
         QSet<QString> pending_;
         QSet<QString> closing_;
