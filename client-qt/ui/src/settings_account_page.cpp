@@ -176,7 +176,8 @@ void SettingsDialog::edit_email()
     if (form.exec() == QDialog::Accepted) {
         QString text = form->email_sent() ? tr("A confirmation link was sent to %1. Open it to start using the new address.").arg(email->text().trimmed())
                                          : tr("The change was saved, but the email could not be sent right now. Try again later.");
-        QMessageBox::information(this, tr("Check Your Email"), text);
+        Child box { new QMessageBox { QMessageBox::Information, tr("Check Your Email"), text, QMessageBox::Ok, this } };
+        static_cast<void>(box.exec());
     }
 }
 

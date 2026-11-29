@@ -14,6 +14,7 @@
 #include "image_viewer.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
+#include "settings_common.hpp"
 
 #include <QClipboard>
 #include <QDragEnterEvent>
@@ -683,12 +684,14 @@ void ChannelTab::show_message_menu(QPoint position)
                 QString question = own ? tr("Delete this message? Everyone will see that it was deleted.")
                                        : tr("Delete this message for everyone? Everyone will see that it was deleted.");
 
-                if (QMessageBox::question(this, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
-                    != QMessageBox::Yes) {
+                QString origin = open_origin_;
+                QString channel_id = open_channel_;
+
+                if (ask(this, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
                     return;
                 }
 
-                if (quint64 request = bridge_.delete_message(open_origin_, open_channel_, id); request != 0) {
+                if (quint64 request = bridge_.delete_message(origin, channel_id, id); request != 0) {
                     deletes_.insert(request);
                 }
             });

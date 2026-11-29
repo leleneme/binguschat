@@ -8,6 +8,7 @@
 
 #include <QDateTime>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPointer>
 #include <QString>
 
@@ -64,7 +65,8 @@ QWidget* detail_row(const QString& name, QLabel* value, std::initializer_list<QP
 
 QString date_text(const QDateTime& time);
 
-// A modal child of the settings, which signing out destroys even while the child runs.
+// A modal child of a window that can be destroyed while the child runs: the settings when signing out,
+// a guild's windows when the guild goes away.
 template <typename Dialog>
 class Child {
 public:
@@ -86,7 +88,12 @@ public:
         return dialog_.data();
     }
 
-    // Empty when the child was destroyed while it ran; then the settings are gone too.
+    Dialog* get() const
+    {
+        return dialog_.data();
+    }
+
+    // Empty when the child was destroyed while it ran; then its window is gone too.
     std::optional<int> exec()
     {
         int result = dialog_->exec();
@@ -96,5 +103,10 @@ public:
 private:
     QPointer<Dialog> dialog_;
 };
+
+// QMessageBox::question as a Child: empty when the parent was destroyed while it ran, and then the caller
+// must not touch the parent.
+std::optional<QMessageBox::StandardButton> ask(QWidget* parent, const QString& title, const QString& text,
+    QMessageBox::StandardButtons buttons, QMessageBox::StandardButton default_button);
 
 } // namespace binguschat::ui

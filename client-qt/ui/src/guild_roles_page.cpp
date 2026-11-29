@@ -105,16 +105,24 @@ namespace {
                     return;
                 }
 
-                if (dirty()
-                    && QMessageBox::question(this, tr("Unsaved Changes"), tr("Discard the changes to this role?"),
-                           QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel)
-                        != QMessageBox::Discard) {
-                    QSignalBlocker blocker { roles_ };
-                    roles_->setCurrentItem(previous);
-                    return;
+                std::string chosen = current->data(ID).toString().toStdString();
+
+                if (dirty()) {
+                    auto answer = ask(this, tr("Unsaved Changes"), tr("Discard the changes to this role?"),
+                        QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+
+                    if (!answer) {
+                        return;
+                    }
+
+                    if (*answer != QMessageBox::Discard) {
+                        QSignalBlocker blocker { roles_ };
+                        roles_->setCurrentItem(previous);
+                        return;
+                    }
                 }
 
-                role_id_ = current->data(ID).toString().toStdString();
+                role_id_ = std::move(chosen);
                 footer_->set_status({ });
                 update_buttons();
                 load();
@@ -404,16 +412,16 @@ namespace {
                 return;
             }
 
-            auto answer = QMessageBox::question(this, tr("Delete Role"),
-                tr("Delete the role %1? Members who have it lose it.").arg(role_label(*current)), QMessageBox::Yes | QMessageBox::Cancel,
-                QMessageBox::Cancel);
+            std::string id = current->id;
+            auto answer = ask(this, tr("Delete Role"), tr("Delete the role %1? Members who have it lose it.").arg(role_label(*current)),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
 
             if (answer != QMessageBox::Yes) {
                 return;
             }
 
             actions_.run(
-                core::manage::DeleteRole { current->id },
+                core::manage::DeleteRole { std::move(id) },
                 [this](const core::GuildActionResult&) { footer_->set_status(tr("Deleted.")); },
                 [this](const QString& message) { footer_->set_status(message, true); });
         }

@@ -357,8 +357,9 @@ namespace {
             }
 
             QString name = member_name(*shown);
-            auto answer = QMessageBox::question(this, tr("Kick Member"), tr("Kick %1 from the guild? They can join again.").arg(name),
-                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+            std::string id = shown->id;
+            auto answer = ask(this, tr("Kick Member"), tr("Kick %1 from the guild? They can join again.").arg(name), QMessageBox::Yes | QMessageBox::Cancel,
+                QMessageBox::Cancel);
 
             if (answer != QMessageBox::Yes) {
                 return;
@@ -367,7 +368,7 @@ namespace {
             status_->setText(tr("Kicking %1…").arg(name));
 
             actions_.run(
-                core::manage::KickMember { shown->id },
+                core::manage::KickMember { std::move(id) },
                 [this, name](const core::GuildActionResult&) { status_->setText(tr("%1 was kicked.").arg(name)); },
                 [this](const QString& message) { status_->setText(message); });
         }
@@ -381,6 +382,7 @@ namespace {
             }
 
             QString name = member_name(*shown);
+            std::string id = shown->id;
             bool accepted = false;
             QString reason = QInputDialog::getText(this, tr("Ban Member"),
                 tr("Ban %1 from the guild? They cannot join again until the ban is lifted.\n\nReason (optional):").arg(name), QLineEdit::Normal,
@@ -394,7 +396,7 @@ namespace {
             status_->setText(tr("Banning %1…").arg(name));
 
             actions_.run(
-                core::manage::BanMember { shown->id, reason.isEmpty() ? std::nullopt : std::optional { reason.toStdString() } },
+                core::manage::BanMember { std::move(id), reason.isEmpty() ? std::nullopt : std::optional { reason.toStdString() } },
                 [this, name](const core::GuildActionResult&) { status_->setText(tr("%1 was banned.").arg(name)); },
                 [this](const QString& message) { status_->setText(message); });
         }

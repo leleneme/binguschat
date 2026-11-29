@@ -126,4 +126,19 @@ QString date_text(const QDateTime& time)
     return QLocale {}.toString(time.toLocalTime(), QLocale::ShortFormat);
 }
 
+std::optional<QMessageBox::StandardButton> ask(QWidget* parent, const QString& title, const QString& text,
+    QMessageBox::StandardButtons buttons, QMessageBox::StandardButton default_button)
+{
+    Child box { new QMessageBox { QMessageBox::Question, title, text, buttons, parent } };
+    box->setDefaultButton(default_button);
+
+    std::optional<int> answer = box.exec();
+
+    if (!answer) {
+        return std::nullopt;
+    }
+
+    return static_cast<QMessageBox::StandardButton>(*answer);
+}
+
 } // namespace binguschat::ui

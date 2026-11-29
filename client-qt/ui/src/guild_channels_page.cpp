@@ -88,35 +88,35 @@ namespace {
         bool voice = false;
     };
 
-    // The name and the kind of channel to create; nothing if the user cancels.
+    // The name and the kind of channel to create; nothing if the user cancels, or the page went away meanwhile.
     std::optional<NewChannel> ask_new_channel(QWidget* parent)
     {
-        QDialog dialog { parent };
-        dialog.setWindowTitle(GuildPage::tr("New Channel"));
+        Child dialog { new QDialog { parent } };
+        dialog->setWindowTitle(GuildPage::tr("New Channel"));
 
-        auto* name = new QLineEdit { &dialog };
-        auto* text = new QRadioButton { GuildPage::tr("Text"), &dialog };
-        auto* voice = new QRadioButton { GuildPage::tr("Voice"), &dialog };
+        auto* name = new QLineEdit { dialog.get() };
+        auto* text = new QRadioButton { GuildPage::tr("Text"), dialog.get() };
+        auto* voice = new QRadioButton { GuildPage::tr("Voice"), dialog.get() };
         text->setChecked(true);
 
-        auto* buttons = new QDialogButtonBox { QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog };
+        auto* buttons = new QDialogButtonBox { QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog.get() };
         buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
 
-        auto* layout = new QVBoxLayout { &dialog };
-        layout->addWidget(caption(GuildPage::tr("Channel Name"), &dialog));
+        auto* layout = new QVBoxLayout { dialog.get() };
+        layout->addWidget(caption(GuildPage::tr("Channel Name"), dialog.get()));
         layout->addWidget(name);
         layout->addSpacing(8);
-        layout->addWidget(caption(GuildPage::tr("Type"), &dialog));
+        layout->addWidget(caption(GuildPage::tr("Type"), dialog.get()));
         layout->addWidget(text);
         layout->addWidget(voice);
         layout->addSpacing(8);
         layout->addWidget(buttons);
-        dialog.setMinimumWidth(320);
+        dialog->setMinimumWidth(320);
 
-        QObject::connect(name, &QLineEdit::textChanged, &dialog,
+        QObject::connect(name, &QLineEdit::textChanged, dialog.get(),
             [name, buttons] { buttons->button(QDialogButtonBox::Ok)->setEnabled(!name->text().trimmed().isEmpty()); });
-        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, dialog.get(), &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, dialog.get(), &QDialog::reject);
 
         if (dialog.exec() != QDialog::Accepted) {
             return std::nullopt;
@@ -176,13 +176,24 @@ namespace {
                     return;
                 }
 
-                if (dirty() && !confirm_discard()) {
-                    QSignalBlocker blocker { channels_ };
-                    channels_->setCurrentItem(previous);
-                    return;
+                std::string chosen = current->data(ID).toString().toStdString();
+
+                if (dirty()) {
+                    auto answer = ask(this, tr("Unsaved Changes"), tr("Discard the changes to this channel?"),
+                        QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+
+                    if (!answer) {
+                        return;
+                    }
+
+                    if (*answer != QMessageBox::Discard) {
+                        QSignalBlocker blocker { channels_ };
+                        channels_->setCurrentItem(previous);
+                        return;
+                    }
                 }
 
-                select(current->data(ID).toString().toStdString());
+                select(std::move(chosen));
             });
 
             connect(create_, &QPushButton::clicked, this, [this] { create(); });
@@ -556,13 +567,6 @@ namespace {
             load();
         }
 
-        bool confirm_discard()
-        {
-            return QMessageBox::question(this, tr("Unsaved Changes"), tr("Discard the changes to this channel?"),
-                       QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel)
-                == QMessageBox::Discard;
-        }
-
         void apply()
         {
             const core::Channel* current = channel();
@@ -688,7 +692,8 @@ namespace {
             }
 
             QString name = QString::fromStdString(current->name);
-            auto answer = QMessageBox::question(this, tr("Delete Channel"),
+            std::string id = current->id;
+            auto answer = ask(this, tr("Delete Channel"),
                 tr("Delete #%1? Nobody will see it anymore. Its messages stay stored until the guild's operator purges them.").arg(name),
                 QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
 
@@ -697,7 +702,7 @@ namespace {
             }
 
             actions_.run(
-                core::manage::DeleteChannel { current->id },
+                core::manage::DeleteChannel { std::move(id) },
                 [this](const core::GuildActionResult&) { footer_->set_status(tr("Deleted.")); },
                 [this](const QString& message) { footer_->set_status(message, true); });
         }

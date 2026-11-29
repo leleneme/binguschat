@@ -183,9 +183,11 @@ namespace {
         QComboBox* expiry_ = nullptr;
     };
 
-    void show_invite_code(QWidget* parent, const QString& origin, const core::CreatedInvite& invite)
+    // False when the parent went away while the code was shown.
+    bool show_invite_code(QWidget* parent, const QString& origin, const core::CreatedInvite& invite)
     {
-        QDialog dialog { parent };
+        Child child { new QDialog { parent } };
+        QDialog& dialog = *child.get();
         dialog.setWindowTitle(GuildPage::tr("Invite Created"));
 
         auto* address = new QLineEdit { origin, &dialog };
@@ -219,7 +221,7 @@ namespace {
         });
 
         QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        dialog.exec();
+        return child.exec().has_value();
     }
 
     class InvitesPage : public ListPage {
@@ -274,17 +276,19 @@ namespace {
 
         void create()
         {
-            InviteDialog dialog { this };
+            Child dialog { new InviteDialog { this } };
 
             if (dialog.exec() != QDialog::Accepted) {
                 return;
             }
 
             actions_.run(
-                dialog.invite(),
+                dialog->invite(),
                 [this](const core::GuildActionResult& result) {
-                    if (const auto* created = std::get_if<core::CreatedInvite>(&result)) {
-                        show_invite_code(this, actions_.origin(), *created);
+                    const auto* created = std::get_if<core::CreatedInvite>(&result);
+
+                    if (created != nullptr && !show_invite_code(this, actions_.origin(), *created)) {
+                        return;
                     }
 
                     load();
@@ -297,8 +301,8 @@ namespace {
             QString id = selected_id();
 
             if (id.isEmpty()
-                || QMessageBox::question(this, tr("Revoke Invite"), tr("Revoke this invite? Nobody can use it after this."),
-                       QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
+                || ask(this, tr("Revoke Invite"), tr("Revoke this invite? Nobody can use it after this."), QMessageBox::Yes | QMessageBox::Cancel,
+                       QMessageBox::Cancel)
                     != QMessageBox::Yes) {
                 return;
             }
@@ -370,16 +374,21 @@ namespace {
         {
             QTreeWidgetItem* item = tree_->currentItem();
 
-            if (item == nullptr
-                || QMessageBox::question(this, tr("Lift Ban"),
-                       tr("Lift the ban on %1? They can join again as the guild's membership mode allows.").arg(item->text(0)),
-                       QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
-                    != QMessageBox::Yes) {
+            if (item == nullptr) {
+                return;
+            }
+
+            // The list may reload while the question is open.
+            std::string id = selected_id().toStdString();
+
+            if (ask(this, tr("Lift Ban"), tr("Lift the ban on %1? They can join again as the guild's membership mode allows.").arg(item->text(0)),
+                    QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel)
+                != QMessageBox::Yes) {
                 return;
             }
 
             actions_.run(
-                core::manage::UnbanMember { selected_id().toStdString() },
+                core::manage::UnbanMember { std::move(id) },
                 [this](const core::GuildActionResult&) { load(); },
                 [this](const QString& message) { status_->setText(message); });
         }
