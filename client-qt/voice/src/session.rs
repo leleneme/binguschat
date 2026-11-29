@@ -99,12 +99,17 @@ pub fn stop(runtime: &Handle, shared: &Arc<Shared>) {
 }
 
 pub fn set_microphone_muted(shared: &Shared, muted: bool) {
-    let mut state = shared.state();
-    state.microphone_muted = muted;
+    let publication = {
+        let mut state = shared.state();
+        state.microphone_muted = muted;
 
-    let publication = state.session.as_ref().and_then(|session| session.microphone.as_ref());
-    if let Some(microphone) = publication {
-        apply_mute(&microphone.publication, muted);
+        let microphone = state.session.as_ref().and_then(|session| session.microphone.as_ref());
+        microphone.map(|microphone| microphone.publication.clone())
+    };
+
+    // Muting calls into webrtc, which can block: not under the lock.
+    if let Some(publication) = publication {
+        apply_mute(&publication, muted);
     }
 }
 
