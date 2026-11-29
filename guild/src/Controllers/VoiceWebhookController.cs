@@ -35,8 +35,11 @@ public sealed class VoiceWebhookController(
 
         using var buffer = new MemoryStream();
         await Request.Body.CopyToAsync(buffer, cancellationToken);
+        byte[] body = buffer.ToArray();
 
-        if (!verifier.Verify(Request.Headers.Authorization, buffer.GetBuffer().AsSpan(0, (int)buffer.Length), DateTimeOffset.UtcNow))
+        var now = DateTimeOffset.UtcNow;
+
+        if (verifier.Verify(Request.Headers.Authorization, body, now) is not { } expires)
         {
             return ApiResults.Failure(HttpContext, InvalidSignature);
         }
@@ -45,7 +48,7 @@ public sealed class VoiceWebhookController(
 
         try
         {
-            webhook = LiveKitJson.Read<LiveKitWebhook>(System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length));
+            webhook = LiveKitJson.Read<LiveKitWebhook>(System.Text.Encoding.UTF8.GetString(body));
         }
         catch (System.Text.Json.JsonException)
         {
@@ -57,12 +60,25 @@ public sealed class VoiceWebhookController(
             return ApiResults.Failure(HttpContext, InvalidBody);
         }
 
+        // A copy sent again, as by someone who captured it, was already handled.
+        if (!verifier.TryClaim(body, expires, now))
+        {
+            return NoContent();
+        }
+
         try
         {
             await webhooks.HandleAsync(webhook, cancellationToken);
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
+            verifier.Release(body);
+            throw;
+        }
+        catch (Exception error)
+        {
+            verifier.Release(body);
+
             // LiveKit retries a webhook that fails.
             logger.LogWarning("Handling the {Event} webhook failed ({Type}); LiveKit retries it", webhook.Event, error.GetType().Name);
             return ApiResults.Failure(HttpContext, NotHandled);
