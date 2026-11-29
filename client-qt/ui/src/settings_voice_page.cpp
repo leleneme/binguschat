@@ -120,7 +120,9 @@ QWidget* SettingsDialog::build_voice_page()
     connect(&voice_, &VoiceStore::call_changed, this, [this] { update_meter(); });
 
     connect(&bridge_, &Bridge::audio_devices_listed, this,
-        [this](quint64, core::AudioKind kind, const QStringList& devices, const QString& current) {
+        [this](quint64 request, core::AudioKind kind, const QStringList& devices, const QString& current) {
+            device_lists_.remove(request);
+            device_selections_.remove(request);
             show_devices(kind == core::AudioKind::INPUT ? input_device_ : output_device_, devices, current);
 
             if (kind == core::AudioKind::INPUT) {
@@ -128,10 +130,26 @@ QWidget* SettingsDialog::build_voice_page()
             }
         });
 
-    // A device the engine refused is not the one in use: show the one that is.
-    connect(&bridge_, &Bridge::voice_failed, this, [this](quint64 request, const QString&, const QString&) {
-        if (request != 0 && device_requests_.remove(request)) {
-            load_devices();
+    // A list that failed has nothing to show. A device the engine refused is not the one in use: show the one
+    // that is, unless there is no audio to ask.
+    connect(&bridge_, &Bridge::voice_failed, this, [this](quint64 request, const QString& code, const QString&) {
+        if (request == 0) {
+            return;
+        }
+
+        if (auto list = device_lists_.find(request); list != device_lists_.end()) {
+            show_devices(list.value() == core::AudioKind::INPUT ? input_device_ : output_device_, {}, {});
+            device_lists_.erase(list);
+            return;
+        }
+
+        if (auto selection = device_selections_.find(request); selection != device_selections_.end()) {
+            core::AudioKind kind = selection.value();
+            device_selections_.erase(selection);
+
+            if (code != QStringLiteral("audio_unavailable")) {
+                load_devices(kind);
+            }
         }
     });
 
@@ -139,7 +157,7 @@ QWidget* SettingsDialog::build_voice_page()
         QString name = combo->currentData().toString();
 
         if (!name.isEmpty()) {
-            device_requests_.insert(bridge_.select_audio_device(kind, name));
+            device_selections_.insert(bridge_.select_audio_device(kind, name), kind);
         }
     };
 
@@ -155,8 +173,13 @@ QWidget* SettingsDialog::build_voice_page()
 
 void SettingsDialog::load_devices()
 {
-    device_requests_.insert(bridge_.list_audio_devices(core::AudioKind::INPUT));
-    device_requests_.insert(bridge_.list_audio_devices(core::AudioKind::OUTPUT));
+    load_devices(core::AudioKind::INPUT);
+    load_devices(core::AudioKind::OUTPUT);
+}
+
+void SettingsDialog::load_devices(core::AudioKind kind)
+{
+    device_lists_.insert(bridge_.list_audio_devices(kind), kind);
 }
 
 void SettingsDialog::update_meter()

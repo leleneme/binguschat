@@ -10,8 +10,8 @@
 #include "style.hpp"
 
 #include <QDialog>
+#include <QHash>
 #include <QImage>
-#include <QSet>
 
 #include <expected>
 #include <functional>
@@ -135,6 +135,7 @@ private:
     QWidget* build_notifications_page();
     QWidget* build_voice_page();
     void load_devices();
+    void load_devices(core::AudioKind kind);
     void update_meter();
 
     void edit_username();
@@ -206,8 +207,9 @@ private:
     QProgressBar* level_ = nullptr;
     MicrophoneMeter* meter_ = nullptr;
 
-    // Requests for devices, for the answers that failed.
-    QSet<quint64> device_requests_;
+    // Device requests not answered yet, for the answers that failed.
+    QHash<quint64, core::AudioKind> device_lists_;
+    QHash<quint64, core::AudioKind> device_selections_;
 };
 
 } // namespace binguschat::ui
