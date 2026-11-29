@@ -240,6 +240,9 @@ private:
     AvatarStore* avatars_ = nullptr;
     NotificationCenter* notifications_ = nullptr;
     QString self_member_id_;
+
+    // The guild the member list shows, so a refill for the same guild keeps its scroll position.
+    QString members_origin_;
     QString self_avatar_file_;
 
     // Open profile windows, by guild origin and member ID.

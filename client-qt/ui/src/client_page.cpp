@@ -1202,6 +1202,9 @@ void ClientPage::update_call()
 
 void ClientPage::fill_members()
 {
+    int scrolled = members_origin_ == origin_ ? members_->verticalScrollBar()->value() : 0;
+    members_origin_ = origin_;
+
     member_model_->clear();
     members_partial_->hide();
 
@@ -1275,6 +1278,10 @@ void ClientPage::fill_members()
     }
 
     members_partial_->setVisible(!state.members_complete);
+
+    // The view lays the rows out later by itself; the scroll range is only right after that.
+    members_->doItemsLayout();
+    members_->verticalScrollBar()->setValue(scrolled);
 }
 
 void ClientPage::select_channel(const QString& channel_id)
