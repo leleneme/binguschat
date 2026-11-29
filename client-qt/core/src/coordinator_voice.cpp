@@ -536,9 +536,11 @@ void Coordinator::voice_disconnected(const std::string& reason)
     }
 
     // The engine reconnects by itself; once it gives up, the token it holds may be too old to try again.
-    // One new token per call, and the call stays "reconnecting" meanwhile. Being removed or joining
-    // from another device is final.
-    if (reason == "connection_lost" && !voice_->renewed && guilds_.contains(voice_->origin)) {
+    // One new token per call, and the call stays "reconnecting" meanwhile. Being removed, the room
+    // going away or joining from another device is final.
+    bool final = reason == "duplicate_identity" || reason == "participant_removed" || reason == "room_deleted";
+
+    if (!final && !voice_->renewed && guilds_.contains(voice_->origin)) {
         voice_->renewed = true;
         voice_->renewing = true;
         voice_->phase = VoiceCall::Phase::REQUESTING;
