@@ -371,8 +371,9 @@ private:
         std::unique_ptr<net::GuildSocket> socket;
         std::uint64_t generation = 0;
 
-        // The guild's ready frame arrived on the current socket.
+        // The guild's ready frame arrived on the current socket; when, until the socket ends.
         bool ready = false;
+        std::optional<WallTime> ready_at;
 
         // The socket opens once the guild's state has loaded.
         bool awaiting_state = false;

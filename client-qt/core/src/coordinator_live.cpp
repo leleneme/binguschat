@@ -34,6 +34,7 @@ namespace {
     constexpr milliseconds RECONNECT_MIN = 1s;
     constexpr milliseconds RECONNECT_MAX = 1min;
     constexpr Backoff RECONNECT_BACKOFF { RECONNECT_MIN, RECONNECT_MAX, 6 };
+    constexpr auto STABLE_SOCKET = 30s;
 
     // The applied cursor is saved at most this often while events stream in, and when the socket ends.
     constexpr milliseconds SAVE_INTERVAL = 30s;
@@ -304,7 +305,7 @@ void Coordinator::socket_frame(const std::string& origin, std::string&& text)
     if (head && head->v == 1 && head->op == "ready") {
         if (net::parse_json<net::guild_api::ReadyFrame>(text)) {
             live.ready = true;
-            live.failures = 0;
+            live.ready_at = wall_now();
             load_voice_states(origin);
 
             // The state loaded again because events were missed: so were messages.
@@ -409,6 +410,14 @@ void Coordinator::socket_closed(const std::string& origin, net::SocketClosed&& c
 void Coordinator::reconnect_later(const std::string& origin, std::optional<std::chrono::seconds> retry_after)
 {
     Live& live = live_.at(origin);
+
+    // Only a socket that stayed up a while counts as working: one the guild closes right after ready
+    // keeps backing off rather than replaying everything every second.
+    if (live.ready_at && wall_now() - *live.ready_at >= STABLE_SOCKET) {
+        live.failures = 0;
+    }
+
+    live.ready_at.reset();
 
     // 1, 2, 4 ... seconds up to a minute, each shortened by up to a fifth, never sooner than asked.
     milliseconds delay = RECONNECT_BACKOFF.delay(live.failures);
