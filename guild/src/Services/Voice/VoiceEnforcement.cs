@@ -157,8 +157,14 @@ public sealed class VoiceEnforcement(
     }
 
     // False when LiveKit is unreachable, which ends the pass; the next one retries.
-    private async Task<bool> EnforceAsync(VoiceState state, bool inGoodStanding, ChannelPermissions? permissions, CancellationToken cancellationToken)
+    private async Task<bool> EnforceAsync(VoiceState listed, bool inGoodStanding, ChannelPermissions? permissions, CancellationToken cancellationToken)
     {
+        // The pass started from a snapshot; a mute or a move since then must not be undone.
+        if (states.Get(listed.MemberId) is not { } state || state.ChannelId != listed.ChannelId)
+        {
+            return true;
+        }
+
         if (!inGoodStanding || permissions is not { ViewChannel: true, Connect: true })
         {
             applied.Remove(state.MemberId);
