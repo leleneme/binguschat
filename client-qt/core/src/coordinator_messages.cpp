@@ -300,15 +300,15 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
     std::ranges::reverse(messages);
 
     if (done.kind == HistoryFlow::Kind::LATEST) {
-        // The cache only filled in until now; what it showed may be out of date.
-        if (data.cached) {
+        // The cache only filled in until now; what it showed may be out of date. Live events that arrived
+        // while the page was on its way stay: they are newer than the page.
+        if (data.cached && messages.empty()) {
             data.messages.clear();
-            data.cached = false;
         }
 
+        data.cached = false;
         found->second.fetched = true;
 
-        // Live events that arrived while the page was on its way stay.
         if (!messages.empty()) {
             const std::string& newest = messages.back().cursor;
 
