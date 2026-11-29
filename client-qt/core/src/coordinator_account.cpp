@@ -392,13 +392,7 @@ void Coordinator::advance(RequestId request, RevokeFlow&, net::HttpResult&&)
 void Coordinator::forget_account(Failure reason, bool revoke_id_session)
 {
     // Nothing started for this account may act on the next one.
-    for (auto& [request, flow] : flows_) {
-        if (!std::holds_alternative<RevokeFlow>(flow)) {
-            cancel_transfer(request);
-        }
-    }
-
-    std::erase_if(flows_, [](const auto& entry) { return !std::holds_alternative<RevokeFlow>(entry.second); });
+    cancel_account_flows();
 
     // Best effort, while the secrets are still here: the servers end the sessions too, so a copy of
     // the database is worth nothing. Nothing waits for the answers.
@@ -420,17 +414,32 @@ void Coordinator::forget_account(Failure reason, bool revoke_id_session)
 
     clear_account_state();
     id_session_.reset();
+    owner_.reset();
     keep_alive_ = { };
-    loading_.clear();
-    downloads_.forget_running();
 
     save(storage::ForgetAccount { cache_directory_ });
     outbox_->push(SignedOut { std::move(reason), true });
 }
 
+void Coordinator::cancel_account_flows()
+{
+    for (auto& [request, flow] : flows_) {
+        if (!std::holds_alternative<RevokeFlow>(flow)) {
+            cancel_transfer(request);
+        }
+    }
+
+    std::erase_if(flows_, [](const auto& entry) { return !std::holds_alternative<RevokeFlow>(entry.second); });
+}
+
 void Coordinator::clear_account_state()
 {
     end_voice("signed_out");
+
+    // A late answer would publish the old account's data as the new one's, or end its session.
+    cancel_account_flows();
+    loading_.clear();
+    downloads_.forget_running();
 
     // The report in flight may never answer once its flow is gone.
     voice_self_in_flight_ = false;

@@ -565,7 +565,10 @@ private:
     // tells the UI (SignedOut with `requested`).
     void forget_account(Failure reason, bool revoke_id_session);
 
-    // Everything held for the signed-in account's guilds, in memory.
+    // Every request but the revocations.
+    void cancel_account_flows();
+
+    // Everything held for the signed-in account's guilds, in memory, and what is running for them.
     void clear_account_state();
 
     void discovered(RequestId request, JoinFlow& flow, net::guild_api::Discovery&& discovery);
@@ -682,6 +685,9 @@ private:
     // Requests in flight on the guild-call path, with the origin whose session they use.
     std::unordered_map<std::uint64_t, std::string> guild_requests_;
     std::optional<storage::IdSessionRecord> id_session_;
+
+    // Whose guilds these are; kept when the ID session ends.
+    std::optional<storage::AccountOwner> owner_;
 
     // By canonical origin.
     std::unordered_map<std::string, storage::GuildRecord> guilds_;

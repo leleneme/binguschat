@@ -125,6 +125,19 @@ namespace {
             ALTER TABLE id_session ADD COLUMN email TEXT NOT NULL DEFAULT '';
             ALTER TABLE id_session ADD COLUMN activation_pending INTEGER NOT NULL DEFAULT 0;
         )sql" },
+
+        // Version 7: the account the guild sessions, unsent messages and drafts belong to. Unlike
+        // id_session it stays when the ID session ends, so the next sign-in can tell whether it is
+        // the same account.
+        std::string_view { R"sql(
+            CREATE TABLE account_owner (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                issuer TEXT NOT NULL,
+                account_id TEXT NOT NULL
+            ) STRICT;
+
+            INSERT INTO account_owner (singleton, issuer, account_id) SELECT 1, issuer, account_id FROM id_session;
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

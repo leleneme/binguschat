@@ -389,6 +389,18 @@ DbResult<StoredState> Store::load()
         };
     }
 
+    auto owner = database_.prepare("SELECT account_id, issuer FROM account_owner");
+
+    if (!owner) {
+        return failed(owner);
+    }
+
+    if (auto row = owner->step(); !row) {
+        return failed(row);
+    } else if (*row) {
+        state.owner = AccountOwner { .id = owner->column_text(0), .issuer = owner->column_text(1) };
+    }
+
     auto guilds = database_.prepare(R"sql(
         SELECT origin, guild_id, member_id, session_id, token, idle_expires_at, identity_revalidate_at,
                identity_hard_expires_at, revalidation_due, state_cursor, poll_cursor, activity, activity_at,
@@ -500,16 +512,23 @@ DbResult<void> Store::save_id_session(const IdSessionRecord& session)
     }
 
     // Guild sessions, unsent messages and drafts are the previous account's if the account changed
-    // (or the issuer did).
+    // (or the issuer did), even when its session ended before.
     for (std::string_view table : { "guilds", "guild_state", "outbox", "drafts", "message_cache" }) {
         auto cleared = database_.run(std::format(R"sql(
             DELETE FROM {}
-            WHERE EXISTS (SELECT 1 FROM id_session WHERE account_id <> ?1 OR issuer <> ?2))sql", table),
+            WHERE EXISTS (SELECT 1 FROM account_owner WHERE account_id <> ?1 OR issuer <> ?2))sql", table),
             session.account.id, session.account.issuer);
 
         if (!cleared) {
             return cleared;
         }
+    }
+
+    auto owned = database_.run("INSERT OR REPLACE INTO account_owner (singleton, issuer, account_id) VALUES (1, ?, ?)",
+        session.account.issuer, session.account.id);
+
+    if (!owned) {
+        return owned;
     }
 
     auto saved = database_.run(R"sql(
@@ -594,7 +613,7 @@ DbResult<void> Store::forget_account()
         return failed(transaction);
     }
 
-    for (std::string_view table : { "id_session", "guilds", "guild_state", "outbox", "drafts", "message_cache" }) {
+    for (std::string_view table : { "id_session", "account_owner", "guilds", "guild_state", "outbox", "drafts", "message_cache" }) {
         if (auto cleared = database_.run(std::format("DELETE FROM {}", table)); !cleared) {
             return cleared;
         }

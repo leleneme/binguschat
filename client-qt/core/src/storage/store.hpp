@@ -40,9 +40,16 @@ struct GuildRecord {
     std::shared_ptr<const GuildState> state = nullptr;
 };
 
+// Whose guilds and messages are stored, which outlives the ID session.
+struct AccountOwner {
+    std::string id;
+    std::string issuer;
+};
+
 // Everything restored at startup.
 struct StoredState {
     std::optional<IdSessionRecord> id_session;
+    std::optional<AccountOwner> owner;
     std::vector<GuildRecord> guilds;
     std::vector<Setting> settings;
 

@@ -92,6 +92,7 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     , policy_ { policy }
     , storage_ { std::move(storage) }
     , id_session_ { std::move(restored.id_session) }
+    , owner_ { std::move(restored.owner) }
     , wall_clock_ { std::move(wall_clock) }
     , random_ { std::random_device { }() }
     , preload_audio_ { preload_audio }
@@ -411,15 +412,19 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
             .avatar_file = std::nullopt,
         };
 
-        // Another account's guild sessions, unsent messages and drafts are not this one's; storage
-        // drops them the same way.
-        if (id_session_ && (id_session_->account.id != account.id || id_session_->account.issuer != account.issuer)) {
+        // Another account's guild sessions, unsent messages and drafts are not this one's, even when the
+        // previous session already ended; storage drops them the same way. Clearing cancels every flow,
+        // this one too.
+        std::string token = std::move(flow.token);
+        flows_.erase(request.value);
+
+        if (owner_ && (owner_->id != account.id || owner_->issuer != account.issuer)) {
             clear_account_state();
         }
 
-        id_session_ = storage::IdSessionRecord { std::move(me->session_id), std::move(flow.token), *expires_at, account };
+        owner_ = storage::AccountOwner { .id = account.id, .issuer = account.issuer };
+        id_session_ = storage::IdSessionRecord { std::move(me->session_id), std::move(token), *expires_at, account };
         save(storage::SaveIdSession { *id_session_ });
-        flows_.erase(request.value);
         signed_in();
         outbox_->push(SignedIn { request, std::move(account), *expires_at });
         fetch_avatar();
