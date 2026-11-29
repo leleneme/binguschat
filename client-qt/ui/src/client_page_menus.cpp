@@ -135,11 +135,12 @@ void ClientPage::show_member_menu(QPoint position)
         return;
     }
 
+    // The guild may change while the menu is open: actions go to the one it was opened for.
     QMenu menu { this };
-    menu.addAction(tr("View &Profile"), this, [this, member_id] { open_profile(origin_, member_id); });
+    menu.addAction(tr("View &Profile"), this, [this, origin = origin_, member_id] { open_profile(origin, member_id); });
 
-    menu.addAction(tr("&Copy User ID"), this, [this, member_id] {
-        const GuildEntry* guild = store_.find(origin_);
+    menu.addAction(tr("&Copy User ID"), this, [this, origin = origin_, member_id] {
+        const GuildEntry* guild = store_.find(origin);
         const core::Member* member = guild != nullptr && guild->state ? find_member(*guild->state, member_id.toStdString()) : nullptr;
 
         if (member != nullptr) {
@@ -160,8 +161,9 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
     const core::GuildState* state = guild != nullptr ? guild->state.get() : nullptr;
     const core::Member* member = state != nullptr ? find_member(*state, member_id.toStdString()) : nullptr;
 
+    // The guild may change while the menu is open: actions go to the one it was opened for.
     QMenu menu { this };
-    menu.addAction(tr("View &Profile"), this, [this, member_id] { open_profile(origin_, member_id); });
+    menu.addAction(tr("View &Profile"), this, [this, origin = origin_, member_id] { open_profile(origin, member_id); });
 
     bool moderate = state != nullptr && member != nullptr && state->permissions.moderate_voice && member_id.toStdString() != state->self.id
         && outranks(*state, member_rank(*state, *member));
@@ -170,13 +172,13 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
         bool muted = (flags & VOICE_SERVER_MUTE) != 0;
         menu.addSeparator();
 
-        menu.addAction(muted ? tr("Server &Unmute") : tr("Server &Mute"), this, [this, channel_id, member_id, muted] {
-            quint64 request = bridge_.manage_guild(origin_, core::manage::ServerMuteVoice { channel_id.toStdString(), member_id.toStdString(), !muted });
+        menu.addAction(muted ? tr("Server &Unmute") : tr("Server &Mute"), this, [this, origin = origin_, channel_id, member_id, muted] {
+            quint64 request = bridge_.manage_guild(origin, core::manage::ServerMuteVoice { channel_id.toStdString(), member_id.toStdString(), !muted });
             moderation_requests_.insert(request);
         });
 
-        menu.addAction(tr("&Disconnect"), this, [this, channel_id, member_id] {
-            quint64 request = bridge_.manage_guild(origin_, core::manage::DisconnectVoice { channel_id.toStdString(), member_id.toStdString() });
+        menu.addAction(tr("&Disconnect"), this, [this, origin = origin_, channel_id, member_id] {
+            quint64 request = bridge_.manage_guild(origin, core::manage::DisconnectVoice { channel_id.toStdString(), member_id.toStdString() });
             moderation_requests_.insert(request);
         });
     }
