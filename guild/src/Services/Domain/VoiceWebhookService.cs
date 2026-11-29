@@ -98,11 +98,11 @@ public sealed class VoiceWebhookService(
 
         if (string.Equals(track.Source, LiveKitSources.Camera, StringComparison.OrdinalIgnoreCase))
         {
-            states.SetTrack(memberId, channelId, camera: true, published);
+            states.SetTrack(memberId, channelId, participant.Sid, camera: true, published);
         }
         else if (string.Equals(track.Source, LiveKitSources.ScreenShare, StringComparison.OrdinalIgnoreCase))
         {
-            states.SetTrack(memberId, channelId, camera: false, published);
+            states.SetTrack(memberId, channelId, participant.Sid, camera: false, published);
         }
     }
 }

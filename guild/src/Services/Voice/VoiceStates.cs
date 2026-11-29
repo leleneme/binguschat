@@ -120,13 +120,14 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
         }
     }
 
-    public void SetTrack(Guid memberId, Guid channelId, bool camera, bool published)
+    /// <summary>Records a track of the participant <paramref name="sid"/>; one that was replaced since changes nothing.</summary>
+    public void SetTrack(Guid memberId, Guid channelId, string? sid, bool camera, bool published)
     {
         lock (gate)
         {
             var current = byMember.GetValueOrDefault(memberId);
 
-            if (current is not null && current.ChannelId == channelId)
+            if (current is not null && current.ChannelId == channelId && (current.Sid is null || current.Sid == sid))
             {
                 Store(current, camera ? current with { Camera = published } : current with { Screen = published });
             }
