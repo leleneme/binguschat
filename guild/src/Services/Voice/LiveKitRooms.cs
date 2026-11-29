@@ -96,14 +96,16 @@ public sealed class LiveKitRooms(HttpClient client, LiveKitTokens tokens, ILogge
 
             using var response = await client.SendAsync(message, cancellationToken);
 
-            if (response.StatusCode == HttpStatusCode.NotFound)
+            // A wrong api_url answers 404 too, with Twirp's bad_route.
+            if (response.StatusCode == HttpStatusCode.NotFound &&
+                LiveKitJson.Read<TwirpError>(await response.Content.ReadAsStringAsync(cancellationToken))?.Code == "not_found")
             {
                 return Outcome<T>.Fail(ParticipantNotFound);
             }
 
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("LiveKit {Method} answered {Status}; check the voice API key and secret", method, (int)response.StatusCode);
+                logger.LogWarning("LiveKit {Method} answered {Status}; check the voice api_url, API key and secret", method, (int)response.StatusCode);
                 return Outcome<T>.Fail(Unavailable);
             }
 

@@ -63,6 +63,8 @@ public sealed record DeleteRoomRequest(string Room);
 
 public sealed record EmptyResponse;
 
+public sealed record TwirpError(string? Code, string? Msg);
+
 /// <summary>A webhook LiveKit posts to the guild.</summary>
 public sealed record LiveKitWebhook(
     string? Event,
