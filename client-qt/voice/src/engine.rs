@@ -7,7 +7,7 @@
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use livekit::PlatformAudio;
 use tokio::runtime::{Builder, Runtime};
@@ -136,9 +136,30 @@ impl Engine {
         }
 
         drop(self.audio_commands);
-        let _ = self.audio_worker.join();
+        let stopped = join_within(self.audio_worker, Duration::from_secs(2));
 
         self.runtime.shutdown_timeout(Duration::from_secs(2));
-        self.shared.state().audio = None;
+
+        // A worker still running is stuck in webrtc, where releasing the audio would wait on it too: leave both.
+        let audio = self.shared.state().audio.take();
+        if !stopped {
+            std::mem::forget(audio);
+        }
     }
+}
+
+/// False when the thread is still running after the timeout; it is left behind.
+fn join_within(thread: JoinHandle<()>, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+
+    while !thread.is_finished() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    let _ = thread.join();
+    true
 }
