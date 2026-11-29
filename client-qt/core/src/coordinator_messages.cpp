@@ -798,7 +798,7 @@ void Coordinator::handle_fetch_attachment(FetchAttachment&& command)
     std::error_code error;
 
     // Downloads land under their final name only once complete, and an attachment never changes.
-    if (downloads_.attachment_done(key) || std::filesystem::exists(attachment_path(command.origin, command.attachment_id), error)) {
+    if (std::filesystem::exists(attachment_path(command.origin, command.attachment_id), error)) {
         touch_cached_file(attachment_path(command.origin, command.attachment_id));
         outbox_->push(AttachmentReady { command.request, command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id) });
         return;
@@ -833,7 +833,7 @@ void Coordinator::download_finished(const DownloadFlow& flow, std::optional<Fail
 {
     ChannelKey key { flow.origin, flow.attachment_id };
 
-    for (RequestId request : downloads_.finish_attachment(key, !failure)) {
+    for (RequestId request : downloads_.finish_attachment(key)) {
         if (failure) {
             outbox_->push(AttachmentFailed { request, flow.attachment_id, *failure });
         } else {

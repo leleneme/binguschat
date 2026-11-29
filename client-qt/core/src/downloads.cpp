@@ -8,11 +8,6 @@
 
 namespace binguschat::core::detail {
 
-bool DownloadQueue::attachment_done(const AttachmentKey& key) const
-{
-    return attachments_done_.contains(key);
-}
-
 bool DownloadQueue::wait_for_attachment(const AttachmentKey& key, RequestId request)
 {
     auto [waiting, first] = attachments_waiting_.try_emplace(key);
@@ -21,13 +16,9 @@ bool DownloadQueue::wait_for_attachment(const AttachmentKey& key, RequestId requ
     return first;
 }
 
-std::vector<RequestId> DownloadQueue::finish_attachment(const AttachmentKey& key, bool succeeded)
+std::vector<RequestId> DownloadQueue::finish_attachment(const AttachmentKey& key)
 {
     auto waiting = attachments_waiting_.extract(key);
-
-    if (succeeded) {
-        attachments_done_.insert(key);
-    }
 
     if (waiting.empty()) {
         return { };
@@ -49,11 +40,6 @@ void DownloadQueue::start_account_avatar(std::string url)
 void DownloadQueue::finish_account_avatar()
 {
     account_avatar_.reset();
-}
-
-bool DownloadQueue::member_avatar_done(const std::string& url) const
-{
-    return member_avatars_done_.contains(url);
 }
 
 bool DownloadQueue::wait_for_member_avatar(const std::string& url, std::filesystem::path path, RequestId request)
@@ -90,14 +76,10 @@ std::optional<DownloadQueue::StartedAvatar> DownloadQueue::next_member_avatar(in
     return std::nullopt;
 }
 
-std::optional<DownloadQueue::MemberAvatar> DownloadQueue::finish_member_avatar(const std::string& url, bool succeeded)
+std::optional<DownloadQueue::MemberAvatar> DownloadQueue::finish_member_avatar(const std::string& url)
 {
     --member_avatars_running_;
     auto done = member_avatars_.extract(url);
-
-    if (succeeded) {
-        member_avatars_done_.insert(url);
-    }
 
     if (done.empty()) {
         return std::nullopt;
@@ -113,12 +95,6 @@ void DownloadQueue::forget_running()
     member_avatars_.clear();
     member_avatar_queue_ = { };
     member_avatars_running_ = 0;
-}
-
-void DownloadQueue::forget_finished()
-{
-    attachments_done_.clear();
-    member_avatars_done_.clear();
 }
 
 } // namespace binguschat::core::detail

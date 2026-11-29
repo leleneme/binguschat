@@ -12,7 +12,6 @@
 #include <filesystem>
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,19 +36,15 @@ public:
         std::filesystem::path path;
     };
 
-    [[nodiscard]] bool attachment_done(const AttachmentKey& key) const;
-
     // Returns whether the download has to be started: false when one is already on its way.
     [[nodiscard]] bool wait_for_attachment(const AttachmentKey& key, RequestId request);
 
     // The requests that were waiting for it.
-    std::vector<RequestId> finish_attachment(const AttachmentKey& key, bool succeeded);
+    std::vector<RequestId> finish_attachment(const AttachmentKey& key);
 
     [[nodiscard]] bool account_avatar_running(const std::optional<std::string>& url) const;
     void start_account_avatar(std::string url);
     void finish_account_avatar();
-
-    [[nodiscard]] bool member_avatar_done(const std::string& url) const;
 
     // Returns whether the avatar was new, so the caller should try to start downloads.
     [[nodiscard]] bool wait_for_member_avatar(const std::string& url, std::filesystem::path path, RequestId request);
@@ -58,21 +53,17 @@ public:
     [[nodiscard]] std::optional<StartedAvatar> next_member_avatar(int max_running);
 
     // The entry that was waiting for the avatar, if it still is known.
-    std::optional<MemberAvatar> finish_member_avatar(const std::string& url, bool succeeded);
+    std::optional<MemberAvatar> finish_member_avatar(const std::string& url);
 
-    // Drops what is in progress, keeping what was already fetched.
+    // Drops what is in progress.
     void forget_running();
 
-    void forget_finished();
-
 private:
-    std::set<AttachmentKey> attachments_done_;
     std::map<AttachmentKey, std::vector<RequestId>> attachments_waiting_;
 
     std::optional<std::string> account_avatar_;
 
     std::map<std::string, MemberAvatar> member_avatars_;
-    std::set<std::string> member_avatars_done_;
     std::deque<std::string> member_avatar_queue_;
     int member_avatars_running_ = 0;
 };

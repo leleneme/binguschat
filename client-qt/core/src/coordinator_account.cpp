@@ -330,7 +330,8 @@ void Coordinator::handle_fetch_avatar(FetchAvatar&& command)
         return;
     }
 
-    if (downloads_.member_avatar_done(command.url)) {
+    // The cache sweep and leaving a guild delete files: what was fetched once may be gone.
+    if (std::error_code error; std::filesystem::exists(*path, error)) {
         touch_cached_file(*path);
         outbox_->push(AvatarReady { command.request, command.url, *path });
         return;
@@ -369,7 +370,7 @@ void Coordinator::advance(RequestId request, MemberAvatarFlow& flow, net::HttpRe
 
 void Coordinator::member_avatar_finished(const std::string& url, std::optional<Failure> failure)
 {
-    auto done = downloads_.finish_member_avatar(url, !failure);
+    auto done = downloads_.finish_member_avatar(url);
 
     if (done) {
         for (RequestId request : done->waiting) {
@@ -460,7 +461,6 @@ void Coordinator::clear_account_state()
     voice_buffered_.clear();
     voice_loading_.clear();
     voice_reload_.clear();
-    downloads_.forget_finished();
 }
 
 } // namespace binguschat::core::detail
