@@ -394,7 +394,7 @@ async fn publish_microphone_track(
     shared: &Shared,
     room: &Room,
 ) -> Result<(LocalTrackPublication, LocalAudioTrack), String> {
-    let audio = audio::ensure_audio(shared).ok_or("audio devices are unavailable")?;
+    let audio = audio::ensure_audio(shared, 0).ok_or("audio devices are unavailable")?;
     let track = LocalAudioTrack::create_audio_track("microphone", audio.rtc_source());
 
     let options = TrackPublishOptions { source: TrackSource::Microphone, ..Default::default() };

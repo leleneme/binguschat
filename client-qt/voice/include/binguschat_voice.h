@@ -105,6 +105,8 @@ typedef struct BvEvent {
             float level;
         } local_audio_level;
         struct {
+            // The request of the command this answers, 0 for none.
+            uint64_t request;
             BvAudioKind kind;
             const BvAudioDevice* devices;
             size_t count;
@@ -112,6 +114,8 @@ typedef struct BvEvent {
             int32_t current;
         } audio_devices;
         struct {
+            // The request of the device command this answers, 0 for none.
+            uint64_t request;
             BvErrorCode code;
             const char* message;
         } error;
@@ -141,12 +145,14 @@ void bv_set_microphone_muted(BvEngine* engine, bool muted);
 // Stops playing what the others say. The state is kept across sessions.
 void bv_set_deafened(BvEngine* engine, bool deafened);
 
-// Asks for the audio devices of a kind; answered by an audio devices event.
-void bv_audio_devices(BvEngine* engine, BvAudioKind kind);
+// Asks for the audio devices of a kind; answered by an audio devices event or an error carrying
+// `request`, which the caller picks and should not be 0.
+void bv_audio_devices(BvEngine* engine, BvAudioKind kind, uint64_t request);
 
-// Uses the device with exactly this name, live if the microphone or playout is running.
-// Device names, not indexes, identify devices across runs.
-void bv_select_audio_device(BvEngine* engine, BvAudioKind kind, const char* name);
+// Uses the device with exactly this name, live if the microphone or playout is running; answered
+// like bv_audio_devices, by the list once the device is in use. Device names, not indexes,
+// identify devices across runs.
+void bv_select_audio_device(BvEngine* engine, BvAudioKind kind, const char* name, uint64_t request);
 
 // Audio processing; each is on by default.
 void bv_set_echo_cancellation(BvEngine* engine, bool enabled);

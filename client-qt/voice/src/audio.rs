@@ -25,9 +25,10 @@ impl Default for Processing {
     }
 }
 
+/// Device commands carry the caller's request, which their answer repeats.
 pub enum AudioCommand {
-    ListDevices(AudioKind),
-    SelectDevice(AudioKind, String),
+    ListDevices(AudioKind, u64),
+    SelectDevice(AudioKind, String, u64),
     ApplyProcessing,
 }
 
@@ -35,15 +36,16 @@ pub enum AudioCommand {
 pub fn run_worker(shared: Arc<Shared>, commands: Receiver<AudioCommand>) {
     for command in commands {
         match command {
-            AudioCommand::ListDevices(kind) => report_devices(&shared, kind),
-            AudioCommand::SelectDevice(kind, name) => select_device(&shared, kind, &name),
+            AudioCommand::ListDevices(kind, request) => report_devices(&shared, kind, request),
+            AudioCommand::SelectDevice(kind, name, request) => select_device(&shared, kind, &name, request),
             AudioCommand::ApplyProcessing => apply_processing(&shared),
         }
     }
 }
 
-/// The engine's single `PlatformAudio`, created on first use if it could not be at startup.
-pub fn ensure_audio(shared: &Shared) -> Option<PlatformAudio> {
+/// The engine's single `PlatformAudio`, created on first use if it could not be at startup. A failure
+/// answers `request`.
+pub fn ensure_audio(shared: &Shared, request: u64) -> Option<PlatformAudio> {
     let (existing, processing) = {
         let state = shared.state();
         (state.audio.clone(), state.processing)
@@ -56,7 +58,7 @@ pub fn ensure_audio(shared: &Shared) -> Option<PlatformAudio> {
     match create_audio(processing) {
         Ok(audio) => Some(shared.state().audio.get_or_insert(audio).clone()),
         Err(message) => {
-            shared.emitter.error(ErrorCode::AudioUnavailable, message);
+            shared.emitter.answer_error(request, ErrorCode::AudioUnavailable, message);
             None
         }
     }
@@ -82,7 +84,7 @@ fn configure(audio: &PlatformAudio, processing: Processing) -> Result<(), liveki
 }
 
 fn apply_processing(shared: &Shared) {
-    let Some(audio) = ensure_audio(shared) else { return };
+    let Some(audio) = ensure_audio(shared, 0) else { return };
     let processing = shared.state().processing;
 
     if let Err(error) = configure(&audio, processing) {
@@ -103,8 +105,8 @@ fn devices(audio: &PlatformAudio, kind: AudioKind) -> Vec<AudioDevice> {
     }
 }
 
-fn report_devices(shared: &Shared, kind: AudioKind) {
-    let Some(audio) = ensure_audio(shared) else { return };
+fn report_devices(shared: &Shared, kind: AudioKind, request: u64) {
+    let Some(audio) = ensure_audio(shared, request) else { return };
     let list = devices(&audio, kind);
 
     let selected = shared.state().selected_device(kind).map(str::to_owned);
@@ -113,14 +115,15 @@ fn report_devices(shared: &Shared, kind: AudioKind) {
         None => list.first().map(|device| device.index),
     };
 
-    shared.emitter.emit(Event::AudioDevices { kind, devices: list, current });
+    shared.emitter.emit(Event::AudioDevices { request, kind, devices: list, current });
 }
 
-fn select_device(shared: &Shared, kind: AudioKind, name: &str) {
-    let Some(audio) = ensure_audio(shared) else { return };
+fn select_device(shared: &Shared, kind: AudioKind, name: &str, request: u64) {
+    let Some(audio) = ensure_audio(shared, request) else { return };
 
     let Some(device) = devices(&audio, kind).into_iter().find(|device| device.name == name) else {
-        shared.emitter.error(ErrorCode::DeviceNotFound, format!("no audio device named {name:?}"));
+        let message = format!("no audio device named {name:?}");
+        shared.emitter.answer_error(request, ErrorCode::DeviceNotFound, message);
         return;
     };
 
@@ -132,10 +135,11 @@ fn select_device(shared: &Shared, kind: AudioKind, name: &str) {
     match result {
         Ok(()) => {
             shared.state().select_device(kind, name.to_owned());
-            report_devices(shared, kind);
+            report_devices(shared, kind, request);
         }
         Err(error) => {
-            shared.emitter.error(ErrorCode::DeviceFailed, format!("switching to {name:?}: {error}"));
+            let message = format!("switching to {name:?}: {error}");
+            shared.emitter.answer_error(request, ErrorCode::DeviceFailed, message);
         }
     }
 }

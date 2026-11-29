@@ -8,6 +8,7 @@
 
 #include "binguschat/core/core.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -39,13 +40,16 @@ struct Level {
     float level = 0;
 };
 
+// `request` is the device command answered, 0 for none.
 struct Devices {
+    std::uint64_t request = 0;
     AudioKind kind = AudioKind::INPUT;
     std::vector<std::string> names;
     std::optional<std::string> current;
 };
 
 struct Error {
+    std::uint64_t request = 0;
     std::string code;
     std::string message;
 };
@@ -81,8 +85,9 @@ public:
     void disconnect();
     void set_muted(bool muted);
     void set_deafened(bool deafened);
-    void list_devices(AudioKind kind);
-    void select_device(AudioKind kind, const std::string& name);
+    // Answered by a device list or an error carrying `request`, which must not be 0.
+    void list_devices(AudioKind kind, std::uint64_t request);
+    void select_device(AudioKind kind, const std::string& name, std::uint64_t request);
     void set_echo_cancellation(bool enabled);
     void set_noise_suppression(bool enabled);
     void set_auto_gain(bool enabled);

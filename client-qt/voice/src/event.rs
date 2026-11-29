@@ -94,8 +94,9 @@ pub enum Event {
     TrackUnpublished { identity: String, source: Source },
     ActiveSpeakers { identities: Vec<String> },
     LocalAudioLevel { level: f32 },
-    AudioDevices { kind: AudioKind, devices: Vec<AudioDevice>, current: Option<usize> },
-    Error { code: ErrorCode, message: String },
+    /// `request` is the device command this answers, 0 for none.
+    AudioDevices { request: u64, kind: AudioKind, devices: Vec<AudioDevice>, current: Option<usize> },
+    Error { request: u64, code: ErrorCode, message: String },
 }
 
 #[derive(Clone)]
@@ -109,7 +110,12 @@ impl Emitter {
     }
 
     pub fn error(&self, code: ErrorCode, message: impl Into<String>) {
-        self.emit(Event::Error { code, message: message.into() });
+        self.answer_error(0, code, message);
+    }
+
+    /// An error answering the device command `request`.
+    pub fn answer_error(&self, request: u64, code: ErrorCode, message: impl Into<String>) {
+        self.emit(Event::Error { request, code, message: message.into() });
     }
 }
 

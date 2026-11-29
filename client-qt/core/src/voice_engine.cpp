@@ -47,7 +47,12 @@ namespace {
     voice::Devices to_devices(const BvEvent& event)
     {
         const auto& list = event.data.audio_devices;
-        voice::Devices devices { .kind = list.kind == BV_AUDIO_INPUT ? AudioKind::INPUT : AudioKind::OUTPUT, .names = { }, .current = std::nullopt };
+        voice::Devices devices {
+            .request = list.request,
+            .kind = list.kind == BV_AUDIO_INPUT ? AudioKind::INPUT : AudioKind::OUTPUT,
+            .names = { },
+            .current = std::nullopt,
+        };
 
         for (std::size_t index = 0; index < list.count; ++index) {
             const BvAudioDevice& device = list.devices[index];
@@ -88,7 +93,7 @@ namespace {
         case BV_EVENT_AUDIO_DEVICES:
             return to_devices(event);
         case BV_EVENT_ERROR:
-            return voice::Error { error_code(event.data.error.code), text(event.data.error.message) };
+            return voice::Error { event.data.error.request, error_code(event.data.error.code), text(event.data.error.message) };
         default:
             return std::nullopt;
         }
@@ -160,14 +165,14 @@ void VoiceEngine::set_deafened(bool deafened)
     bv_set_deafened(impl_->engine, deafened);
 }
 
-void VoiceEngine::list_devices(AudioKind kind)
+void VoiceEngine::list_devices(AudioKind kind, std::uint64_t request)
 {
-    bv_audio_devices(impl_->engine, to_engine(kind));
+    bv_audio_devices(impl_->engine, to_engine(kind), request);
 }
 
-void VoiceEngine::select_device(AudioKind kind, const std::string& name)
+void VoiceEngine::select_device(AudioKind kind, const std::string& name, std::uint64_t request)
 {
-    bv_select_audio_device(impl_->engine, to_engine(kind), name.c_str());
+    bv_select_audio_device(impl_->engine, to_engine(kind), name.c_str(), request);
 }
 
 void VoiceEngine::set_echo_cancellation(bool enabled)

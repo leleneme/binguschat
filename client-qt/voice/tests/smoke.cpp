@@ -82,8 +82,8 @@ int main()
     bv_set_deafened(engine, true);
     bv_set_deafened(engine, false);
 
-    bv_audio_devices(engine, BV_AUDIO_INPUT);
-    bv_audio_devices(engine, BV_AUDIO_OUTPUT);
+    bv_audio_devices(engine, BV_AUDIO_INPUT, 1);
+    bv_audio_devices(engine, BV_AUDIO_OUTPUT, 2);
 
     // A machine without audio answers each request with an error instead of a list.
     const bool answered = wait_for(recorder, [&recorder] {

@@ -133,15 +133,13 @@ bool Coordinator::ensure_engine()
     engine_->set_noise_suppression(voice_settings_.noise_suppression);
     engine_->set_auto_gain(voice_settings_.auto_gain);
 
-    // Each choice is answered once, by the device list or an error; those answers are nobody's.
+    // A saved device that is gone says so.
     if (voice_settings_.input) {
-        engine_->select_device(AudioKind::INPUT, *voice_settings_.input);
-        ++startup_device_events_;
+        ask_devices(internal_request(), { .kind = AudioKind::INPUT, .selecting = *voice_settings_.input });
     }
 
     if (voice_settings_.output) {
-        engine_->select_device(AudioKind::OUTPUT, *voice_settings_.output);
-        ++startup_device_events_;
+        ask_devices(internal_request(), { .kind = AudioKind::OUTPUT, .selecting = *voice_settings_.output });
     }
 
     apply_voice_audio();
@@ -154,11 +152,25 @@ void Coordinator::preload_audio_devices()
         return;
     }
 
-    // Answered by a device list or an error each, which nobody asked for.
     for (AudioKind kind : { AudioKind::INPUT, AudioKind::OUTPUT }) {
-        engine_->list_devices(kind);
-        ++startup_device_events_;
+        ask_devices(internal_request(), { .kind = kind, .selecting = std::nullopt, .quiet = true });
     }
+}
+
+void Coordinator::ask_devices(RequestId request, DeviceRequest device_request)
+{
+    AudioKind kind = device_request.kind;
+
+    if (device_request.selecting) {
+        std::string name = *device_request.selecting;
+        selecting_[slot(kind)] = request;
+        device_requests_[request.value] = std::move(device_request);
+        engine_->select_device(kind, name, request.value);
+        return;
+    }
+
+    device_requests_[request.value] = std::move(device_request);
+    engine_->list_devices(kind, request.value);
 }
 
 void Coordinator::apply_voice_audio()
@@ -419,8 +431,7 @@ void Coordinator::handle_list_devices(ListAudioDevices&& command)
         return;
     }
 
-    device_lists_[slot(command.kind)].push_back(command.request);
-    engine_->list_devices(command.kind);
+    ask_devices(command.request, { .kind = command.kind, .selecting = std::nullopt });
 }
 
 void Coordinator::handle_select_device(SelectAudioDevice&& command)
@@ -444,14 +455,13 @@ void Coordinator::handle_select_device(SelectAudioDevice&& command)
         return;
     }
 
-    auto& pending = selecting_[slot(command.kind)];
-
-    if (pending) {
-        outbox_->push(VoiceFailed { pending->request, "cancelled", "another device was chosen" });
+    // The engine still answers the older choice, which nobody waits for any more.
+    if (auto pending = selecting_[slot(command.kind)]; pending && device_requests_.contains(pending->value)) {
+        device_requests_[pending->value].quiet = true;
+        outbox_->push(VoiceFailed { *pending, "cancelled", "another device was chosen" });
     }
 
-    pending = DeviceSelection { command.request, command.name };
-    engine_->select_device(command.kind, command.name);
+    ask_devices(command.request, { .kind = command.kind, .selecting = command.name });
 }
 
 void Coordinator::handle_audio_processing(SetAudioProcessing&& command)
@@ -556,21 +566,24 @@ void Coordinator::voice_error(voice::Error&& error)
 {
     RequestId request;
 
-    if (is_device_error(error.code)) {
-        if (startup_device_events_ > 0) {
-            --startup_device_events_;
+    if (error.request != 0) {
+        auto pending = device_requests_.find(error.request);
+
+        if (pending == device_requests_.end()) {
             return;
         }
 
-        auto selecting = std::ranges::find_if(selecting_, [](const auto& selection) { return selection.has_value(); });
+        bool quiet = pending->second.quiet;
+        device_requests_.erase(pending);
 
-        if (selecting != std::end(selecting_)) {
-            request = (*selecting)->request;
-            selecting->reset();
-        } else if (auto pending = std::ranges::find_if(device_lists_, [](const auto& list) { return !list.empty(); }); pending != std::end(device_lists_)) {
-            request = pending->front();
-            pending->pop_front();
+        if (quiet) {
+            return;
         }
+
+        request = RequestId { error.request };
+    } else if (is_device_error(error.code)) {
+        // Applying the audio processing failed, which nobody waits for.
+        return;
     } else if (voice_) {
         request = voice_->request;
     }
@@ -580,27 +593,23 @@ void Coordinator::voice_error(voice::Error&& error)
 
 void Coordinator::voice_devices(voice::Devices&& devices)
 {
-    if (startup_device_events_ > 0) {
-        --startup_device_events_;
-        return;
-    }
-
-    std::size_t index = slot(devices.kind);
     RequestId request;
-    auto& selection = selecting_[index];
-    bool selected = selection && devices.current == selection->name;
 
-    // A choice is remembered once the engine reports using it.
-    if (selected) {
-        request = selection->request;
-        save_voice_setting(std::string { devices.kind == AudioKind::INPUT ? INPUT_KEY : OUTPUT_KEY }, selection->name);
-        selection.reset();
-    } else if (!device_lists_[index].empty()) {
-        request = device_lists_[index].front();
-        device_lists_[index].pop_front();
-    } else if (selection) {
-        request = selection->request;
-        selection.reset();
+    if (auto pending = device_requests_.find(devices.request); pending != device_requests_.end()) {
+        auto& selecting = pending->second.selecting;
+        bool newest = selecting_[slot(devices.kind)] == RequestId { devices.request };
+
+        // A choice is remembered once the engine reports using it, unless a newer one replaced it.
+        if (selecting && newest && devices.current == *selecting) {
+            save_voice_setting(std::string { devices.kind == AudioKind::INPUT ? INPUT_KEY : OUTPUT_KEY }, *selecting);
+        }
+
+        if (newest) {
+            selecting_[slot(devices.kind)].reset();
+        }
+
+        request = RequestId { devices.request };
+        device_requests_.erase(pending);
     }
 
     outbox_->push(AudioDevicesListed { request, devices.kind, std::move(devices.names), std::move(devices.current) });

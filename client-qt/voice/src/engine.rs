@@ -90,8 +90,8 @@ impl Engine {
         Some(Engine { runtime, shared, audio_commands, audio_worker, dispatcher })
     }
 
-    pub fn report(&self, code: ErrorCode, message: String) {
-        self.shared.emitter.error(code, message);
+    pub fn report(&self, request: u64, code: ErrorCode, message: String) {
+        self.shared.emitter.answer_error(request, code, message);
     }
 
     pub fn connect(&self, url: String, token: String) {
@@ -111,12 +111,12 @@ impl Engine {
         session::set_deafened(&self.shared, deafened);
     }
 
-    pub fn list_audio_devices(&self, kind: AudioKind) {
-        let _ = self.audio_commands.send(AudioCommand::ListDevices(kind));
+    pub fn list_audio_devices(&self, kind: AudioKind, request: u64) {
+        let _ = self.audio_commands.send(AudioCommand::ListDevices(kind, request));
     }
 
-    pub fn select_audio_device(&self, kind: AudioKind, name: String) {
-        let _ = self.audio_commands.send(AudioCommand::SelectDevice(kind, name));
+    pub fn select_audio_device(&self, kind: AudioKind, name: String, request: u64) {
+        let _ = self.audio_commands.send(AudioCommand::SelectDevice(kind, name, request));
     }
 
     pub fn set_processing(&self, change: impl FnOnce(&mut Processing)) {

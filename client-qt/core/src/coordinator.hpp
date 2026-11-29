@@ -24,7 +24,6 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -426,10 +425,12 @@ private:
         bool auto_gain = true;
     };
 
-    // A SelectAudioDevice waiting for the engine to say whether it worked.
-    struct DeviceSelection {
-        RequestId request;
-        std::string name;
+    // A device command the engine has not answered yet. A selection carries the device chosen; a quiet
+    // command, which nobody asked for, keeps its failure to itself.
+    struct DeviceRequest {
+        AudioKind kind = AudioKind::INPUT;
+        std::optional<std::string> selecting;
+        bool quiet = false;
     };
 
     using ChannelKey = std::pair<std::string, std::string>;
@@ -516,6 +517,7 @@ private:
     void end_voice_in(const std::string& origin, const std::string& reason);
     void finish_voice(const std::string& reason);
     void preload_audio_devices();
+    void ask_devices(RequestId request, DeviceRequest device_request);
     void apply_voice_audio();
     void restore_voice_setting(const Setting& setting);
     void save_voice_setting(const std::string& key, const std::string& value);
@@ -726,12 +728,10 @@ private:
     bool voice_muted_ = false;
     bool voice_deafened_ = false;
 
-    // Requests for device lists the engine has not answered yet, oldest first.
-    std::deque<RequestId> device_lists_[2];
-    std::optional<DeviceSelection> selecting_[2];
+    // Device commands by request, and the newest selection of each kind.
+    std::unordered_map<std::uint64_t, DeviceRequest> device_requests_;
+    std::optional<RequestId> selecting_[2];
 
-    // Answers the engine owes for the settings applied when it started, to be dropped.
-    int startup_device_events_ = 0;
     bool preload_audio_ = false;
     std::vector<std::string> speaking_;
     float voice_level_ = 0;

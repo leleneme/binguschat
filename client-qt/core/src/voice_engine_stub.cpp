@@ -38,9 +38,9 @@ void VoiceEngine::set_muted(bool) { }
 
 void VoiceEngine::set_deafened(bool) { }
 
-void VoiceEngine::list_devices(AudioKind) { }
+void VoiceEngine::list_devices(AudioKind, std::uint64_t) { }
 
-void VoiceEngine::select_device(AudioKind, const std::string&) { }
+void VoiceEngine::select_device(AudioKind, const std::string&, std::uint64_t) { }
 
 void VoiceEngine::set_echo_cancellation(bool) { }
 

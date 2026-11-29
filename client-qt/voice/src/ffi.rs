@@ -67,6 +67,7 @@ struct BvAudioDevice {
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct AudioDevicesData {
+    request: u64,
     kind: c_int,
     devices: *const BvAudioDevice,
     count: usize,
@@ -76,6 +77,7 @@ struct AudioDevicesData {
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct ErrorData {
+    request: u64,
     code: c_int,
     message: *const c_char,
 }
@@ -150,7 +152,7 @@ fn deliver(callback: &Callback, event: &Event) {
             let data = LocalAudioLevelData { level: *level };
             send(EVENT_LOCAL_AUDIO_LEVEL, EventData { local_audio_level: data });
         }
-        Event::AudioDevices { kind, devices, current } => {
+        Event::AudioDevices { request, kind, devices, current } => {
             let names: Vec<CString> = devices.iter().map(|device: &AudioDevice| text(&device.name)).collect();
             let entries: Vec<BvAudioDevice> = devices
                 .iter()
@@ -159,6 +161,7 @@ fn deliver(callback: &Callback, event: &Event) {
                 .collect();
 
             let data = AudioDevicesData {
+                request: *request,
                 kind: kind.to_c(),
                 devices: entries.as_ptr(),
                 count: entries.len(),
@@ -166,9 +169,9 @@ fn deliver(callback: &Callback, event: &Event) {
             };
             send(EVENT_AUDIO_DEVICES, EventData { audio_devices: data });
         }
-        Event::Error { code, message } => {
+        Event::Error { request, code, message } => {
             let message = text(message);
-            let data = ErrorData { code: code.to_c(), message: message.as_ptr() };
+            let data = ErrorData { request: *request, code: code.to_c(), message: message.as_ptr() };
             send(EVENT_ERROR, EventData { error: data });
         }
     }
@@ -201,8 +204,8 @@ fn string(value: *const c_char) -> Option<String> {
     value.to_str().ok().map(str::to_owned)
 }
 
-fn report_invalid(engine: &Engine, what: &str) {
-    engine.report(ErrorCode::InvalidArgument, format!("invalid {what}"));
+fn report_invalid(engine: &Engine, request: u64, what: &str) {
+    engine.report(request, ErrorCode::InvalidArgument, format!("invalid {what}"));
 }
 
 #[unsafe(no_mangle)]
@@ -233,7 +236,7 @@ pub extern "C" fn bv_connect(engine_ptr: *mut BvEngine, url: *const c_char, toke
 
     match (string(url), string(token)) {
         (Some(url), Some(token)) => engine.connect(url, token),
-        _ => report_invalid(engine, "url or token"),
+        _ => report_invalid(engine, 0, "url or token"),
     }
 }
 
@@ -259,22 +262,27 @@ pub extern "C" fn bv_set_deafened(engine_ptr: *mut BvEngine, deafened: bool) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bv_audio_devices(engine_ptr: *mut BvEngine, kind: c_int) {
+pub extern "C" fn bv_audio_devices(engine_ptr: *mut BvEngine, kind: c_int, request: u64) {
     let Some(engine) = engine(engine_ptr) else { return };
 
     match AudioKind::from_c(kind) {
-        Some(kind) => engine.list_audio_devices(kind),
-        None => report_invalid(engine, "audio device kind"),
+        Some(kind) => engine.list_audio_devices(kind, request),
+        None => report_invalid(engine, request, "audio device kind"),
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bv_select_audio_device(engine_ptr: *mut BvEngine, kind: c_int, name: *const c_char) {
+pub extern "C" fn bv_select_audio_device(
+    engine_ptr: *mut BvEngine,
+    kind: c_int,
+    name: *const c_char,
+    request: u64,
+) {
     let Some(engine) = engine(engine_ptr) else { return };
 
     match (AudioKind::from_c(kind), string(name)) {
-        (Some(kind), Some(name)) => engine.select_audio_device(kind, name),
-        _ => report_invalid(engine, "audio device kind or name"),
+        (Some(kind), Some(name)) => engine.select_audio_device(kind, name, request),
+        _ => report_invalid(engine, request, "audio device kind or name"),
     }
 }
 
