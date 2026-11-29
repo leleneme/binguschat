@@ -442,6 +442,15 @@ void Coordinator::clear_account_state()
     loading_.clear();
     downloads_.forget_running();
 
+    // Their fetches were just cancelled; asking again starts new ones.
+    Failure cancelled { .kind = FailureKind::NOT_SIGNED_IN, .code = "cancelled", .message = "the account changed" };
+
+    for (auto& [key, requests] : std::exchange(profile_waiting_, { })) {
+        for (RequestId request : requests) {
+            outbox_->push(ProfileFetchFailed { request, key.first, key.second, cancelled });
+        }
+    }
+
     // The report in flight may never answer once its flow is gone.
     voice_self_in_flight_ = false;
     voice_self_dirty_ = false;
