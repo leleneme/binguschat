@@ -396,6 +396,9 @@ private:
 
         // The guild's latest page arrived; the cache no longer speaks for this channel.
         bool fetched = false;
+
+        // A resync came while a page was loading: the latest page is loaded again once it ends.
+        bool reload = false;
     };
 
     // The call: at most one, in any guild.
@@ -606,6 +609,7 @@ private:
     void load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to);
     void history_failed(const HistoryFlow& flow, Failure failure);
     void reload_windows(const std::string& origin);
+    void reload_if_asked(const ChannelKey& key);
     void publish_window(const ChannelKey& key);
     void publish_channel_of(const PendingMessage& message);
     // Puts a message into its open channel, if it is open and the message is new there or newer

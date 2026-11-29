@@ -332,21 +332,41 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
     }
 
     publish_window(key);
+    reload_if_asked(key);
 }
 
 void Coordinator::history_failed(const HistoryFlow& flow, Failure failure)
 {
-    if (auto found = windows_.find(ChannelKey { flow.origin, flow.channel_id }); found != windows_.end()) {
+    ChannelKey key { flow.origin, flow.channel_id };
+
+    if (auto found = windows_.find(key); found != windows_.end()) {
         found->second.loading = false;
     }
 
     outbox_->push(ChannelMessagesFailed { flow.reply_to, flow.origin, flow.channel_id, std::move(failure) });
+    reload_if_asked(key);
+}
+
+void Coordinator::reload_if_asked(const ChannelKey& key)
+{
+    auto found = windows_.find(key);
+
+    if (found != windows_.end() && found->second.reload && guilds_.contains(key.first)) {
+        found->second.reload = false;
+        load_history(key, HistoryFlow::Kind::LATEST, RequestId { });
+    }
 }
 
 void Coordinator::reload_windows(const std::string& origin)
 {
     for (auto& [key, window] : windows_) {
-        if (key.first == origin && !window.loading) {
+        if (key.first != origin) {
+            continue;
+        }
+
+        if (window.loading) {
+            window.reload = true;
+        } else {
             load_history(key, HistoryFlow::Kind::LATEST, RequestId { });
         }
     }
