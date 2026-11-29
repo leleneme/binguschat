@@ -58,16 +58,27 @@ void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture,
 
 namespace {
 
-    // The pictures as read, a few at a time: each size is made from them once.
+    // Avatars are shown at most a little over 100 points wide, so twice that at 4x is plenty; a huge
+    // file is decoded straight to this size.
+    constexpr int SOURCE_SIDE = 512;
+
+    // The pictures as read, up to this many bytes: each size is made from them once.
+    constexpr qsizetype SOURCE_CACHE_BYTES = 16 * 1024 * 1024;
+
     QImage source(const QString& path)
     {
-        static QCache<QString, QImage> sources { 8 };
+        static QCache<QString, QImage> sources { SOURCE_CACHE_BYTES };
 
         if (const QImage* found = sources.object(path)) {
             return *found;
         }
 
         QImageReader reader { path };
+
+        if (QSize size = reader.size(); size.width() > SOURCE_SIDE || size.height() > SOURCE_SIDE) {
+            reader.setScaledSize(size.scaled(SOURCE_SIDE, SOURCE_SIDE, Qt::KeepAspectRatio));
+        }
+
         QImage image = reader.read();
 
         if (image.isNull()) {
@@ -76,7 +87,7 @@ namespace {
 
         // Averaging needs premultiplied alpha, or transparent pixels bleed their color into edges.
         image.convertTo(QImage::Format_ARGB32_Premultiplied);
-        sources.insert(path, new QImage { image });
+        sources.insert(path, new QImage { image }, image.sizeInBytes());
         return image;
     }
 
