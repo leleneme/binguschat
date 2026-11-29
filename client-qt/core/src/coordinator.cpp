@@ -86,7 +86,7 @@ Failure failure_from(const net::ApiFailure& api_failure)
 
 Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
     Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
-    std::optional<std::filesystem::path> cache_directory, std::shared_ptr<DebugLog> debug)
+    std::optional<std::filesystem::path> cache_directory, std::shared_ptr<DebugLog> debug, bool preload_audio)
     : outbox_ { std::move(outbox) }
     , http_ { &http }
     , policy_ { policy }
@@ -94,6 +94,7 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     , id_session_ { std::move(restored.id_session) }
     , wall_clock_ { std::move(wall_clock) }
     , random_ { std::random_device { }() }
+    , preload_audio_ { preload_audio }
 {
     cache_directory_ = std::move(cache_directory);
     debug_ = std::move(debug);
@@ -143,6 +144,10 @@ void Coordinator::on_start(Address<CoordinatorMessage> self)
 
     // The avatar, unless an earlier run already downloaded it.
     fetch_avatar();
+
+    if (preload_audio_) {
+        preload_audio_devices();
+    }
 }
 
 void Coordinator::handle(CoordinatorMessage&& message)

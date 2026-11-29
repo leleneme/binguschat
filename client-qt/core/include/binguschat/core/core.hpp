@@ -1024,6 +1024,10 @@ struct Config {
     // (Core::debug_entries). Secrets are redacted, but message contents are kept in memory. It
     // records from the start until Core::set_debug_recording(false).
     bool debug_capture = false;
+
+    // Starts the voice engine with the core and lists the audio devices once, so the first call and
+    // the device settings find the audio already running. Off in tests, which have no audio.
+    bool preload_audio = false;
 };
 
 // The core's whole interface (client spec §5). The core runs its own threads; the UI only submits

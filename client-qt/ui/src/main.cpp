@@ -43,6 +43,7 @@ int main(int argc, char* argv[])
 
     // The debug window (F12) shows what the core records while it is open.
     config.debug_capture = true;
+    config.preload_audio = true;
 
     if (parser.isSet(data_dir)) {
         auto directories = binguschat::core::directories_in(parser.value(data_dir).toStdU16String());

@@ -118,7 +118,8 @@ public:
     // means the system clock.
     Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
         Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
-        std::optional<std::filesystem::path> cache_directory = std::nullopt, std::shared_ptr<DebugLog> debug = nullptr);
+        std::optional<std::filesystem::path> cache_directory = std::nullopt, std::shared_ptr<DebugLog> debug = nullptr,
+        bool preload_audio = false);
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
@@ -514,6 +515,7 @@ private:
     // Ends the call if it is in this guild.
     void end_voice_in(const std::string& origin, const std::string& reason);
     void finish_voice(const std::string& reason);
+    void preload_audio_devices();
     void apply_voice_audio();
     void restore_voice_setting(const Setting& setting);
     void save_voice_setting(const std::string& key, const std::string& value);
@@ -730,6 +732,7 @@ private:
 
     // Answers the engine owes for the settings applied when it started, to be dropped.
     int startup_device_events_ = 0;
+    bool preload_audio_ = false;
     std::vector<std::string> speaking_;
     float voice_level_ = 0;
     bool voice_self_in_flight_ = false;

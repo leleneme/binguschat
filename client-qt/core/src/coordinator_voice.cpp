@@ -148,6 +148,19 @@ bool Coordinator::ensure_engine()
     return true;
 }
 
+void Coordinator::preload_audio_devices()
+{
+    if (!VoiceEngine::supported() || !ensure_engine()) {
+        return;
+    }
+
+    // Answered by a device list or an error each, which nobody asked for.
+    for (AudioKind kind : { AudioKind::INPUT, AudioKind::OUTPUT }) {
+        engine_->list_devices(kind);
+        ++startup_device_events_;
+    }
+}
+
 void Coordinator::apply_voice_audio()
 {
     if (engine_) {

@@ -176,7 +176,7 @@ struct Core::Impl {
         , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox, config.cache_directory, debug } }
         , coordinator { "coordinator", config.inbox_capacity,
             detail::Coordinator { outbox, http, net::OriginPolicy { .allow_loopback_http = config.allow_loopback_http },
-                storage.address(), opened.state, config.wall_clock, config.cache_directory, debug } }
+                storage.address(), opened.state, config.wall_clock, config.cache_directory, debug, config.preload_audio } }
     {
         // No command can arrive before the constructor returns, so Restored is always first.
         outbox->push(restored_event(opened.state));
