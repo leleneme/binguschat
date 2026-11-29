@@ -55,6 +55,10 @@ public sealed record MutePublishedTrackRequest(string Room, string Identity, str
 
 public sealed record MutePublishedTrackResponse(LiveKitTrack? Track);
 
+public sealed record CreateRoomRequest(string Name, int MaxParticipants);
+
+public sealed record LiveKitRoom(string? Name);
+
 public sealed record DeleteRoomRequest(string Room);
 
 public sealed record EmptyResponse;

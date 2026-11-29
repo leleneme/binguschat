@@ -72,6 +72,10 @@ public sealed class LiveKitRooms(HttpClient client, LiveKitTokens tokens, ILogge
         string room, string identity, string trackSid, bool muted, CancellationToken cancellationToken) =>
         CallAsync<MutePublishedTrackResponse>("MutePublishedTrack", room, new MutePublishedTrackRequest(room, identity, trackSid, muted), cancellationToken);
 
+    /// <summary>Opens the room with a participant cap LiveKit enforces itself. A room that exists is left as it is.</summary>
+    public Task<Outcome<LiveKitRoom>> CreateRoomAsync(string room, int maxParticipants, CancellationToken cancellationToken) =>
+        CallAsync<LiveKitRoom>("CreateRoom", room, new CreateRoomRequest(room, maxParticipants), cancellationToken);
+
     /// <summary>Closes the room and disconnects everyone in it. A room that does not exist is already closed.</summary>
     public async Task<Outcome<EmptyResponse>> DeleteRoomAsync(string room, CancellationToken cancellationToken)
     {

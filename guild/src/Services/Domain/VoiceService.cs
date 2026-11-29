@@ -75,6 +75,12 @@ public sealed class VoiceService(
             return Outcome<VoiceJoinResponse>.Fail(Full);
         }
 
+        // The check above can't stop members who fetch tokens at the same time; LiveKit refuses those past the cap.
+        if (present.Value.Count == 0 && (await rooms.CreateRoomAsync(room, VoiceLimits.MaxParticipants, cancellationToken)).Failure is { } unopened)
+        {
+            return Outcome<VoiceJoinResponse>.Fail(unopened);
+        }
+
         var name = await db.Members.Where(member => member.Id == memberId)
             .Select(member => member.DisplayName ?? member.Username).SingleAsync(cancellationToken);
 
