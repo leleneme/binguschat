@@ -22,6 +22,7 @@ public sealed class VoiceWebhookController(
 {
     private static readonly ApiFailure InvalidSignature = new(401, "invalid_signature", "The webhook signature is missing or invalid");
     private static readonly ApiFailure InvalidBody = new(400, "invalid_json", "Body must match the request format");
+    private static readonly ApiFailure NotHandled = new(503, "webhook_not_handled", "The webhook could not be handled; retry it");
 
     /// <summary>LiveKit's event webhook. Authenticated by LiveKit's signature, not a member session; 404 when voice is off.</summary>
     [HttpPost]
@@ -62,7 +63,9 @@ public sealed class VoiceWebhookController(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogWarning("Handling the {Event} webhook failed ({Type}); the voice state is corrected at the next voice check", webhook.Event, error.GetType().Name);
+            // LiveKit retries a webhook that fails.
+            logger.LogWarning("Handling the {Event} webhook failed ({Type}); LiveKit retries it", webhook.Event, error.GetType().Name);
+            return ApiResults.Failure(HttpContext, NotHandled);
         }
 
         return NoContent();

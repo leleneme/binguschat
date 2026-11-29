@@ -68,6 +68,7 @@ public sealed class VoiceReconciler(
 
         foreach (var channelId in channelIds)
         {
+            long listedAfter = states.Revision;
             var present = await rooms.ListParticipantsAsync(VoiceRooms.Name(identity.GuildId, channelId), cancellationToken);
 
             if (present.Failure is not null)
@@ -86,7 +87,7 @@ public sealed class VoiceReconciler(
                 }
             }
 
-            states.Replace(channelId, admitted);
+            states.Replace(channelId, admitted, listedAfter);
         }
 
         return true;

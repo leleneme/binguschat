@@ -40,6 +40,23 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
     private readonly Lock gate = new();
     private readonly Dictionary<Guid, VoiceState> byMember = [];
 
+    // Counts every change, and when each member's state last changed, so a rebuild from an older listing
+    // leaves alone what happened after it.
+    private long revision;
+    private readonly Dictionary<Guid, long> changedAt = [];
+
+    /// <summary>Marks a point in time for <see cref="Replace"/>.</summary>
+    public long Revision
+    {
+        get
+        {
+            lock (gate)
+            {
+                return revision;
+            }
+        }
+    }
+
     public VoiceState? Get(Guid memberId)
     {
         lock (gate)
@@ -132,19 +149,23 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
         }
     }
 
-    /// <summary>Makes the channel hold exactly these participants, keeping what members set for themselves.</summary>
-    public void Replace(Guid channelId, IReadOnlyList<VoiceParticipant> participants)
+    /// <summary>
+    /// Makes the channel hold exactly these participants, listed after <paramref name="listedAfter"/>, keeping what
+    /// members set for themselves. Members whose state changed since are left as they are.
+    /// </summary>
+    public void Replace(Guid channelId, IReadOnlyList<VoiceParticipant> participants, long listedAfter)
     {
         lock (gate)
         {
             var present = participants.Select(participant => participant.MemberId).ToHashSet();
+            bool Unchanged(Guid memberId) => changedAt.GetValueOrDefault(memberId) <= listedAfter;
 
-            foreach (var state in byMember.Values.Where(state => state.ChannelId == channelId && !present.Contains(state.MemberId)).ToList())
+            foreach (var state in byMember.Values.Where(state => state.ChannelId == channelId && !present.Contains(state.MemberId) && Unchanged(state.MemberId)).ToList())
             {
                 Remove(state);
             }
 
-            foreach (var participant in participants)
+            foreach (var participant in participants.Where(participant => Unchanged(participant.MemberId)))
             {
                 var current = byMember.GetValueOrDefault(participant.MemberId);
 
@@ -193,6 +214,7 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
     private void Store(VoiceState? previous, VoiceState next)
     {
         byMember[next.MemberId] = next;
+        changedAt[next.MemberId] = ++revision;
 
         if (previous is not null && previous.ChannelId != next.ChannelId)
         {
@@ -208,6 +230,7 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
     private void Remove(VoiceState previous)
     {
         byMember.Remove(previous.MemberId);
+        changedAt[previous.MemberId] = ++revision;
         broadcaster.Publish(new VoiceChange(EventFrames.Voice.Left(previous), previous.ChannelId));
     }
 }
