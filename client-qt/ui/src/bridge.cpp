@@ -742,13 +742,19 @@ void Bridge::deliver(core::Event& event)
                    [this](core::GuildLiveEvent& live) {
                        QString origin = QString::fromStdString(live.origin);
 
-                       // New messages in an active guild count like polled ones; mentions arrive in
-                       // the message itself, which the message view reads.
+                       // New messages in an active guild count like polled ones.
                        if (live.event.type == "message.created" && live.event.channel_id) {
-                           emit guild_activity(origin, { { QString::fromStdString(*live.event.channel_id), 1 } }, 0);
+                           std::optional<IncomingMessage> message;
 
                            if (live.event.message) {
-                               emit message_received(origin, incoming(*live.event.message));
+                               message = incoming(*live.event.message);
+                           }
+
+                           emit live_message_created(origin, QString::fromStdString(*live.event.channel_id), message ? message->author_member_id : QString { },
+                               message ? message->mentions : QStringList { });
+
+                           if (message) {
+                               emit message_received(origin, *message);
                            }
                        }
                    },

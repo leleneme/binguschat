@@ -260,8 +260,11 @@ signals:
     // The session was removed (revoked, banned, expired); joining again is needed.
     void guild_session_lost(const QString& origin, const QString& message);
 
-    // Background polling or the live socket saw new messages; `mentions` concern the user.
+    // Background polling saw new messages; `mentions` concern the user.
     void guild_activity(const QString& origin, const binguschat::ui::ChannelCounts& channels, int mentions);
+
+    // The live socket saw a new message, by `author_member_id`, naming these member IDs.
+    void live_message_created(const QString& origin, const QString& channel_id, const QString& author_member_id, const QStringList& mentions);
 
     // A new message in a guild: every one in an active guild, mentions in the others.
     void message_received(const QString& origin, const binguschat::ui::IncomingMessage& message);

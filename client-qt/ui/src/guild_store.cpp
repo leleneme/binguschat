@@ -118,6 +118,27 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
         guild->mentions += mentions;
         emit unread_changed(origin);
     });
+
+    connect(&bridge, &Bridge::live_message_created, this,
+        [this](const QString& origin, const QString& channel_id, const QString& author, const QStringList& mentions) {
+            GuildEntry* guild = entry(origin);
+
+            if (guild == nullptr || (origin == current_origin_ && channel_id == current_channel_)) {
+                return;
+            }
+
+            guild->unread[channel_id] += 1;
+
+            if (guild->state) {
+                QString self = QString::fromStdString(guild->state->self.id);
+
+                if (author != self && mentions.contains(self)) {
+                    guild->mentions += 1;
+                }
+            }
+
+            emit unread_changed(origin);
+        });
 }
 
 const QStringList& GuildStore::origins() const noexcept
