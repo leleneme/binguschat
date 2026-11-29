@@ -12,12 +12,16 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QPixmapCache>
 
 int main(int argc, char* argv[])
 {
     QApplication application { argc, argv };
     QApplication::setApplicationName("Binguschat");
     QApplication::setOrganizationName("Binguschat");
+
+    // Qt's 10 MB would hold barely one screen of picture previews, which then decode again on every paint.
+    QPixmapCache::setCacheLimit(64 * 1024);
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QApplication::translate("main", "Binguschat desktop client"));

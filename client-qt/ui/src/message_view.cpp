@@ -18,6 +18,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QImageReader>
 #include <QKeyEvent>
 #include <QLocale>
@@ -107,7 +108,10 @@ namespace {
 
     QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio)
     {
-        if (path.isEmpty()) {
+        // Files that are there but cannot be decoded, so they are not read again on every paint.
+        static QSet<QString> broken;
+
+        if (path.isEmpty() || broken.contains(path)) {
             return { };
         }
 
@@ -130,6 +134,10 @@ namespace {
         QImage image = reader.read();
 
         if (image.isNull()) {
+            if (QFile::exists(path)) {
+                broken.insert(path);
+            }
+
             return { };
         }
 

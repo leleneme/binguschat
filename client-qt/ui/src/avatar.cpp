@@ -12,10 +12,12 @@
 #include "guild_rail.hpp"
 
 #include <QCache>
+#include <QFile>
 #include <QImageReader>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
+#include <QSet>
 
 #include <algorithm>
 #include <cmath>
@@ -69,8 +71,15 @@ namespace {
     {
         static QCache<QString, QImage> sources { SOURCE_CACHE_BYTES };
 
+        // Files that are there but cannot be decoded, so they are not read again on every paint.
+        static QSet<QString> broken;
+
         if (const QImage* found = sources.object(path)) {
             return *found;
+        }
+
+        if (broken.contains(path)) {
+            return { };
         }
 
         QImageReader reader { path };
@@ -82,6 +91,10 @@ namespace {
         QImage image = reader.read();
 
         if (image.isNull()) {
+            if (QFile::exists(path)) {
+                broken.insert(path);
+            }
+
             return { };
         }
 
