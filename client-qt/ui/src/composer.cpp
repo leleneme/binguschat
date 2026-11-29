@@ -1211,7 +1211,8 @@ void Composer::complete(const QString& name, const QString& id)
         return;
     }
 
-    cursor.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, static_cast<int>(before.size() - at));
+    // Positions count UTF-16 units, like `at`; moving left would count whole characters.
+    cursor.setPosition(cursor.block().position() + static_cast<int>(at), QTextCursor::KeepAnchor);
     cursor.insertText(QStringLiteral("@") + name + QStringLiteral(" "));
     edit_->setTextCursor(cursor);
 
