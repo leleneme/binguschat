@@ -59,6 +59,7 @@ public:
 
     // Asks first, then leaves the guild.
     void leave_guild(const QString& origin);
+    [[nodiscard]] bool owns(const QString& origin) const;
     [[nodiscard]] SettingsDialog* settings() const;
 
     [[nodiscard]] NotificationCenter& notifications() const noexcept;

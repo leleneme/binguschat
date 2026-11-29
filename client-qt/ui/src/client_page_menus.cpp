@@ -88,8 +88,13 @@ void ClientPage::popup_guild_menu(const QString& origin, QPoint global_position)
     menu.addSeparator();
     add_level_menu(menu, notifications_->guild_level(origin), notifications_->default_level(), tr("&Default (%1)"),
         [this, origin](NotifyLevel level) { notifications_->set_guild_level(origin, level); });
-    menu.addSeparator();
-    menu.addAction(tr("&Leave Guild…"), this, [this, origin] { emit leave_requested(origin); });
+
+    // The guild always refuses its owner leaving.
+    if (const GuildEntry* guild = store_.find(origin); guild == nullptr || !guild->state || !guild->state->self.is_owner) {
+        menu.addSeparator();
+        menu.addAction(tr("&Leave Guild…"), this, [this, origin] { emit leave_requested(origin); });
+    }
+
     menu.exec(global_position);
 }
 

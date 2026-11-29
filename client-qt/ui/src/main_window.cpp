@@ -321,6 +321,9 @@ void MainWindow::build_menus()
     });
     leave_action_->setEnabled(false);
 
+    // The guild always refuses its owner leaving.
+    connect(guild, &QMenu::aboutToShow, this, [this] { leave_action_->setVisible(!owns(client_->current_origin())); });
+
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     QAction* about = help->addAction(tr("&About Binguschat"), this, [this] {
         QMessageBox::about(this, tr("About Binguschat"), tr("Binguschat %1\nA federated chat client.").arg(QApplication::applicationVersion()));
@@ -501,11 +504,17 @@ void MainWindow::open_guild_settings(const QString& origin)
     window->show();
 }
 
+bool MainWindow::owns(const QString& origin) const
+{
+    const GuildEntry* guild = guilds_->find(origin);
+    return guild != nullptr && guild->state && guild->state->self.is_owner;
+}
+
 void MainWindow::leave_guild(const QString& origin)
 {
     const GuildEntry* guild = guilds_->find(origin);
 
-    if (guild == nullptr || leaving_ != 0) {
+    if (guild == nullptr || leaving_ != 0 || owns(origin)) {
         return;
     }
 
