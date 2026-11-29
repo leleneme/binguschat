@@ -29,12 +29,6 @@ public:
         RECONNECTING,
     };
 
-    struct Processing {
-        bool echo_cancellation = true;
-        bool noise_suppression = true;
-        bool auto_gain = true;
-    };
-
     explicit VoiceStore(Bridge& bridge, QObject* parent = nullptr);
 
     [[nodiscard]] Phase phase() const noexcept;
@@ -64,11 +58,6 @@ public:
 
     [[nodiscard]] float level() const noexcept;
 
-    [[nodiscard]] Processing processing() const noexcept;
-    void set_processing(const Processing& processing);
-
-    // Reads the saved processing choices.
-    void restore(const QHash<QString, QString>& settings);
 
 signals:
     void call_changed();
@@ -92,7 +81,6 @@ private:
     float level_ = 0;
     QSet<QString> speakers_;
     QHash<QString, QList<VoiceMemberState>> states_;
-    Processing processing_;
 };
 
 } // namespace binguschat::ui

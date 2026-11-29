@@ -285,24 +285,3 @@ pub extern "C" fn bv_select_audio_device(
         _ => report_invalid(engine, request, "audio device kind or name"),
     }
 }
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bv_set_echo_cancellation(engine_ptr: *mut BvEngine, enabled: bool) {
-    if let Some(engine) = engine(engine_ptr) {
-        engine.set_processing(|processing| processing.echo_cancellation = enabled);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bv_set_noise_suppression(engine_ptr: *mut BvEngine, enabled: bool) {
-    if let Some(engine) = engine(engine_ptr) {
-        engine.set_processing(|processing| processing.noise_suppression = enabled);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bv_set_auto_gain_control(engine_ptr: *mut BvEngine, enabled: bool) {
-    if let Some(engine) = engine(engine_ptr) {
-        engine.set_processing(|processing| processing.auto_gain_control = enabled);
-    }
-}

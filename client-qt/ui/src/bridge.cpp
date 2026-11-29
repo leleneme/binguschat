@@ -591,11 +591,6 @@ quint64 Bridge::select_audio_device(core::AudioKind kind, const QString& name)
     return submit(core::SelectAudioDevice { core_->next_request_id(), kind, name.toStdString() });
 }
 
-void Bridge::set_audio_processing(bool echo_cancellation, bool noise_suppression, bool auto_gain)
-{
-    submit(core::SetAudioProcessing { core_->next_request_id(), echo_cancellation, noise_suppression, auto_gain });
-}
-
 void Bridge::set_debug_recording(bool recording)
 {
     core_->set_debug_recording(recording);

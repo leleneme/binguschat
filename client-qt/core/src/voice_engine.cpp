@@ -175,19 +175,4 @@ void VoiceEngine::select_device(AudioKind kind, const std::string& name, std::ui
     bv_select_audio_device(impl_->engine, to_engine(kind), name.c_str(), request);
 }
 
-void VoiceEngine::set_echo_cancellation(bool enabled)
-{
-    bv_set_echo_cancellation(impl_->engine, enabled);
-}
-
-void VoiceEngine::set_noise_suppression(bool enabled)
-{
-    bv_set_noise_suppression(impl_->engine, enabled);
-}
-
-void VoiceEngine::set_auto_gain(bool enabled)
-{
-    bv_set_auto_gain_control(impl_->engine, enabled);
-}
-
 } // namespace binguschat::core::detail

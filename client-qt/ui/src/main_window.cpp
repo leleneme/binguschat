@@ -605,7 +605,6 @@ void MainWindow::apply_settings(const QHash<QString, QString>& settings)
     client_->restore_tabs(saved_tabs_);
     notifications_->apply_settings(settings);
     EmojiPreferences::instance().restore(settings);
-    voice_->restore(settings);
 }
 
 } // namespace binguschat::ui

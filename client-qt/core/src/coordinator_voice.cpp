@@ -30,9 +30,6 @@ namespace {
 
     constexpr std::string_view INPUT_KEY = "voice.input";
     constexpr std::string_view OUTPUT_KEY = "voice.output";
-    constexpr std::string_view ECHO_KEY = "voice.echo_cancellation";
-    constexpr std::string_view NOISE_KEY = "voice.noise_suppression";
-    constexpr std::string_view GAIN_KEY = "voice.auto_gain";
 
     // Levels are sent in steps of this size.
     constexpr float LEVEL_STEP = 0.02F;
@@ -40,11 +37,6 @@ namespace {
     std::size_t slot(AudioKind kind)
     {
         return kind == AudioKind::INPUT ? 0 : 1;
-    }
-
-    std::string flag(bool value)
-    {
-        return value ? "true" : "false";
     }
 
     bool is_device_error(const std::string& code)
@@ -99,12 +91,6 @@ void Coordinator::restore_voice_setting(const Setting& setting)
         voice_settings_.input = setting.value;
     } else if (setting.key == OUTPUT_KEY) {
         voice_settings_.output = setting.value;
-    } else if (setting.key == ECHO_KEY) {
-        voice_settings_.echo_cancellation = setting.value != "false";
-    } else if (setting.key == NOISE_KEY) {
-        voice_settings_.noise_suppression = setting.value != "false";
-    } else if (setting.key == GAIN_KEY) {
-        voice_settings_.auto_gain = setting.value != "false";
     }
 }
 
@@ -128,10 +114,6 @@ bool Coordinator::ensure_engine()
     if (!engine_) {
         return false;
     }
-
-    engine_->set_echo_cancellation(voice_settings_.echo_cancellation);
-    engine_->set_noise_suppression(voice_settings_.noise_suppression);
-    engine_->set_auto_gain(voice_settings_.auto_gain);
 
     // A saved device that is gone says so.
     if (voice_settings_.input) {
@@ -464,25 +446,6 @@ void Coordinator::handle_select_device(SelectAudioDevice&& command)
     ask_devices(command.request, { .kind = command.kind, .selecting = command.name });
 }
 
-void Coordinator::handle_audio_processing(SetAudioProcessing&& command)
-{
-    if (!VoiceEngine::supported()) {
-        outbox_->push(VoiceFailed { command.request, "voice_unsupported", "this build has no voice support" });
-        return;
-    }
-
-    save_voice_setting(std::string { ECHO_KEY }, flag(command.echo_cancellation));
-    save_voice_setting(std::string { NOISE_KEY }, flag(command.noise_suppression));
-    save_voice_setting(std::string { GAIN_KEY }, flag(command.auto_gain));
-
-    // A stopped engine takes the settings when it starts.
-    if (engine_) {
-        engine_->set_echo_cancellation(command.echo_cancellation);
-        engine_->set_noise_suppression(command.noise_suppression);
-        engine_->set_auto_gain(command.auto_gain);
-    }
-}
-
 void Coordinator::handle_voice_event(VoiceEngineEvent&& event)
 {
     std::visit(Overloaded {
@@ -582,7 +545,7 @@ void Coordinator::voice_error(voice::Error&& error)
 
         request = RequestId { error.request };
     } else if (is_device_error(error.code)) {
-        // Applying the audio processing failed, which nobody waits for.
+        // Audio that failed while publishing, which the publish failure after it reports.
         return;
     } else if (voice_) {
         request = voice_->request;

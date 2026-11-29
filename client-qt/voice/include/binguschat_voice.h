@@ -154,11 +154,6 @@ void bv_audio_devices(BvEngine* engine, BvAudioKind kind, uint64_t request);
 // identify devices across runs.
 void bv_select_audio_device(BvEngine* engine, BvAudioKind kind, const char* name, uint64_t request);
 
-// Audio processing; each is on by default.
-void bv_set_echo_cancellation(BvEngine* engine, bool enabled);
-void bv_set_noise_suppression(BvEngine* engine, bool enabled);
-void bv_set_auto_gain_control(BvEngine* engine, bool enabled);
-
 #ifdef __cplusplus
 }
 #endif

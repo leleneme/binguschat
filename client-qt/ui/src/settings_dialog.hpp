@@ -206,9 +206,6 @@ private:
     // Voice & Audio.
     QComboBox* input_device_ = nullptr;
     QComboBox* output_device_ = nullptr;
-    QCheckBox* echo_cancellation_ = nullptr;
-    QCheckBox* noise_suppression_ = nullptr;
-    QCheckBox* auto_gain_ = nullptr;
     QProgressBar* level_ = nullptr;
     MicrophoneMeter* meter_ = nullptr;
 

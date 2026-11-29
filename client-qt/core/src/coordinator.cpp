@@ -186,7 +186,6 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SetVoiceDeafened& deafened) { handle_voice_deafened(std::move(deafened)); },
                                       [this](ListAudioDevices& list) { handle_list_devices(std::move(list)); },
                                       [this](SelectAudioDevice& select) { handle_select_device(std::move(select)); },
-                                      [this](SetAudioProcessing& processing) { handle_audio_processing(std::move(processing)); },
                                       [this](UpdateProfile& update) {
                                           net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };
                                           start_account(update.request, { .kind = AccountFlow::Kind::PROFILE }, [&](const auto& issuer, const auto& token) {

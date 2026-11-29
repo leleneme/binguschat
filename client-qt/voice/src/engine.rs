@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use livekit::PlatformAudio;
 use tokio::runtime::{Builder, Runtime};
 
-use crate::audio::{self, AudioCommand, Processing};
+use crate::audio::{self, AudioCommand};
 use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode};
 use crate::session::{self, Session};
 
@@ -30,7 +30,6 @@ impl Shared {
 #[derive(Default)]
 pub struct State {
     pub audio: Option<PlatformAudio>,
-    pub processing: Processing,
     pub session: Option<Session>,
     pub generation: u64,
     pub microphone_muted: bool,
@@ -75,7 +74,7 @@ impl Engine {
         let (emitter, dispatcher) = Dispatcher::start(deliver);
 
         let state = State {
-            audio: audio::create_audio(Processing::default()).ok(),
+            audio: audio::create_audio().ok(),
             ..State::default()
         };
         let shared = Arc::new(Shared { emitter, state: Mutex::new(state) });
@@ -117,11 +116,6 @@ impl Engine {
 
     pub fn select_audio_device(&self, kind: AudioKind, name: String, request: u64) {
         let _ = self.audio_commands.send(AudioCommand::SelectDevice(kind, name, request));
-    }
-
-    pub fn set_processing(&self, change: impl FnOnce(&mut Processing)) {
-        change(&mut self.shared.state().processing);
-        let _ = self.audio_commands.send(AudioCommand::ApplyProcessing);
     }
 
     /// Leaves the room and stops every thread; no callback runs after it returns.

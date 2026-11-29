@@ -10,7 +10,6 @@
 #include "microphone_meter.hpp"
 #include "voice_store.hpp"
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QProgressBar>
 #include <QStackedWidget>
@@ -76,29 +75,6 @@ QWidget* SettingsDialog::build_voice_page()
     layout->addSpacing(12);
     layout->addWidget(caption(tr("Output Device"), content));
     layout->addWidget(output_device_);
-    layout->addSpacing(12);
-    layout->addWidget(caption(tr("Processing"), content));
-
-    VoiceStore::Processing processing = voice_.processing();
-
-    auto add_option = [&](const QString& text, const char* name, bool on) {
-        auto* box = new QCheckBox { text, content };
-        box->setObjectName(name);
-        box->setChecked(on);
-        layout->addWidget(box);
-        connect(box, &QCheckBox::toggled, this, [this] {
-            voice_.set_processing({ .echo_cancellation = echo_cancellation_->isChecked(),
-                .noise_suppression = noise_suppression_->isChecked(),
-                .auto_gain = auto_gain_->isChecked() });
-        });
-        return box;
-    };
-
-    echo_cancellation_ = add_option(tr("Echo cancellation"), "echo_cancellation", processing.echo_cancellation);
-    noise_suppression_ = add_option(tr("Noise suppression"), "noise_suppression", processing.noise_suppression);
-    auto_gain_ = add_option(tr("Automatic gain control"), "auto_gain", processing.auto_gain);
-
-    layout->addWidget(muted_label(tr("They apply from the next call on, or at once when one is running."), content));
     layout->addStretch();
 
     meter_ = new MicrophoneMeter { this };

@@ -75,9 +75,6 @@ int main()
         return EXIT_FAILURE;
     }
 
-    bv_set_echo_cancellation(engine, true);
-    bv_set_noise_suppression(engine, true);
-    bv_set_auto_gain_control(engine, true);
     bv_set_microphone_muted(engine, true);
     bv_set_deafened(engine, true);
     bv_set_deafened(engine, false);

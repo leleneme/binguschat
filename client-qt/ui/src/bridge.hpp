@@ -225,7 +225,6 @@ public:
     // Answered by audio_devices_listed, or voice_failed. Choosing is remembered across runs.
     quint64 list_audio_devices(core::AudioKind kind);
     quint64 select_audio_device(core::AudioKind kind, const QString& name);
-    void set_audio_processing(bool echo_cancellation, bool noise_suppression, bool auto_gain);
 
     // Where pictures pasted into the composer are kept until their messages are sent; signing out
     // removes them. Empty without a cache directory.

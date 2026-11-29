@@ -135,26 +135,6 @@ float VoiceStore::level() const noexcept
     return level_;
 }
 
-VoiceStore::Processing VoiceStore::processing() const noexcept
-{
-    return processing_;
-}
-
-void VoiceStore::set_processing(const Processing& processing)
-{
-    processing_ = processing;
-    bridge_.set_audio_processing(processing.echo_cancellation, processing.noise_suppression, processing.auto_gain);
-}
-
-void VoiceStore::restore(const QHash<QString, QString>& settings)
-{
-    auto on = [&](const char* key) { return settings.value(QLatin1StringView { key }) != QStringLiteral("false"); };
-
-    processing_ = { .echo_cancellation = on("voice.echo_cancellation"),
-        .noise_suppression = on("voice.noise_suppression"),
-        .auto_gain = on("voice.auto_gain") };
-}
-
 void VoiceStore::connection_changed(const QString& origin, const QString& channel_id, core::VoiceConnection state, const QString& reason)
 {
     switch (state) {

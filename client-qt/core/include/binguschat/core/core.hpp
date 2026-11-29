@@ -560,19 +560,11 @@ struct SelectAudioDevice {
     std::string name;
 };
 
-// Remembered across runs; all three are on by default. No reply.
-struct SetAudioProcessing {
-    RequestId request;
-    bool echo_cancellation = true;
-    bool noise_suppression = true;
-    bool auto_gain = true;
-};
-
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetAudioProcessing>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {

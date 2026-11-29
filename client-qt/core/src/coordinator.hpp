@@ -428,13 +428,10 @@ private:
         bool renewed = false;
     };
 
-    // Device and processing choices, kept in the settings store.
+    // Device choices, kept in the settings store.
     struct VoiceSettings {
         std::optional<std::string> input;
         std::optional<std::string> output;
-        bool echo_cancellation = true;
-        bool noise_suppression = true;
-        bool auto_gain = true;
     };
 
     // A device command the engine has not answered yet. A selection carries the device chosen; a quiet
@@ -506,7 +503,6 @@ private:
     void handle_voice_deafened(SetVoiceDeafened&& command);
     void handle_list_devices(ListAudioDevices&& command);
     void handle_select_device(SelectAudioDevice&& command);
-    void handle_audio_processing(SetAudioProcessing&& command);
     void handle_voice_event(VoiceEngineEvent&& event);
     void voice_connected();
     void voice_disconnected(const std::string& reason);

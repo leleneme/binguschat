@@ -222,8 +222,8 @@ api_secret_file = "…"
 - Mute stops sending the microphone; deafen also stops playing others and mutes.
   Both are reported with `PUT /api/v1/voice/self`.
 - Settings choose the microphone, speakers and camera, with a level meter and
-  the voice activity sensitivity. Echo cancellation and noise suppression are on
-  by default.
+  the voice activity sensitivity. Echo cancellation and noise suppression are
+  always on.
 - Joining opens a call view with a tile per participant (avatar, or their
   camera), a larger tile for screen shares, and the speaking participant
   outlined. Video is only subscribed while visible.

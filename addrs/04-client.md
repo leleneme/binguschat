@@ -688,9 +688,10 @@ posts. A build without `BINGUSCHAT_BUILD_VOICE` has a stub instead: every voice
 command is answered with `VoiceFailed` `voice_unsupported`.
 
 - **Commands**: `JoinVoice` (origin, channel), `LeaveVoice`, `SetVoiceMuted`,
-  `SetVoiceDeafened`, `ListAudioDevices` (input or output), `SelectAudioDevice`
-  (by name) and `SetAudioProcessing` (echo cancellation, noise suppression, gain
-  control). Mute, deafen and processing have no reply.
+  `SetVoiceDeafened`, `ListAudioDevices` (input or output) and
+  `SelectAudioDevice` (by name). Mute and deafen have no reply. Echo
+  cancellation, noise suppression and gain control are always on: webrtc-sys
+  creates the device track with them, with no way to turn them off.
 - **Events**: `VoiceConnectionChanged` (origin, channel, `connecting`,
   `connected`, `reconnecting` or `disconnected` with a reason), `VoiceStatesChanged`,
   `VoiceSpeakers` (member IDs), `VoiceLevel` (0 to 1 in steps of 0.02, only
@@ -725,9 +726,8 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   stops being active publishes an empty list: states are not tracked for
   polled guilds.
 - **Settings** (the settings store): `voice.input` and `voice.output` (device
-  names; a choice is saved once the engine reports using it),
-  `voice.echo_cancellation`, `voice.noise_suppression` and `voice.auto_gain`
-  (`true` or `false`, on by default). They are applied when the engine starts.
+  names; a choice is saved once the engine reports using it). They are applied
+  when the engine starts.
 - **Debug log**: commands and events are recorded like the others, `VoiceLevel`
   excepted (ten a second); tokens are redacted in the recorded HTTP traffic.
 - **Linking.** libwebrtc's static BoringSSL defines names OpenSSL also uses,
@@ -1235,8 +1235,7 @@ system or the Qt installer.
   - Voice & Audio: input and output device (by name; `ListAudioDevices`,
     `SelectAudioDevice`), the input level (Qt Multimedia's `QAudioSource` on
     the chosen input while the page is open outside a call, `VoiceLevel` in
-    one), and echo cancellation, noise suppression and automatic gain, which
-    follow the saved settings.
+    one).
   - Invites, Bans and Audit Log: tables loaded each time the page opens, with
     Refresh. Create Invite… picks uses and lifetime and shows the address and
     code once, with Copy; Revoke, Lift Ban and Load Older act on the list.

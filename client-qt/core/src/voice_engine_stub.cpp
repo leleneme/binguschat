@@ -42,10 +42,4 @@ void VoiceEngine::list_devices(AudioKind, std::uint64_t) { }
 
 void VoiceEngine::select_device(AudioKind, const std::string&, std::uint64_t) { }
 
-void VoiceEngine::set_echo_cancellation(bool) { }
-
-void VoiceEngine::set_noise_suppression(bool) { }
-
-void VoiceEngine::set_auto_gain(bool) { }
-
 } // namespace binguschat::core::detail

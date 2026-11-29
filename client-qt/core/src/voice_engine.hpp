@@ -88,9 +88,6 @@ public:
     // Answered by a device list or an error carrying `request`, which must not be 0.
     void list_devices(AudioKind kind, std::uint64_t request);
     void select_device(AudioKind kind, const std::string& name, std::uint64_t request);
-    void set_echo_cancellation(bool enabled);
-    void set_noise_suppression(bool enabled);
-    void set_auto_gain(bool enabled);
 
 private:
     struct Impl;
