@@ -7,6 +7,7 @@
 #include "join_dialog.hpp"
 
 #include "bridge.hpp"
+#include "settings_common.hpp"
 
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -14,7 +15,9 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMetaMethod>
+#include <QPointer>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -151,17 +154,22 @@ void JoinDialog::ask_origin_change(quint64 request, const QString& from, const Q
         return;
     }
 
-    bool accept = false;
-
     if (isSignalConnected(QMetaMethod::fromSignal(&JoinDialog::confirm_origin_change))) {
+        bool accept = false;
         emit confirm_origin_change(from, to, accept);
-    } else {
-        auto answer = QMessageBox::question(this, tr("Guild Moved"),
-            tr("The guild at %1 says its address is now %2.\n\nContinue to %2?").arg(from, to), QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        accept = answer == QMessageBox::Yes;
+        bridge_.answer_origin_change(request, accept);
+        return;
     }
 
-    bridge_.answer_origin_change(request, accept);
+    // The question runs its own event loop: not inside the delivery of events. A dialog that closed
+    // meanwhile says no.
+    QTimer::singleShot(0, &bridge_, [self = QPointer { this }, &bridge = bridge_, request, from, to] {
+        auto answer = self ? ask(self, tr("Guild Moved"), tr("The guild at %1 says its address is now %2.\n\nContinue to %2?").arg(from, to),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                           : std::nullopt;
+
+        bridge.answer_origin_change(request, answer == QMessageBox::Yes);
+    });
 }
 
 } // namespace binguschat::ui

@@ -19,6 +19,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <deque>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -349,12 +350,18 @@ signals:
 
 private:
     void drain();
+    void deliver(core::Event& event);
 
     // Submits a command; its request ID, or 0 if the core refused it.
     quint64 submit(core::Command command);
 
     std::unique_ptr<core::Core> core_;
     QString pasted_directory_;
+
+    // Events drained but not delivered yet. A slot that runs a nested event loop drains again inside it;
+    // what that drains waits here, so events are never delivered out of order.
+    std::deque<core::Event> undelivered_;
+    bool delivering_ = false;
 };
 
 } // namespace binguschat::ui

@@ -13,6 +13,7 @@
 #include <QTimeZone>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 #include <variant>
 
@@ -629,250 +630,267 @@ std::vector<DebugRecord> Bridge::debug_records(quint64 after) const
 
 void Bridge::drain()
 {
-    for (auto& event : core_->drain()) {
-        std::visit(core::Overloaded {
-                       [this](core::Pong& pong) {
-                           emit this->pong(pong.request.value, QString::fromStdString(pong.text), pong.handled);
-                       },
-                       [this](core::EventsDropped& dropped) { emit events_dropped(dropped.count); },
-                       [this](core::Restored& restored) {
-                           const auto& account = restored.account;
+    std::ranges::move(core_->drain(), std::back_inserter(undelivered_));
 
-                           // The account first, so whoever shows the client already knows it.
-                           if (account) {
-                               emit account_changed(account_info(*account));
-                           }
-
-                           emit this->restored(account.has_value(), account ? QString::fromStdString(account->username) : QString { },
-                               account ? QString::fromStdString(account->display_name) : QString { });
-
-                           QHash<QString, QString> settings;
-
-                           for (const auto& setting : restored.settings) {
-                               settings.insert(QString::fromStdString(setting.key), QString::fromStdString(setting.value));
-                           }
-
-                           emit settings_restored(settings);
-
-                           for (const auto& draft : restored.drafts) {
-                               emit draft_restored(QString::fromStdString(draft.origin), QString::fromStdString(draft.channel_id),
-                                   QString::fromStdString(draft.content));
-                           }
-
-                           for (const auto& guild : restored.guilds) {
-                               emit guild_added(QString::fromStdString(guild.origin));
-                           }
-
-                           for (auto& state : restored.states) {
-                               emit guild_state_changed(QString::fromStdString(state->origin), state);
-                           }
-                       },
-                       [this](core::GuildJoined& joined) {
-                           QString origin = QString::fromStdString(joined.guild.origin);
-                           emit guild_added(origin);
-                           emit guild_joined(joined.request.value, origin);
-                       },
-                       [this](core::GuildJoinFailed& failed) { emit guild_join_failed(failed.request.value, join_message(failed.failure)); },
-                       [this](core::ConfirmOriginChange& change) {
-                           emit origin_change_requested(change.request.value, QString::fromStdString(change.from), QString::fromStdString(change.to));
-                       },
-                       [this](core::GuildStateChanged& changed) {
-                           emit guild_state_changed(QString::fromStdString(changed.origin), changed.state);
-                       },
-                       [this](core::GuildLoadFailed& failed) {
-                           emit guild_load_failed(QString::fromStdString(failed.origin), guild_failure_message(failed.failure));
-                       },
-                       [this](core::GuildConnectionChanged& changed) {
-                           emit guild_connection_changed(QString::fromStdString(changed.origin), changed.connection);
-                       },
-                       [this](core::GuildSessionLost& lost) {
-                           emit guild_session_lost(QString::fromStdString(lost.origin), guild_failure_message(lost.reason));
-                       },
-                       [this](core::GuildActivity& activity) {
-                           QString origin = QString::fromStdString(activity.origin);
-                           ChannelCounts channels;
-
-                           for (const auto& channel : activity.channels) {
-                               channels.push_back({ QString::fromStdString(channel.channel_id), channel.messages });
-                           }
-
-                           auto mentions = static_cast<int>(std::ranges::count(activity.notices, std::string { "message.created" }, &core::GuildNotice::type));
-                           emit guild_activity(origin, channels, mentions);
-
-                           // Counts first, without the mentions among them, which follow and say more.
-                           ChannelCounts counted;
-
-                           for (const auto& [channel_id, count] : channels) {
-                               auto mentioned = std::ranges::count_if(activity.notices, [&](const core::GuildNotice& notice) {
-                                   return notice.type == "message.created" && notice.message && notice.channel_id == channel_id.toStdString();
-                               });
-
-                               if (count > static_cast<quint64>(mentioned)) {
-                                   counted.push_back({ channel_id, count - static_cast<quint64>(mentioned) });
-                               }
-                           }
-
-                           emit messages_counted(origin, counted);
-
-                           for (const auto& notice : activity.notices) {
-                               if (notice.type == "message.created" && notice.message) {
-                                   emit message_received(origin, incoming(*notice.message));
-                               }
-                           }
-                       },
-                       [this](core::GuildLiveEvent& live) {
-                           QString origin = QString::fromStdString(live.origin);
-
-                           // New messages in an active guild count like polled ones; mentions arrive in
-                           // the message itself, which the message view reads.
-                           if (live.event.type == "message.created" && live.event.channel_id) {
-                               emit guild_activity(origin, { { QString::fromStdString(*live.event.channel_id), 1 } }, 0);
-
-                               if (live.event.message) {
-                                   emit message_received(origin, incoming(*live.event.message));
-                               }
-                           }
-                       },
-                       [this](core::ChannelMessagesChanged& changed) { emit channel_messages_changed(changed.messages); },
-                       [this](core::ChannelMessagesFailed& failed) {
-                           emit channel_messages_failed(failed.request.value, QString::fromStdString(failed.origin),
-                               QString::fromStdString(failed.channel_id), guild_failure_message(failed.failure));
-                       },
-                       [this](core::MessageQueued& queued) { emit message_action_done(queued.request.value); },
-                       [this](core::MessageActionDone& done) { emit message_action_done(done.request.value); },
-                       [this](core::MessageActionFailed& failed) { emit message_action_failed(failed.request.value, action_message(failed.failure)); },
-                       [this](core::AttachmentReady& ready) {
-                           emit attachment_ready(ready.request.value, QString::fromStdU16String(ready.path.generic_u16string()));
-                       },
-                       [this](core::AttachmentFailed& failed) {
-                           emit attachment_failed(failed.request.value, guild_failure_message(failed.failure));
-                       },
-                       [this](core::StorageFailed& failed) { emit storage_failed(QString::fromStdString(failed.message)); },
-                       [this](core::SignedIn& signed_in) {
-                           emit account_changed(account_info(signed_in.account));
-                           emit this->signed_in(signed_in.request.value, QString::fromStdString(signed_in.account.username),
-                               QString::fromStdString(signed_in.account.display_name));
-                       },
-                       [this](core::AccountUpdated& updated) { emit account_changed(account_info(updated.account)); },
-                       [this](core::SignInFailed& failed) { emit sign_in_failed(failed.request.value, sign_in_message(failed.failure)); },
-                       [this](core::SignedOut& signed_out) {
-                           emit this->signed_out(signed_out_message(signed_out.reason, signed_out.requested), signed_out.requested);
-                       },
-                       [this](core::AvatarReady& ready) {
-                           emit avatar_ready(QString::fromStdString(ready.url), QString::fromStdU16String(ready.path.generic_u16string()));
-                       },
-                       [](core::AvatarFailed&) { },
-                       [this](core::ProfileFetched& fetched) {
-                           const core::PublicProfile& profile = fetched.profile;
-
-                           emit profile_fetched(fetched.request.value,
-                               { .username = QString::fromStdString(profile.username),
-                                   .display_name = QString::fromStdString(profile.display_name),
-                                   .bio = QString::fromStdString(profile.bio),
-                                   .avatar = QString::fromStdString(profile.avatar.value_or("")) });
-                       },
-                       [this](core::ProfileFetchFailed& failed) {
-                           emit profile_failed(failed.request.value, failed.failure.code == "user_not_found");
-                       },
-                       [this](core::AccountActionDone& done) {
-                           emit account_action_done(done.request.value, QString::fromStdString(done.recovery_code.value_or("")),
-                               done.verification_email_sent);
-                       },
-                       [this](core::AccountActionFailed& failed) { emit account_action_failed(failed.request.value, account_message(failed.failure)); },
-                       [this](core::IdSessionsListed& listed) {
-                           QList<IdSessionRow> sessions;
-
-                           for (const auto& session : listed.sessions) {
-                               sessions.push_back({ .id = QString::fromStdString(session.id),
-                                   .created_at = from_wall(session.created_at),
-                                   .last_activity_at = from_wall(session.last_activity_at),
-                                   .expires_at = from_wall(session.expires_at),
-                                   .current = session.current });
-                           }
-
-                           emit sessions_listed(listed.request.value, sessions);
-                       },
-                       [this](core::GuildActionDone& done) {
-                           emit guild_action_done(done.request.value, QString::fromStdString(done.origin), done.result);
-                       },
-                       [this](core::GuildActionFailed& failed) {
-                           emit guild_action_failed(failed.request.value, QString::fromStdString(failed.origin), action_message(failed.failure));
-                       },
-                       [this](core::GuildLeft& left) { emit guild_left(left.request.value, QString::fromStdString(left.origin)); },
-                       [this](core::GuildLeaveFailed& failed) {
-                           emit guild_leave_failed(failed.request.value, QString::fromStdString(failed.origin), leave_message(failed.failure));
-                       },
-                       [this](core::MessagesFound& found) {
-                           QList<FoundMessage> messages;
-
-                           for (const auto& message : found.messages) {
-                               QStringList attachments;
-
-                               for (const auto& attachment : message.attachments) {
-                                   attachments.push_back(QString::fromStdString(attachment.filename));
-                               }
-
-                               messages.push_back({ .id = QString::fromStdString(message.id),
-                                   .channel_id = QString::fromStdString(message.channel_id),
-                                   .author_id = QString::fromStdString(message.author_member_id),
-                                   .content = QString::fromStdString(message.content.value_or("")),
-                                   .at = from_wall(message.created_at),
-                                   .cursor = QString::fromStdString(message.cursor),
-                                   .attachments = attachments });
-                           }
-
-                           emit messages_found(found.request.value, QString::fromStdString(found.origin), messages, found.more);
-                       },
-                       [this](core::MessagesFailed& failed) {
-                           emit messages_search_failed(failed.request.value, QString::fromStdString(failed.origin), search_message(failed.failure));
-                       },
-                       [this](core::VoiceConnectionChanged& changed) {
-                           emit voice_connection_changed(QString::fromStdString(changed.origin), QString::fromStdString(changed.channel_id),
-                               changed.state, QString::fromStdString(changed.reason));
-                       },
-                       [this](core::VoiceStatesChanged& changed) {
-                           QList<VoiceMemberState> states;
-
-                           for (const auto& state : changed.states) {
-                               states.push_back({ .member_id = QString::fromStdString(state.member_id),
-                                   .channel_id = QString::fromStdString(state.channel_id),
-                                   .self_mute = state.self_mute,
-                                   .self_deaf = state.self_deaf,
-                                   .server_mute = state.server_mute,
-                                   .camera = state.camera,
-                                   .screen = state.screen });
-                           }
-
-                           emit voice_states_changed(QString::fromStdString(changed.origin), states);
-                       },
-                       [this](core::VoiceSpeakers& speakers) {
-                           QStringList ids;
-
-                           for (const auto& id : speakers.identities) {
-                               ids.push_back(QString::fromStdString(id));
-                           }
-
-                           emit voice_speakers_changed(ids);
-                       },
-                       [this](core::VoiceLevel& level) { emit voice_level_changed(level.level); },
-                       [this](core::AudioDevicesListed& listed) {
-                           QStringList devices;
-
-                           for (const auto& device : listed.devices) {
-                               devices.push_back(QString::fromStdString(device));
-                           }
-
-                           emit audio_devices_listed(listed.request.value, listed.kind, devices,
-                               listed.current ? QString::fromStdString(*listed.current) : QString { });
-                       },
-                       [this](core::VoiceFailed& failed) {
-                           emit voice_failed(failed.request.value, QString::fromStdString(failed.code), QString::fromStdString(failed.message));
-                       },
-                       // Sends show through the channel's messages (ChannelMessagesChanged).
-                       [](auto&) { },
-                   },
-            event);
+    if (delivering_) {
+        return;
     }
+
+    delivering_ = true;
+
+    while (!undelivered_.empty()) {
+        core::Event event = std::move(undelivered_.front());
+        undelivered_.pop_front();
+        deliver(event);
+    }
+
+    delivering_ = false;
+}
+
+void Bridge::deliver(core::Event& event)
+{
+    std::visit(core::Overloaded {
+                   [this](core::Pong& pong) {
+                       emit this->pong(pong.request.value, QString::fromStdString(pong.text), pong.handled);
+                   },
+                   [this](core::EventsDropped& dropped) { emit events_dropped(dropped.count); },
+                   [this](core::Restored& restored) {
+                       const auto& account = restored.account;
+
+                       // The account first, so whoever shows the client already knows it.
+                       if (account) {
+                           emit account_changed(account_info(*account));
+                       }
+
+                       emit this->restored(account.has_value(), account ? QString::fromStdString(account->username) : QString { },
+                           account ? QString::fromStdString(account->display_name) : QString { });
+
+                       QHash<QString, QString> settings;
+
+                       for (const auto& setting : restored.settings) {
+                           settings.insert(QString::fromStdString(setting.key), QString::fromStdString(setting.value));
+                       }
+
+                       emit settings_restored(settings);
+
+                       for (const auto& draft : restored.drafts) {
+                           emit draft_restored(QString::fromStdString(draft.origin), QString::fromStdString(draft.channel_id),
+                               QString::fromStdString(draft.content));
+                       }
+
+                       for (const auto& guild : restored.guilds) {
+                           emit guild_added(QString::fromStdString(guild.origin));
+                       }
+
+                       for (auto& state : restored.states) {
+                           emit guild_state_changed(QString::fromStdString(state->origin), state);
+                       }
+                   },
+                   [this](core::GuildJoined& joined) {
+                       QString origin = QString::fromStdString(joined.guild.origin);
+                       emit guild_added(origin);
+                       emit guild_joined(joined.request.value, origin);
+                   },
+                   [this](core::GuildJoinFailed& failed) { emit guild_join_failed(failed.request.value, join_message(failed.failure)); },
+                   [this](core::ConfirmOriginChange& change) {
+                       emit origin_change_requested(change.request.value, QString::fromStdString(change.from), QString::fromStdString(change.to));
+                   },
+                   [this](core::GuildStateChanged& changed) {
+                       emit guild_state_changed(QString::fromStdString(changed.origin), changed.state);
+                   },
+                   [this](core::GuildLoadFailed& failed) {
+                       emit guild_load_failed(QString::fromStdString(failed.origin), guild_failure_message(failed.failure));
+                   },
+                   [this](core::GuildConnectionChanged& changed) {
+                       emit guild_connection_changed(QString::fromStdString(changed.origin), changed.connection);
+                   },
+                   [this](core::GuildSessionLost& lost) {
+                       emit guild_session_lost(QString::fromStdString(lost.origin), guild_failure_message(lost.reason));
+                   },
+                   [this](core::GuildActivity& activity) {
+                       QString origin = QString::fromStdString(activity.origin);
+                       ChannelCounts channels;
+
+                       for (const auto& channel : activity.channels) {
+                           channels.push_back({ QString::fromStdString(channel.channel_id), channel.messages });
+                       }
+
+                       auto mentions = static_cast<int>(std::ranges::count(activity.notices, std::string { "message.created" }, &core::GuildNotice::type));
+                       emit guild_activity(origin, channels, mentions);
+
+                       // Counts first, without the mentions among them, which follow and say more.
+                       ChannelCounts counted;
+
+                       for (const auto& [channel_id, count] : channels) {
+                           auto mentioned = std::ranges::count_if(activity.notices, [&](const core::GuildNotice& notice) {
+                               return notice.type == "message.created" && notice.message && notice.channel_id == channel_id.toStdString();
+                           });
+
+                           if (count > static_cast<quint64>(mentioned)) {
+                               counted.push_back({ channel_id, count - static_cast<quint64>(mentioned) });
+                           }
+                       }
+
+                       emit messages_counted(origin, counted);
+
+                       for (const auto& notice : activity.notices) {
+                           if (notice.type == "message.created" && notice.message) {
+                               emit message_received(origin, incoming(*notice.message));
+                           }
+                       }
+                   },
+                   [this](core::GuildLiveEvent& live) {
+                       QString origin = QString::fromStdString(live.origin);
+
+                       // New messages in an active guild count like polled ones; mentions arrive in
+                       // the message itself, which the message view reads.
+                       if (live.event.type == "message.created" && live.event.channel_id) {
+                           emit guild_activity(origin, { { QString::fromStdString(*live.event.channel_id), 1 } }, 0);
+
+                           if (live.event.message) {
+                               emit message_received(origin, incoming(*live.event.message));
+                           }
+                       }
+                   },
+                   [this](core::ChannelMessagesChanged& changed) { emit channel_messages_changed(changed.messages); },
+                   [this](core::ChannelMessagesFailed& failed) {
+                       emit channel_messages_failed(failed.request.value, QString::fromStdString(failed.origin),
+                           QString::fromStdString(failed.channel_id), guild_failure_message(failed.failure));
+                   },
+                   [this](core::MessageQueued& queued) { emit message_action_done(queued.request.value); },
+                   [this](core::MessageActionDone& done) { emit message_action_done(done.request.value); },
+                   [this](core::MessageActionFailed& failed) { emit message_action_failed(failed.request.value, action_message(failed.failure)); },
+                   [this](core::AttachmentReady& ready) {
+                       emit attachment_ready(ready.request.value, QString::fromStdU16String(ready.path.generic_u16string()));
+                   },
+                   [this](core::AttachmentFailed& failed) {
+                       emit attachment_failed(failed.request.value, guild_failure_message(failed.failure));
+                   },
+                   [this](core::StorageFailed& failed) { emit storage_failed(QString::fromStdString(failed.message)); },
+                   [this](core::SignedIn& signed_in) {
+                       emit account_changed(account_info(signed_in.account));
+                       emit this->signed_in(signed_in.request.value, QString::fromStdString(signed_in.account.username),
+                           QString::fromStdString(signed_in.account.display_name));
+                   },
+                   [this](core::AccountUpdated& updated) { emit account_changed(account_info(updated.account)); },
+                   [this](core::SignInFailed& failed) { emit sign_in_failed(failed.request.value, sign_in_message(failed.failure)); },
+                   [this](core::SignedOut& signed_out) {
+                       emit this->signed_out(signed_out_message(signed_out.reason, signed_out.requested), signed_out.requested);
+                   },
+                   [this](core::AvatarReady& ready) {
+                       emit avatar_ready(QString::fromStdString(ready.url), QString::fromStdU16String(ready.path.generic_u16string()));
+                   },
+                   [](core::AvatarFailed&) { },
+                   [this](core::ProfileFetched& fetched) {
+                       const core::PublicProfile& profile = fetched.profile;
+
+                       emit profile_fetched(fetched.request.value,
+                           { .username = QString::fromStdString(profile.username),
+                               .display_name = QString::fromStdString(profile.display_name),
+                               .bio = QString::fromStdString(profile.bio),
+                               .avatar = QString::fromStdString(profile.avatar.value_or("")) });
+                   },
+                   [this](core::ProfileFetchFailed& failed) {
+                       emit profile_failed(failed.request.value, failed.failure.code == "user_not_found");
+                   },
+                   [this](core::AccountActionDone& done) {
+                       emit account_action_done(done.request.value, QString::fromStdString(done.recovery_code.value_or("")),
+                           done.verification_email_sent);
+                   },
+                   [this](core::AccountActionFailed& failed) { emit account_action_failed(failed.request.value, account_message(failed.failure)); },
+                   [this](core::IdSessionsListed& listed) {
+                       QList<IdSessionRow> sessions;
+
+                       for (const auto& session : listed.sessions) {
+                           sessions.push_back({ .id = QString::fromStdString(session.id),
+                               .created_at = from_wall(session.created_at),
+                               .last_activity_at = from_wall(session.last_activity_at),
+                               .expires_at = from_wall(session.expires_at),
+                               .current = session.current });
+                       }
+
+                       emit sessions_listed(listed.request.value, sessions);
+                   },
+                   [this](core::GuildActionDone& done) {
+                       emit guild_action_done(done.request.value, QString::fromStdString(done.origin), done.result);
+                   },
+                   [this](core::GuildActionFailed& failed) {
+                       emit guild_action_failed(failed.request.value, QString::fromStdString(failed.origin), action_message(failed.failure));
+                   },
+                   [this](core::GuildLeft& left) { emit guild_left(left.request.value, QString::fromStdString(left.origin)); },
+                   [this](core::GuildLeaveFailed& failed) {
+                       emit guild_leave_failed(failed.request.value, QString::fromStdString(failed.origin), leave_message(failed.failure));
+                   },
+                   [this](core::MessagesFound& found) {
+                       QList<FoundMessage> messages;
+
+                       for (const auto& message : found.messages) {
+                           QStringList attachments;
+
+                           for (const auto& attachment : message.attachments) {
+                               attachments.push_back(QString::fromStdString(attachment.filename));
+                           }
+
+                           messages.push_back({ .id = QString::fromStdString(message.id),
+                               .channel_id = QString::fromStdString(message.channel_id),
+                               .author_id = QString::fromStdString(message.author_member_id),
+                               .content = QString::fromStdString(message.content.value_or("")),
+                               .at = from_wall(message.created_at),
+                               .cursor = QString::fromStdString(message.cursor),
+                               .attachments = attachments });
+                       }
+
+                       emit messages_found(found.request.value, QString::fromStdString(found.origin), messages, found.more);
+                   },
+                   [this](core::MessagesFailed& failed) {
+                       emit messages_search_failed(failed.request.value, QString::fromStdString(failed.origin), search_message(failed.failure));
+                   },
+                   [this](core::VoiceConnectionChanged& changed) {
+                       emit voice_connection_changed(QString::fromStdString(changed.origin), QString::fromStdString(changed.channel_id),
+                           changed.state, QString::fromStdString(changed.reason));
+                   },
+                   [this](core::VoiceStatesChanged& changed) {
+                       QList<VoiceMemberState> states;
+
+                       for (const auto& state : changed.states) {
+                           states.push_back({ .member_id = QString::fromStdString(state.member_id),
+                               .channel_id = QString::fromStdString(state.channel_id),
+                               .self_mute = state.self_mute,
+                               .self_deaf = state.self_deaf,
+                               .server_mute = state.server_mute,
+                               .camera = state.camera,
+                               .screen = state.screen });
+                       }
+
+                       emit voice_states_changed(QString::fromStdString(changed.origin), states);
+                   },
+                   [this](core::VoiceSpeakers& speakers) {
+                       QStringList ids;
+
+                       for (const auto& id : speakers.identities) {
+                           ids.push_back(QString::fromStdString(id));
+                       }
+
+                       emit voice_speakers_changed(ids);
+                   },
+                   [this](core::VoiceLevel& level) { emit voice_level_changed(level.level); },
+                   [this](core::AudioDevicesListed& listed) {
+                       QStringList devices;
+
+                       for (const auto& device : listed.devices) {
+                           devices.push_back(QString::fromStdString(device));
+                       }
+
+                       emit audio_devices_listed(listed.request.value, listed.kind, devices,
+                           listed.current ? QString::fromStdString(*listed.current) : QString { });
+                   },
+                   [this](core::VoiceFailed& failed) {
+                       emit voice_failed(failed.request.value, QString::fromStdString(failed.code), QString::fromStdString(failed.message));
+                   },
+                   // Sends show through the channel's messages (ChannelMessagesChanged).
+                   [](auto&) { },
+               },
+        event);
 }
 
 } // namespace binguschat::ui

@@ -22,6 +22,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTimer>
@@ -272,9 +273,10 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
         }
     });
 
+    // The save dialog runs its own event loop: not inside the delivery of events.
     connect(&bridge_, &Bridge::attachment_ready, this, [this](quint64 request, const QString& path) {
         if (auto name = downloads_.take(request); !name.isEmpty()) {
-            save_file(path, name);
+            QTimer::singleShot(0, this, [this, path, name] { save_file(path, name); });
         }
     });
 
@@ -741,7 +743,11 @@ void ChannelTab::save_attachment(const QString& attachment_id, const QString& fi
 
 void ChannelTab::save_file(const QString& file, const QString& filename)
 {
-    if (QString notice = ui::save_attachment(this, file, filename).notice(); !notice.isEmpty()) {
+    // The tab may close while the dialog is open.
+    QPointer self { this };
+    QString notice = ui::save_attachment(this, file, filename).notice();
+
+    if (self && !notice.isEmpty()) {
         emit status_message(notice);
     }
 }
