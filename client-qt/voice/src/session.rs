@@ -257,19 +257,28 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
             });
         }
         RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(track), publication, .. } => {
-            let deafened = {
+            let mut deafened = {
                 let mut state = shared.state();
-                let deafened = state.deafened;
 
                 if let Some(session) = state.session.as_mut() {
                     session.remote_audio.insert(publication.sid().to_string(), track.clone());
                 }
 
-                deafened
+                state.deafened
             };
 
+            // Un-deafening while this applies would be undone by it: apply until what is applied is current.
             if deafened {
-                apply_deafen(&track, true);
+                loop {
+                    apply_deafen(&track, deafened);
+
+                    let current = shared.state().deafened;
+                    if current == deafened {
+                        break;
+                    }
+
+                    deafened = current;
+                }
             }
         }
         RoomEvent::TrackUnsubscribed { track: RemoteTrack::Audio(_), publication, .. } => {
