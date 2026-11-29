@@ -56,6 +56,14 @@ public sealed class VoiceWebhookService(
             return;
         }
 
+        // A join that arrives after the member moved on to another room is stale; acting on it would pull them out of
+        // the room they are in.
+        if (states.Get(admitted.MemberId) is { } current && current.ChannelId != channelId &&
+            !await StillInAsync(channelId, participant.Sid, cancellationToken))
+        {
+            return;
+        }
+
         var previous = states.Joined(admitted, channelId);
 
         // The token may predate a mute or a lost permission.
@@ -72,6 +80,13 @@ public sealed class VoiceWebhookService(
         {
             logger.LogWarning("Could not disconnect a member from their previous voice channel; it is corrected at the next voice check");
         }
+    }
+
+    // When LiveKit can't be asked, the join is taken as current.
+    private async Task<bool> StillInAsync(Guid channelId, string sid, CancellationToken cancellationToken)
+    {
+        var present = await rooms.ListParticipantsAsync(VoiceRooms.Name(identity.GuildId, channelId), cancellationToken);
+        return present.Failure is not null || present.Value!.Any(item => item.Sid == sid);
     }
 
     private void TrackChanged(Guid channelId, LiveKitParticipant participant, LiveKitTrack track, bool published)
