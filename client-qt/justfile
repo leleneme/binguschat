@@ -1,6 +1,7 @@
 # Presets: gcc-debug, gcc-release, clang-debug, clang-release, asan (ASan+UBSan), tsan.
+# Configures only a new build directory; after that, the build itself re-runs CMake when a CMake file changes.
 build preset="gcc-debug":
-    cmake --preset {{preset}}
+    test -f build/{{preset}}/build.ninja || cmake --preset {{preset}}
     cmake --build --preset {{preset}}
 
 test preset="gcc-debug": (build preset)

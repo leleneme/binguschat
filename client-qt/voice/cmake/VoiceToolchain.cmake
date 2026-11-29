@@ -55,18 +55,12 @@ function(binguschat_voice_check_webrtc_pin manifest pinned_tag)
         message(FATAL_ERROR "cargo metadata failed:\n${metadata_error}")
     endif()
 
-    string(JSON package_count LENGTH "${metadata}" packages)
-    math(EXPR last "${package_count} - 1")
+    # A regex, not string(JSON) per package: walking the whole graph that way takes seconds.
     set(crate_manifest "")
 
-    foreach(index RANGE ${last})
-        string(JSON name GET "${metadata}" packages ${index} name)
-
-        if(name STREQUAL "webrtc-sys-build")
-            string(JSON crate_manifest GET "${metadata}" packages ${index} manifest_path)
-            break()
-        endif()
-    endforeach()
+    if(metadata MATCHES "\"manifest_path\":\"([^\"]*/webrtc-sys-build-[^\"/]*/Cargo\\.toml)\"")
+        set(crate_manifest "${CMAKE_MATCH_1}")
+    endif()
 
     if(NOT crate_manifest)
         message(FATAL_ERROR "webrtc-sys-build is not in ${manifest}'s dependency graph")

@@ -164,11 +164,20 @@ qt_add_resources(binguschat_ui "fonts"
 # SVG text: worth compressing as hard as possible, even where rcc would judge it not to pay.
 file(GLOB twemoji_drawings CONFIGURE_DEPENDS "${twemoji_SOURCE_DIR}/assets/svg/*.svg")
 
-qt_add_resources(binguschat_ui "twemoji"
-    OPTIONS --compress 19 --threshold 0
-    PREFIX "/twemoji"
-    BASE "${twemoji_SOURCE_DIR}/assets/svg"
-    FILES ${twemoji_drawings})
+# Written here rather than with qt_add_resources(FILES), which spends seconds of every configure
+# on its per-file work. The names are hex and dashes, so they need no XML escaping.
+list(TRANSFORM twemoji_drawings REPLACE "^.*/([^/]+)$" "<file alias=\"\\1\">\\0</file>" OUTPUT_VARIABLE twemoji_entries)
+list(JOIN twemoji_entries "\n" twemoji_entries)
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/twemoji.qrc"
+    CONTENT "<RCC><qresource prefix=\"/twemoji\">\n${twemoji_entries}\n</qresource></RCC>\n")
+
+qt_add_resources(twemoji_sources "${CMAKE_CURRENT_BINARY_DIR}/twemoji.qrc" OPTIONS --compress 19 --threshold 0)
+
+# Linked as objects into each user of the static library, so the linker cannot drop the resource.
+add_library(binguschat_twemoji OBJECT ${twemoji_sources})
+target_link_libraries(binguschat_twemoji PRIVATE Qt6::Core)
+target_link_libraries(binguschat_ui INTERFACE "$<TARGET_OBJECTS:binguschat_twemoji>")
+add_dependencies(binguschat_ui binguschat_twemoji)
 
 qt_add_resources(binguschat_ui "style"
     PREFIX "/style"
