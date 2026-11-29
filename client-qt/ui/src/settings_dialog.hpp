@@ -74,13 +74,18 @@ public:
     [[nodiscard]] bool email_sent() const;
     [[nodiscard]] QString error() const;
 
+    // Ignored while the change is on its way: its answer, a new recovery code say, is shown only here.
+    void reject() override;
+
 private:
     void send();
+    void set_waiting(bool waiting);
 
     Bridge& bridge_;
     QWidget* fields_ = nullptr;
     QLabel* error_ = nullptr;
     QPushButton* submit_ = nullptr;
+    QPushButton* cancel_ = nullptr;
     std::function<QString()> validate_;
     std::function<quint64()> send_;
     quint64 request_ = 0;

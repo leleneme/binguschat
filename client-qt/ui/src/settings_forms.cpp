@@ -35,6 +35,7 @@ AccountForm::AccountForm(Bridge& bridge, const QString& title, const QString& ex
     error_->hide();
 
     auto* buttons = new QDialogButtonBox { QDialogButtonBox::Cancel, this };
+    cancel_ = buttons->button(QDialogButtonBox::Cancel);
     submit_ = buttons->addButton(QDialogButtonBox::Ok);
     submit_->setObjectName("form_submit");
 
@@ -54,6 +55,7 @@ AccountForm::AccountForm(Bridge& bridge, const QString& title, const QString& ex
 
     connect(&bridge_, &Bridge::account_action_done, this, [this](quint64 request, const QString& code, bool email_sent) {
         if (request != 0 && request == request_) {
+            set_waiting(false);
             request_ = 0;
             recovery_code_ = code;
             email_sent_ = email_sent;
@@ -69,8 +71,7 @@ AccountForm::AccountForm(Bridge& bridge, const QString& title, const QString& ex
         request_ = 0;
         error_->setText(message);
         error_->show();
-        fields_->setEnabled(true);
-        submit_->setEnabled(true);
+        set_waiting(false);
 
         // Most refusals are the password: it is the field to fix.
         if (auto fields = fields_->findChildren<QLineEdit*>(); !fields.isEmpty()) {
@@ -132,8 +133,21 @@ void AccountForm::send()
 
     // Waiting for the ID server.
     error_->hide();
-    fields_->setEnabled(false);
-    submit_->setEnabled(false);
+    set_waiting(true);
+}
+
+void AccountForm::set_waiting(bool waiting)
+{
+    fields_->setEnabled(!waiting);
+    submit_->setEnabled(!waiting);
+    cancel_->setEnabled(!waiting);
+}
+
+void AccountForm::reject()
+{
+    if (request_ == 0) {
+        QDialog::reject();
+    }
 }
 
 bool ask_to_sign_out(QWidget* parent)
