@@ -72,6 +72,7 @@ void Coordinator::start_account(RequestId request, AccountFlow flow, const std::
         return;
     }
 
+    flow.id_token = id_session_->token;
     flows_[request.value] = std::move(flow);
     send(request, build(id_session_->account.issuer, id_session_->token));
 }
@@ -80,8 +81,8 @@ void Coordinator::advance(RequestId request, AccountFlow& flow, net::HttpResult&
 {
     using Kind = AccountFlow::Kind;
 
-    // Signed out (or into another account) while it ran: the answer is about an account we no longer hold.
-    if (!id_session_) {
+    // Signed out (or in again) while it ran: the answer is about a session we no longer hold.
+    if (!current_id_token(flow.id_token)) {
         fail(request, not_signed_in());
         return;
     }
@@ -217,9 +218,9 @@ void Coordinator::advance(RequestId request, AccountFlow& flow, net::HttpResult&
     }
 }
 
-void Coordinator::account_failed(RequestId request, Failure failure)
+void Coordinator::account_failed(RequestId request, const AccountFlow& flow, Failure failure)
 {
-    bool session_gone = failure.kind == FailureKind::SERVER && failure.code == "invalid_session";
+    bool session_gone = failure.kind == FailureKind::SERVER && failure.code == "invalid_session" && current_id_token(flow.id_token);
     outbox_->push(AccountActionFailed { request, failure });
 
     // The ID session ended elsewhere (revoked, expired): the same as the keep-alive finding out.

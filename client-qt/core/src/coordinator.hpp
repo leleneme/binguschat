@@ -178,10 +178,15 @@ private:
 
         Step step = Step::RENEW;
         std::string origin;
+
+        // PROOF: the ID session token asked with, so an answer about an older session is told apart.
+        std::string id_token = { };
     };
 
     // Refreshing the ID session with GET /me.
-    struct KeepAliveFlow { };
+    struct KeepAliveFlow {
+        std::string id_token;
+    };
 
     // Loading one guild's state: the snapshot, then the member list page by page.
     struct LoadFlow {
@@ -279,6 +284,9 @@ private:
 
         // REVOKE: the session it ends.
         std::string session_id = { };
+
+        // The ID session token asked with.
+        std::string id_token = { };
     };
 
     // Downloading the account's avatar into the cache directory.
@@ -540,7 +548,7 @@ private:
     void advance(RequestId request, AccountFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, AvatarFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, RevokeFlow& flow, net::HttpResult&& result);
-    void account_failed(RequestId request, Failure failure);
+    void account_failed(RequestId request, const AccountFlow& flow, Failure failure);
     void avatar_failed(const AvatarFlow& flow);
 
     // Members' avatars.
@@ -637,7 +645,10 @@ private:
     void start_upkeep(const std::string& origin, UpkeepFlow::Step step);
     void apply_session(const UpkeepFlow& flow, net::guild_api::Session&& session);
     void upkeep_failed(const UpkeepFlow& flow, const Failure& failure);
-    void keep_alive_failed(const Failure& failure);
+    void keep_alive_failed(const KeepAliveFlow& flow, const Failure& failure);
+
+    // Whether a request made with this ID session token speaks for the session held now.
+    [[nodiscard]] bool current_id_token(const std::string& token) const;
     void lose_guild(const std::string& origin, Failure reason);
     void forget_guild(const std::string& origin, Failure reason, Event announcement);
     void revalidate_soon(const std::string& origin);

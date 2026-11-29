@@ -301,6 +301,7 @@ void Coordinator::advance(RequestId request, UpkeepFlow& flow, net::HttpResult&&
 
         // As when joining: the proof's audience is the canonical origin we talk to.
         flow.step = UpkeepFlow::Step::PROOF;
+        flow.id_token = id_session_->token;
         send(request, net::id_api::guild_admission(id_session_->account.issuer, id_session_->token, { .guild = flow.origin, .challenge = std::move(challenge->challenge) }));
         return;
     }
@@ -383,7 +384,7 @@ void Coordinator::upkeep_failed(const UpkeepFlow& flow, const Failure& failure)
     // The ID server rejected the ID session while getting a proof: that session is gone, the guild
     // session is not.
     if (flow.step == UpkeepFlow::Step::PROOF) {
-        if (is_server_code(failure, "invalid_session")) {
+        if (is_server_code(failure, "invalid_session") && current_id_token(flow.id_token)) {
             sign_out(failure);
         }
 
@@ -424,11 +425,11 @@ void Coordinator::check_keep_alive()
 
     RequestId request = internal_request();
     keep_alive_.in_flight = true;
-    flows_[request.value] = KeepAliveFlow { };
+    flows_[request.value] = KeepAliveFlow { id_session_->token };
     send(request, net::id_api::me(id_session_->account.issuer, id_session_->token));
 }
 
-void Coordinator::advance(RequestId request, KeepAliveFlow&, net::HttpResult&& result)
+void Coordinator::advance(RequestId request, KeepAliveFlow& flow, net::HttpResult&& result)
 {
     auto me = net::decode_response<net::id_api::MeResponse>(std::move(result));
 
@@ -437,13 +438,19 @@ void Coordinator::advance(RequestId request, KeepAliveFlow&, net::HttpResult&& r
         return;
     }
 
+    bool current = current_id_token(flow.id_token);
     flows_.erase(request.value);
-    keep_alive_.in_flight = false;
 
+    // Signed out or in again meanwhile: this answer is about a session we no longer hold, whose
+    // keep-alive was reset.
+    if (!current) {
+        return;
+    }
+
+    keep_alive_.in_flight = false;
     auto expires_at = net::parse_timestamp(me->expires_at);
 
-    // Signed out or into another account meanwhile: this answer is about a session we no longer hold.
-    if (!id_session_ || me->id != id_session_->account.id || !expires_at) {
+    if (!expires_at) {
         keep_alive_.next_attempt = wall_now() + RETRY_MAX;
         return;
     }
@@ -472,8 +479,12 @@ void Coordinator::handle_refresh_account(RefreshAccount&&)
     check_keep_alive();
 }
 
-void Coordinator::keep_alive_failed(const Failure& failure)
+void Coordinator::keep_alive_failed(const KeepAliveFlow& flow, const Failure& failure)
 {
+    if (!current_id_token(flow.id_token)) {
+        return;
+    }
+
     keep_alive_.in_flight = false;
 
     if (is_server_code(failure, "invalid_session")) {
@@ -625,6 +636,11 @@ std::chrono::milliseconds Coordinator::jitter(milliseconds limit)
 
     std::uniform_int_distribution<milliseconds::rep> distribution { 0, limit.count() - 1 };
     return milliseconds { distribution(random_) };
+}
+
+bool Coordinator::current_id_token(const std::string& token) const
+{
+    return id_session_ && id_session_->token == token;
 }
 
 RequestId Coordinator::internal_request() noexcept
