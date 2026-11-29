@@ -432,6 +432,12 @@ void Coordinator::clear_account_state()
 {
     end_voice("signed_out");
 
+    // The report in flight may never answer once its flow is gone.
+    voice_self_in_flight_ = false;
+    voice_self_dirty_ = false;
+    voice_self_attempts_ = 0;
+    voice_self_retry_at_.reset();
+
     guilds_.clear();
     upkeep_.clear();
     polls_.clear();
