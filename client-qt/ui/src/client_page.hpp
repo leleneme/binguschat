@@ -210,7 +210,6 @@ private:
     QAction* search_icon_ = nullptr;
 
     QLabel* guild_name_ = nullptr;
-    QLabel* guild_status_ = nullptr;
     QLabel* guild_dot_ = nullptr;
     QLabel* channels_heading_ = nullptr;
     QListView* channels_ = nullptr;

@@ -147,9 +147,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWi
 
     auto* guild_header = new QWidget { channel_column };
     guild_name_ = bold_label(guild_header);
-    guild_status_ = muted_label(guild_header);
-    guild_status_->setWordWrap(true);
-    guild_status_->hide();
 
     guild_dot_ = new QLabel { guild_header };
     guild_dot_->setObjectName("guild_dot");
@@ -166,7 +163,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWi
     guild_header_layout->setContentsMargins(0, 0, 0, 0);
     guild_header_layout->setSpacing(0);
     guild_header_layout->addLayout(guild_title);
-    guild_header_layout->addWidget(guild_status_);
 
     channel_model_ = new QStandardItemModel { this };
     channels_ = new QListView { channel_column };
@@ -920,11 +916,6 @@ void ClientPage::guild_changed(const QString& origin)
 
     guild_name_->setText(guild ? guild->name() : tr("No guild"));
     show_connection(guild);
-
-    guild_status_->setText(guild && guild->status == GuildEntry::Status::CACHED ? tr("Offline copy; updating…")
-            : guild && !guild->failure.isEmpty()                                  ? guild->failure
-                                                                                  : QString { });
-    guild_status_->setVisible(!guild_status_->text().isEmpty());
     search_->setPlaceholderText(guild ? tr("Search %1").arg(guild->name()) : tr("Search"));
 
     fill_channels();
@@ -983,6 +974,13 @@ void ClientPage::show_connection(const GuildEntry* guild)
 
         return { "pending", tr("Connecting…") };
     }();
+
+    // Why the guild is not up to date, which has no room under its name in a narrow sidebar.
+    if (guild->status == GuildEntry::Status::CACHED) {
+        tip += QStringLiteral("\n") + tr("Offline copy; updating…");
+    } else if (!guild->failure.isEmpty()) {
+        tip += QStringLiteral("\n") + guild->failure;
+    }
 
     guild_dot_->setToolTip(tip);
     guild_dot_->setAccessibleName(tip);

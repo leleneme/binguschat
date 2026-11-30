@@ -1095,7 +1095,9 @@ system or the Qt installer.
     separator, opens Join Guild.
   - The guild's name heads the channel list, with a dot after it for its
     connection: green when connected, gray while connecting, red while
-    disconnected and retrying. Its tooltip says the same in words.
+    disconnected and retrying. Its tooltip says the same in words, followed by
+    why the guild is not up to date: an offline copy being updated, or the last
+    failure.
   - Channels are listed under a Text Channels heading (the guild service has
     no categories yet), each with a muted #. Unread channels are semibold with
     their count in a badge, like folders in a mail client; the open channel is
