@@ -1,8 +1,8 @@
 build:
     dotnet build
 
-run:
-    dotnet run
+run *args:
+    dotnet run {{args}}
 
 watch:
     dotnet watch run
