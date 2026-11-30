@@ -33,13 +33,15 @@ struct AttachmentRow {
     bool operator==(const AttachmentRow&) const = default;
 };
 
-// One row of the message view: a message, an unsent message, or a marker at the top.
+// One row of the message view: a message, an unsent message, or a marker at either end.
 struct MessageRow {
     enum class Kind {
         // The beginning of the channel: nothing older exists.
         START,
         // Older history exists; it loads when this row scrolls into view.
         OLDER,
+        // Newer history exists, at the bottom in place of unsent messages; likewise.
+        NEWER,
         MESSAGE,
         PENDING,
     };

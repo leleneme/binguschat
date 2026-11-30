@@ -211,6 +211,7 @@ private:
         enum class Kind {
             LATEST,
             OLDER,
+            NEWER,
         };
 
         Kind kind = Kind::LATEST;
@@ -400,6 +401,15 @@ private:
 
         // A resync came while a page was loading: the latest page is loaded again once it ends.
         bool reload = false;
+
+        // The latest page is on its way.
+        bool latest = false;
+
+        // New messages that came while the latest page was on its way to a window without them.
+        std::vector<Message> later;
+
+        // A new message was left out while a page was loading: the newer page may not have it.
+        bool missed = false;
     };
 
     // The call: at most one, in any guild.
@@ -465,6 +475,7 @@ private:
     void handle_open_channel(OpenChannel&& command);
     void handle_close_channel(CloseChannel&& command);
     void handle_load_older(LoadOlderMessages&& command);
+    void handle_load_newer(LoadNewerMessages&& command);
     void handle_send(SendMessage&& command);
     void handle_retry(RetryMessage&& command);
     void handle_discard(DiscardMessage&& command);

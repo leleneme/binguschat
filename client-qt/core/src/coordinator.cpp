@@ -167,6 +167,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](OpenChannel& open) { handle_open_channel(std::move(open)); },
                                       [this](CloseChannel& close) { handle_close_channel(std::move(close)); },
                                       [this](LoadOlderMessages& older) { handle_load_older(std::move(older)); },
+                                      [this](LoadNewerMessages& newer) { handle_load_newer(std::move(newer)); },
                                       [this](SendMessage& send) { handle_send(std::move(send)); },
                                       [this](RetryMessage& retry) { handle_retry(std::move(retry)); },
                                       [this](DiscardMessage& discard) { handle_discard(std::move(discard)); },

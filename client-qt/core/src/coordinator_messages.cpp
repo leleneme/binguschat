@@ -238,19 +238,47 @@ void Coordinator::handle_load_older(LoadOlderMessages&& command)
     load_history(key, HistoryFlow::Kind::OLDER, command.request);
 }
 
+void Coordinator::handle_load_newer(LoadNewerMessages&& command)
+{
+    ChannelKey key { command.origin, command.channel_id };
+    auto found = windows_.find(key);
+
+    if (found == windows_.end()) {
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("the channel is not open") });
+        return;
+    }
+
+    if (!found->second.data.has_newer || found->second.loading) {
+        publish_window(key);
+        return;
+    }
+
+    load_history(key, HistoryFlow::Kind::NEWER, command.request);
+}
+
 void Coordinator::load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to)
 {
     Window& window = windows_.at(key);
     std::optional<std::string> before;
+    std::optional<std::string> after;
 
     if (kind == HistoryFlow::Kind::OLDER && !window.data.messages.empty()) {
         before = window.data.messages.front().cursor;
     }
 
+    if (kind == HistoryFlow::Kind::NEWER && !window.data.messages.empty()) {
+        after = window.data.messages.back().cursor;
+    }
+
+    if (kind == HistoryFlow::Kind::LATEST) {
+        window.latest = true;
+    }
+
     RequestId request = internal_request();
     window.loading = true;
+    window.missed = false;
     flows_[request.value] = HistoryFlow { .kind = kind, .origin = key.first, .channel_id = key.second, .reply_to = reply_to };
-    send_guild(request, key.first, net::guild_api::messages(key.first, key.second, before, std::nullopt, HISTORY_PAGE));
+    send_guild(request, key.first, net::guild_api::messages(key.first, key.second, before, after, HISTORY_PAGE));
 }
 
 void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&& result)
@@ -296,16 +324,25 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
         save(storage::CacheMessages { done.origin, messages });
     }
 
-    // Pages come newest first.
-    std::ranges::reverse(messages);
+    // Pages come newest first, except newer ones.
+    if (done.kind != HistoryFlow::Kind::NEWER) {
+        std::ranges::reverse(messages);
+    }
 
     if (done.kind == HistoryFlow::Kind::LATEST) {
         // The cache only filled in until now; what it showed may be out of date. Live events that arrived
         // while the page was on its way stay: they are newer than the page.
-        if (data.cached && messages.empty()) {
+        if ((data.cached || data.has_newer) && messages.empty()) {
             data.messages.clear();
         }
 
+        if (data.has_newer) {
+            std::ranges::move(found->second.later, std::back_inserter(data.messages));
+        }
+
+        found->second.latest = false;
+        found->second.later.clear();
+        data.has_newer = false;
         data.cached = false;
         found->second.fetched = true;
 
@@ -322,6 +359,18 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
         }
 
         data.has_older = full;
+    } else if (done.kind == HistoryFlow::Kind::NEWER) {
+        std::erase_if(messages, [&](const Message& message) {
+            return !data.messages.empty() && !cursor_after(message.cursor, data.messages.back().cursor);
+        });
+
+        std::ranges::move(messages, std::back_inserter(data.messages));
+        data.has_newer = data.has_newer && (full || found->second.missed);
+
+        if (data.messages.size() > MAX_WINDOW) {
+            data.messages.erase(data.messages.begin(), data.messages.end() - static_cast<std::ptrdiff_t>(MAX_WINDOW));
+            data.has_older = true;
+        }
     } else {
         std::erase_if(messages, [&](const Message& message) {
             return !data.messages.empty() && !cursor_after(data.messages.front().cursor, message.cursor);
@@ -329,6 +378,12 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
 
         data.messages.insert(data.messages.begin(), std::make_move_iterator(messages.begin()), std::make_move_iterator(messages.end()));
         data.has_older = full;
+
+        // Scrolling back drops the newest end, which pages in again on the way down.
+        if (data.messages.size() > MAX_WINDOW) {
+            data.messages.erase(data.messages.begin() + static_cast<std::ptrdiff_t>(MAX_WINDOW), data.messages.end());
+            data.has_newer = true;
+        }
     }
 
     publish_window(key);
@@ -341,6 +396,11 @@ void Coordinator::history_failed(const HistoryFlow& flow, Failure failure)
 
     if (auto found = windows_.find(key); found != windows_.end()) {
         found->second.loading = false;
+
+        if (flow.kind == HistoryFlow::Kind::LATEST) {
+            found->second.latest = false;
+            found->second.later.clear();
+        }
     }
 
     outbox_->push(ChannelMessagesFailed { flow.reply_to, flow.origin, flow.channel_id, std::move(failure) });
@@ -401,7 +461,8 @@ bool Coordinator::apply_message(const std::string& origin, Message&& message)
         return false;
     }
 
-    auto& messages = found->second.data.messages;
+    Window& window = found->second;
+    auto& messages = window.data.messages;
     std::string id = message.id;
     auto existing = std::ranges::find(messages, message.id, &Message::id);
 
@@ -412,6 +473,21 @@ bool Coordinator::apply_message(const std::string& origin, Message&& message)
         }
 
         *existing = std::move(message);
+    } else if (window.data.has_newer && (messages.empty() || cursor_after(message.cursor, messages.back().cursor))) {
+        // After the window: it arrives with the newer page that holds it.
+        save(storage::CacheMessages { origin, { message } });
+
+        if (auto held = std::ranges::find(window.later, message.id, &Message::id); window.latest && held != window.later.end()) {
+            if (message.revision > held->revision) {
+                *held = std::move(message);
+            }
+        } else if (window.latest) {
+            window.later.push_back(std::move(message));
+        } else if (window.loading) {
+            window.missed = true;
+        }
+
+        return false;
     } else if (messages.empty() || cursor_after(message.cursor, messages.back().cursor)) {
         messages.push_back(std::move(message));
     } else if (!found->second.data.has_older || cursor_after(message.cursor, messages.front().cursor)) {
@@ -422,9 +498,11 @@ bool Coordinator::apply_message(const std::string& origin, Message&& message)
         return false;
     }
 
-    if (messages.size() > MAX_WINDOW) {
+    if (messages.size() > MAX_WINDOW && window.data.has_newer) {
+        messages.pop_back();
+    } else if (messages.size() > MAX_WINDOW) {
         messages.erase(messages.begin());
-        found->second.data.has_older = true;
+        window.data.has_older = true;
     }
 
     // The newest copy, wherever it now sits in the window.

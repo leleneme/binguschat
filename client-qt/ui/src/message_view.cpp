@@ -34,6 +34,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <ranges>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -59,8 +60,8 @@ namespace {
     // Dragging a selection past the view's edge scrolls this often.
     constexpr int SCROLL_INTERVAL = 25;
 
-    // How close to the top before older history is asked for, in pixels.
-    constexpr int OLDER_MARGIN = 300;
+    // How close to either end before more history is asked for, in pixels.
+    constexpr int PAGE_MARGIN = 300;
 
     // Mentions of the user, in both themes: a warm tint with a bar at the left.
     const QColor MENTION_TINT { 0xf0, 0xb2, 0x32 };
@@ -488,13 +489,14 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
     int text_width = std::max(60, rect.width() - TEXT_X - RIGHT);
     int y = rect.top();
 
-    if (row.kind == MessageRow::Kind::OLDER) {
+    if (row.kind == MessageRow::Kind::OLDER || row.kind == MessageRow::Kind::NEWER) {
         int height = metrics.height() * 2 + 8;
 
         if (painter != nullptr) {
             painter->setFont(base);
             painter->setPen(palette.color(QPalette::PlaceholderText));
-            painter->drawText(QRect { rect.left(), y, rect.width(), height }, Qt::AlignCenter, MessageView::tr("Loading older messages…"));
+            painter->drawText(QRect { rect.left(), y, rect.width(), height }, Qt::AlignCenter,
+                row.kind == MessageRow::Kind::OLDER ? MessageView::tr("Loading older messages…") : MessageView::tr("Loading newer messages…"));
         }
 
         return height;
@@ -714,8 +716,13 @@ MessageView::MessageView(QWidget* parent)
     verticalScrollBar()->setSingleStep(24);
 
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        if (adjusting_) {
+            return;
+        }
+
         stick_ = value >= verticalScrollBar()->maximum() - 4;
         check_older();
+        check_newer();
     });
 
     author_timer_ = new QTimer { this };
@@ -741,6 +748,7 @@ void MessageView::clear_messages()
     clear_text_selection();
     model_->clear();
     stick_ = true;
+    newer_space_ = 0;
     delegate_->clear_spoilers();
 
     // Heights are kept per message; another channel has other messages.
@@ -795,8 +803,31 @@ void MessageView::set_messages(const ChannelMessagesPtr& messages)
         }
     }
 
+    // The last message that stays, and what is below it now.
+    int kept = -1;
+    int below = 0;
+
+    if (messages && messages->has_newer) {
+        for (const auto& message : messages->messages | std::views::reverse) {
+            if (kept = model_->find(QStringLiteral("m:") + QString::fromStdString(message.id)); kept >= 0) {
+                below = space_below(kept);
+                break;
+            }
+        }
+    }
+
+    QString kept_key = kept >= 0 ? model_->row(kept).key : QString { };
+
     model_->set_messages(messages);
     doItemsLayout();
+
+    if (!messages || !messages->has_newer) {
+        newer_space_ = 0;
+    } else if (int now = kept_key.isEmpty() ? -1 : model_->find(kept_key); now >= 0) {
+        newer_space_ = std::max(0, newer_space_ + below - space_below(now));
+    }
+
+    updateGeometries();
 
     int row = anchor.isEmpty() ? -1 : model_->find(anchor);
 
@@ -810,6 +841,7 @@ void MessageView::set_messages(const ChannelMessagesPtr& messages)
     }
 
     check_older();
+    check_newer();
 }
 
 void MessageView::set_self_avatar(const QString& file)
@@ -844,6 +876,7 @@ void MessageView::scroll_to_bottom()
 {
     stick_ = true;
     verticalScrollBar()->setValue(verticalScrollBar()->maximum());
+    check_newer();
 }
 
 QString MessageView::plain_text(const MessageRow& row)
@@ -1053,7 +1086,19 @@ void MessageView::sync_selection()
 
 void MessageView::updateGeometries()
 {
+    QScrollBar* bar = verticalScrollBar();
+    int value = bar->value();
+
+    adjusting_ = true;
     QListView::updateGeometries();
+
+    if (newer_space_ > 0) {
+        bar->setMaximum(bar->maximum() + newer_space_);
+        bar->setValue(value);
+    }
+
+    adjusting_ = false;
+    stick_ = stick_ || bar->value() >= bar->maximum() - 4;
 
     // Layout changes (new rows, another width) keep the bottom in view when the user was there.
     if (stick_) {
@@ -1250,9 +1295,29 @@ void MessageView::check_older()
         return;
     }
 
-    if (visualRect(model_->index(0)).bottom() >= -OLDER_MARGIN) {
+    if (visualRect(model_->index(0)).bottom() >= -PAGE_MARGIN) {
         emit older_requested();
     }
+}
+
+void MessageView::check_newer()
+{
+    int last = model_->rowCount() - 1;
+
+    if (last < 0 || model_->row(last).kind != MessageRow::Kind::NEWER || !isVisible()) {
+        return;
+    }
+
+    if (stick_) {
+        emit latest_requested();
+    } else if (visualRect(model_->index(last)).top() <= viewport()->height() + PAGE_MARGIN) {
+        emit newer_requested();
+    }
+}
+
+int MessageView::space_below(int row) const
+{
+    return visualRect(model_->index(model_->rowCount() - 1)).bottom() - visualRect(model_->index(row)).bottom();
 }
 
 QString MessageView::link_at(QPoint point) const

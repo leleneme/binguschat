@@ -151,6 +151,7 @@ public:
     quint64 open_channel(const QString& origin, const QString& channel_id);
     void close_channel(const QString& origin, const QString& channel_id);
     quint64 load_older_messages(const QString& origin, const QString& channel_id);
+    quint64 load_newer_messages(const QString& origin, const QString& channel_id);
 
     // Unsent messages, by their client message ID.
     void retry_message(const QString& client_message_id);

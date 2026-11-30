@@ -101,11 +101,16 @@ struct ChannelMessages {
     std::string origin;
     std::string channel_id;
 
-    // Oldest first. Always reaches the latest message while the guild's socket keeps it current.
+    // Oldest first. Reaches the latest message, kept current by the guild's socket, unless
+    // `has_newer` says otherwise.
     std::vector<Message> messages;
 
     // There is history before the first message (LoadOlderMessages fetches it).
     bool has_older = false;
+
+    // There is history after the last message (LoadNewerMessages fetches it, OpenChannel jumps to
+    // the latest): it was dropped to page in older history. New messages are not added meanwhile.
+    bool has_newer = false;
 
     // The messages come from this device's cache: the guild has not answered yet (or could not be
     // reached), so newer messages and recent edits may be missing.

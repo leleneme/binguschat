@@ -120,8 +120,9 @@ private:
 };
 
 // The open channel's messages, newest at the bottom. It stays at the bottom while the user is there,
-// keeps the first visible message in place when history loads above, and asks for older history when
-// its top comes into view.
+// keeps the first visible message in place when history loads above, and asks for older or newer
+// history when either end comes into view. Rows dropped from the bottom leave their height behind,
+// so the scroll bar keeps its size and place while they are paged in again.
 class MessageView : public QListView {
     Q_OBJECT
 
@@ -165,6 +166,10 @@ public:
 
 signals:
     void older_requested();
+    void newer_requested();
+
+    // The bottom was reached while newer history is missing: show the latest messages instead.
+    void latest_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
     void picture_clicked(const ViewedPicture& picture);
 
@@ -196,6 +201,10 @@ private:
     };
 
     void check_older();
+    void check_newer();
+
+    // From the bottom of `row` to the bottom of the last row, in pixels.
+    [[nodiscard]] int space_below(int row) const;
     [[nodiscard]] QStyleOptionViewItem option_for(const QModelIndex& index) const;
 
     // The place under `point`; with `clamp`, the nearest one for points off the text.
@@ -216,6 +225,12 @@ private:
 
     // The user is at the bottom: new messages keep it there.
     bool stick_ = true;
+
+    // Room kept below the last row for the newer rows that were dropped, in pixels.
+    int newer_space_ = 0;
+
+    // The scroll range is being rebuilt: the values it passes through are not the user's.
+    bool adjusting_ = false;
 
     // An author click waits out the double-click interval before it is reported.
     QTimer* author_timer_ = nullptr;

@@ -138,6 +138,8 @@ private:
     void open_channel();
     void close_channel();
     void request_older();
+    void request_newer();
+    void request_latest();
     void messages_changed(const ChannelMessagesPtr& messages);
     void messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
     void set_message_status(const QString& text);
@@ -169,6 +171,9 @@ private:
     QString open_channel_;
     quint64 older_request_ = 0;
     QString older_first_;
+    quint64 newer_request_ = 0;
+    QString newer_last_;
+    quint64 latest_request_ = 0;
     QString open_failure_;
 
     QLabel* message_status_ = nullptr;

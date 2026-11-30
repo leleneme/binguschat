@@ -190,6 +190,14 @@ struct LoadOlderMessages {
     std::string channel_id;
 };
 
+// Loads the page of history after the last message of an open channel that has newer history.
+// Answered by ChannelMessagesChanged or ChannelMessagesFailed.
+struct LoadNewerMessages {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+};
+
 // Sends a message. It is queued and saved at once (MessageQueued), sent in order with the channel's
 // other unsent messages, and retried on its own after transient failures. It ends as MessageSent,
 // or as MessageSendFailed after a refusal or too many failed attempts; failed messages stay until
@@ -561,7 +569,7 @@ struct SelectAudioDevice {
 };
 
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
-    CloseChannel, LoadOlderMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
+    CloseChannel, LoadOlderMessages, LoadNewerMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice>;

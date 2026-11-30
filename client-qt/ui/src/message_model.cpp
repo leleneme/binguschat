@@ -11,6 +11,7 @@
 #include <QLocale>
 
 #include <algorithm>
+#include <span>
 #include <ranges>
 
 namespace binguschat::ui {
@@ -305,7 +306,14 @@ std::vector<MessageRow> MessageModel::build()
         rows.push_back(std::move(row));
     }
 
-    for (const auto& pending : messages_->pending) {
+    if (messages_->has_newer) {
+        MessageRow bottom;
+        bottom.kind = MessageRow::Kind::NEWER;
+        bottom.key = QStringLiteral("newer");
+        rows.push_back(std::move(bottom));
+    }
+
+    for (const auto& pending : messages_->has_newer ? std::span<const core::PendingMessage> { } : std::span { messages_->pending }) {
         MessageRow row;
         row.kind = MessageRow::Kind::PENDING;
         row.key = QStringLiteral("p:") + QString::fromStdString(pending.client_message_id);
