@@ -26,16 +26,22 @@ public sealed class VoiceBroadcaster(IServiceScopeFactory scopes, EventHub hub, 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var change in changes.Reader.ReadAllAsync(stoppingToken))
+        try
         {
-            try
+            await foreach (var change in changes.Reader.ReadAllAsync(stoppingToken))
             {
-                await SendAsync(change, stoppingToken);
+                try
+                {
+                    await SendAsync(change, stoppingToken);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    logger.LogWarning("Sending a voice update failed ({Type}); clients correct it when they next load voice states", error.GetType().Name);
+                }
             }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                logger.LogWarning("Sending a voice update failed ({Type}); clients correct it when they next load voice states", error.GetType().Name);
-            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
         }
     }
 
