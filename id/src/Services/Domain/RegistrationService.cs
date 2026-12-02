@@ -37,6 +37,11 @@ public sealed class RegistrationService(
             return Outcome<RegistrationResponse>.Fail(ServiceError.InvalidInvite);
         }
 
+        if (request.Email is not null && !config.Smtp.Enabled)
+        {
+            return Outcome<RegistrationResponse>.Fail(ServiceError.EmailUnavailable);
+        }
+
         var passwordHash = await passwords.HashAsync(request.Password!, HashPriority.Low);
 
         if (passwordHash is null)
@@ -44,9 +49,9 @@ public sealed class RegistrationService(
             return Outcome<RegistrationResponse>.Fail(ServiceError.Busy);
         }
 
-        var prepared = await verifications.PrepareAsync();
+        var prepared = request.Email is null ? null : await verifications.PrepareAsync();
 
-        if (prepared is null)
+        if (request.Email is not null && prepared is null)
         {
             return Outcome<RegistrationResponse>.Fail(ServiceError.Busy);
         }
@@ -59,12 +64,14 @@ public sealed class RegistrationService(
             Username = username,
             DisplayName = username,
             PasswordHash = passwordHash,
-            Email = request.Email!.ToLowerInvariant(),
-            ActivationPending = true,
+            Email = request.Email?.ToLowerInvariant(),
+
+            // Without an email there is nothing to verify: the account is active at once.
+            ActivationPending = request.Email is not null,
             RecoveryCodeHash = Secrets.Hash(recoveryCode)
         };
 
-        var verification = EmailVerificationService.NewVerification(user.Id, user.Email, prepared);
+        var verification = prepared is null ? null : EmailVerificationService.NewVerification(user.Id, user.Email!, prepared);
 
         try
         {
@@ -84,8 +91,12 @@ public sealed class RegistrationService(
             }
 
             db.Users.Add(user);
-            db.EmailVerifications.Add(verification);
-            db.EmailSendLimits.Add(EmailSendLimits.First(user.Id, EmailPurpose.Verification, verification.CreatedAt));
+
+            if (verification is not null)
+            {
+                db.EmailVerifications.Add(verification);
+                db.EmailSendLimits.Add(EmailSendLimits.First(user.Id, EmailPurpose.Verification, verification.CreatedAt));
+            }
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -99,7 +110,7 @@ public sealed class RegistrationService(
             return Outcome<RegistrationResponse>.Fail(ServiceError.Busy);
         }
 
-        bool sent = await verifications.DeliverAsync(verification, prepared, cancellationToken);
+        bool sent = verification is not null && await verifications.DeliverAsync(verification, prepared!, cancellationToken);
 
         var account = new AccountResponse(
             user.Id,
@@ -108,7 +119,7 @@ public sealed class RegistrationService(
             user.DisplayName!,
             user.ProfileVersion);
 
-        var response = new RegistrationResponse(account, recoveryCode, true, sent);
+        var response = new RegistrationResponse(account, recoveryCode, verification is not null, sent);
         return Outcome<RegistrationResponse>.Success(response);
     }
 
@@ -119,6 +130,11 @@ public sealed class RegistrationService(
         if (reserved)
         {
             return true;
+        }
+
+        if (account.Email is null)
+        {
+            return await db.Users.AnyAsync(user => user.Username == account.Username, cancellationToken);
         }
 
         if (await db.EmailChanges.AnyAsync(change =>

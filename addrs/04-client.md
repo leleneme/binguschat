@@ -1187,7 +1187,7 @@ system or the Qt installer.
   there is no close button of its own.
   - My Account: a card with the avatar, name and @username, and the display
     name, username and email (masked as `l••••@example.com` until Show), each
-    with Edit. Then Change Password…, Generate New Recovery Code…, and Delete
+    with Edit. An account without an email shows None, with Add instead. Then Change Password…, Generate New Recovery Code…, and Delete
     Account… (typing the username to confirm).
   - Changes that need the password open a small form that stays open while the
     ID server answers and shows why it refused (wrong password, a taken

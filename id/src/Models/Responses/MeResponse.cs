@@ -14,7 +14,7 @@ public sealed record MeResponse(
     string Bio,
     string? Avatar,
     long ProfileVersion,
-    string Email,
+    string? Email,
     bool EmailVerified,
     bool ActivationPending,
     Guid SessionId,

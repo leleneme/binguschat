@@ -76,6 +76,7 @@ QWidget* SettingsDialog::build_account_page()
     email_reveal_->setFlat(true);
     auto* edit_email = new QPushButton { tr("Edit") };
     edit_email->setObjectName("edit_email");
+    email_edit_ = edit_email;
 
     auto* details = new QFrame { card };
     details->setFrameShape(QFrame::StyledPanel);
@@ -164,8 +165,12 @@ void SettingsDialog::edit_username()
 
 void SettingsDialog::edit_email()
 {
-    Child form { new AccountForm { bridge_, tr("Change Your Email"), tr("We send a link to the new address. Your current address stays until you open it."), this } };
-    QLineEdit* email = form->add_field(tr("New email"), false);
+    bool adding = account_.email.isEmpty();
+    Child form { new AccountForm { bridge_, adding ? tr("Add an Email") : tr("Change Your Email"),
+        adding ? tr("We send a link to the address. It is added once you open it.")
+               : tr("We send a link to the new address. Your current address stays until you open it."),
+        this } };
+    QLineEdit* email = form->add_field(adding ? tr("Email") : tr("New email"), false);
     QLineEdit* password = form->add_field(tr("Current password"), true);
 
     form->set_submit(

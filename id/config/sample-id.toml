@@ -99,7 +99,9 @@ additional_information = ""
 provider = "filesystem"
 fs.root = "/var/lib/binguschat/blobs"
 
-# Required. Development Mailpit service (SMTP 1025, inbox http://localhost:8025).
+# Optional. Without it accounts have no email: sign-up takes none, and email
+# sign-in, verification, password resets and email changes are refused.
+# Development Mailpit service (SMTP 1025, inbox http://localhost:8025).
 [smtp]
 host = "127.0.0.1"
 port = 1025

@@ -18,6 +18,7 @@ public sealed class RegisterModel(RegistrationService registration, AppConfig co
     [BindProperty] public RegistrationRequest Input { get; set; } = new(null, null, null, null);
     public RegistrationResponse? Registered { get; private set; }
     public bool InviteRequired => config.Registration.Mode == "invite_only";
+    public bool EmailEnabled => config.Smtp.Enabled;
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
@@ -31,7 +32,11 @@ public sealed class RegisterModel(RegistrationService registration, AppConfig co
         if (Succeeded(result))
         {
             Registered = result.Value;
-            TempData["VerificationEmail"] = Input.Email;
+
+            if (Input.Email is not null)
+            {
+                TempData["VerificationEmail"] = Input.Email;
+            }
         }
 
         return Page();

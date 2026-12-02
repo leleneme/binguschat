@@ -179,6 +179,7 @@ private:
     QLabel* username_value_ = nullptr;
     QLabel* email_value_ = nullptr;
     QPushButton* email_reveal_ = nullptr;
+    QPushButton* email_edit_ = nullptr;
     bool email_shown_ = false;
 
     // Profile.

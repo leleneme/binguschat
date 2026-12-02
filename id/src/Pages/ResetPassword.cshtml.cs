@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Id.Configuration;
 using Binguschat.Id.Models.Requests;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Domain;
@@ -12,7 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Binguschat.Id.Pages;
 
-public sealed class ResetPasswordModel(PasswordResetRequests requests, PasswordService passwords) : UiPageModel
+public sealed class ResetPasswordModel(PasswordResetRequests requests, PasswordService passwords, AppConfig config) : UiPageModel
 {
     [BindProperty] public PasswordResetRequest RequestInput { get; set; } = new(null);
     [BindProperty] public ConfirmPasswordResetRequest Input { get; set; } = new(null, null);
@@ -22,6 +23,12 @@ public sealed class ResetPasswordModel(PasswordResetRequests requests, PasswordS
     {
         if (!await ValidateAsync(RequestInput, "RequestInput"))
         {
+            return Page();
+        }
+
+        if (!config.Smtp.Enabled)
+        {
+            ModelState.AddModelError("", "email_unavailable");
             return Page();
         }
 

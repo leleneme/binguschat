@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Data;
+using Binguschat.Id.Configuration;
 using Binguschat.Id.Database;
 using Binguschat.Id.Database.Models;
 using Binguschat.Id.Models;
@@ -15,11 +16,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Id.Services.Domain;
 
 public sealed class AccountService(
-    IdDbContext db, SessionService sessions, IEmailService email, BlobMaintenance maintenance, UsernameReservations reservations)
+    IdDbContext db, AppConfig config, SessionService sessions, IEmailService email, BlobMaintenance maintenance, UsernameReservations reservations)
 {
     public async Task<Outcome<EmailChangeResponse>> ChangeEmailAsync(
         Guid userId, Guid sessionId, string address, string password, CancellationToken cancellationToken)
     {
+        if (!config.Smtp.Enabled)
+        {
+            return Outcome<EmailChangeResponse>.Fail(ServiceError.EmailUnavailable);
+        }
+
         address = address.ToLowerInvariant();
         var token = Secrets.Generate();
         var expiresAt = DateTimeOffset.UtcNow.AddHours(1);

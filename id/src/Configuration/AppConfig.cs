@@ -121,7 +121,8 @@ public sealed class ConfigValidator : AbstractValidator<AppConfig>
             .SetValidator(new BlobStorageValidator());
 
         RuleFor(config => config.Smtp)
-            .SetValidator(new SmtpValidator());
+            .SetValidator(new SmtpValidator())
+            .When(config => config.Smtp.Enabled);
     }
 
     private static void ValidateKnownSettings(AppConfig config, ValidationContext<AppConfig> context)
@@ -215,6 +216,10 @@ public sealed class SmtpOptions : ConfigSection
     public int ReadTimeoutMs { get; set; } = 10000;
     public int WriteTimeoutMs { get; set; } = 10000;
     public int MaxConcurrentSends { get; set; } = 4;
+
+    /// <summary>Without a host, the server sends no email and every feature that needs one is refused.</summary>
+    [TomlIgnore]
+    public bool Enabled => Host.Length > 0;
 
     [TomlIgnore]
     public int EffectivePort => Port ?? (Security == "tls" ? 465 : 587);

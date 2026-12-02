@@ -22,12 +22,15 @@
             </tr>
             <tr>
                 <th scope="row">@UiMessages.Get("field.email")</th>
-                <td>@Model.Me.Email</td>
+                <td>@(Model.Me.Email ?? UiMessages.Get("account.no_email"))</td>
             </tr>
-            <tr>
-                <th scope="row">@UiMessages.Get("account.email_verified")</th>
-                <td>@UiMessages.Get(Model.Me.EmailVerified ? "common.yes" : "common.no")</td>
-            </tr>
+            @if (Model.Me.Email is not null)
+            {
+                <tr>
+                    <th scope="row">@UiMessages.Get("account.email_verified")</th>
+                    <td>@UiMessages.Get(Model.Me.EmailVerified ? "common.yes" : "common.no")</td>
+                </tr>
+            }
             <tr>
                 <th scope="row">@UiMessages.Get("account.issuer")</th>
                 <td>@Model.Me.Issuer</td>
@@ -39,7 +42,7 @@
         </tbody>
     </table>
 </div>
-@if (!Model.Me.EmailVerified)
+@if (Model.Me.ActivationPending)
 {
     <p>@UiMessages.Get("account.verify_notice") <a asp-page="/VerifyEmail">@UiMessages.Get("verify.title")</a></p>
 }

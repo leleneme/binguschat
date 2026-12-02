@@ -239,7 +239,7 @@ void Coordinator::apply_me(net::id_api::MeResponse&& me)
     account.bio = std::move(me.bio);
     account.avatar = std::move(me.avatar);
     account.profile_version = me.profile_version;
-    account.email = std::move(me.email);
+    account.email = std::move(me.email).value_or("");
     account.activation_pending = me.activation_pending;
     account_changed();
 }

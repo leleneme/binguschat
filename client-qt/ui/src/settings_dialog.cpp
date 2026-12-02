@@ -247,14 +247,16 @@ void SettingsDialog::set_account(const AccountInfo& account)
     display_name_value_->setText(account.display_name.isEmpty() ? tr("Not set") : account.display_name);
     username_value_->setText(account.username);
 
-    QString email = email_shown_ ? account.email : masked_email(account.email);
+    QString email = account.email.isEmpty() ? tr("None") : email_shown_ ? account.email : masked_email(account.email);
 
-    if (account.activation_pending || !account.email_verified) {
+    if (!account.email.isEmpty() && (account.activation_pending || !account.email_verified)) {
         email += tr(" (not verified)");
     }
 
     email_value_->setText(email);
     email_reveal_->setText(email_shown_ ? tr("Hide") : tr("Show"));
+    email_reveal_->setVisible(!account.email.isEmpty());
+    email_edit_->setText(account.email.isEmpty() ? tr("Add") : tr("Edit"));
 
     profile_avatar_->set_avatar(account.avatar_file, account.name(), account.id);
     remove_avatar_->setEnabled(profile_avatar_->has_picture() || !account.avatar_file.isEmpty());

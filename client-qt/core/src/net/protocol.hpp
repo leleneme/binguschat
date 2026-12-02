@@ -40,7 +40,7 @@ struct MeResponse {
     std::string bio;
     std::optional<std::string> avatar;
     std::int64_t profile_version = 0;
-    std::string email;
+    std::optional<std::string> email;
     bool email_verified = false;
     bool activation_pending = false;
     std::string session_id;

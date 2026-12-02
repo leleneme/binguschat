@@ -46,7 +46,10 @@ public sealed class TestApplication : IAsyncDisposable
         Http = new HttpOptions { AnonymousRequestsPerMinute = 1_000_000 },
         Administration = new() { Enabled = false },
         Retention = new() { Enabled = false },
-        BlobScan = new() { Enabled = false }
+        BlobScan = new() { Enabled = false },
+
+        // Mail goes to MemoryEmailService; the host only turns email on.
+        Smtp = new() { Host = "127.0.0.1", Security = "none", From = "no-reply@id.test" }
     };
 
     private TestApplication(string environment)

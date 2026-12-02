@@ -8,10 +8,16 @@
 @if (Model.Registered is { } account)
 {
     <p>@UiMessages.Format("register.created", account.Account.Username)</p>
-    <p>@UiMessages.Get(account.VerificationEmailSent ? "register.verification_sent" : "register.verification_failed")</p>
+    @if (account.EmailVerificationRequired)
+    {
+        <p>@UiMessages.Get(account.VerificationEmailSent ? "register.verification_sent" : "register.verification_failed")</p>
+    }
     <partial name="_RecoveryCode" model="account.RecoveryCode" />
     <p><a asp-page="/Login">@UiMessages.Get("common.continue_login")</a></p>
-    <p><a asp-page="/VerifyEmail">@UiMessages.Get("verify.heading")</a></p>
+    @if (account.EmailVerificationRequired)
+    {
+        <p><a asp-page="/VerifyEmail">@UiMessages.Get("verify.heading")</a></p>
+    }
 }
 else
 {
@@ -22,10 +28,14 @@ else
                 <input asp-for="Input.Username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="username-requirements" required>
                 <small id="username-requirements">@UiMessages.Get("register.username_hint")</small>
             </div>
-            <div>
-                <label asp-for="Input.Email">@UiMessages.Get("field.email")</label>
-                <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" required>
-            </div>
+            @if (Model.EmailEnabled)
+            {
+                <div>
+                    <label asp-for="Input.Email">@UiMessages.Get("field.email_optional")</label>
+                    <input asp-for="Input.Email" type="email" autocomplete="email" autocapitalize="none" aria-describedby="email-hint">
+                    <small id="email-hint">@UiMessages.Get("register.email_hint")</small>
+                </div>
+            }
             <div>
                 <label asp-for="Input.Password">@UiMessages.Get("field.password")</label>
                 <input asp-for="Input.Password" type="password" autocomplete="new-password" aria-describedby="password-requirements" required>

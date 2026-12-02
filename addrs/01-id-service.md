@@ -48,11 +48,17 @@ Email, verification state, password hashes, recovery credentials, and ID
 session information are private. Increment `profile_version` on every public
 profile change.
 
-Every account requires an email address. It must be verified before email login,
-password recovery, or guild admission. An account awaiting verification can still
-log in by username and manage its account. Track this as registration activation
-state, separate from pending email changes on already active accounts. Every new
-account receives a recovery code as an additional recovery method.
+An email address is optional. An account without one is active at once and
+recovers with its recovery code; it can add an address later through an email
+change. An address given at registration must be verified before email login,
+password recovery, or guild admission. An account awaiting that verification can
+still log in by username and manage its account. Track this as registration
+activation state, separate from pending email changes on already active accounts.
+Every new account receives a recovery code.
+
+SMTP is optional too. Without it the server sends no email, and registering with
+an address, verification resends, password reset requests, and email changes
+return `422 email_unavailable`; the web registration form leaves the field out.
 
 Keep email normalization consistent across registration and login. Do not apply
 provider-specific dot removal or plus-address rewriting. V1 accepts ASCII
@@ -72,12 +78,13 @@ including accounts with an unverified email. Registration does not issue an ID
 session. Conflicting usernames, reservations, and emails use the same generic
 `409 registration_conflict` response.
 
-Registration requires an email, stores it as unverified, and marks activation pending.
+Registration with an email stores it as unverified and marks activation pending;
+without one there is nothing to verify, and `email_verification_required` is false.
 Create the verification record in the account transaction, then submit the email
 after commit. On submission failure, still return the created account and recovery
 code with `verification_email_sent = false`; users can request a new code later.
-Missing or invalid email addresses return `422`. SMTP configuration is required,
-but relay connectivity is not a startup requirement.
+Invalid email addresses return `422`. Relay connectivity is not a startup
+requirement.
 
 ## 3. Password login and ID sessions
 
@@ -209,7 +216,7 @@ whatever valid origin it receives. A client that takes the origin from any other
 value a guild supplies lets a malicious guild relay another guild's challenge and
 log in there as the user.
 
-The ID server checks the session, active account, required email verification,
+The ID server checks the session, active account, pending activation,
 canonical origin, and any configured restriction on guild destinations. It
 performs no outbound request to a client-provided guild URL. It returns
 `{"proof":"signed-assertion"}` with `Cache-Control: no-store`.
@@ -267,7 +274,7 @@ require restart and affect new proof issuance only; existing proofs and guild
 sessions are not immediately revoked. This policy is not published in discovery.
 
 The ID endpoint returns `200` with `proof` and `Cache-Control: no-store`.
-Unverified or activation-pending accounts receive `403 email_verification_required`.
+Accounts awaiting their first email verification receive `403 email_verification_required`.
 Proofs use the active discovery key, random 256-bit `jti`, one string audience,
 and integer Unix times with exactly 300 seconds between `iat` and `exp`. The
 profile snapshot contains username, display name, bio and public avatar URL;
@@ -474,7 +481,7 @@ redirects for authenticated requests.
 | Endpoint | Authentication and behavior |
 | --- | --- |
 | `GET /.well-known/binguschat-id` | Public issuer metadata and keys |
-| `POST /api/v1/auth/register` | Username, password, required email, optional invite; returns account and recovery code |
+| `POST /api/v1/auth/register` | Username, password, optional email, optional invite; returns account and recovery code |
 | `POST /api/v1/auth/login` | Username or verified email plus password; returns ID session |
 | `POST /api/v1/auth/logout` | ID session; revoke current session |
 | `POST /api/v1/auth/logout-all` | ID session plus password; revoke ID sessions and increment generation |

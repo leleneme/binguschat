@@ -26,7 +26,7 @@ public sealed class SessionService(IdDbContext db, AppConfig config, PasswordHas
 
             return Task.FromResult(Outcome<MeResponse>.Success(new MeResponse(
                 user.Id, config.Issuer, user.Username!, user.DisplayName!, user.Bio,
-                avatar, user.ProfileVersion, user.Email!, user.EmailVerified,
+                avatar, user.ProfileVersion, user.Email, user.EmailVerified,
                 user.ActivationPending, sessionId, now.AddDays(30))));
         }, cancellationToken, write: false);
 

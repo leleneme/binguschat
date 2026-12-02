@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Security.Claims;
+using Binguschat.Id.Configuration;
 using Binguschat.Id.Http;
 using Binguschat.Id.Http.Authentication;
 using Binguschat.Id.Models;
@@ -33,7 +34,8 @@ public sealed class AuthController(
     PasswordService passwords,
     PasswordResetRequests resetRequests,
     AccountService accounts,
-    GuildAdmissionService admission) : ControllerBase
+    GuildAdmissionService admission,
+    AppConfig config) : ControllerBase
 {
     /// <summary>Issues a five-minute identity proof bound to a guild origin and challenge.</summary>
     [Authorize]
@@ -69,6 +71,11 @@ public sealed class AuthController(
     [ProducesResponseType<MessageResponse>(StatusCodes.Status202Accepted)]
     public ActionResult<MessageResponse> RequestPasswordReset(PasswordResetRequest request)
     {
+        if (!config.Smtp.Enabled)
+        {
+            return ApiResults.Failure(HttpContext, ServiceError.EmailUnavailable);
+        }
+
         if (!resetRequests.TrySchedule(request.Login!.ToLowerInvariant()))
         {
             return ApiResults.Failure(HttpContext, ServiceError.Busy);
@@ -188,6 +195,11 @@ public sealed class AuthController(
     [ProducesResponseType<MessageResponse>(StatusCodes.Status202Accepted)]
     public async Task<ActionResult<MessageResponse>> ResendVerificationAsync(ResendVerificationRequest request)
     {
+        if (!config.Smtp.Enabled)
+        {
+            return ApiResults.Failure(HttpContext, ServiceError.EmailUnavailable);
+        }
+
         var prepared = await verification.PrepareAsync();
 
         if (prepared is null)

@@ -70,8 +70,8 @@ struct Account {
     std::optional<std::string> avatar = std::nullopt;
     std::int64_t profile_version = 0;
 
-    // Private: the verified address (or the one awaiting verification), and whether the account
-    // still waits for its first verification.
+    // Private: the verified address (or the one awaiting verification; empty for an account
+    // without one), and whether the account still waits for its first verification.
     std::string email = { };
     bool activation_pending = false;
 

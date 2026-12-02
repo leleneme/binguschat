@@ -18,7 +18,7 @@ public sealed class GuildAdmissionService(AppConfig config, SessionService sessi
         Guid userId, Guid sessionId, GuildAdmissionRequest request, CancellationToken cancellationToken) =>
         sessions.WithSessionAsync(userId, sessionId, (user, now) =>
         {
-            if (!user.EmailVerified || user.ActivationPending)
+            if (user.ActivationPending)
             {
                 return Task.FromResult(Outcome<GuildAdmissionResponse>.Fail(ServiceError.EmailVerificationRequired));
             }

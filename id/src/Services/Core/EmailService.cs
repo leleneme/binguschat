@@ -78,7 +78,7 @@ public sealed class EmailService(AppConfig config, ILogger<EmailService> logger)
     {
         var smtp = config.Smtp;
 
-        if (!EmailAddresses.IsValid(address))
+        if (!smtp.Enabled || !EmailAddresses.IsValid(address))
         {
             return false;
         }

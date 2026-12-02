@@ -197,7 +197,7 @@ public sealed class DataExportService(
         var account = new ExportAccountResponse(
             user.Id, config.Issuer, user.Username!, user.DisplayName!, user.Bio,
             user.AvatarBlob is null ? null : $"{config.Issuer}/avatars/{Path.GetFileName(user.AvatarBlob)}",
-            user.ProfileVersion, user.Email!, user.EmailVerified, user.ActivationPending,
+            user.ProfileVersion, user.Email, user.EmailVerified, user.ActivationPending,
             pendingEmail, user.CreatedAt, user.UpdatedAt, user.UsernameChangedAt);
         var content = JsonSerializer.SerializeToUtf8Bytes(new AccountDataExportResponse(1, now, account, sessionData, avatar), JsonOptions);
         if (content.Length > MaxContentBytes)

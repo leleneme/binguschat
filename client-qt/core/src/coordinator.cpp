@@ -407,7 +407,7 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
             .bio = std::move(me->bio),
             .avatar = std::move(me->avatar),
             .profile_version = me->profile_version,
-            .email = std::move(me->email),
+            .email = std::move(me->email).value_or(""),
             .activation_pending = me->activation_pending,
             .avatar_file = std::nullopt,
         };
