@@ -477,13 +477,14 @@ void MainWindow::open_settings()
         return;
     }
 
-    settings_ = new SettingsDialog { bridge_, *voice_, account_, theme_mode(), member_list_action_->isChecked(), notifications_, this };
-    settings_->setAttribute(Qt::WA_DeleteOnClose);
+    auto* dialog = new SettingsDialog { bridge_, *voice_, account_, theme_mode(), member_list_action_->isChecked(), notifications_, this };
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
 
-    connect(settings_, &SettingsDialog::theme_chosen, this, &MainWindow::apply_theme);
-    connect(settings_, &SettingsDialog::member_list_chosen, member_list_action_, &QAction::setChecked);
+    connect(dialog, &SettingsDialog::theme_chosen, this, &MainWindow::apply_theme);
+    connect(dialog, &SettingsDialog::member_list_chosen, member_list_action_, &QAction::setChecked);
 
-    settings_->open();
+    settings_ = dialog;
+    dialog->open();
 }
 
 void MainWindow::open_guild_settings(const QString& origin)
