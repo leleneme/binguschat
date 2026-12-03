@@ -550,6 +550,14 @@ struct PresenceLease {
     int lease_seconds = 0;
 };
 
+// The socket's `typing` frame.
+struct TypingData {
+    std::string channel_id;
+    std::string member_id;
+};
+
+[[nodiscard]] HttpRequest typing(const std::string& origin, const std::string& channel_id);
+
 // Presence (guild spec §6, presence). The requests need the guild session.
 [[nodiscard]] HttpRequest presences(const std::string& origin);
 [[nodiscard]] HttpRequest report_presence(const std::string& origin, const PresenceBody& body);

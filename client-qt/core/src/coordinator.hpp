@@ -331,9 +331,12 @@ private:
         std::string origin;
     };
 
+    // Telling a guild the user is typing. Nothing depends on the answer.
+    struct TypingFlow { };
+
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
         DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, ProfileFlow,
-        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow>;
+        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -582,6 +585,25 @@ private:
     // Tells every guild the user went offline, waiting briefly for the answers. At shutdown.
     void say_goodbye();
 
+    // Typing, in coordinator_typing.cpp.
+    void handle_typing(SendTyping&& command);
+    void advance(RequestId request, TypingFlow& flow, net::HttpResult&& result);
+
+    // The user sent a message there: the next keystroke is reported at once.
+    void typing_sent(const std::string& origin, const std::string& channel_id);
+
+    // Applies a typing frame from the socket; false if it is malformed.
+    bool apply_typing_frame(const std::string& origin, net::guild_api::TypingData&& data);
+
+    // The author of a new message stopped typing in its channel.
+    void typing_stopped(const std::string& origin, const std::string& channel_id, const std::string& member_id);
+    void run_typing();
+    void consider_typing(const std::function<void(WallTime)>& consider) const;
+    void publish_typing(const std::string& origin, const std::string& channel_id);
+
+    // Forgets who is typing in the guild and tells the UI.
+    void drop_typing(const std::string& origin);
+
     // Message search, in coordinator_search.cpp.
     void handle_search(SearchMessages&& command);
     void advance(RequestId request, SearchFlow& flow, net::HttpResult&& result);
@@ -825,6 +847,18 @@ private:
     std::unordered_map<std::string, std::vector<net::guild_api::PresenceData>> presence_buffered_;
     std::unordered_set<std::string> presence_loading_;
     std::unordered_set<std::string> presence_reload_;
+
+    // Who is typing, by origin and channel: each member with when it expires, in the order they
+    // started. Only for active guilds.
+    struct Typist {
+        std::string member_id;
+        WallTime expires;
+    };
+
+    std::unordered_map<std::string, std::unordered_map<std::string, std::vector<Typist>>> typing_;
+
+    // When the user's typing was last reported, by origin and channel.
+    std::map<std::pair<std::string, std::string>, WallTime> typing_reported_;
 
     // Internal request IDs have the top bit set, so they never collide with the UI's.
     std::uint64_t next_internal_ = std::uint64_t { 1 } << 63;

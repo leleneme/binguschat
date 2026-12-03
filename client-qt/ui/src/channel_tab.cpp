@@ -15,6 +15,7 @@
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "settings_common.hpp"
+#include "style.hpp"
 
 #include <QClipboard>
 #include <QDragEnterEvent>
@@ -212,12 +213,40 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     layout->addWidget(message_stack_, 1);
     layout->addWidget(composer_);
 
+    // Below the composer, its height kept while nobody types so the messages do not jump.
+    typing_ = muted_label(this);
+    typing_->setObjectName("typing");
+    typing_->setTextFormat(Qt::RichText);
+    typing_->setContentsMargins(16, 0, 16, 2);
+    typing_->setFont(scaled_font(typing_->font(), 0.85));
+    typing_->setFixedHeight(typing_->fontMetrics().height() + 2);
+    typing_->hide();
+    layout->addWidget(typing_);
+
     draft_timer_ = new QTimer { this };
     draft_timer_->setSingleShot(true);
     draft_timer_->setInterval(DRAFT_DELAY);
 
     connect(draft_timer_, &QTimer::timeout, this, &ChannelTab::save_draft);
     connect(composer_, &Composer::draft_changed, draft_timer_, qOverload<>(&QTimer::start));
+
+    connect(composer_, &Composer::draft_changed, this, [this] {
+        if (!origin_.isEmpty() && !channel_id_.isEmpty() && !composer_->draft().trimmed().isEmpty()) {
+            bridge_.send_typing(origin_, channel_id_);
+        }
+    });
+
+    connect(&bridge_, &Bridge::typing_changed, this, [this](const QString& origin, const QString& channel_id, const QStringList& member_ids) {
+        if (member_ids.isEmpty()) {
+            typists_.remove({ origin, channel_id });
+        } else {
+            typists_.insert({ origin, channel_id }, member_ids);
+        }
+
+        if (origin == origin_ && channel_id == channel_id_) {
+            update_typing();
+        }
+    });
     connect(composer_, &Composer::send_requested, this, &ChannelTab::send);
     connect(composer_, &Composer::edit_requested, this, &ChannelTab::edit);
     connect(composer_, &Composer::edit_last_requested, this, &ChannelTab::edit_last);
@@ -479,6 +508,7 @@ void ChannelTab::update_notice()
 
     composer_->set_channel(guild != nullptr ? guild->state : GuildStatePtr { }, channel_id_);
     composer_->setVisible(channel != nullptr);
+    update_typing();
 
     if (origin_.isEmpty()) {
         notice_->setText(store_.origins().isEmpty() ? tr("You have not joined any guild yet.") : QString { });
@@ -918,6 +948,43 @@ void ChannelTab::edit_last()
             return;
         }
     }
+}
+
+void ChannelTab::update_typing()
+{
+    typing_->setVisible(composer_->isVisible());
+
+    QStringList ids = typists_.value({ origin_, channel_id_ });
+    const GuildEntry* guild = store_.find(origin_);
+    QStringList names;
+
+    for (const QString& id : ids) {
+        QString name = tr("Someone");
+
+        if (guild != nullptr && guild->state) {
+            auto member = std::ranges::find(guild->state->members, id.toStdString(), &core::Member::id);
+
+            if (member != guild->state->members.end()) {
+                name = member_name(*member);
+            }
+        }
+
+        names.push_back(QStringLiteral("<b>%1</b>").arg(name.toHtmlEscaped()));
+    }
+
+    QString text;
+
+    if (names.size() == 1) {
+        text = tr("%1 is typing…").arg(names[0]);
+    } else if (names.size() == 2) {
+        text = tr("%1 and %2 are typing…").arg(names[0], names[1]);
+    } else if (names.size() == 3) {
+        text = tr("%1, %2 and %3 are typing…").arg(names[0], names[1], names[2]);
+    } else if (names.size() > 3) {
+        text = tr("Several people are typing…");
+    }
+
+    typing_->setText(text);
 }
 
 } // namespace binguschat::ui

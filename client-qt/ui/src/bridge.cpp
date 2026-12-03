@@ -591,6 +591,11 @@ void Bridge::set_presence(core::PresenceStatus status)
     submit(core::SetPresence { core_->next_request_id(), status });
 }
 
+void Bridge::send_typing(const QString& origin, const QString& channel_id)
+{
+    submit(core::SendTyping { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
+}
+
 quint64 Bridge::list_audio_devices(core::AudioKind kind)
 {
     return submit(core::ListAudioDevices { core_->next_request_id(), kind });
@@ -874,6 +879,15 @@ void Bridge::deliver(core::Event& event)
                        }
 
                        emit voice_states_changed(QString::fromStdString(changed.origin), states);
+                   },
+                   [this](core::TypingChanged& changed) {
+                       QStringList ids;
+
+                       for (const auto& id : changed.member_ids) {
+                           ids.push_back(QString::fromStdString(id));
+                       }
+
+                       emit typing_changed(QString::fromStdString(changed.origin), QString::fromStdString(changed.channel_id), ids);
                    },
                    [this](core::PresencesChanged& changed) {
                        QHash<QString, core::PresenceStatus> presences;

@@ -165,6 +165,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](RefreshAccount& refresh) { handle_refresh_account(std::move(refresh)); },
                                       [this](ViewGuild& view) { handle_view(std::move(view)); },
                                       [this](SetPresence& presence) { handle_presence(std::move(presence)); },
+                                      [this](SendTyping& typing) { handle_typing(std::move(typing)); },
                                       [this](OpenChannel& open) { handle_open_channel(std::move(open)); },
                                       [this](CloseChannel& close) { handle_close_channel(std::move(close)); },
                                       [this](LoadOlderMessages& older) { handle_load_older(std::move(older)); },
@@ -696,6 +697,7 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const VoiceSelfFlow&) { voice_self_finished(std::move(reason)); },
                    [&](const PresenceReportFlow& report) { presence_report_failed(report); },
                    [&](const PresencesFlow& presences) { finish_presences(presences.origin, std::nullopt); },
+                   [](const TypingFlow&) { },
                },
         flow);
 }

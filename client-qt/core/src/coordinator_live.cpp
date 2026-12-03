@@ -94,6 +94,7 @@ void Coordinator::deactivate(const std::string& origin)
     buffered_.erase(origin);
     drop_voice_states(origin);
     drop_presences(origin);
+    drop_typing(origin);
 
     // Background polling continues from the last event applied.
     if (auto guild = guilds_.find(origin); guild != guilds_.end()) {
@@ -331,6 +332,12 @@ void Coordinator::socket_frame(const std::string& origin, std::string&& text)
         if (frame && apply_voice_frame(origin, std::move(*frame))) {
             return;
         }
+    } else if (head && head->v == 1 && head->op == "typing") {
+        auto frame = net::parse_json<net::guild_api::TypingData>(text);
+
+        if (frame && apply_typing_frame(origin, std::move(*frame))) {
+            return;
+        }
     } else if (head && head->v == 1 && head->op == "presence") {
         auto frame = net::parse_json<net::guild_api::PresenceData>(text);
 
@@ -489,6 +496,10 @@ void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFr
 
         // Also as it came, for notifications about channels that are not open.
         std::optional<Message> message = parse_message(frame.data.str);
+
+        if (frame.type == "message.created" && message) {
+            typing_stopped(origin, message->channel_id, message->author_member_id);
+        }
 
         outbox_->push(GuildLiveEvent { origin,
             GuildNotice {

@@ -761,6 +761,19 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   member who is not offline. A guild that stops being active publishes an
   empty list. Statuses this client does not know are ignored.
 
+### Implemented: typing
+
+- **Reporting.** `SendTyping` (origin, channel) is sent by the UI on every edit
+  of a non-empty draft; the core posts `/typing` at most every 8 seconds per
+  channel, and at once again after the user sends a message there. Failures
+  are ignored.
+- **Who else is typing** is kept per channel of active guilds: a `typing` frame
+  adds the member for 10 seconds (renewed by the next frame), and a new message
+  of theirs in that channel, or the time running out, removes them. Each change
+  publishes `TypingChanged` with the channel's typists in the order they
+  started. The user's own other sessions are left out. A guild that stops being
+  active publishes an empty list for each channel that had typists.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |
@@ -1161,6 +1174,11 @@ system or the Qt installer.
     so a long member list fetches only what is scrolled into view; each
     picture is asked for once per run.
   - Not yet: the tray icon (and closing to it).
+- **Typing** (implemented). Below the composer, a line says who else is typing
+  in the channel: "Lena is typing…", "Lena and João are typing…", "Lena, João
+  and Emily are typing…", or "Several people are typing…" for more. The line
+  keeps its height while empty, so the messages do not move. Editing a draft
+  (not a message being edited) tells the guild the user is typing.
 - **Presence** (implemented). Clicking the account's avatar opens a menu of
   statuses: Online, Idle, Do Not Disturb (no notifications pop up; badges and
   counts still change) and Invisible (shown as offline to others). The choice

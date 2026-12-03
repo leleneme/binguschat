@@ -133,6 +133,7 @@ add_library(binguschat_core
     src/coordinator_search.cpp
     src/coordinator_voice.cpp
     src/coordinator_presence.cpp
+    src/coordinator_typing.cpp
     src/poll_ranking.cpp
     src/coordinator_upkeep.cpp
     src/cache.cpp

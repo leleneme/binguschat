@@ -236,6 +236,16 @@ is kept in memory only: a restart starts with everyone offline until their next
 report, and nothing of it reaches the event log, replays or background polls.
 The operator still sees an invisible member's requests.
 
+### Typing
+
+`POST /api/v1/channels/:id/typing` says the member is typing in a text channel
+where they may send (the same checks as sending; `204`). Connected members who
+can view the channel, other than the typist, get an ephemeral
+`{"v":1,"op":"typing","channel_id","member_id"}` frame. It holds for about 10
+seconds or until the member's next message there; clients send it again while
+the user keeps typing. A member's reports for one channel closer together than
+3 seconds are dropped. Nothing is stored.
+
 Persist each durable mutation and its event in the same PostgreSQL transaction.
 Initially use a single guild event-head row, updated transactionally, to allocate
 commit-ordered sequence numbers. Database sequence allocation alone is not a
@@ -354,6 +364,7 @@ are `no-store`; authenticated resources are not publicly cacheable.
 | `GET /api/v1/invites` / `POST /api/v1/invites` / `DELETE /api/v1/invites/:id` | Manage invites |
 | `GET /api/v1/events` | WebSocket upgrade and resumable subscription |
 | `GET /api/v1/events/poll` | Background polling: relevant events and activity counts (§6) |
+| `POST /api/v1/channels/:id/typing` | Say you are typing (§6, typing) |
 | `GET /api/v1/presence` / `PUT /api/v1/presence` | Who is online; report own status (§6, presence) |
 | `GET /api/v1/voice` / `PUT /api/v1/voice/self` | Voice states of viewable voice channels; own mute and deafen (`addrs/05-voice.md`) |
 
@@ -395,7 +406,7 @@ PostgreSQL persistence and the initial EF migration. The initial schema includes
 guild settings, member identities, text channels, sessions, challenges, invites,
 bans, messages, the event head, events and audit entries. Roles, role assignments,
 channel permission grants and attachments are deliberately absent for now.
-Typing indicators are not yet implemented; presence is (§6).
+Typing indicators and presence are implemented (§6).
 
 Startup applies migrations and initializes a single guild UUID and event head.
 The configured canonical origin must match the persisted origin after setup

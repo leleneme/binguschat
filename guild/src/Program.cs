@@ -17,6 +17,7 @@ using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Events;
 using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Presence;
+using Binguschat.Guild.Services.Typing;
 using Binguschat.Guild.Services.Voice;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication;
@@ -153,6 +154,8 @@ public static class Program
         builder.Services.AddHostedService(provider => provider.GetRequiredService<VoiceBroadcaster>());
         builder.Services.AddSingleton<PresenceTracker>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<PresenceTracker>());
+        builder.Services.AddSingleton<TypingBroadcaster>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<TypingBroadcaster>());
         builder.Services.AddSingleton<LiveKitWebhookVerifier>();
         builder.Services.AddHostedService<VoiceReconciler>();
         builder.Services.AddSingleton<AttachmentStorage>();

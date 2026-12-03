@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Binguschat.Guild.Services.Presence;
+using Binguschat.Guild.Services.Typing;
 using Binguschat.Guild.Services.Voice;
 
 namespace Binguschat.Guild.Services.Events;
@@ -49,5 +50,11 @@ public static class EventFrames
     public sealed record Presence(int V, string Op, Guid MemberId, string Status)
     {
         public static Presence Of(MemberPresence presence) => new(Version, "presence", presence.MemberId, presence.Status);
+    }
+
+    /// <summary>A member is typing in the channel, for about 10 seconds or until their next message. Ephemeral.</summary>
+    public sealed record Typing(int V, string Op, Guid ChannelId, Guid MemberId)
+    {
+        public static Typing Of(TypingStarted typing) => new(Version, "typing", typing.ChannelId, typing.MemberId);
     }
 }

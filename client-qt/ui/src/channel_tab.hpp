@@ -155,6 +155,7 @@ private:
     void start_edit(const QString& message_id);
     void reply_to(const QString& message_id);
     void edit_last();
+    void update_typing();
 
     Bridge& bridge_;
     GuildStore& store_;
@@ -185,7 +186,11 @@ private:
     AttachmentPreviews* previews_ = nullptr;
     QPointer<ImageViewer> viewer_;
     Composer* composer_ = nullptr;
+    QLabel* typing_ = nullptr;
     QTimer* draft_timer_ = nullptr;
+
+    // Who is typing where, for every channel heard of, so switching channels shows it at once.
+    QHash<QPair<QString, QString>, QStringList> typists_;
 
     QHash<quint64, QString> downloads_;
     QSet<quint64> sends_;

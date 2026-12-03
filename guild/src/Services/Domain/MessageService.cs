@@ -13,6 +13,7 @@ using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Attachments;
+using Binguschat.Guild.Services.Typing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Services.Domain;
@@ -20,7 +21,7 @@ namespace Binguschat.Guild.Services.Domain;
 public sealed record SentMessage(MessageResponse Message, bool Created);
 
 public sealed partial class MessageService(
-    GuildDbContext db, GuildAdministration administration, ChannelAccess access, AttachmentService attachments)
+    GuildDbContext db, GuildAdministration administration, ChannelAccess access, AttachmentService attachments, TypingBroadcaster typing)
 {
     public const int MaxPageSize = 100;
 
@@ -244,6 +245,25 @@ public sealed partial class MessageService(
 
             return Outcome<bool>.Success(true);
         }, cancellationToken);
+
+    /// <summary>Tells the channel's viewers the member is typing, if they could send there.</summary>
+    public async Task<Outcome<bool>> TypingAsync(Guid memberId, Guid channelId, CancellationToken cancellationToken)
+    {
+        if (await administration.LoadActorAsync(memberId, cancellationToken) is not { } actor)
+        {
+            return Outcome<bool>.Fail(GuildSessionService.InvalidSession);
+        }
+
+        var (_, _, failure) = await UsableChannelAsync(actor, channelId, cancellationToken);
+
+        if (failure is not null)
+        {
+            return Outcome<bool>.Fail(failure);
+        }
+
+        typing.Publish(new TypingStarted(channelId, memberId));
+        return Outcome<bool>.Success(true);
+    }
 
     // A live text channel where the actor can see and send.
     private async Task<(Channel? Channel, ChannelPermissions? Permissions, ApiFailure? Failure)> UsableChannelAsync(

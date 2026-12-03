@@ -132,6 +132,7 @@ std::optional<Deadline> Coordinator::next_deadline()
     }
 
     consider_presence(consider);
+    consider_typing(consider);
 
     if (!earliest) {
         return std::nullopt;
@@ -156,6 +157,7 @@ void Coordinator::on_deadline(Deadline)
     run_unsent();
     run_voice();
     run_presence();
+    run_typing();
     run_cache_sweep();
     update_connections();
 }
@@ -513,6 +515,7 @@ void Coordinator::forget_guild(const std::string& origin, Failure reason, Event 
     end_voice_in(origin, "guild_session_ended");
     drop_voice_states(origin);
     drop_presences(origin);
+    drop_typing(origin);
     presence_reports_.erase(origin);
 
     // Whatever the old session still has in flight must not act on a later one for this origin.

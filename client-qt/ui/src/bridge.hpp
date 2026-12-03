@@ -226,6 +226,9 @@ public:
     // The status every guild shows for the user; nothing is reported before the first call.
     void set_presence(core::PresenceStatus status);
 
+    // The user is typing in the channel; call it on every edit, the core spaces the reports out.
+    void send_typing(const QString& origin, const QString& channel_id);
+
     // Answered by audio_devices_listed, or voice_failed. Choosing is remembered across runs.
     quint64 list_audio_devices(core::AudioKind kind);
     quint64 select_audio_device(core::AudioKind kind, const QString& name);
@@ -339,6 +342,9 @@ signals:
 
     // Everyone in the voice channels of an active guild.
     void voice_states_changed(const QString& origin, const QList<binguschat::ui::VoiceMemberState>& states);
+
+    // Who else is typing in a channel of an active guild, in the order they started.
+    void typing_changed(const QString& origin, const QString& channel_id, const QStringList& member_ids);
 
     // Who is online, idle or on do not disturb in an active guild; empty once it is not active.
     void presences_changed(const QString& origin, const QHash<QString, binguschat::core::PresenceStatus>& presences);

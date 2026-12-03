@@ -561,6 +561,8 @@ void Coordinator::handle_send(SendMessage&& command)
         return;
     }
 
+    typing_sent(command.origin, command.channel_id);
+
     PendingMessage queued = queue_message(std::move(command));
     outbox_->push(MessageQueued { request, queued });
     publish_channel_of(queued);

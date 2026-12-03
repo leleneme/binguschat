@@ -476,6 +476,8 @@ void Coordinator::clear_account_state()
     presence_buffered_.clear();
     presence_loading_.clear();
     presence_reload_.clear();
+    typing_.clear();
+    typing_reported_.clear();
 }
 
 } // namespace binguschat::core::detail
