@@ -12,6 +12,7 @@ using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Events;
+using Binguschat.Guild.Services.Presence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -21,7 +22,7 @@ namespace Binguschat.Guild.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/auth")]
-public sealed class AuthController(ChallengeService challenges, GuildSessionService sessions, EventHub hub) : ControllerBase
+public sealed class AuthController(ChallengeService challenges, GuildSessionService sessions, EventHub hub, PresenceTracker presence) : ControllerBase
 {
     private static readonly ApiFailure ChallengesBusy = new(503, "service_busy", "Too many outstanding challenges; try again shortly");
     private static readonly ApiFailure SessionNotFound = new(404, "session_not_found", "Session not found");
@@ -87,6 +88,7 @@ public sealed class AuthController(ChallengeService challenges, GuildSessionServ
 
         // A revoked session's event socket closes immediately rather than at the next sweep.
         hub.CloseSession(id, EventCloseCodes.InvalidSession, "invalid_session");
+        presence.EndSession(id);
         return NoContent();
     }
 

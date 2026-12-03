@@ -416,6 +416,16 @@ namespace guild_api {
         return api_request(HttpMethod::POST, std::format("{}/api/v1/channels/{}/voice", origin, channel_id));
     }
 
+    HttpRequest presences(const std::string& origin)
+    {
+        return api_request(HttpMethod::GET, origin + "/api/v1/presence");
+    }
+
+    HttpRequest report_presence(const std::string& origin, const PresenceBody& body)
+    {
+        return api_request(HttpMethod::PUT, origin + "/api/v1/presence", body);
+    }
+
     HttpRequest voice_states(const std::string& origin)
     {
         return api_request(HttpMethod::GET, origin + "/api/v1/voice");

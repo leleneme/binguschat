@@ -23,6 +23,9 @@ inline constexpr int CHANNEL_ID = Qt::UserRole + 1;
 inline constexpr int MEMBER_ID = Qt::UserRole + 2;
 inline constexpr int MEMBER_ISSUER = Qt::UserRole + 3;
 inline constexpr int MEMBER_AVATAR = Qt::UserRole + 4;
+
+// A core::PresenceStatus, on member rows of guilds that report presence.
+inline constexpr int MEMBER_PRESENCE = Qt::UserRole + 8;
 inline constexpr int MEMBER_AVATAR_SIDE = 24;
 inline constexpr int VOICE_AVATAR_SIDE = 20;
 

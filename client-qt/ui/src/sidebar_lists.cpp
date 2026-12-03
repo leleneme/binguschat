@@ -11,6 +11,7 @@
 #include "emoji.hpp"
 #include "emoji_image.hpp"
 #include "icons.hpp"
+#include "presence_store.hpp"
 #include "style.hpp"
 
 #include <QAbstractItemView>
@@ -284,8 +285,27 @@ void MemberDelegate::initStyleOption(QStyleOptionViewItem* option, const QModelI
         file = avatars_.file(index.data(MEMBER_ISSUER).toString(), index.data(MEMBER_AVATAR).toString());
     }
 
+    // Offline members are dimmed, as in other chat apps; the others have a status dot.
+    QVariant presence = index.data(MEMBER_PRESENCE);
+    std::optional<core::PresenceStatus> status;
+
+    if (presence.isValid()) {
+        status = static_cast<core::PresenceStatus>(presence.toInt());
+    }
+
+    bool offline = status == core::PresenceStatus::OFFLINE;
+
+    if (offline) {
+        option->palette.setColor(QPalette::Text, option->palette.color(QPalette::PlaceholderText));
+    }
+
+    QColor ring = option->palette.color(QPalette::Window);
     qreal ratio = option->widget != nullptr ? option->widget->devicePixelRatioF() : 1.0;
-    QString key = QStringLiteral("member-icon:%1:%2:%3:%4").arg(ratio).arg(id, file, option->text);
+    QString key = QStringLiteral("member-icon:%1:%2:%3:%4:%5:%6")
+                      .arg(ratio)
+                      .arg(id, file, option->text)
+                      .arg(presence.isValid() ? presence.toInt() : -1)
+                      .arg(ring.rgba());
     QPixmap icon;
 
     if (!QPixmapCache::find(key, &icon)) {
@@ -295,8 +315,18 @@ void MemberDelegate::initStyleOption(QStyleOptionViewItem* option, const QModelI
         icon.fill(Qt::transparent);
 
         QPainter painter { &icon };
-        paint_avatar(painter, QRectF { 0, 0, MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE }, avatar_pixmap(file, MEMBER_AVATAR_SIDE, ratio),
-            option->text, id);
+        QRectF area { 0, 0, MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE };
+
+        if (offline) {
+            painter.setOpacity(0.45);
+        }
+
+        paint_avatar(painter, area, avatar_pixmap(file, MEMBER_AVATAR_SIDE, ratio), option->text, id);
+
+        if (status && !offline) {
+            paint_presence(painter, area, *status, ring);
+        }
+
         painter.end();
         QPixmapCache::insert(key, icon);
     }

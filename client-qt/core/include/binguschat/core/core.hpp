@@ -548,6 +548,14 @@ struct SetVoiceDeafened {
     bool deafened = false;
 };
 
+// The status reported to every guild (client spec §6, presence), renewed while it lasts. Nothing is
+// reported before the first one, so a user who chose INVISIBLE never shows online. OFFLINE stops
+// reporting and tells the guilds at once. No reply.
+struct SetPresence {
+    RequestId request;
+    PresenceStatus status = PresenceStatus::ONLINE;
+};
+
 enum class AudioKind {
     INPUT,
     OUTPUT,
@@ -572,7 +580,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -966,6 +974,14 @@ struct VoiceStatesChanged {
     std::vector<VoiceState> states;
 };
 
+// Who in a guild is online, idle or on do not disturb; everyone else is offline. Sent for active
+// guilds only (loaded when the socket is ready, kept current by its presence frames); empty when
+// a guild stops being active.
+struct PresencesChanged {
+    std::string origin;
+    std::vector<MemberPresence> presences;
+};
+
 // Member IDs of those speaking in the call now; empty when nobody is.
 struct VoiceSpeakers {
     std::vector<std::string> identities;
@@ -999,7 +1015,7 @@ using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEven
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed>;
+    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

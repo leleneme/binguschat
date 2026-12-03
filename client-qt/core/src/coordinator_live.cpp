@@ -93,6 +93,7 @@ void Coordinator::deactivate(const std::string& origin)
     live_.erase(found);
     buffered_.erase(origin);
     drop_voice_states(origin);
+    drop_presences(origin);
 
     // Background polling continues from the last event applied.
     if (auto guild = guilds_.find(origin); guild != guilds_.end()) {
@@ -307,6 +308,7 @@ void Coordinator::socket_frame(const std::string& origin, std::string&& text)
             live.ready = true;
             live.ready_at = wall_now();
             load_voice_states(origin);
+            load_presences(origin);
 
             // The state loaded again because events were missed: so were messages.
             if (live.fresh_state) {
@@ -327,6 +329,12 @@ void Coordinator::socket_frame(const std::string& origin, std::string&& text)
         auto frame = net::parse_json<net::guild_api::VoiceStateData>(text);
 
         if (frame && apply_voice_frame(origin, std::move(*frame))) {
+            return;
+        }
+    } else if (head && head->v == 1 && head->op == "presence") {
+        auto frame = net::parse_json<net::guild_api::PresenceData>(text);
+
+        if (frame && apply_presence_frame(origin, std::move(*frame))) {
             return;
         }
     } else if (head && head->v == 1) {
@@ -575,6 +583,8 @@ void Coordinator::update_connections()
 
 void Coordinator::on_stop()
 {
+    say_goodbye();
+
     // Each socket's thread is joined here, while what its sink uses still exists.
     live_.clear();
     engine_.reset();

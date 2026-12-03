@@ -13,6 +13,7 @@ using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Events;
+using Binguschat.Guild.Services.Presence;
 using Binguschat.Guild.Services.Voice;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,7 @@ public sealed class ControlService(
     EventHub hub,
     EventDispatcher dispatcher,
     VoiceEnforcement voice,
+    PresenceTracker presence,
     GuildIdentity identity,
     ILogger<ControlService> logger)
 {
@@ -52,6 +54,7 @@ public sealed class ControlService(
         foreach (var id in ids)
         {
             hub.CloseSession(id, EventCloseCodes.InvalidSession, "invalid_session");
+            presence.EndSession(id);
         }
 
         voice.RecheckAll();

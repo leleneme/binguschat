@@ -27,6 +27,7 @@ class LoginPage;
 class NotificationCenter;
 class Notifier;
 class SettingsDialog;
+class PresenceStore;
 class VoiceStore;
 
 // The application window: the login page until an account is signed in, then the client. A menu
@@ -85,6 +86,7 @@ private:
     Bridge& bridge_;
     GuildStore* guilds_ = nullptr;
     VoiceStore* voice_ = nullptr;
+    PresenceStore* presence_ = nullptr;
     QStackedWidget* pages_ = nullptr;
 
     // Shown until the core says whether an account is signed in, so the login page never flashes.

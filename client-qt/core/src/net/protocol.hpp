@@ -535,6 +535,25 @@ struct VoiceMuteBody {
     bool server_mute = false;
 };
 
+// A member's presence, from GET /presence and as the socket's `presence` frame carries it.
+struct PresenceData {
+    std::string member_id;
+    std::string status;
+};
+
+struct PresenceBody {
+    std::string status;
+};
+
+// How long a reported status holds.
+struct PresenceLease {
+    int lease_seconds = 0;
+};
+
+// Presence (guild spec §6, presence). The requests need the guild session.
+[[nodiscard]] HttpRequest presences(const std::string& origin);
+[[nodiscard]] HttpRequest report_presence(const std::string& origin, const PresenceBody& body);
+
 // Voice (voice spec §3 to §5). The requests need the guild session.
 [[nodiscard]] HttpRequest join_voice(const std::string& origin, const std::string& channel_id);
 [[nodiscard]] HttpRequest voice_states(const std::string& origin);

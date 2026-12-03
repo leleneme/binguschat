@@ -17,6 +17,7 @@
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "notifications.hpp"
+#include "presence_store.hpp"
 #include "profile_card.hpp"
 #include "search_panel.hpp"
 #include "search_query.hpp"
@@ -123,11 +124,12 @@ namespace {
 
 } // namespace
 
-ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWidget* parent)
+ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget* parent)
     : QWidget { parent }
     , bridge_ { bridge }
     , store_ { store }
     , voice_ { voice }
+    , presence_ { presence }
     , open_channels_ { bridge }
 {
     drafts_ = new DraftStore { bridge_, this };
@@ -188,6 +190,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWi
     account->setObjectName("account_bar");
     account_avatar_ = new AvatarWidget { 24, account };
     account_avatar_->setObjectName("account_avatar");
+    account_avatar_->setCursor(Qt::PointingHandCursor);
+    account_avatar_->installEventFilter(this);
     account_name_ = bold_label(account);
     account_name_->setObjectName("account_name");
     account_handle_ = muted_label(account);
@@ -514,6 +518,20 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWi
         }
     });
 
+    presence_refill_ = new QTimer { this };
+    presence_refill_->setSingleShot(true);
+    presence_refill_->setInterval(250);
+    connect(presence_refill_, &QTimer::timeout, this, &ClientPage::fill_members);
+
+    connect(&presence_, &PresenceStore::changed, this, &ClientPage::show_presence);
+    connect(&presence_, &PresenceStore::presences_changed, this, [this](const QString& origin) {
+        if (origin == origin_ && !presence_refill_->isActive()) {
+            presence_refill_->start();
+        }
+    });
+
+    show_presence();
+
     connect(&bridge_, &Bridge::guild_action_failed, this, [this](quint64 request, const QString&, const QString& message) {
         if (moderation_requests_.remove(request)) {
             emit status_message(message);
@@ -686,6 +704,11 @@ bool ClientPage::eventFilter(QObject* watched, QEvent* event)
     }
 
     auto* mouse = static_cast<QMouseEvent*>(event);
+
+    if (watched == account_avatar_ && mouse->button() == Qt::LeftButton) {
+        choose_presence();
+        return true;
+    }
     bool middle = mouse->button() == Qt::MiddleButton;
     bool control = mouse->button() == Qt::LeftButton && (mouse->modifiers() & Qt::ControlModifier);
 
@@ -1211,6 +1234,58 @@ void ClientPage::update_call()
     call_where_->setToolTip(where);
 }
 
+void ClientPage::show_presence()
+{
+    core::PresenceStatus status = presence_.reported();
+    account_avatar_->set_presence(status);
+
+    QString tooltip = presence_name(status);
+
+    if (status != presence_.chosen()) {
+        tooltip = tr("%1 (away)").arg(tooltip);
+    }
+
+    account_avatar_->setToolTip(tr("%1 · Set status").arg(tooltip));
+}
+
+void ClientPage::choose_presence()
+{
+    QMenu menu { this };
+    auto* group = new QActionGroup { &menu };
+
+    constexpr std::array STATUSES { core::PresenceStatus::ONLINE, core::PresenceStatus::IDLE, core::PresenceStatus::DO_NOT_DISTURB,
+        core::PresenceStatus::INVISIBLE };
+
+    for (core::PresenceStatus status : STATUSES) {
+        qreal ratio = devicePixelRatioF();
+        QPixmap dot { static_cast<int>(std::lround(16 * ratio)), static_cast<int>(std::lround(16 * ratio)) };
+        dot.setDevicePixelRatio(ratio);
+        dot.fill(Qt::transparent);
+
+        {
+            QPainter painter { &dot };
+            // An avatar this size puts a 12-pixel dot in the middle of the icon.
+            paint_presence(painter, QRectF { -16, -16, 30, 30 }, status, menu.palette().color(QPalette::Window));
+        }
+
+        QAction* action = menu.addAction(QIcon { dot }, presence_name(status));
+        action->setCheckable(true);
+        action->setChecked(status == presence_.chosen());
+        group->addAction(action);
+
+        connect(action, &QAction::triggered, this, [this, status] { presence_.choose(status); });
+
+        if (status == core::PresenceStatus::DO_NOT_DISTURB) {
+            action->setToolTip(tr("No notifications pop up"));
+        } else if (status == core::PresenceStatus::INVISIBLE) {
+            action->setToolTip(tr("Shown as offline to other members"));
+        }
+    }
+
+    menu.setToolTipsVisible(true);
+    menu.exec(account_avatar_->mapToGlobal(QPoint { 0, 0 }) - QPoint { 0, menu.sizeHint().height() });
+}
+
 void ClientPage::fill_members()
 {
     int scrolled = members_origin_ == origin_ ? members_->verticalScrollBar()->value() : 0;
@@ -1229,10 +1304,22 @@ void ClientPage::fill_members()
     self_member_id_ = QString::fromStdString(state.self.id);
 
     // Roles are ordered from highest to lowest; each member goes under the first role they hold.
+    // With presence, offline members go last, under a heading of their own.
     std::map<std::size_t, std::vector<const core::Member*>> groups;
     std::size_t everyone = state.roles.size();
+    std::size_t offline = everyone + 1;
+    bool with_presence = presence_.status(origin_, self_member_id_).has_value();
+
+    auto status_of = [&](const core::Member& member) {
+        return presence_.status(origin_, QString::fromStdString(member.id)).value_or(core::PresenceStatus::OFFLINE);
+    };
 
     for (const auto& member : state.members) {
+        if (with_presence && status_of(member) == core::PresenceStatus::OFFLINE) {
+            groups[offline].push_back(&member);
+            continue;
+        }
+
         std::size_t group = everyone;
 
         for (std::size_t i = 0; i < state.roles.size(); ++i) {
@@ -1256,14 +1343,14 @@ void ClientPage::fill_members()
             return member_name(*a).compare(member_name(*b), Qt::CaseInsensitive) < 0;
         });
 
-        QString title = group == everyone ? tr("Members") : QString::fromStdString(state.roles[group].name);
+        QString title = group == offline ? tr("Offline") : group == everyone ? tr("Members") : QString::fromStdString(state.roles[group].name);
         auto* section = new QStandardItem { QStringLiteral("%1 — %2").arg(title.toUpper()).arg(members.size()) };
         section->setFont(section_font);
         section->setEditable(false);
         section->setSelectable(false);
         member_model_->appendRow(section);
 
-        int color = group == everyone ? 0 : state.roles[group].color;
+        int color = group >= everyone ? 0 : state.roles[group].color;
 
         for (const core::Member* member : members) {
             auto* row = new QStandardItem { member_name(*member) };
@@ -1271,6 +1358,10 @@ void ClientPage::fill_members()
             row->setData(QString::fromStdString(member->issuer), MEMBER_ISSUER);
             row->setData(member->avatar ? QString::fromStdString(*member->avatar) : QString { }, MEMBER_AVATAR);
             row->setEditable(false);
+
+            if (with_presence) {
+                row->setData(static_cast<int>(status_of(*member)), MEMBER_PRESENCE);
+            }
 
             QString tooltip = member->username ? QStringLiteral("@") + QString::fromStdString(*member->username) : QString::fromStdString(member->subject);
 

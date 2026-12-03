@@ -119,6 +119,8 @@ add_library(binguschat_ui STATIC
     src/microphone_meter.hpp
     src/notifications.cpp
     src/notifications.hpp
+    src/presence_store.cpp
+    src/presence_store.hpp
     src/profile_card.cpp
     src/profile_card.hpp
     src/profile_parts.cpp

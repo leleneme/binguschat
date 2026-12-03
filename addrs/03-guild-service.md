@@ -214,7 +214,27 @@ per session; a new connection replaces the previous one.
 Durable events include message creation/edit/deletion, channel changes, member
 profile changes and permission/membership changes. Presence, typing and later
 voice activity are ephemeral and are not written to the durable event log.
-Presence describes active connections, not whether a person is actually available.
+Presence describes what the member's devices report, not whether a person is
+actually available.
+
+### Presence
+
+Each session reports a status with `PUT /api/v1/presence {"status"}`: `online`,
+`idle`, `dnd`, `invisible` or `offline`. It holds for a lease (5 minutes, in the
+answer as `{"lease_seconds"}`), and clients renew it halfway through; a lease
+that runs out, `offline`, revoking the session and the member leaving or being
+removed end it. Event sockets and polls do not count: a background guild is
+polled rarely, and which guilds have a socket says nothing about the person.
+
+A member shows the most present status of their live sessions (online, then
+do not disturb, then idle); with none, or only invisible ones, they are offline.
+`GET /api/v1/presence` lists every member who is not offline as
+`[{"member_id","status"}]`. Changes go to every event socket as ephemeral
+`{"v":1,"op":"presence","member_id","status"}` frames, with `status` one of
+`online`, `idle`, `dnd` or `offline`, at most once a second per member. Presence
+is kept in memory only: a restart starts with everyone offline until their next
+report, and nothing of it reaches the event log, replays or background polls.
+The operator still sees an invisible member's requests.
 
 Persist each durable mutation and its event in the same PostgreSQL transaction.
 Initially use a single guild event-head row, updated transactionally, to allocate
@@ -334,6 +354,7 @@ are `no-store`; authenticated resources are not publicly cacheable.
 | `GET /api/v1/invites` / `POST /api/v1/invites` / `DELETE /api/v1/invites/:id` | Manage invites |
 | `GET /api/v1/events` | WebSocket upgrade and resumable subscription |
 | `GET /api/v1/events/poll` | Background polling: relevant events and activity counts (§6) |
+| `GET /api/v1/presence` / `PUT /api/v1/presence` | Who is online; report own status (§6, presence) |
 | `GET /api/v1/voice` / `PUT /api/v1/voice/self` | Voice states of viewable voice channels; own mute and deafen (`addrs/05-voice.md`) |
 
 Routes are a starting contract; exact request/response fields should be specified
@@ -374,7 +395,7 @@ PostgreSQL persistence and the initial EF migration. The initial schema includes
 guild settings, member identities, text channels, sessions, challenges, invites,
 bans, messages, the event head, events and audit entries. Roles, role assignments,
 channel permission grants and attachments are deliberately absent for now.
-Typing indicators and presence are not yet implemented.
+Typing indicators are not yet implemented; presence is (§6).
 
 Startup applies migrations and initializes a single guild UUID and event head.
 The configured canonical origin must match the persisted origin after setup

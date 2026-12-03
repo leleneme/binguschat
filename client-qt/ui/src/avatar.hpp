@@ -13,6 +13,10 @@
 #include <QString>
 #include <QWidget>
 
+#include <binguschat/core/guild_state.hpp>
+
+#include <optional>
+
 class QPainter;
 
 namespace binguschat::ui {
@@ -65,6 +69,9 @@ public:
     // The picture being shown, if any (not the initials).
     [[nodiscard]] bool has_picture() const;
 
+    // A status dot at the corner; none when unset.
+    void set_presence(std::optional<core::PresenceStatus> status);
+
 protected:
     void paintEvent(QPaintEvent* event) override;
 
@@ -72,6 +79,7 @@ private:
     QString file_;
     QString name_;
     QString key_;
+    std::optional<core::PresenceStatus> presence_;
 };
 
 } // namespace binguschat::ui

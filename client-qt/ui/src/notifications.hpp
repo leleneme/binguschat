@@ -82,6 +82,9 @@ public:
     [[nodiscard]] bool enabled() const noexcept;
     void set_enabled(bool enabled);
 
+    // While on, nothing pops up; counts and badges still change. Not saved: it follows the status.
+    void set_do_not_disturb(bool on);
+
     // For every guild that does not say otherwise: ALL, MENTIONS or NOTHING.
     [[nodiscard]] NotifyLevel default_level() const noexcept;
     void set_default_level(NotifyLevel level);
@@ -119,6 +122,7 @@ private:
     std::function<bool(const QString&, const QString&)> visible_;
 
     bool enabled_ = true;
+    bool do_not_disturb_ = false;
     NotifyLevel default_ = NotifyLevel::MENTIONS;
     QHash<QString, NotifyLevel> levels_;
 

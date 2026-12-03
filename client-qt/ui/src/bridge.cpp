@@ -586,6 +586,11 @@ void Bridge::set_voice_deafened(bool deafened)
     submit(core::SetVoiceDeafened { core_->next_request_id(), deafened });
 }
 
+void Bridge::set_presence(core::PresenceStatus status)
+{
+    submit(core::SetPresence { core_->next_request_id(), status });
+}
+
 quint64 Bridge::list_audio_devices(core::AudioKind kind)
 {
     return submit(core::ListAudioDevices { core_->next_request_id(), kind });
@@ -869,6 +874,15 @@ void Bridge::deliver(core::Event& event)
                        }
 
                        emit voice_states_changed(QString::fromStdString(changed.origin), states);
+                   },
+                   [this](core::PresencesChanged& changed) {
+                       QHash<QString, core::PresenceStatus> presences;
+
+                       for (const auto& presence : changed.presences) {
+                           presences.insert(QString::fromStdString(presence.member_id), presence.status);
+                       }
+
+                       emit presences_changed(QString::fromStdString(changed.origin), presences);
                    },
                    [this](core::VoiceSpeakers& speakers) {
                        QStringList ids;

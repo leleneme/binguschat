@@ -738,6 +738,29 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   request crashed. The build reduces the crate's library to the C API's symbols
   (`voice/cmake/IsolateSymbols.cmake`) and `binguschat::voice` is that library.
 
+### Implemented: presence
+
+- **Reporting.** `SetPresence` (online, idle, do not disturb, invisible or
+  offline) sets what every guild is told, with `PUT /api/v1/presence` through
+  the guild-call path: one report per guild at a time, so the guild ends up with
+  the last. Nothing is reported before the first `SetPresence`, so a user who
+  chose invisible never shows online at startup. Each report is renewed
+  halfway through the lease the guild returns (30 seconds to 10 minutes); a
+  failed one is retried after 30 seconds, doubling to 30 minutes. A guild that
+  was never told the user is around is not told `offline` either. Joining a
+  guild reports to it at once.
+- **Quitting** tells every guild that was told a status other than offline
+  that the user went offline, and waits up to 1.5 seconds for the answers,
+  before the sockets close. Signing out needs no report: revoking the guild
+  sessions ends their leases. A crash leaves the user shown until the lease
+  runs out (5 minutes).
+- **Presences** are kept like voice states: outside `GuildState`, for active
+  guilds only. Each has a list from `GET /api/v1/presence`, loaded when its
+  socket is ready; `presence` frames update it in place (waiting for a list
+  that is loading), and each change publishes `PresencesChanged` with every
+  member who is not offline. A guild that stops being active publishes an
+  empty list. Statuses this client does not know are ignored.
+
 ## 7. Libraries
 
 | Need | Candidate | Notes |
@@ -1138,6 +1161,18 @@ system or the Qt installer.
     so a long member list fetches only what is scrolled into view; each
     picture is asked for once per run.
   - Not yet: the tray icon (and closing to it).
+- **Presence** (implemented). Clicking the account's avatar opens a menu of
+  statuses: Online, Idle, Do Not Disturb (no notifications pop up; badges and
+  counts still change) and Invisible (shown as offline to others). The choice
+  is saved (`presence.status`). While it is Online, ten minutes without a key,
+  click, wheel or mouse movement in the app reports Idle until the next one.
+  - The account's avatar has a dot in the status's color (green, yellow, red,
+    hollow gray for invisible); its tooltip says the status, and "(away)" when
+    idle on its own.
+  - In guilds that report presence, the member list puts offline members last
+    under "Offline — N", dimmed, without their role color; everyone else stays
+    under their role with a dot on the avatar. Guilds without presence (older
+    servers) show the list as before.
 - **Search** (implemented). The box in the header searches the current guild:
   Enter searches, Escape clears the box and closes the results, and switching
   guilds closes them too. The box says "Search <guild>", and its tooltip lists

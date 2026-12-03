@@ -117,6 +117,23 @@ struct VoiceState {
     bool screen = false;
 };
 
+// How a member shows: chosen by them, or OFFLINE when no device of theirs is reporting. A user who
+// chose INVISIBLE shows as OFFLINE to others.
+enum class PresenceStatus {
+    ONLINE,
+    IDLE,
+    DO_NOT_DISTURB,
+    INVISIBLE,
+    OFFLINE,
+};
+
+// A member who is not offline. Like voice states, presence lives outside GuildState: it arrives as
+// PresencesChanged, for active guilds only.
+struct MemberPresence {
+    std::string member_id;
+    PresenceStatus status = PresenceStatus::OFFLINE;
+};
+
 struct GuildState {
     std::string origin;
     std::string guild_id;

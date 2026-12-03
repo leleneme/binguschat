@@ -38,6 +38,7 @@ struct GuildEntry;
 class MessageView;
 class NotificationCenter;
 class SearchPanel;
+class PresenceStore;
 class VoiceStore;
 
 // The signed-in client: the guild rail, the selected guild's channels with the account at the
@@ -49,7 +50,7 @@ public:
     // A channel row's new messages since the user last looked.
     static constexpr int CHANNEL_UNREAD = Qt::UserRole + 5;
 
-    ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, QWidget* parent = nullptr);
+    ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget* parent = nullptr);
     ~ClientPage() override;
 
     ClientPage(const ClientPage&) = delete;
@@ -144,6 +145,8 @@ private:
     void fill_voice_channels(const core::GuildState& state);
     void update_channel_badges();
     void fill_members();
+    void show_presence();
+    void choose_presence();
     void select_channel(const QString& channel_id);
     void show_guild_menu(QPoint position);
     void popup_guild_menu(const QString& origin, QPoint global_position);
@@ -186,6 +189,7 @@ private:
     Bridge& bridge_;
     GuildStore& store_;
     VoiceStore& voice_;
+    PresenceStore& presence_;
     OpenChannels open_channels_;
     DraftStore* drafts_ = nullptr;
 
@@ -234,6 +238,9 @@ private:
     QWidget* member_column_ = nullptr;
     QListView* members_ = nullptr;
     QStandardItemModel* member_model_ = nullptr;
+
+    // Presence changes arrive one member at a time; the list is rebuilt once for a burst of them.
+    QTimer* presence_refill_ = nullptr;
     QLabel* members_partial_ = nullptr;
 
     AvatarStore* avatars_ = nullptr;

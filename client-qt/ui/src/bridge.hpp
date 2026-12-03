@@ -223,6 +223,9 @@ public:
     void set_voice_muted(bool muted);
     void set_voice_deafened(bool deafened);
 
+    // The status every guild shows for the user; nothing is reported before the first call.
+    void set_presence(core::PresenceStatus status);
+
     // Answered by audio_devices_listed, or voice_failed. Choosing is remembered across runs.
     quint64 list_audio_devices(core::AudioKind kind);
     quint64 select_audio_device(core::AudioKind kind, const QString& name);
@@ -336,6 +339,9 @@ signals:
 
     // Everyone in the voice channels of an active guild.
     void voice_states_changed(const QString& origin, const QList<binguschat::ui::VoiceMemberState>& states);
+
+    // Who is online, idle or on do not disturb in an active guild; empty once it is not active.
+    void presences_changed(const QString& origin, const QHash<QString, binguschat::core::PresenceStatus>& presences);
 
     // Member IDs speaking in the call now.
     void voice_speakers_changed(const QStringList& member_ids);

@@ -320,9 +320,20 @@ private:
     // A revocation sent while signing out. Nothing waits for it, and nothing depends on its answer.
     struct RevokeFlow { };
 
+    // Reporting the user's presence to one guild.
+    struct PresenceReportFlow {
+        std::string origin;
+        PresenceStatus status = PresenceStatus::ONLINE;
+    };
+
+    // Loading who is online in a guild.
+    struct PresencesFlow {
+        std::string origin;
+    };
+
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
         DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, ProfileFlow,
-        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow>;
+        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -550,6 +561,27 @@ private:
     // Forgets the guild's voice states and tells the UI they are gone.
     void drop_voice_states(const std::string& origin);
 
+    // Presence, in coordinator_presence.cpp.
+    void handle_presence(SetPresence&& command);
+    void report_presence(const std::string& origin);
+    void advance(RequestId request, PresenceReportFlow& flow, net::HttpResult&& result);
+    void presence_report_failed(const PresenceReportFlow& flow);
+    void run_presence();
+    void consider_presence(const std::function<void(WallTime)>& consider);
+    void load_presences(const std::string& origin);
+    void advance(RequestId request, PresencesFlow& flow, net::HttpResult&& result);
+    void finish_presences(const std::string& origin, std::optional<std::unordered_map<std::string, PresenceStatus>>&& presences);
+
+    // Applies a presence frame from the socket; false if it is malformed.
+    bool apply_presence_frame(const std::string& origin, net::guild_api::PresenceData&& data);
+    void publish_presences(const std::string& origin);
+
+    // Forgets the guild's presences and tells the UI they are gone.
+    void drop_presences(const std::string& origin);
+
+    // Tells every guild the user went offline, waiting briefly for the answers. At shutdown.
+    void say_goodbye();
+
     // Message search, in coordinator_search.cpp.
     void handle_search(SearchMessages&& command);
     void advance(RequestId request, SearchFlow& flow, net::HttpResult&& result);
@@ -775,6 +807,24 @@ private:
     std::unordered_map<std::string, std::vector<net::guild_api::VoiceStateData>> voice_buffered_;
     std::unordered_set<std::string> voice_loading_;
     std::unordered_set<std::string> voice_reload_;
+
+    // Reporting presence, by origin. Unset until the UI sets a status.
+    struct PresenceReport {
+        std::optional<WallTime> next_attempt;
+        std::optional<PresenceStatus> reported;
+        bool in_flight = false;
+        bool dirty = false;
+        int failures = 0;
+    };
+
+    std::optional<PresenceStatus> presence_;
+    std::unordered_map<std::string, PresenceReport> presence_reports_;
+
+    // Who is online, by origin: only for active guilds, like voice states.
+    std::unordered_map<std::string, std::unordered_map<std::string, PresenceStatus>> presences_;
+    std::unordered_map<std::string, std::vector<net::guild_api::PresenceData>> presence_buffered_;
+    std::unordered_set<std::string> presence_loading_;
+    std::unordered_set<std::string> presence_reload_;
 
     // Internal request IDs have the top bit set, so they never collide with the UI's.
     std::uint64_t next_internal_ = std::uint64_t { 1 } << 63;

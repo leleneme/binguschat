@@ -456,9 +456,14 @@ void NotificationCenter::messages_counted(const QString& origin, const ChannelCo
     }
 }
 
+void NotificationCenter::set_do_not_disturb(bool on)
+{
+    do_not_disturb_ = on;
+}
+
 void NotificationCenter::show(const QString& origin, const QString& channel_id, DesktopNotification notification, int count)
 {
-    if (visible_ && visible_(origin, channel_id)) {
+    if (do_not_disturb_ || (visible_ && visible_(origin, channel_id))) {
         return;
     }
 

@@ -16,6 +16,7 @@
 #include "join_dialog.hpp"
 #include "login_page.hpp"
 #include "notifications.hpp"
+#include "presence_store.hpp"
 #include "settings_dialog.hpp"
 #include "style.hpp"
 #include "voice_store.hpp"
@@ -63,7 +64,8 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     starting_ = new QWidget { pages_ };
     login_ = new LoginPage { bridge_, pages_ };
     voice_ = new VoiceStore { bridge_, this };
-    client_ = new ClientPage { bridge_, *guilds_, *voice_, pages_ };
+    presence_ = new PresenceStore { bridge_, this };
+    client_ = new ClientPage { bridge_, *guilds_, *voice_, *presence_, pages_ };
 
     pages_->addWidget(starting_);
     pages_->addWidget(login_);
@@ -81,6 +83,10 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
 
     notifications_ = new NotificationCenter { bridge_, *guilds_, *client_->avatars(), *notifier_, this };
     client_->set_notifications(notifications_);
+
+    connect(presence_, &PresenceStore::changed, this, [this] {
+        notifications_->set_do_not_disturb(presence_->chosen() == core::PresenceStatus::DO_NOT_DISTURB);
+    });
 
     notifications_->set_visible_check([this](const QString& origin, const QString& channel_id) {
         return isActiveWindow() && !isMinimized() && pages_->currentWidget() == client_ && client_->current_origin() == origin

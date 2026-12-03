@@ -11,6 +11,7 @@ using Binguschat.Guild.Http;
 using Binguschat.Guild.Models;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
+using Binguschat.Guild.Services.Presence;
 using Binguschat.Guild.Services.Voice;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,6 +29,7 @@ public sealed class EventDispatcher(
     IssuerPolicy policy,
     SessionDeadlines deadlines,
     VoiceEnforcement voice,
+    PresenceTracker presence,
     ILogger<EventDispatcher> logger) : BackgroundService
 {
     public const int BatchSize = 256;
@@ -287,6 +289,7 @@ public sealed class EventDispatcher(
             if (item.Type == EventTypes.MemberRemoved && item.MemberId is { } removed)
             {
                 hub.CloseMember(removed, EventCloseCodes.Removed, "membership_ended");
+                presence.EndMember(removed);
             }
         }
     }

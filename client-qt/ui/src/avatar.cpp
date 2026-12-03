@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "avatar.hpp"
+#include "presence_store.hpp"
 #include "style.hpp"
 
 #include "bridge.hpp"
@@ -208,10 +209,22 @@ bool AvatarWidget::has_picture() const
     return !file_.isEmpty();
 }
 
+void AvatarWidget::set_presence(std::optional<core::PresenceStatus> status)
+{
+    if (presence_ != status) {
+        presence_ = status;
+        update();
+    }
+}
+
 void AvatarWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter { this };
     paint_avatar(painter, QRectF { rect() }, avatar_pixmap(file_, width(), devicePixelRatioF()), name_, key_);
+
+    if (presence_) {
+        paint_presence(painter, QRectF { rect() }, *presence_, palette().color(backgroundRole()));
+    }
 }
 
 } // namespace binguschat::ui

@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using Binguschat.Guild.Services.Presence;
 using Binguschat.Guild.Services.Voice;
 
 namespace Binguschat.Guild.Services.Events;
@@ -39,5 +40,14 @@ public static class EventFrames
             Version, "voice", state.MemberId, state.ChannelId, state.SelfMute, state.SelfDeaf, state.ServerMute, state.Camera, state.Screen);
 
         public static Voice Left(VoiceState state) => new(Version, "voice", state.MemberId, null, false, false, false, false, false);
+    }
+
+    /// <summary>
+    /// A member's presence changed: <c>online</c>, <c>idle</c>, <c>dnd</c> or <c>offline</c>. Ephemeral, like
+    /// <see cref="Voice"/>.
+    /// </summary>
+    public sealed record Presence(int V, string Op, Guid MemberId, string Status)
+    {
+        public static Presence Of(MemberPresence presence) => new(Version, "presence", presence.MemberId, presence.Status);
     }
 }
