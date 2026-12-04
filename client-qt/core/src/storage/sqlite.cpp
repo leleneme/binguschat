@@ -6,10 +6,13 @@
 
 #include "storage/sqlite.hpp"
 
+#include "path_text.hpp"
+
 #include <sqlite3.h>
 
 #include <format>
 #include <limits>
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -50,7 +53,7 @@ namespace {
 
     // Creates the directory and the file with owner-only permissions before SQLite opens it, so the
     // file is never readable by others. SQLite gives its -wal and -shm files the same permissions as
-    // the database. On Windows the per-user application data folders are already private.
+    // the database.
     DbResult<void> prepare_file(const std::filesystem::path& path)
     {
         namespace fs = std::filesystem;
@@ -61,23 +64,29 @@ namespace {
 
             if (error) {
                 return std::unexpected { DbError { SQLITE_CANTOPEN,
-                    std::format("cannot create {}: {}", path.parent_path().string(), error.message()) } };
+                    std::format("cannot create {}: {}", path_text(path.parent_path()), error.message()) } };
             }
 
+#if defined(_WIN32)
+            throw std::logic_error { "not implemented on Windows: owner-only database folder" };
+#else
             fs::permissions(path.parent_path(), fs::perms::owner_all, fs::perm_options::replace, error);
+#endif
         }
 
 #if !defined(_WIN32)
         int descriptor = ::open(path.c_str(), O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
 
         if (descriptor < 0) {
-            return std::unexpected { DbError { SQLITE_CANTOPEN, std::format("cannot create {}", path.string()) } };
+            return std::unexpected { DbError { SQLITE_CANTOPEN, std::format("cannot create {}", path_text(path)) } };
         }
 
         ::close(descriptor);
 
         // An existing file from an older build may have looser permissions.
         fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, error);
+#else
+        throw std::logic_error { "not implemented on Windows: owner-only database file" };
 #endif
 
         return { };
@@ -190,7 +199,7 @@ DbResult<Database> Database::open(const std::filesystem::path& path)
         return std::unexpected { std::move(prepared.error()) };
     }
 
-    auto database = open_file(path.string(), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
+    auto database = open_file(path_text(path), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
 
     if (!database) {
         return database;

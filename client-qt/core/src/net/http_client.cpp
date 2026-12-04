@@ -10,6 +10,7 @@
 #include "net/origin.hpp"
 
 #include "debug_log.hpp"
+#include "path_text.hpp"
 
 #include "binguschat/core/actor.hpp"
 #include "binguschat/core/fatal.hpp"
@@ -26,6 +27,7 @@
 #include <cstdint>
 #include <format>
 #include <ranges>
+#include <stdexcept>
 #include <vector>
 #include <limits>
 #include <string_view>
@@ -95,14 +97,14 @@ namespace {
             }
         }
 
+#if defined(_WIN32)
+        throw std::logic_error { "not implemented on Windows: owner-only downloads" };
+#else
         for (const auto& folder : missing | std::views::reverse) {
             fs::create_directory(folder, error);
             fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace, error);
         }
 
-#if defined(_WIN32)
-        return File { _wfopen(path.c_str(), L"wb") };
-#else
         int descriptor = ::open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
 
         if (descriptor < 0) {
@@ -463,7 +465,7 @@ namespace {
 #endif
 
                     if (error || !transfer.upload) {
-                        return failure(HttpErrorKind::INVALID_REQUEST, std::format("cannot read {}", request.body_file->string()));
+                        return failure(HttpErrorKind::INVALID_REQUEST, std::format("cannot read {}", path_text(*request.body_file)));
                     }
 
                     set(CURLOPT_POST, 1L);
@@ -552,7 +554,7 @@ namespace {
 
                 if (!written || error) {
                     std::filesystem::remove(transfer.partial, error);
-                    return failure(HttpErrorKind::NETWORK, std::format("cannot write {}", transfer.response_file->string()));
+                    return failure(HttpErrorKind::NETWORK, std::format("cannot write {}", path_text(*transfer.response_file)));
                 }
             }
 
@@ -615,7 +617,7 @@ namespace {
     DebugEntry request_entry(const HttpRequest& request, std::string_view user_agent)
     {
         std::string_view method = method_name(request.method);
-        std::string body_size = request.body_file ? std::format("file {}", request.body_file->string()) : std::format("{} bytes", request.body.size());
+        std::string body_size = request.body_file ? std::format("file {}", path_text(*request.body_file)) : std::format("{} bytes", request.body.size());
 
         DebugEntry entry {
             .id = 0,
@@ -635,7 +637,7 @@ namespace {
         };
 
         if (request.response_file) {
-            entry.metadata.push_back({ "Saves to", request.response_file->string() });
+            entry.metadata.push_back({ "Saves to", path_text(*request.response_file) });
         }
 
         // Binary bodies (an avatar) are described, not copied.
@@ -643,7 +645,7 @@ namespace {
         bool binary = type != request.headers.end() && type->value.starts_with("image/");
 
         if (request.body_file) {
-            entry.raw += std::format("\n<the contents of {}>", request.body_file->string());
+            entry.raw += std::format("\n<the contents of {}>", path_text(*request.body_file));
         } else if (binary) {
             entry.raw += std::format("\n<{} bytes of {}>", request.body.size(), type->value);
         } else {
@@ -683,7 +685,7 @@ namespace {
         entry.metadata = {
             { "Status", std::to_string(response.status) },
             { "Duration", std::format("{}", took) },
-            { "Body", to_file ? std::format("saved to {}", saved_to->string()) : std::format("{} bytes", response.body.size()) },
+            { "Body", to_file ? std::format("saved to {}", path_text(*saved_to)) : std::format("{} bytes", response.body.size()) },
         };
 
         if (auto type = response.header("Content-Type")) {
@@ -693,7 +695,7 @@ namespace {
         entry.raw = std::format("{}\n{}", response.status, headers_text(response.headers));
 
         if (to_file) {
-            entry.raw += std::format("\n<saved to {}>", saved_to->string());
+            entry.raw += std::format("\n<saved to {}>", path_text(*saved_to));
         } else {
             entry.raw += body_text(response.body);
         }

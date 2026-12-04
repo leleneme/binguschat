@@ -7,6 +7,7 @@
 #include "storage/store.hpp"
 
 #include "net/json.hpp"
+#include "path_text.hpp"
 #include "storage/schema.hpp"
 
 #include <algorithm>
@@ -118,13 +119,6 @@ namespace {
     std::optional<WallTime> optional_time(const Statement& statement, int index)
     {
         return statement.column_is_null(index) ? std::nullopt : std::optional { from_db(statement.column_int(index)) };
-    }
-
-    // Paths as UTF-8 on every platform.
-    std::string path_text(const std::filesystem::path& path)
-    {
-        std::u8string text = path.u8string();
-        return { text.begin(), text.end() };
     }
 
     std::filesystem::path text_path(const std::string& text)

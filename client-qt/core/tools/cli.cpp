@@ -35,6 +35,7 @@
 #include <ranges>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -143,7 +144,7 @@ std::string read_password()
         tcsetattr(STDIN_FILENO, TCSANOW, &saved);
     }
 #else
-    std::getline(std::cin, password);
+    throw std::logic_error { "not implemented on Windows: hidden password prompt" };
 #endif
 
     std::println(stderr, "");

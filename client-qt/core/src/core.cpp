@@ -11,6 +11,7 @@
 #include "debug_log.hpp"
 #include "net/http_client.hpp"
 #include "outbox.hpp"
+#include "path_text.hpp"
 #include "storage/storage.hpp"
 #include "storage/store.hpp"
 
@@ -86,13 +87,13 @@ namespace {
         auto store = storage::Store::open(*config.database_path);
 
         if (!store) {
-            return fallback(std::format("cannot open {}: {}", config.database_path->string(), store.error().message));
+            return fallback(std::format("cannot open {}: {}", path_text(*config.database_path), store.error().message));
         }
 
         auto state = store->load();
 
         if (!state) {
-            return fallback(std::format("cannot read {}: {}", config.database_path->string(), state.error().message));
+            return fallback(std::format("cannot read {}: {}", path_text(*config.database_path), state.error().message));
         }
 
         // The avatar an earlier run downloaded shows at once. Reading the disk is fine here: the
