@@ -74,8 +74,8 @@ PresenceStore::PresenceStore(Bridge& bridge, QObject* parent)
         report();
     });
 
-    connect(&bridge_, &Bridge::presences_changed, this, [this](const QString& origin, const QHash<QString, core::PresenceStatus>& presences) {
-        if (presences.isEmpty()) {
+    connect(&bridge_, &Bridge::presences_changed, this, [this](const QString& origin, const QHash<QString, core::PresenceStatus>& presences, bool active) {
+        if (!active) {
             presences_.remove(origin);
         } else {
             presences_.insert(origin, presences);

@@ -983,11 +983,12 @@ struct VoiceStatesChanged {
 };
 
 // Who in a guild is online, idle or on do not disturb; everyone else is offline. Sent for active
-// guilds only (loaded when the socket is ready, kept current by its presence frames); empty when
-// a guild stops being active.
+// guilds only (loaded when the socket is ready, kept current by its presence frames); empty and
+// not active when a guild stops being active.
 struct PresencesChanged {
     std::string origin;
     std::vector<MemberPresence> presences;
+    bool active = true;
 };
 
 // Who else is typing in a channel of an active guild, in the order they started; empty once nobody

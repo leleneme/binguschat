@@ -758,8 +758,8 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   guilds only. Each has a list from `GET /api/v1/presence`, loaded when its
   socket is ready; `presence` frames update it in place (waiting for a list
   that is loading), and each change publishes `PresencesChanged` with every
-  member who is not offline. A guild that stops being active publishes an
-  empty list. Statuses this client does not know are ignored.
+  member who is not offline (possibly nobody). A guild that stops being active
+  publishes an empty list marked not active. Statuses this client does not know are ignored.
 
 ### Implemented: typing
 
@@ -1156,7 +1156,7 @@ system or the Qt installer.
     well, or the core would drop its voice states after ten minutes.
     `VoiceFailed` and the disconnect reasons that need words (removed,
     joined from another device, connection lost) show in the status bar.
-  - Members are grouped under their highest role, then the rest, by name.
+  - Members are listed by name, in the color of their highest role.
   - Join Guild takes an address and an optional invite, asks before following a
     guild to another address, and explains refusals in plain words.
   - The theme, the member list and the tabs are saved as settings.
@@ -1187,10 +1187,9 @@ system or the Qt installer.
   - The account's avatar has a dot in the status's color (green, yellow, red,
     hollow gray for invisible); its tooltip says the status, and "(away)" when
     idle on its own.
-  - In guilds that report presence, the member list puts offline members last
-    under "Offline — N", dimmed, without their role color; everyone else stays
-    under their role with a dot on the avatar. Guilds without presence (older
-    servers) show the list as before.
+  - In guilds that report presence, the member list has "Online — N", with a
+    dot on each avatar, then "Offline — N", dimmed and without role colors.
+    Guilds without presence (older servers) list everyone under "Members — N".
 - **Search** (implemented). The box in the header searches the current guild:
   Enter searches, Escape clears the box and closes the results, and switching
   guilds closes them too. The box says "Search <guild>", and its tooltip lists

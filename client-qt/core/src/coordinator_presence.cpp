@@ -354,8 +354,7 @@ void Coordinator::publish_presences(const std::string& origin)
 
 void Coordinator::drop_presences(const std::string& origin)
 {
-    auto found = presences_.find(origin);
-    bool had_presences = found != presences_.end() && !found->second.empty();
+    bool had_presences = presences_.contains(origin);
 
     presences_.erase(origin);
     presence_buffered_.erase(origin);
@@ -363,7 +362,7 @@ void Coordinator::drop_presences(const std::string& origin)
     presence_reload_.erase(origin);
 
     if (had_presences) {
-        outbox_->push(PresencesChanged { origin, { } });
+        outbox_->push(PresencesChanged { origin, { }, false });
     }
 }
 

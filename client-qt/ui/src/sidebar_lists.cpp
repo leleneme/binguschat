@@ -273,7 +273,7 @@ void MemberDelegate::initStyleOption(QStyleOptionViewItem* option, const QModelI
 
     QString id = index.data(MEMBER_ID).toString();
 
-    // A role heading: muted, in the colors of the theme as it is now.
+    // A heading: muted, in the colors of the theme as it is now.
     if (id.isEmpty()) {
         option->palette.setColor(QPalette::Text, option->palette.color(QPalette::PlaceholderText));
         return;

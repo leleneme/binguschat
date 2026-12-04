@@ -261,7 +261,7 @@ private slots:
         QCOMPARE(channels->model()->index(0, 0).data().toString(), QStringLiteral("general"));
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
 
-        // Members under their highest role, then everyone else, by name.
+        // Without presence, everyone under one heading, by name.
         auto* members = client->members()->model();
         QStringList rows;
 
@@ -269,7 +269,7 @@ private slots:
             rows.push_back(members->index(row, 0).data().toString());
         }
 
-        QCOMPARE(rows, (QStringList { QStringLiteral("MODS — 1"), QStringLiteral("Henrique"), QStringLiteral("MEMBERS — 2"), QStringLiteral("Emily"), QStringLiteral("Lena") }));
+        QCOMPARE(rows, (QStringList { QStringLiteral("MEMBERS — 3"), QStringLiteral("Emily"), QStringLiteral("Henrique"), QStringLiteral("Lena") }));
 
         // New messages elsewhere mark the channel and the guild; the open channel stays read.
         emit bridge.guild_activity(origin, { { QStringLiteral("c1"), 3 }, { QStringLiteral("c2"), 2 } }, 1);

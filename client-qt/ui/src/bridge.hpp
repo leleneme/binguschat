@@ -347,7 +347,7 @@ signals:
     void typing_changed(const QString& origin, const QString& channel_id, const QStringList& member_ids);
 
     // Who is online, idle or on do not disturb in an active guild; empty once it is not active.
-    void presences_changed(const QString& origin, const QHash<QString, binguschat::core::PresenceStatus>& presences);
+    void presences_changed(const QString& origin, const QHash<QString, binguschat::core::PresenceStatus>& presences, bool active);
 
     // Member IDs speaking in the call now.
     void voice_speakers_changed(const QStringList& member_ids);

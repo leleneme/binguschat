@@ -896,7 +896,7 @@ void Bridge::deliver(core::Event& event)
                            presences.insert(QString::fromStdString(presence.member_id), presence.status);
                        }
 
-                       emit presences_changed(QString::fromStdString(changed.origin), presences);
+                       emit presences_changed(QString::fromStdString(changed.origin), presences, changed.active);
                    },
                    [this](core::VoiceSpeakers& speakers) {
                        QStringList ids;

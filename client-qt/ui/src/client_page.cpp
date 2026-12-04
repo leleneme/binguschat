@@ -1303,54 +1303,53 @@ void ClientPage::fill_members()
     const core::GuildState& state = *guild->state;
     self_member_id_ = QString::fromStdString(state.self.id);
 
-    // Roles are ordered from highest to lowest; each member goes under the first role they hold.
-    // With presence, offline members go last, under a heading of their own.
-    std::map<std::size_t, std::vector<const core::Member*>> groups;
-    std::size_t everyone = state.roles.size();
-    std::size_t offline = everyone + 1;
+    // With presence, members are split into online and offline; without it, listed together.
     bool with_presence = presence_.status(origin_, self_member_id_).has_value();
 
     auto status_of = [&](const core::Member& member) {
         return presence_.status(origin_, QString::fromStdString(member.id)).value_or(core::PresenceStatus::OFFLINE);
     };
 
-    for (const auto& member : state.members) {
-        if (with_presence && status_of(member) == core::PresenceStatus::OFFLINE) {
-            groups[offline].push_back(&member);
-            continue;
-        }
-
-        std::size_t group = everyone;
-
-        for (std::size_t i = 0; i < state.roles.size(); ++i) {
-            const auto& role = state.roles[i];
-
+    // Roles are ordered from highest to lowest; a member takes the color of the first they hold.
+    auto color_of = [&](const core::Member& member) {
+        for (const auto& role : state.roles) {
             if (!role.is_everyone && std::ranges::contains(member.role_ids, role.id)) {
-                group = i;
-                break;
+                return role.color;
             }
         }
 
-        groups[group].push_back(&member);
+        return 0;
+    };
+
+    std::vector<const core::Member*> online;
+    std::vector<const core::Member*> offline;
+
+    for (const auto& member : state.members) {
+        if (with_presence && status_of(member) == core::PresenceStatus::OFFLINE) {
+            offline.push_back(&member);
+        } else {
+            online.push_back(&member);
+        }
     }
 
     QFont section_font = members_->font();
     section_font = bold_font(section_font);
     section_font = scaled_font(section_font, 0.85);
 
-    for (auto& [group, members] : groups) {
+    auto add_group = [&](const QString& title, std::vector<const core::Member*>& members, bool dimmed) {
+        if (members.empty()) {
+            return;
+        }
+
         std::ranges::sort(members, [](const core::Member* a, const core::Member* b) {
             return member_name(*a).compare(member_name(*b), Qt::CaseInsensitive) < 0;
         });
 
-        QString title = group == offline ? tr("Offline") : group == everyone ? tr("Members") : QString::fromStdString(state.roles[group].name);
         auto* section = new QStandardItem { QStringLiteral("%1 — %2").arg(title.toUpper()).arg(members.size()) };
         section->setFont(section_font);
         section->setEditable(false);
         section->setSelectable(false);
         member_model_->appendRow(section);
-
-        int color = group >= everyone ? 0 : state.roles[group].color;
 
         for (const core::Member* member : members) {
             auto* row = new QStandardItem { member_name(*member) };
@@ -1371,13 +1370,16 @@ void ClientPage::fill_members()
 
             row->setToolTip(tooltip);
 
-            if (color != 0) {
+            if (int color = color_of(*member); color != 0 && !dimmed) {
                 row->setForeground(QColor::fromRgb(static_cast<QRgb>(color)));
             }
 
             member_model_->appendRow(row);
         }
-    }
+    };
+
+    add_group(with_presence ? tr("Online") : tr("Members"), online, false);
+    add_group(tr("Offline"), offline, true);
 
     members_partial_->setVisible(!state.members_complete);
 
