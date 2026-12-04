@@ -151,7 +151,9 @@ void ClientPage::remove_tab(int index)
 {
     ChannelTab* tab = tab_at(index);
     tab_bar_->removeTab(index);
-    delete tab;
+    tab_stack_->removeWidget(tab);
+    tab->hide();
+    tab->deleteLater();
 }
 
 void ClientPage::select_tab(int index)

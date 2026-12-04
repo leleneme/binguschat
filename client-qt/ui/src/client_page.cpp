@@ -682,10 +682,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
 ClientPage::~ClientPage()
 {
-    // Before the open channels and drafts they use.
-    while (tab_stack_->count() > 0) {
-        delete tab_stack_->widget(0);
-    }
+    // Before the open channels and drafts they use, those closed but not yet deleted included.
+    qDeleteAll(findChildren<ChannelTab*>());
 }
 
 bool ClientPage::eventFilter(QObject* watched, QEvent* event)
