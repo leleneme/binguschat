@@ -10,6 +10,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <string_view>
 
 namespace binguschat::ui::markdown {
 
@@ -61,7 +62,7 @@ namespace {
                 QChar c = text_[i];
 
                 if (c == u'\\' && i + 1 < to && is_punctuation(text_[i + 1])) {
-                    append(text_.mid(i + 1, 1), context);
+                    append(QStringView { text_ }.mid(i + 1, 1), context);
                     i += 2;
                 } else if (c == u'`') {
                     i = code(i, to, context);
@@ -74,28 +75,41 @@ namespace {
                 } else if (c == u'*' || c == u'_' || c == u'~' || c == u'|') {
                     i = emphasis(i, to, context);
                 } else {
-                    append(text_.mid(i, 1), context);
-                    ++i;
+                    qsizetype end = plain_end(i + 1, to);
+
+                    append(QStringView { text_ }.mid(i, end - i), context);
+                    i = end;
                 }
             }
         }
 
-        void append(const QString& text, const Context& context, unsigned extra = 0)
+        // The end of the text that cannot start formatting, from `from`.
+        qsizetype plain_end(qsizetype from, qsizetype to) const
         {
-            Run run = styled(text, context.style | extra);
-            run.url = context.url;
-            run.masked = context.masked;
-            run.spoiler = context.spoiler;
+            while (from < to && !std::u16string_view { u"\\`<hH[*_~|" }.contains(text_[from].unicode())) {
+                ++from;
+            }
+
+            return from;
+        }
+
+        void append(QStringView text, const Context& context, unsigned extra = 0)
+        {
+            unsigned style = context.style | extra;
 
             if (!runs_.empty()) {
                 Run& last = runs_.back();
 
-                if (last.style == run.style && last.url == run.url && last.masked == run.masked && last.spoiler == run.spoiler) {
-                    last.text += run.text;
+                if (last.style == style && last.url == context.url && last.masked == context.masked && last.spoiler == context.spoiler) {
+                    last.text += text;
                     return;
                 }
             }
 
+            Run run = styled(text.toString(), style);
+            run.url = context.url;
+            run.masked = context.masked;
+            run.spoiler = context.spoiler;
             runs_.push_back(std::move(run));
         }
 
