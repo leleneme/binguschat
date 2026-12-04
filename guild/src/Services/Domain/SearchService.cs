@@ -71,7 +71,8 @@ public sealed class SearchService(GuildDbContext db, GuildAdministration adminis
             return Outcome<IReadOnlyList<MessageResponse>>.Success([]);
         }
 
-        var query = db.Messages.Where(message => channels.Contains(message.ChannelId) && message.DeletedAt == null);
+        var query = db.Messages.Where(message => channels.Contains(message.ChannelId) && message.DeletedAt == null &&
+            message.Kind == MessageKinds.Default);
 
         if (!string.IsNullOrWhiteSpace(search.Text))
         {

@@ -155,7 +155,8 @@ public sealed class EventPolls(
         int count = await range.CountAsync(cancellationToken);
 
         var messages = await range
-            .Where(item => item.Type == EventTypes.MessageCreated && item.ChannelId != null)
+            .Where(item => item.Type == EventTypes.MessageCreated && item.ChannelId != null &&
+                db.Messages.Any(message => message.Id == item.ResourceId && message.Kind == MessageKinds.Default))
             .GroupBy(item => item.ChannelId!.Value)
             .Select(group => new PollChannelActivity(group.Key, group.Count()))
             .ToListAsync(cancellationToken);

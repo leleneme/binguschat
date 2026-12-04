@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Text.Json;
+
 namespace Binguschat.Guild.Models.Responses;
 
 /// <summary>
@@ -11,7 +13,9 @@ namespace Binguschat.Guild.Models.Responses;
 /// creation event's sequence, as a string; history is ordered by it. `Mentions` lists the members
 /// mentioned as <c>&lt;@member-id&gt;</c>. `ReplyTo` previews the message this one replies to, if any.
 /// `Reactions` are in the order each emoji was first added; `Me` is the requesting member's, and always
-/// false in events, which every viewer shares.
+/// false in events, which every viewer shares. `Kind` is <c>default</c> for members' messages; any other kind
+/// is a system entry (see <see cref="MessageKinds"/>), whose `ReplyTo` is the message it refers to and whose
+/// `Data` (a JSON object, or null) holds its details.
 /// </summary>
 public sealed record MessageResponse(
     Guid Id,
@@ -27,7 +31,9 @@ public sealed record MessageResponse(
     IReadOnlyList<AttachmentResponse> Attachments,
     IReadOnlyList<Guid> Mentions,
     MessageReplyResponse? ReplyTo,
-    IReadOnlyList<ReactionResponse> Reactions);
+    IReadOnlyList<ReactionResponse> Reactions,
+    string Kind,
+    JsonElement? Data);
 
 /// <summary>
 /// The replied-to message: its cursor, author and the start of its content, cut to at most
@@ -47,3 +53,12 @@ public sealed record ReactionResponse(string Emoji, int Count, bool Me);
 /// removed one, with <c>Me</c> describing that member.
 /// </summary>
 public sealed record MessageReactionsEventData(Guid MessageId, Guid MemberId, IReadOnlyList<ReactionResponse> Reactions);
+
+/// <summary>
+/// A pinned message. `Cursor` is the pinning event's sequence, as a string: a channel's pins are listed newest
+/// first by it.
+/// </summary>
+public sealed record PinResponse(string Cursor, Guid PinnedByMemberId, DateTimeOffset PinnedAt, MessageResponse Message);
+
+/// <summary>The data of a <c>message.unpinned</c> event.</summary>
+public sealed record MessageUnpinnedEventData(Guid MessageId);

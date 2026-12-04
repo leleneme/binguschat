@@ -21,6 +21,7 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
     public DbSet<MessageMention> MessageMentions => Set<MessageMention>();
     public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
     public DbSet<MessageReactionCount> MessageReactionCounts => Set<MessageReactionCount>();
+    public DbSet<MessagePin> MessagePins => Set<MessagePin>();
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<GuildSession> GuildSessions => Set<GuildSession>();
     public DbSet<AdmissionChallenge> AdmissionChallenges => Set<AdmissionChallenge>();
@@ -101,6 +102,8 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
 
         var messages = model.Entity<Message>();
         messages.Property(item => item.Content).HasMaxLength(4000);
+        messages.Property(item => item.Kind).HasMaxLength(MessageKinds.MaxLength).HasDefaultValue(MessageKinds.Default);
+        messages.Property(item => item.Data).HasColumnType("jsonb");
         messages.HasIndex(item => new { item.AuthorMemberId, item.ChannelId, item.ClientMessageId }).IsUnique();
         messages.HasIndex(item => new { item.ChannelId, item.CreatedSequence }).IsUnique();
         // Per-member send limits and author search look up a member's messages by time.
@@ -128,6 +131,13 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         reactionCounts.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxEmojiLength);
         reactionCounts.ToTable(table => table.HasCheckConstraint("ck_message_reaction_counts_positive", "count > 0"));
         reactionCounts.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
+
+        // A channel's pins page newest first by (channel, sequence), however many it has.
+        var pins = model.Entity<MessagePin>();
+        pins.HasKey(item => item.MessageId);
+        pins.HasIndex(item => new { item.ChannelId, item.Sequence }).IsUnique();
+        pins.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
+        pins.HasOne<Member>().WithMany().HasForeignKey(item => item.PinnedByMemberId).OnDelete(DeleteBehavior.Restrict);
 
         var attachments = model.Entity<Attachment>();
         attachments.Property(item => item.Filename).HasMaxLength(255);

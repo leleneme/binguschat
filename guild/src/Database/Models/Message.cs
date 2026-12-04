@@ -12,9 +12,16 @@ public sealed class Message
     public Guid ChannelId { get; set; }
     public Guid AuthorMemberId { get; set; }
     public Guid ClientMessageId { get; set; }
+    public string Kind { get; set; } = Binguschat.Guild.Models.MessageKinds.Default;
+
+    // The message this one replies to; for a system entry, the message it refers to.
     public Guid? ReplyToId { get; set; }
     public long CreatedSequence { get; set; }
     public string? Content { get; set; }
+
+    // A system entry's details, as a JSON object; null for members' messages.
+    public string? Data { get; set; }
+
     public int Revision { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? EditedAt { get; set; }

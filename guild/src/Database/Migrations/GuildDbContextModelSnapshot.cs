@@ -664,6 +664,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("created_sequence");
 
+                    b.Property<string>("Data")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("data");
+
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
@@ -671,6 +675,14 @@ namespace Binguschat.Guild.Database.Migrations
                     b.Property<DateTimeOffset?>("EditedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("edited_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("default")
+                        .HasColumnName("kind");
 
                     b.Property<Guid?>("ReplyToId")
                         .HasColumnType("uuid")
@@ -733,6 +745,41 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasDatabaseName("ix_message_mentions_member_id_message_id");
 
                     b.ToTable("message_mentions", (string)null);
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessagePin", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("PinnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pinned_at");
+
+                    b.Property<Guid>("PinnedByMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pinned_by_member_id");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.HasKey("MessageId")
+                        .HasName("pk_message_pins");
+
+                    b.HasIndex("PinnedByMemberId")
+                        .HasDatabaseName("ix_message_pins_pinned_by_member_id");
+
+                    b.HasIndex("ChannelId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_pins_channel_id_sequence");
+
+                    b.ToTable("message_pins", (string)null);
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageReaction", b =>
@@ -1037,6 +1084,23 @@ namespace Binguschat.Guild.Database.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_message_mentions_messages_message_id");
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessagePin", b =>
+                {
+                    b.HasOne("Binguschat.Guild.Database.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_pins_messages_message_id");
+
+                    b.HasOne("Binguschat.Guild.Database.Models.Member", null)
+                        .WithMany()
+                        .HasForeignKey("PinnedByMemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_pins_members_pinned_by_member_id");
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageReaction", b =>

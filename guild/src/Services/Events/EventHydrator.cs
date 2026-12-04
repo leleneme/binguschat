@@ -40,6 +40,11 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
 
         var reactions = await messageService.ReactionsAsync(reactionEvents.Where(item => live.Contains(item.ResourceId!.Value))
             .Select(item => (item.ResourceId!.Value, item.MemberId)).ToList(), cancellationToken);
+
+        var pinnedIds = Ids(item => item.Type == EventTypes.MessagePinned);
+        var pinRows = pinnedIds.Count == 0 ? [] : await db.MessagePins.Where(item => pinnedIds.Contains(item.MessageId)).ToListAsync(cancellationToken);
+        var pins = (await messageService.DescribePinsAsync(pinRows, null, cancellationToken)).ToDictionary(item => item.Message.Id);
+
         var channels = await db.Channels.Where(item => channelIds.Contains(item.Id) && item.DeletedAt == null)
             .ToDictionaryAsync(item => item.Id, cancellationToken);
         var roles = await db.Roles.Where(item => roleIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, cancellationToken);
@@ -64,6 +69,8 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
                     message,
                 EventTypes.MessageReactionsUpdated when item.MemberId is { } reactor && reactions.TryGetValue((id, reactor), out var summary) =>
                     new MessageReactionsEventData(id, reactor, summary),
+                EventTypes.MessagePinned when pins.TryGetValue(id, out var pin) => pin,
+                EventTypes.MessageUnpinned => new MessageUnpinnedEventData(id),
                 EventTypes.ChannelCreated or EventTypes.ChannelUpdated when channels.TryGetValue(id, out var channel) =>
                     new ChannelEventData(channel.Id, channel.Name, channel.Topic, channel.Type, channel.Position, channel.SlowmodeSeconds),
                 EventTypes.RoleCreated or EventTypes.RoleUpdated when roles.TryGetValue(id, out var role) => RoleService.Describe(role),

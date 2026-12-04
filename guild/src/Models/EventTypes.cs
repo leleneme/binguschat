@@ -23,4 +23,6 @@ public static class EventTypes
     public const string MessageUpdated = "message.updated";
     public const string MessageDeleted = "message.deleted";
     public const string MessageReactionsUpdated = "message.reactions_updated";
+    public const string MessagePinned = "message.pinned";
+    public const string MessageUnpinned = "message.unpinned";
 }

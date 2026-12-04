@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
@@ -33,7 +34,9 @@ public sealed partial class MessageService(
     public static readonly ApiFailure Conflict = new(409, "message_conflict", "A different message was already sent with this client_message_id");
     public static readonly ApiFailure RevisionConflict = new(409, "revision_conflict", "The message changed since that revision; reload it and retry");
     public static readonly ApiFailure NotAuthor = new(403, "not_message_author", "Only the author can edit a message");
-    public static readonly ApiFailure InvalidReply = new(422, "invalid_reply", "Replies must target a message in the same channel");
+    public static readonly ApiFailure InvalidReply = new(422, "invalid_reply", "Replies must target a member's message in the same channel");
+    public static readonly ApiFailure SystemMessage = new(422, "system_message",
+        "System messages cannot be edited, replied to, reacted to or pinned");
     public static readonly ApiFailure InvalidEmoji = new(422, "invalid_emoji", "Reactions must be a single emoji");
     public static readonly ApiFailure TooManyReactions = new(422, "too_many_reactions",
         $"A message can have at most {MessageReactionRules.MaxEmojisPerMessage} different reactions");
@@ -116,7 +119,8 @@ public sealed partial class MessageService(
             }
 
             if (request.ReplyToId is { } replyToId &&
-                !await db.Messages.AnyAsync(item => item.Id == replyToId && item.ChannelId == channelId, cancellationToken))
+                !await db.Messages.AnyAsync(item => item.Id == replyToId && item.ChannelId == channelId &&
+                    item.Kind == MessageKinds.Default, cancellationToken))
             {
                 return Outcome<SentMessage>.Fail(InvalidReply);
             }
@@ -170,6 +174,11 @@ public sealed partial class MessageService(
             if (message is null)
             {
                 return Outcome<MessageResponse>.Fail(NotFound);
+            }
+
+            if (message.Kind != MessageKinds.Default)
+            {
+                return Outcome<MessageResponse>.Fail(SystemMessage);
             }
 
             if (message.AuthorMemberId != actor.MemberId)
@@ -242,6 +251,7 @@ public sealed partial class MessageService(
 
             await db.Messages.Where(item => item.Id == message.Id).ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Content, (string?)null)
+                .SetProperty(item => item.Data, (string?)null)
                 .SetProperty(item => item.Revision, revision)
                 .SetProperty(item => item.DeletedAt, now), cancellationToken);
 
@@ -251,6 +261,7 @@ public sealed partial class MessageService(
             await db.MessageMentions.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
             await db.MessageReactions.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
             await db.MessageReactionCounts.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
+            await db.MessagePins.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
 
             if (message.AuthorMemberId != actor.MemberId)
             {
@@ -284,10 +295,17 @@ public sealed partial class MessageService(
                 return Outcome<bool>.Fail(GuildAdministration.MissingPermission);
             }
 
-            if (!await db.Messages.AnyAsync(item => item.Id == messageId && item.ChannelId == channelId && item.DeletedAt == null,
-                cancellationToken))
+            var kind = await db.Messages.Where(item => item.Id == messageId && item.ChannelId == channelId && item.DeletedAt == null)
+                .Select(item => item.Kind).SingleOrDefaultAsync(cancellationToken);
+
+            if (kind is null)
             {
                 return Outcome<bool>.Fail(NotFound);
+            }
+
+            if (kind != MessageKinds.Default)
+            {
+                return Outcome<bool>.Fail(SystemMessage);
             }
 
             var reaction = await db.MessageReactions.SingleOrDefaultAsync(item =>
@@ -397,7 +415,8 @@ public sealed partial class MessageService(
         // Moderators of the channel are exempt from its slowmode, not from the per-member burst limit.
         if (channel.SlowmodeSeconds > 0 && !permissions.ManageMessages)
         {
-            var last = await db.Messages.Where(message => message.AuthorMemberId == actor.MemberId && message.ChannelId == channel.Id)
+            var last = await db.Messages.Where(message => message.AuthorMemberId == actor.MemberId && message.ChannelId == channel.Id &&
+                    message.Kind == MessageKinds.Default)
                 .OrderByDescending(message => message.CreatedAt).Select(message => (DateTimeOffset?)message.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -410,7 +429,7 @@ public sealed partial class MessageService(
 
         // The member's latest BurstMessages: if the oldest of them is still inside the window, the
         // next message must wait until it leaves.
-        var latest = await db.Messages.Where(message => message.AuthorMemberId == actor.MemberId)
+        var latest = await db.Messages.Where(message => message.AuthorMemberId == actor.MemberId && message.Kind == MessageKinds.Default)
             .OrderByDescending(message => message.CreatedAt).Select(message => message.CreatedAt)
             .Take(BurstMessages).ToListAsync(cancellationToken);
 
@@ -473,7 +492,8 @@ public sealed partial class MessageService(
             message.CreatedAt, message.EditedAt, message.DeletedAt is not null,
             files[message.Id].ToList(), mentions[message.Id].ToList(),
             message.DeletedAt is null && message.ReplyToId is { } reply ? replies.GetValueOrDefault(reply) : null,
-            reactions.GetValueOrDefault((message.Id, viewerId)) ?? [])).ToList();
+            reactions.GetValueOrDefault((message.Id, viewerId)) ?? [], message.Kind,
+            message.DeletedAt is null && message.Data is { } data ? JsonDocument.Parse(data).RootElement.Clone() : null)).ToList();
     }
 
     /// <summary>
