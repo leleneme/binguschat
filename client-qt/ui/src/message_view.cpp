@@ -55,7 +55,6 @@ namespace {
     constexpr int BOTTOM = 2;
 
     // Rows whose text layout is kept; more are dropped and laid out again when drawn.
-    constexpr int MAX_LAID_TEXTS = 300;
 
     // Dragging a selection past the view's edge scrolls this often.
     constexpr int SCROLL_INTERVAL = 25;
@@ -187,28 +186,43 @@ QSize MessageDelegate::sizeHint(const QStyleOptionViewItem& option, const QModel
     return { width, height };
 }
 
-std::optional<MessageText::Hit> MessageDelegate::text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
+HitInfo MessageDelegate::hit_test(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
 {
+    HitInfo info;
+
     // Tooltips ask about empty space below the rows too.
     if (!index.isValid()) {
-        return std::nullopt;
+        return info;
     }
 
-    const auto* model = static_cast<const MessageModel*>(index.model());
-    const MessageRow& row = model->row(index.row());
+    info.index = index;
 
-    if (!is_message(row) || row.deleted) {
-        return std::nullopt;
-    }
-
+    const MessageRow& row = static_cast<const MessageModel*>(index.model())->row(index.row());
+    std::vector<QRect> attachments;
+    std::vector<QRect> author;
+    std::vector<QRect> reactions;
     QRect area;
-    layout(nullptr, option, row, option.rect, nullptr, nullptr, &area);
+    QRect reply;
+    QRect pins;
 
-    if (!area.contains(point)) {
-        return std::nullopt;
+    layout(nullptr, option, row, option.rect, &attachments, &author, &area, &reply, &reactions, &pins);
+
+    auto find_at = [point](const std::vector<QRect>& rects) {
+        auto found = std::ranges::find_if(rects, [point](const QRect& rect) { return rect.contains(point); });
+        return found == rects.end() ? -1 : static_cast<int>(found - rects.begin());
+    };
+
+    info.attachment = find_at(attachments);
+    info.author = row.group_start && !row.author_id.isEmpty() && find_at(author) >= 0;
+    info.reply = row.reply && reply.contains(point);
+    info.pins = row.kind == MessageRow::Kind::PIN && pins.contains(point);
+    info.reaction = row.reactions.isEmpty() ? -1 : find_at(reactions);
+
+    if (is_message(row) && !row.deleted && row.has_text() && area.contains(point)) {
+        info.text = text_for(option, row, area.width())->hit(point - area.topLeft());
     }
 
-    return text_for(option, row, area.width())->hit(point - area.topLeft());
+    return info;
 }
 
 std::optional<int> MessageDelegate::text_position(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point, bool clamp,
@@ -271,10 +285,16 @@ void MessageDelegate::flash(const QString& key)
 
 bool MessageDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option, const QModelIndex& index)
 {
-    if (event->type() == QEvent::ToolTip && index.isValid()) {
+    if (event->type() != QEvent::ToolTip) {
+        return QStyledItemDelegate::helpEvent(event, view, option, index);
+    }
+
+    HitInfo hit = hit_test(option, index, event->pos());
+
+    if (index.isValid()) {
         const MessageRow& row = static_cast<const MessageModel*>(index.model())->row(index.row());
 
-        if (int reaction = reaction_at(option, index, event->pos()); reaction >= 0) {
+        if (int reaction = hit.reaction; reaction >= 0) {
             QString tip;
 
             if (reaction == row.reactions.size()) {
@@ -297,71 +317,12 @@ bool MessageDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view, cons
         }
     }
 
-    if (event->type() == QEvent::ToolTip) {
-        if (auto hit = text_hit(option, index, event->pos()); hit && !hit->url.isEmpty()) {
-            QToolTip::showText(event->globalPos(), hit->url, view->viewport());
-            return true;
-        }
+    if (hit.text && !hit.text->url.isEmpty()) {
+        QToolTip::showText(event->globalPos(), hit.text->url, view->viewport());
+        return true;
     }
 
     return QStyledItemDelegate::helpEvent(event, view, option, index);
-}
-
-int MessageDelegate::attachment_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
-{
-    const auto* model = static_cast<const MessageModel*>(index.model());
-    std::vector<QRect> rects;
-    layout(nullptr, option, model->row(index.row()), option.rect, &rects);
-
-    for (std::size_t i = 0; i < rects.size(); ++i) {
-        if (rects[i].contains(point)) {
-            return static_cast<int>(i);
-        }
-    }
-
-    return -1;
-}
-
-bool MessageDelegate::author_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
-{
-    const auto* model = static_cast<const MessageModel*>(index.model());
-    std::vector<QRect> rects;
-    layout(nullptr, option, model->row(index.row()), option.rect, nullptr, &rects);
-
-    return std::ranges::any_of(rects, [point](const QRect& rect) { return rect.contains(point); });
-}
-
-bool MessageDelegate::reply_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
-{
-    const auto* model = static_cast<const MessageModel*>(index.model());
-    QRect rect;
-    layout(nullptr, option, model->row(index.row()), option.rect, nullptr, nullptr, nullptr, &rect);
-
-    return rect.contains(point);
-}
-
-bool MessageDelegate::pins_link_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
-{
-    const auto* model = static_cast<const MessageModel*>(index.model());
-    QRect rect;
-    layout(nullptr, option, model->row(index.row()), option.rect, nullptr, nullptr, nullptr, nullptr, nullptr, &rect);
-
-    return rect.contains(point);
-}
-
-int MessageDelegate::reaction_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
-{
-    const MessageRow& row = static_cast<const MessageModel*>(index.model())->row(index.row());
-
-    if (row.reactions.isEmpty()) {
-        return -1;
-    }
-
-    std::vector<QRect> rects;
-    layout(nullptr, option, row, option.rect, nullptr, nullptr, nullptr, nullptr, &rects);
-
-    auto found = std::ranges::find_if(rects, [point](const QRect& rect) { return rect.contains(point); });
-    return found == rects.end() ? -1 : static_cast<int>(found - rects.begin());
 }
 
 void MessageDelegate::set_self_avatar(const QString& file)
@@ -451,9 +412,9 @@ std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionV
     }
 
     QSet<int> revealed = revealed_.value(row.key);
-    auto cached = texts_.constFind(row.key);
+    const Laid* cached = texts_.object(row.key);
 
-    if (cached != texts_.cend() && cached->version == row.version && cached->width == width && cached->palette == colors
+    if (cached != nullptr && cached->version == row.version && cached->width == width && cached->palette == colors
         && cached->revealed == revealed.size()) {
         return cached->text;
     }
@@ -470,13 +431,8 @@ std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionV
         markdown::mark_edited(shown, MessageView::tr(" (edited)"));
     }
 
-    // Layouts are cheap to rebuild; keeping every row's would grow with the history.
-    if (texts_.size() >= MAX_LAID_TEXTS) {
-        texts_.clear();
-    }
-
     auto text = std::make_shared<const MessageText>(shown, width, option.font, palette, revealed);
-    texts_.insert(row.key, { row.version, width, colors, revealed.size(), text });
+    texts_.insert(row.key, new Laid { row.version, width, colors, revealed.size(), text });
     return text;
 }
 
@@ -636,8 +592,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
         if (painter != nullptr) {
             QRectF avatar { static_cast<double>(rect.left() + LEFT), static_cast<double>(y), AVATAR, AVATAR };
 
-            // Only the user's own picture is known so far; everyone else has initials.
-            painter->setFont(bold(base));
+            painter->setFont(name_font);
             // The user's own picture is the account's, which is newer than what guilds were last told.
             QString file = row.own && !self_avatar_.isEmpty() ? self_avatar_
                 : avatars_ != nullptr                         ? avatars_->file(row.author_issuer, row.author_avatar)
@@ -1294,6 +1249,11 @@ bool MessageView::select_unit(QPoint point)
 
     QModelIndex index = model_->index(model_->find(cursor->key));
     std::shared_ptr<const MessageText> text = delegate_->text_of(option_for(index), model_->row(index.row()));
+
+    if (!text) {
+        return false;
+    }
+
     std::optional<MessageText::Range> range = repeated ? text->block_at(cursor->position) : text->word_at(cursor->position);
 
     if (!range) {
@@ -1454,8 +1414,7 @@ void MessageView::mousePressEvent(QMouseEvent* event)
         return;
     }
 
-    if (author_under(point, nullptr) || reply_under(point, nullptr) || pins_link_under(point) || attachment_under(point, nullptr) >= 0
-        || reaction_under(point, nullptr) >= 0) {
+    if (hit_test(point).clickable()) {
         clear_text_selection();
         return;
     }
@@ -1484,13 +1443,12 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
     QListView::mouseMoveEvent(event);
 
     QPoint point = event->position().toPoint();
-    QModelIndex reaction_index;
-    int reaction = reaction_under(point, &reaction_index);
-    QString reaction_row = reaction >= 0 ? model_->row(reaction_index.row()).key : QString { };
+    HitInfo hit = hit_test(point);
+    QString reaction_row = hit.reaction >= 0 ? model_->row(hit.index.row()).key : QString { };
 
-    if (reaction_row != hovered_row_ || reaction != hovered_reaction_) {
+    if (reaction_row != hovered_row_ || hit.reaction != hovered_reaction_) {
         hovered_row_ = reaction_row;
-        hovered_reaction_ = reaction;
+        hovered_reaction_ = hit.reaction;
         viewport()->update();
     }
 
@@ -1511,8 +1469,7 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
         return;
     }
 
-    if (reaction >= 0 || attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || reply_under(point, nullptr) || pins_link_under(point)
-        || text_under(point, nullptr)) {
+    if (hit.clickable() || hit.text) {
         viewport()->setCursor(Qt::PointingHandCursor);
     } else if (cursor_at(point, false)) {
         viewport()->setCursor(Qt::IBeamCursor);
@@ -1523,18 +1480,11 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
 
 void MessageView::mouseReleaseEvent(QMouseEvent* event)
 {
-    QModelIndex index;
-    QModelIndex author_index;
-    bool left = event->button() == Qt::LeftButton;
-    int attachment = left ? attachment_under(event->position().toPoint(), &index) : -1;
-    bool author = left && author_under(event->position().toPoint(), &author_index);
-    QModelIndex reply_index;
-    bool reply = left && reply_under(event->position().toPoint(), &reply_index);
-    bool pins = left && pins_link_under(event->position().toPoint());
-    QModelIndex text_index;
-    std::optional<MessageText::Hit> hit = left ? text_under(event->position().toPoint(), &text_index) : std::nullopt;
-    QModelIndex reaction_index;
-    int reaction = left ? reaction_under(event->position().toPoint(), &reaction_index) : -1;
+    HitInfo hit;
+
+    if (event->button() == Qt::LeftButton) {
+        hit = hit_test(event->position().toPoint());
+    }
 
     QListView::mouseReleaseEvent(event);
 
@@ -1546,53 +1496,53 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
         return;
     }
 
-    if (reaction >= 0) {
-        const MessageRow& row = model_->row(reaction_index.row());
+    if (hit.reaction >= 0) {
+        const MessageRow& row = model_->row(hit.index.row());
 
-        if (reaction == row.reactions.size()) {
+        if (hit.reaction == row.reactions.size()) {
             emit add_reaction_clicked(row.id, event->globalPosition().toPoint());
         } else {
-            const ReactionChip& chip = row.reactions.at(reaction);
+            const ReactionChip& chip = row.reactions.at(hit.reaction);
             emit reaction_clicked(row.id, chip.emoji, !chip.me);
         }
 
         return;
     }
 
-    if (reply) {
-        const ReplyLine& line = *model_->row(reply_index.row()).reply;
+    if (hit.reply) {
+        const ReplyLine& line = *model_->row(hit.index.row()).reply;
         emit reply_clicked(line.id, line.cursor);
         return;
     }
 
-    if (pins) {
+    if (hit.pins) {
         emit pins_requested();
         return;
     }
 
-    if (author) {
-        pending_author_ = model_->row(author_index.row()).author_id;
+    if (hit.author) {
+        pending_author_ = model_->row(hit.index.row()).author_id;
         pending_point_ = event->globalPosition().toPoint();
         author_timer_->start(QApplication::doubleClickInterval());
         return;
     }
 
-    if (hit) {
-        if (hit->spoiler >= 0) {
-            delegate_->reveal(model_->row(text_index.row()).key, hit->spoiler);
+    if (hit.text) {
+        if (hit.text->spoiler >= 0) {
+            delegate_->reveal(model_->row(hit.index.row()).key, hit.text->spoiler);
             viewport()->update();
         } else {
-            open_link(hit->url, hit->masked);
+            open_link(hit.text->url, hit.text->masked);
         }
 
         return;
     }
 
-    if (attachment >= 0) {
-        const AttachmentRow& file = model_->row(index.row()).attachments.at(attachment);
+    if (hit.attachment >= 0) {
+        const AttachmentRow& file = model_->row(hit.index.row()).attachments.at(hit.attachment);
 
         if (file.image.isValid()) {
-            const MessageRow& row = model_->row(index.row());
+            const MessageRow& row = model_->row(hit.index.row());
             QString caption = QStringLiteral("%1  ·  %2").arg(row.author, QLocale().toString(row.at, QLocale::ShortFormat));
 
             emit picture_clicked({ file.id, file.filename, file.local_file, file.image, caption });
@@ -1656,8 +1606,8 @@ int MessageView::space_below(int row) const
 
 QString MessageView::link_at(QPoint point) const
 {
-    auto hit = text_under(point, nullptr);
-    return hit ? hit->url : QString { };
+    HitInfo hit = hit_test(point);
+    return hit.text ? hit.text->url : QString { };
 }
 
 void MessageView::open_link(const QString& url, bool confirm)
@@ -1675,52 +1625,27 @@ void MessageView::open_link(const QString& url, bool confirm)
     QDesktopServices::openUrl(QUrl { url });
 }
 
-int MessageView::attachment_under(QPoint point, QModelIndex* index) const
+HitInfo MessageView::hit_test(QPoint point) const
 {
     QModelIndex found = indexAt(point);
 
-    if (!found.isValid() || model_->row(found.row()).attachments.isEmpty()) {
-        return -1;
+    if (!found.isValid()) {
+        return { };
     }
 
     QStyleOptionViewItem option;
     initViewItemOption(&option);
     option.rect = visualRect(found);
 
-    if (index != nullptr) {
-        *index = found;
-    }
-
-    return delegate_->attachment_at(option, found, point);
-}
-
-std::optional<MessageText::Hit> MessageView::text_under(QPoint point, QModelIndex* index) const
-{
-    QModelIndex found = indexAt(point);
-
-    if (!found.isValid() || !model_->row(found.row()).has_text()) {
-        return std::nullopt;
-    }
-
-    QStyleOptionViewItem option;
-    initViewItemOption(&option);
-    option.rect = visualRect(found);
-
-    if (index != nullptr) {
-        *index = found;
-    }
-
-    return delegate_->text_hit(option, found, point);
+    return delegate_->hit_test(option, found, point);
 }
 
 void MessageView::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    QModelIndex author_index;
-
-    if (event->button() == Qt::LeftButton && author_under(event->position().toPoint(), &author_index)) {
+    if (HitInfo hit = event->button() == Qt::LeftButton ? hit_test(event->position().toPoint()) : HitInfo { }; hit.author) {
         author_timer_->stop();
         ignore_release_ = true;
-        emit author_opened(model_->row(author_index.row()).author_id);
+        emit author_opened(model_->row(hit.index.row()).author_id);
         event->accept();
         return;
     }
@@ -1732,78 +1657,6 @@ void MessageView::mouseDoubleClickEvent(QMouseEvent* event)
     }
 
     QListView::mouseDoubleClickEvent(event);
-}
-
-bool MessageView::author_under(QPoint point, QModelIndex* index) const
-{
-    QModelIndex found = indexAt(point);
-
-    if (!found.isValid() || !model_->row(found.row()).group_start || model_->row(found.row()).author_id.isEmpty()) {
-        return false;
-    }
-
-    QStyleOptionViewItem option;
-    initViewItemOption(&option);
-    option.rect = visualRect(found);
-
-    if (index != nullptr) {
-        *index = found;
-    }
-
-    return delegate_->author_at(option, found, point);
-}
-
-int MessageView::reaction_under(QPoint point, QModelIndex* index) const
-{
-    QModelIndex found = indexAt(point);
-
-    if (!found.isValid() || model_->row(found.row()).reactions.isEmpty()) {
-        return -1;
-    }
-
-    QStyleOptionViewItem option;
-    initViewItemOption(&option);
-    option.rect = visualRect(found);
-
-    if (index != nullptr) {
-        *index = found;
-    }
-
-    return delegate_->reaction_at(option, found, point);
-}
-
-bool MessageView::pins_link_under(QPoint point) const
-{
-    QModelIndex found = indexAt(point);
-
-    if (!found.isValid() || model_->row(found.row()).kind != MessageRow::Kind::PIN) {
-        return false;
-    }
-
-    QStyleOptionViewItem option;
-    initViewItemOption(&option);
-    option.rect = visualRect(found);
-
-    return delegate_->pins_link_at(option, found, point);
-}
-
-bool MessageView::reply_under(QPoint point, QModelIndex* index) const
-{
-    QModelIndex found = indexAt(point);
-
-    if (!found.isValid() || !model_->row(found.row()).reply) {
-        return false;
-    }
-
-    QStyleOptionViewItem option;
-    initViewItemOption(&option);
-    option.rect = visualRect(found);
-
-    if (index != nullptr) {
-        *index = found;
-    }
-
-    return delegate_->reply_at(option, found, point);
 }
 
 } // namespace binguschat::ui

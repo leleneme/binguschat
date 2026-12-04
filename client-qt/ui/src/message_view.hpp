@@ -10,8 +10,9 @@
 #include "image_viewer.hpp"
 #include "message_text.hpp"
 
-#include <QHash>
+#include <QCache>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QListView>
 #include <QPixmap>
 #include <QSet>
@@ -32,6 +33,32 @@ class PreviewAnimations;
 struct AttachmentRow;
 struct MessageRow;
 
+// What is under a point in the message view.
+struct HitInfo {
+    QModelIndex index;
+
+    // The attachment's index in the row, or -1.
+    int attachment = -1;
+
+    // The avatar or name of the row's author (a group's first message).
+    bool author = false;
+
+    // The line above a reply that shows the message it answers, or a pin entry's link to the pinned message.
+    bool reply = false;
+
+    // A pin entry's link to the channel's pins.
+    bool pins = false;
+
+    // The reaction chip's index in the row's reactions, their count for the add button after them, or -1.
+    int reaction = -1;
+
+    // A link or hidden spoiler in the text.
+    std::optional<MessageText::Hit> text;
+
+    // Anything that reacts to a click, text links aside.
+    [[nodiscard]] bool clickable() const noexcept { return attachment >= 0 || author || reply || pins || reaction >= 0; }
+};
+
 // Paints message rows: a day line, the avatar and name at the start of a group, the formatted text, attachments, and why an unsent message failed. Heights depend on the view's
 // width and are cached per row version.
 class MessageDelegate : public QStyledItemDelegate {
@@ -43,25 +70,8 @@ public:
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
     [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 
-    // The attachment drawn under `point` (viewport coordinates) in the row at `option.rect`; -1 if none.
-    [[nodiscard]] int attachment_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
-
-    // Whether `point` is on the avatar or the name of the row's author (a group's first message).
-    [[nodiscard]] bool author_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
-
-    // Whether `point` is on the line above a reply that shows the message it answers, or on a pin
-    // entry's link to the pinned message.
-    [[nodiscard]] bool reply_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
-
-    // Whether `point` is on a pin entry's link to the channel's pins.
-    [[nodiscard]] bool pins_link_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
-
-    // The reaction chip under `point`: its index in the row's reactions, their count for the add
-    // button after them, or -1.
-    [[nodiscard]] int reaction_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
-
-    // The link or hidden spoiler drawn under `point` (viewport coordinates) in the row at `option.rect`.
-    [[nodiscard]] std::optional<MessageText::Hit> text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+    // What is under `point` (viewport coordinates) in the row at `option.rect`, from one layout.
+    [[nodiscard]] HitInfo hit_test(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
     // The character position nearest `point` (viewport coordinates) in the row's text; with `clamp`,
     // points above or below the text give its start or end, and rows without text give 0.
@@ -89,13 +99,8 @@ public:
     // How many rows' heights are kept, for tests.
     [[nodiscard]] std::size_t cached_heights() const noexcept;
 
-    // The user's own avatar file, for their messages; empty for initials.
     void set_self_avatar(const QString& file);
-
-    // Where everyone else's avatars come from.
     void set_avatars(AvatarStore* avatars);
-
-    // Where pictures sent in the channel come from, and the guild they are in.
     void set_previews(AttachmentPreviews* previews, const QString& origin);
 
 private:
@@ -118,6 +123,9 @@ private:
         int height = 0;
     };
 
+    // Layouts are cheap to rebuild; keeping every row's would grow with the history.
+    static constexpr int MAX_LAID_TEXTS = 300;
+
     struct Laid {
         quint64 version = 0;
         int width = 0;
@@ -128,7 +136,7 @@ private:
 
     QListView* view_;
     mutable QHash<QString, Height> heights_;
-    mutable QHash<QString, Laid> texts_;
+    mutable QCache<QString, Laid> texts_ { MAX_LAID_TEXTS };
     QHash<QString, QSet<int>> revealed_;
     QHash<QString, MessageText::Range> selection_;
     QString flash_;
@@ -161,13 +169,8 @@ public:
     // Scrolls to a loaded message and highlights it for a moment.
     void reveal(const QString& key);
 
-    // The account's downloaded avatar, shown on the user's own messages; empty for initials.
     void set_self_avatar(const QString& file);
-
-    // Members' avatars, fetched as their messages come into view.
     void set_avatars(AvatarStore* avatars);
-
-    // Pictures sent in the channel, fetched as their messages come into view.
     void set_previews(AttachmentPreviews* previews);
 
     [[nodiscard]] bool at_bottom() const noexcept;
@@ -251,12 +254,7 @@ private:
     void extend_selection(QPoint point);
     void sync_selection();
     void scroll_selecting();
-    [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
-    [[nodiscard]] bool author_under(QPoint point, QModelIndex* index) const;
-    [[nodiscard]] bool reply_under(QPoint point, QModelIndex* index) const;
-    [[nodiscard]] bool pins_link_under(QPoint point) const;
-    [[nodiscard]] int reaction_under(QPoint point, QModelIndex* index) const;
-    [[nodiscard]] std::optional<MessageText::Hit> text_under(QPoint point, QModelIndex* index) const;
+    [[nodiscard]] HitInfo hit_test(QPoint point) const;
     void open_link(const QString& url, bool confirm);
 
     MessageModel* model_ = nullptr;
