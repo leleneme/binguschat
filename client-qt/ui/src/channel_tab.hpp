@@ -143,6 +143,7 @@ private:
     void step(QList<Place>& from, QList<Place>& to);
 
     void update_notice();
+    void update_composer();
     void open_channel();
     void close_channel();
     void request_older();
@@ -177,6 +178,8 @@ private:
 
     QString origin_;
     QString channel_id_;
+    GuildStatePtr composer_state_;
+    QString composer_channel_;
     QList<Place> back_;
     QList<Place> forward_;
 

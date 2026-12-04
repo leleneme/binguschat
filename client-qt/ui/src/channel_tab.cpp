@@ -346,6 +346,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     connect(message_view_, &MessageView::author_opened, this, [this](const QString& member_id) { emit author_opened(origin_, member_id); });
     connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
 
+    update_composer();
     update_notice();
 }
 
@@ -470,6 +471,7 @@ void ChannelTab::go_to(const QString& origin, const QString& channel_id)
 
     open_channel();
     load_draft();
+    update_composer();
     update_notice();
 }
 
@@ -514,6 +516,7 @@ void ChannelTab::guild_changed(const QString& origin)
         open_channel();
     }
 
+    update_composer();
     update_notice();
 }
 
@@ -550,10 +553,6 @@ void ChannelTab::update_notice()
 
     notice_button_->hide();
 
-    composer_->set_channel(guild != nullptr ? guild->state : GuildStatePtr { }, channel_id_);
-    composer_->setVisible(channel != nullptr);
-    update_typing();
-
     if (origin_.isEmpty()) {
         notice_->setText(store_.origins().isEmpty() ? tr("You have not joined any guild yet.") : QString { });
         notice_button_->setText(tr("Join a Guild…"));
@@ -584,6 +583,21 @@ void ChannelTab::update_notice()
     }
 
     emit title_changed();
+}
+
+void ChannelTab::update_composer()
+{
+    const GuildEntry* guild = store_.find(origin_);
+    GuildStatePtr state = guild != nullptr ? guild->state : GuildStatePtr { };
+
+    if (state != composer_state_ || channel_id_ != composer_channel_) {
+        composer_state_ = state;
+        composer_channel_ = channel_id_;
+        composer_->set_channel(state, channel_id_);
+    }
+
+    composer_->setVisible(find_channel(guild, channel_id_) != nullptr);
+    update_typing();
 }
 
 void ChannelTab::open_channel()
