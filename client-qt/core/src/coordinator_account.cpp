@@ -426,13 +426,14 @@ void Coordinator::forget_account(Failure reason, bool revoke_id_session)
 
 void Coordinator::cancel_account_flows()
 {
-    for (auto& [request, flow] : flows_) {
-        if (!std::holds_alternative<RevokeFlow>(flow)) {
-            cancel_transfer(request);
+    std::erase_if(flows_, [this](const auto& entry) {
+        if (std::holds_alternative<RevokeFlow>(entry.second)) {
+            return false;
         }
-    }
 
-    std::erase_if(flows_, [](const auto& entry) { return !std::holds_alternative<RevokeFlow>(entry.second); });
+        cancel_transfer(entry.first);
+        return true;
+    });
 }
 
 void Coordinator::clear_account_state()
