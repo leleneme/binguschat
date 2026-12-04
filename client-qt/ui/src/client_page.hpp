@@ -48,7 +48,6 @@ class ClientPage : public QWidget {
     Q_OBJECT
 
 public:
-    // A channel row's new messages since the user last looked.
     static constexpr int CHANNEL_UNREAD = Qt::UserRole + 5;
 
     ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget* parent = nullptr);
@@ -76,7 +75,6 @@ public:
     [[nodiscard]] MessageView* messages() const noexcept;
     [[nodiscard]] AvatarStore* avatars() const noexcept;
 
-    // In the current tab.
     void show_channel(const QString& origin, const QString& channel_id);
 
     [[nodiscard]] QTabBar* tabs() const noexcept;
@@ -85,11 +83,9 @@ public:
     void open_in_new_tab(const QString& origin, const QString& channel_id);
     void close_current_tab();
 
-    // The open tabs as a setting, and back.
     [[nodiscard]] QString saved_tabs() const;
     void restore_tabs(const QString& saved);
 
-    // For the Notifications entries of the guild and channel menus.
     void set_notifications(NotificationCenter* notifications);
     [[nodiscard]] Composer* composer() const noexcept;
 
@@ -105,13 +101,10 @@ public:
 signals:
     void join_requested();
 
-    // The gear beside the account: open the settings.
     void settings_requested();
 
-    // Open the settings of a guild.
     void guild_settings_requested(const QString& origin);
 
-    // Leave a guild, after the user confirms.
     void leave_requested(const QString& origin);
 
     // The user showed or hid the member list here (the header's button, or dragging it closed).
@@ -126,7 +119,6 @@ signals:
     // Opened, closed, moved, switched, or shows another channel.
     void tabs_changed();
 
-    // A short notice for the status bar.
     void status_message(const QString& message);
 
 protected:
@@ -138,7 +130,6 @@ private:
     void run_search();
     void close_search();
 
-    // The current channel's pins, in a popup under the pin button.
     void open_pins();
     void update_pins_button();
 
@@ -162,7 +153,6 @@ private:
     void show_member_menu(QPoint position);
     void show_voice_member_menu(const QModelIndex& index, QPoint global_position);
 
-    // The call bar and the account's mute and deafen buttons follow the call.
     void update_call();
     void update_speaking();
 
@@ -176,7 +166,6 @@ private:
 
     ChannelTab* add_tab(const QString& origin, const QString& channel_id);
 
-    // The composer's field starts level with the account bar beside it.
     void align_composer(Composer& composer);
     [[nodiscard]] ChannelTab* tab_at(int index) const;
     void close_tab(int index);
@@ -186,7 +175,6 @@ private:
     void update_tab(ChannelTab* tab);
     void update_tab_icon(int index);
 
-    // In the current tab's history.
     void go_back();
     void go_forward();
     void update_history();
@@ -194,7 +182,6 @@ private:
     // Into the composer when asked for, or when the focus is nowhere the user can see (another tab).
     void take_focus();
 
-    // The rail and the lists follow the current tab.
     void follow_tab();
 
     Bridge& bridge_;
@@ -204,7 +191,6 @@ private:
     OpenChannels open_channels_;
     DraftStore* drafts_ = nullptr;
 
-    // The current tab's guild and channel.
     QString origin_;
     QString channel_id_;
 

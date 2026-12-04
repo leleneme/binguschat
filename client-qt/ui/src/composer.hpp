@@ -90,11 +90,9 @@ public:
 
     [[nodiscard]] ComposeEdit* editor() const noexcept;
 
-    // The pictures suggested members show; the user's own comes from the account.
     void set_avatars(AvatarStore* avatars);
     void set_self_avatar(const QString& file);
 
-    // The list of suggestions over the box.
     [[nodiscard]] CompletionPanel* completions() const noexcept;
 
     // The text as it would be sent (mentions as <@member-id>). While editing, the draft put aside.
@@ -105,13 +103,11 @@ public:
     [[nodiscard]] QStringList files() const;
     void add_files(const QStringList& paths);
 
-    // Where pasted pictures are saved; without one they go to the system's temporary folder.
     void set_paste_directory(const QString& directory);
 
     // Local files in a drag, or none when it holds anything else.
     [[nodiscard]] static QStringList dropped_files(const QMimeData* data);
 
-    // Files are being dragged over the channel: the field says where they would go.
     void set_dropping(bool dropping);
     void clear_files();
 
@@ -147,7 +143,6 @@ signals:
     // The text changed; the page saves it as a draft after a pause.
     void draft_changed();
 
-    // Something the user should know, for the status bar.
     void notice(const QString& message);
 
     void field_height_changed(int height);
@@ -209,12 +204,12 @@ private:
         bool self = false;
     };
 
-    mutable std::optional<QList<QPair<QString, QString>>> wire_names_;
     std::vector<Suggestion> suggestions_;
 
     // Member names and their IDs, for mentions; names the user picked win over others with the same name.
     QHash<QString, QString> members_;
     QHash<QString, QString> picked_;
+    mutable std::optional<QList<QPair<QString, QString>>> wire_names_;
     QHash<QString, QString> names_by_id_;
 
     QString origin_;
