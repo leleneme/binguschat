@@ -5,8 +5,8 @@ ROADMAP AND NOTES
 - [X] Show member status in member sidebar
 - [X] True server-side replies
 - [X] Message reactions
-- [ ] Pinned messages
-- [ ] Attachment preview on message composer
+- [X] Pinned messages
+- [X] Attachment preview on message composer
 - [ ] Screen sharing and webcam
 - [ ] Investigate latency issues
 - [ ] Integrate RRNoise for noise cancelation.
