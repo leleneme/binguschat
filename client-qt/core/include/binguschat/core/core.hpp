@@ -260,6 +260,17 @@ struct DeleteMessage {
     std::string message_id;
 };
 
+// Adds the user's reaction with one emoji to a message, or removes it. The open channel shows it at
+// once, and goes back if the guild refuses. Answered by MessageActionDone or MessageActionFailed.
+struct ReactToMessage {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::string message_id;
+    std::string emoji;
+    bool add = true;
+};
+
 // Downloads an attachment into the cache directory (Config::cache_directory) with the guild
 // session, which attachments need: nothing is public. Answered by AttachmentReady (at once when this
 // run of the core already fetched it) or AttachmentFailed.
@@ -599,8 +610,8 @@ struct SelectAudioDevice {
 };
 
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
-    CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
-    SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
+    CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, SaveDraft,
+    FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping>;
 

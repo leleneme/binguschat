@@ -37,6 +37,9 @@ namespace {
     // Files per message, as the guild allows.
     constexpr std::size_t MAX_ATTACHMENTS = 10;
 
+    // UTF-8 bytes of one emoji; the guild allows 32 UTF-16 code units.
+    constexpr std::size_t MAX_EMOJI_BYTES = 128;
+
     // Automatic attempts at a message before it is left for the user to retry.
     constexpr int MAX_SEND_ATTEMPTS = 5;
 
@@ -91,6 +94,38 @@ namespace {
         return cursor_after(b.cursor, a.cursor);
     }
 
+    std::optional<std::vector<Reaction>> to_reactions(std::vector<net::guild_api::ReactionData>&& data)
+    {
+        std::vector<Reaction> reactions;
+        reactions.reserve(data.size());
+
+        for (auto& reaction : data) {
+            if (reaction.emoji.empty() || reaction.emoji.size() > MAX_EMOJI_BYTES || reaction.count < 1
+                || std::ranges::contains(reactions, reaction.emoji, &Reaction::emoji)) {
+                return std::nullopt;
+            }
+
+            reactions.push_back(Reaction { .emoji = std::move(reaction.emoji), .count = reaction.count, .me = reaction.me });
+        }
+
+        return reactions;
+    }
+
+    // Takes this member's own `me` from what it had: the guild's copy describes another member.
+    void keep_own_reactions(const std::vector<Reaction>& had, std::vector<Reaction>& reactions)
+    {
+        for (auto& reaction : reactions) {
+            auto found = std::ranges::find(had, reaction.emoji, &Reaction::emoji);
+            reaction.me = found != had.end() && found->me;
+        }
+    }
+
+    Message* find_in(std::vector<Message>& messages, std::string_view id)
+    {
+        auto found = std::ranges::find(messages, id, &Message::id);
+        return found == messages.end() ? nullptr : &*found;
+    }
+
 } // namespace
 
 std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
@@ -134,7 +169,18 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
         .attachments = { },
         .mentions = std::move(data.mentions),
         .reply_to = std::nullopt,
+        .reactions = { },
     };
+
+    if (data.reactions) {
+        auto reactions = to_reactions(std::move(*data.reactions));
+
+        if (!reactions) {
+            return broken("malformed reactions");
+        }
+
+        message.reactions = std::move(*reactions);
+    }
 
     if (data.reply_to) {
         message.reply_to = ReplyPreview {
@@ -595,7 +641,51 @@ void Coordinator::apply_message_event(const std::string& origin, const net::guil
         return;
     }
 
+    if (auto window = windows_.find(ChannelKey { origin, message->channel_id }); window != windows_.end()) {
+        if (const Message* had = find_in(window->second.data.messages, message->id)) {
+            keep_own_reactions(had->reactions, message->reactions);
+        }
+    }
+
     static_cast<void>(apply_message(origin, std::move(*message)));
+}
+
+void Coordinator::apply_reactions_event(const std::string& origin, const net::guild_api::EventFrame& frame)
+{
+    auto data = net::parse_json<net::guild_api::MessageReactionsData>(frame.data.str);
+
+    if (!data || !frame.channel_id || !is_uuid(data->message_id) || !is_uuid(data->member_id)) {
+        return;
+    }
+
+    auto reactions = to_reactions(std::move(data->reactions));
+    auto window = windows_.find(ChannelKey { origin, *frame.channel_id });
+
+    if (!reactions || window == windows_.end()) {
+        return;
+    }
+
+    Message* message = find_in(window->second.data.messages, data->message_id);
+    bool shown = message != nullptr;
+
+    if (!message) {
+        message = find_in(window->second.later, data->message_id);
+    }
+
+    if (!message || message->deleted) {
+        return;
+    }
+
+    if (data->member_id != guilds_.at(origin).guild.member_id) {
+        keep_own_reactions(message->reactions, *reactions);
+    }
+
+    message->reactions = std::move(*reactions);
+    save(storage::CacheMessages { origin, { *message } });
+
+    if (shown) {
+        publish_window(window->first);
+    }
 }
 
 void Coordinator::handle_send(SendMessage&& command)
@@ -889,6 +979,87 @@ void Coordinator::handle_delete(DeleteMessage&& command)
     send_guild(command.request, command.origin, net::guild_api::delete_message(command.origin, command.channel_id, command.message_id));
 }
 
+void Coordinator::handle_react(ReactToMessage&& command)
+{
+    if (!guilds_.contains(command.origin) || !is_uuid(command.channel_id) || !is_uuid(command.message_id) || command.emoji.empty()
+        || command.emoji.size() > MAX_EMOJI_BYTES) {
+        outbox_->push(MessageActionFailed { command.request, invalid("a reaction needs a guild session, a message and one emoji") });
+        return;
+    }
+
+    ReactionFlow flow {
+        .origin = std::move(command.origin),
+        .channel_id = std::move(command.channel_id),
+        .message_id = std::move(command.message_id),
+        .emoji = std::move(command.emoji),
+        .add = command.add,
+        .shown = false,
+    };
+
+    flow.shown = show_reaction(flow, flow.add);
+
+    auto request = net::guild_api::react(flow.origin, flow.channel_id, flow.message_id, flow.emoji, flow.add);
+    std::string origin = flow.origin;
+    flows_[command.request.value] = std::move(flow);
+    send_guild(command.request, origin, std::move(request));
+}
+
+bool Coordinator::show_reaction(const ReactionFlow& flow, bool add)
+{
+    ChannelKey key { flow.origin, flow.channel_id };
+    auto window = windows_.find(key);
+    Message* message = window == windows_.end() ? nullptr : find_in(window->second.data.messages, flow.message_id);
+
+    if (!message || message->deleted) {
+        return false;
+    }
+
+    auto& reactions = message->reactions;
+    auto found = std::ranges::find(reactions, flow.emoji, &Reaction::emoji);
+
+    if ((found != reactions.end() && found->me) == add) {
+        return false;
+    }
+
+    if (add && found == reactions.end()) {
+        reactions.push_back(Reaction { .emoji = flow.emoji, .count = 1, .me = true });
+    } else if (add) {
+        ++found->count;
+        found->me = true;
+    } else if (found->count <= 1) {
+        reactions.erase(found);
+    } else {
+        --found->count;
+        found->me = false;
+    }
+
+    save(storage::CacheMessages { flow.origin, { *message } });
+    publish_window(key);
+    return true;
+}
+
+void Coordinator::advance(RequestId request, ReactionFlow&, net::HttpResult&& result)
+{
+    auto done = net::decode_response<net::NoContent>(std::move(result));
+
+    if (!done) {
+        fail(request, failure_from(done.error()));
+        return;
+    }
+
+    flows_.erase(request.value);
+    outbox_->push(MessageActionDone { request });
+}
+
+void Coordinator::reaction_failed(RequestId request, const ReactionFlow& flow, Failure reason)
+{
+    if (flow.shown) {
+        static_cast<void>(show_reaction(flow, !flow.add));
+    }
+
+    outbox_->push(MessageActionFailed { request, std::move(reason) });
+}
+
 void Coordinator::advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result)
 {
     if (flow.deleting) {
@@ -912,6 +1083,7 @@ void Coordinator::advance(RequestId request, MessageActionFlow& flow, net::HttpR
                 tombstone.content.reset();
                 tombstone.attachments.clear();
                 tombstone.mentions.clear();
+                tombstone.reactions.clear();
                 ++tombstone.revision;
                 static_cast<void>(apply_message(done.origin, std::move(tombstone)));
             }

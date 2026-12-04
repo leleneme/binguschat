@@ -323,6 +323,12 @@ struct MessageReplyData {
     bool deleted = false;
 };
 
+struct ReactionData {
+    std::string emoji;
+    int count = 0;
+    bool me = false;
+};
+
 // A message or its tombstone, as history, sends, edits and message events carry it.
 struct MessageData {
     std::string id;
@@ -338,6 +344,17 @@ struct MessageData {
     std::vector<AttachmentData> attachments;
     std::vector<std::string> mentions;
     std::optional<MessageReplyData> reply_to;
+
+    // Absent from guilds without reactions. `me` is always false in events.
+    std::optional<std::vector<ReactionData>> reactions;
+};
+
+// A message.reactions_updated event: the message's reactions after `member_id` changed one, with
+// `me` describing that member.
+struct MessageReactionsData {
+    std::string message_id;
+    std::string member_id;
+    std::vector<ReactionData> reactions;
 };
 
 // Matches the search endpoint's default page size.
@@ -393,6 +410,10 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
 [[nodiscard]] HttpRequest download_attachment(const std::string& origin, const std::string& attachment_id, const std::filesystem::path& destination);
 
 [[nodiscard]] HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id);
+
+// Adds or removes the caller's reaction; the emoji is escaped.
+[[nodiscard]] HttpRequest react(const std::string& origin, const std::string& channel_id, const std::string& message_id, const std::string& emoji,
+    bool add);
 
 // Guild management (guild spec §7).
 struct GuildPatch {

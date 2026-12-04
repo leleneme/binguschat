@@ -491,6 +491,11 @@ void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFr
         return;
     }
 
+    if (frame.type == "message.reactions_updated") {
+        apply_reactions_event(origin, frame);
+        return;
+    }
+
     if (frame.type.starts_with("message.")) {
         apply_message_event(origin, frame);
 

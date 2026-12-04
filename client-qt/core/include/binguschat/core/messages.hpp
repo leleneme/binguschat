@@ -42,6 +42,13 @@ struct ReplyPreview {
     bool deleted = false;
 };
 
+// Members who reacted to a message with one emoji; `me` when this member is one of them.
+struct Reaction {
+    std::string emoji;
+    int count = 0;
+    bool me = false;
+};
+
 // A message as the guild stores it. A deleted message is a tombstone: no content, attachments or
 // mentions, and `deleted` set.
 struct Message {
@@ -66,6 +73,9 @@ struct Message {
     std::vector<std::string> mentions;
 
     std::optional<ReplyPreview> reply_to = { };
+
+    // In the order each emoji was first added; reactions change neither the revision nor the order.
+    std::vector<Reaction> reactions = { };
 };
 
 enum class PendingState {

@@ -313,6 +313,12 @@ namespace guild_api {
         return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}/messages/{}", origin, channel_id, message_id));
     }
 
+    HttpRequest react(const std::string& origin, const std::string& channel_id, const std::string& message_id, const std::string& emoji, bool add)
+    {
+        return api_request(add ? HttpMethod::PUT : HttpMethod::DELETE_,
+            std::format("{}/api/v1/channels/{}/messages/{}/reactions/{}", origin, channel_id, message_id, query_escape(emoji)));
+    }
+
     HttpRequest update_guild(const std::string& origin, const GuildPatch& body)
     {
         return api_request(HttpMethod::PATCH, origin + "/api/v1/guild", body);

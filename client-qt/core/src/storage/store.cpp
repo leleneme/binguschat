@@ -49,6 +49,9 @@ struct Message {
     std::vector<File> attachments;
     std::vector<std::string> mentions;
     std::optional<core::ReplyPreview> reply_to;
+
+    // Absent from messages cached before reactions.
+    std::optional<std::vector<core::Reaction>> reactions;
 };
 
 // Guild state: only members hold times, so everything else is stored as the public types.
@@ -166,6 +169,7 @@ namespace {
             .attachments = { },
             .mentions = message.mentions,
             .reply_to = message.reply_to,
+            .reactions = message.reactions,
         };
 
         for (const auto& file : message.attachments) {
@@ -197,6 +201,7 @@ namespace {
             .attachments = { },
             .mentions = std::move(row->mentions),
             .reply_to = std::move(row->reply_to),
+            .reactions = std::move(row->reactions).value_or(std::vector<Reaction> { }),
         };
 
         for (auto& file : row->attachments) {
@@ -745,10 +750,11 @@ DbResult<std::vector<std::string>> Store::cache_messages(std::string_view origin
             }
         }
 
+        // The same revision replaces the copy too: only its reactions can differ.
         auto saved = database_.run(R"sql(
             INSERT INTO message_cache (origin, channel_id, id, cursor, revision, data) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (origin, id) DO UPDATE SET revision = excluded.revision, data = excluded.data
-            WHERE excluded.revision > message_cache.revision)sql",
+            WHERE excluded.revision >= message_cache.revision)sql",
             origin, message.channel_id, message.id, cursor, std::int64_t { message.revision }, message_json(message));
 
         if (!saved) {

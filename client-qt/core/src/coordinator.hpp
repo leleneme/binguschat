@@ -254,6 +254,17 @@ private:
         bool deleting = false;
     };
 
+    // Adding or removing the user's reaction. `shown` when the open channel already shows it, so a
+    // refusal takes it back.
+    struct ReactionFlow {
+        std::string origin;
+        std::string channel_id;
+        std::string message_id;
+        std::string emoji;
+        bool add = true;
+        bool shown = false;
+    };
+
     // A guild management command.
     struct ManageFlow {
         std::string origin;
@@ -340,7 +351,7 @@ private:
     struct TypingFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, ProfileFlow,
+        DownloadFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, ProfileFlow,
         VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow>;
 
     // The background schedule of one guild session. Not persisted: rebuilt at startup.
@@ -506,6 +517,7 @@ private:
     void handle_discard(DiscardMessage&& command);
     void handle_edit(EditMessage&& command);
     void handle_delete(DeleteMessage&& command);
+    void handle_react(ReactToMessage&& command);
     void handle_draft(SaveDraft&& command);
     void handle_fetch_attachment(FetchAttachment&& command);
     void handle_cached_channel(CachedChannelLoaded&& loaded);
@@ -525,6 +537,7 @@ private:
     void advance(RequestId request, UploadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, ReactionFlow& flow, net::HttpResult&& result);
 
     // Guild management, in coordinator_manage.cpp.
     void handle_manage(ManageGuild&& command);
@@ -693,6 +706,10 @@ private:
     // than what it shows; returns whether the channel was published.
     bool apply_message(const std::string& origin, Message&& message);
     void apply_message_event(const std::string& origin, const net::guild_api::EventFrame& frame);
+    void apply_reactions_event(const std::string& origin, const net::guild_api::EventFrame& frame);
+    // Adds or removes the user's reaction in the open channel; returns whether that changed it.
+    bool show_reaction(const ReactionFlow& flow, bool add);
+    void reaction_failed(RequestId request, const ReactionFlow& flow, Failure reason);
     PendingMessage queue_message(SendMessage&& command);
     void run_unsent();
     void start_send(Outgoing& outgoing);
