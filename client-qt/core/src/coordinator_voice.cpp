@@ -621,15 +621,12 @@ void Coordinator::load_voice_states(const std::string& origin)
         return;
     }
 
-    // What the running request answers may predate this reason to ask; ask again once it ends.
-    if (voice_loading_.contains(origin)) {
-        voice_reload_.insert(origin);
+    if (!voice_states_.begin(origin)) {
         return;
     }
 
     RequestId request = internal_request();
 
-    voice_loading_.insert(origin);
     flows_[request.value] = VoiceStatesFlow { .origin = origin };
     send_guild(request, origin, net::guild_api::voice_states(origin));
 }
@@ -663,41 +660,13 @@ void Coordinator::advance(RequestId request, VoiceStatesFlow& flow, net::HttpRes
 
 void Coordinator::finish_voice_states(const std::string& origin, std::optional<std::vector<VoiceState>>&& states)
 {
-    voice_loading_.erase(origin);
+    auto outcome = voice_states_.finish(origin, live_.contains(origin), std::move(states), apply_voice_change);
 
-    // Deactivated meanwhile: nothing keeps this current any more.
-    if (!live_.contains(origin)) {
-        voice_buffered_.erase(origin);
-        voice_reload_.erase(origin);
-        return;
-    }
-
-    if (voice_reload_.erase(origin) > 0) {
-        voice_buffered_.erase(origin);
+    if (outcome == LiveOutcome::RELOAD) {
         load_voice_states(origin);
-        return;
+    } else if (outcome == LiveOutcome::CHANGED) {
+        publish_voice_states(origin);
     }
-
-    auto buffered = voice_buffered_.extract(origin);
-
-    if (!states && !buffered) {
-        return;
-    }
-
-    auto& current = voice_states_[origin];
-
-    if (states) {
-        current = std::move(*states);
-    }
-
-    // Frames that came while the list loaded go on top of it.
-    if (buffered) {
-        for (const auto& data : buffered.mapped()) {
-            apply_voice_change(current, data);
-        }
-    }
-
-    publish_voice_states(origin);
 }
 
 bool Coordinator::apply_voice_frame(const std::string& origin, net::guild_api::VoiceStateData&& data)
@@ -706,33 +675,26 @@ bool Coordinator::apply_voice_frame(const std::string& origin, net::guild_api::V
         return false;
     }
 
-    if (voice_loading_.contains(origin)) {
-        voice_buffered_[origin].push_back(std::move(data));
+    if (voice_states_.buffer(origin, std::move(data))) {
         return true;
     }
 
-    apply_voice_change(voice_states_[origin], data);
+    apply_voice_change(voice_states_.edit(origin), data);
     publish_voice_states(origin);
     return true;
 }
 
 void Coordinator::publish_voice_states(const std::string& origin)
 {
-    outbox_->push(VoiceStatesChanged { origin, voice_states_[origin] });
+    outbox_->push(VoiceStatesChanged { origin, voice_states_.view(origin) });
 }
 
 void Coordinator::drop_voice_states(const std::string& origin)
 {
-    auto found = voice_states_.find(origin);
-    bool had_states = found != voice_states_.end() && !found->second.empty();
+    auto previous = voice_states_.drop(origin);
 
-    voice_states_.erase(origin);
-    voice_buffered_.erase(origin);
-    voice_loading_.erase(origin);
-    voice_reload_.erase(origin);
-
-    if (had_states) {
-        outbox_->push(VoiceStatesChanged { origin, { } });
+    if (previous && !previous->empty()) {
+        outbox_->push(VoiceStatesChanged { origin, std::make_shared<const std::vector<VoiceState>>() });
     }
 }
 

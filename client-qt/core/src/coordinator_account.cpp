@@ -468,14 +468,8 @@ void Coordinator::clear_account_state()
     unsent_.clear();
     reload_.clear();
     voice_states_.clear();
-    voice_buffered_.clear();
-    voice_loading_.clear();
-    voice_reload_.clear();
     presence_reports_.clear();
     presences_.clear();
-    presence_buffered_.clear();
-    presence_loading_.clear();
-    presence_reload_.clear();
     typing_.clear();
     typing_reported_.clear();
 }

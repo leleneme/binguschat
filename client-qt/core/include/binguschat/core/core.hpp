@@ -1051,7 +1051,7 @@ struct VoiceConnectionChanged {
 // loaded again after permission changes); empty when a guild stops being active.
 struct VoiceStatesChanged {
     std::string origin;
-    std::vector<VoiceState> states;
+    std::shared_ptr<const std::vector<VoiceState>> states;
 };
 
 // Who in a guild is online, idle or on do not disturb; everyone else is offline. Sent for active
@@ -1059,7 +1059,7 @@ struct VoiceStatesChanged {
 // not active when a guild stops being active.
 struct PresencesChanged {
     std::string origin;
-    std::vector<MemberPresence> presences;
+    std::shared_ptr<const std::vector<MemberPresence>> presences;
     bool active = true;
 };
 

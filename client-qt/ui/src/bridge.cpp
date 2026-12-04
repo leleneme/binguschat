@@ -954,7 +954,7 @@ void Bridge::deliver(core::Event& event)
                    [this](core::VoiceStatesChanged& changed) {
                        QList<VoiceMemberState> states;
 
-                       for (const auto& state : changed.states) {
+                       for (const auto& state : *changed.states) {
                            states.push_back({ .member_id = QString::fromStdString(state.member_id),
                                .channel_id = QString::fromStdString(state.channel_id),
                                .self_mute = state.self_mute,
@@ -978,7 +978,7 @@ void Bridge::deliver(core::Event& event)
                    [this](core::PresencesChanged& changed) {
                        QHash<QString, core::PresenceStatus> presences;
 
-                       for (const auto& presence : changed.presences) {
+                       for (const auto& presence : *changed.presences) {
                            presences.insert(QString::fromStdString(presence.member_id), presence.status);
                        }
 

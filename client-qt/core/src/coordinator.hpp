@@ -15,6 +15,7 @@
 #include "net/protocol.hpp"
 #include "debug_log.hpp"
 #include "downloads.hpp"
+#include "live_list.hpp"
 #include "outbox.hpp"
 #include "outgoing_queue.hpp"
 #include "poll_ranking.hpp"
@@ -598,7 +599,7 @@ private:
     void consider_presence(const std::function<void(WallTime)>& consider);
     void load_presences(const std::string& origin);
     void advance(RequestId request, PresencesFlow& flow, net::HttpResult&& result);
-    void finish_presences(const std::string& origin, std::optional<std::unordered_map<std::string, PresenceStatus>>&& presences);
+    void finish_presences(const std::string& origin, std::optional<std::vector<MemberPresence>>&& presences);
 
     // Applies a presence frame from the socket; false if it is malformed.
     bool apply_presence_frame(const std::string& origin, net::guild_api::PresenceData&& data);
@@ -860,10 +861,7 @@ private:
     std::optional<WallTime> voice_self_retry_at_;
 
     // By origin: only for active guilds. Frames that arrive while the list loads wait for it.
-    std::unordered_map<std::string, std::vector<VoiceState>> voice_states_;
-    std::unordered_map<std::string, std::vector<net::guild_api::VoiceStateData>> voice_buffered_;
-    std::unordered_set<std::string> voice_loading_;
-    std::unordered_set<std::string> voice_reload_;
+    LiveList<std::vector<VoiceState>, net::guild_api::VoiceStateData> voice_states_;
 
     // Reporting presence, by origin. Unset until the UI sets a status.
     struct PresenceReport {
@@ -878,10 +876,7 @@ private:
     std::unordered_map<std::string, PresenceReport> presence_reports_;
 
     // Who is online, by origin: only for active guilds, like voice states.
-    std::unordered_map<std::string, std::unordered_map<std::string, PresenceStatus>> presences_;
-    std::unordered_map<std::string, std::vector<net::guild_api::PresenceData>> presence_buffered_;
-    std::unordered_set<std::string> presence_loading_;
-    std::unordered_set<std::string> presence_reload_;
+    LiveList<std::vector<MemberPresence>, net::guild_api::PresenceData> presences_;
 
     // Who is typing, by origin and channel: each member with when it expires, in the order they
     // started. Only for active guilds.

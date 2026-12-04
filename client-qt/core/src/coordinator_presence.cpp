@@ -72,6 +72,27 @@ namespace {
         return std::nullopt;
     }
 
+    void apply_presence_change(std::vector<MemberPresence>& presences, const net::guild_api::PresenceData& data)
+    {
+        auto status = from_wire(data.status);
+
+        if (!status) {
+            return;
+        }
+
+        auto existing = std::ranges::find(presences, data.member_id, &MemberPresence::member_id);
+
+        if (*status == PresenceStatus::OFFLINE) {
+            if (existing != presences.end()) {
+                presences.erase(existing);
+            }
+        } else if (existing != presences.end()) {
+            existing->status = *status;
+        } else {
+            presences.push_back(MemberPresence { .member_id = data.member_id, .status = *status });
+        }
+    }
+
     std::chrono::seconds retry_delay(int failures)
     {
         auto delay = FIRST_RETRY * (1 << std::min(failures - 1, 10));
@@ -222,15 +243,12 @@ void Coordinator::load_presences(const std::string& origin)
         return;
     }
 
-    // What the running request answers may predate this reason to ask; ask again once it ends.
-    if (presence_loading_.contains(origin)) {
-        presence_reload_.insert(origin);
+    if (!presences_.begin(origin)) {
         return;
     }
 
     RequestId request = internal_request();
 
-    presence_loading_.insert(origin);
     flows_[request.value] = PresencesFlow { .origin = origin };
     send_guild(request, origin, net::guild_api::presences(origin));
 }
@@ -244,7 +262,7 @@ void Coordinator::advance(RequestId request, PresencesFlow& flow, net::HttpResul
         return;
     }
 
-    std::unordered_map<std::string, PresenceStatus> presences;
+    std::vector<MemberPresence> presences;
 
     for (const auto& data : *list) {
         if (!is_uuid(data.member_id)) {
@@ -254,7 +272,7 @@ void Coordinator::advance(RequestId request, PresencesFlow& flow, net::HttpResul
 
         // A status this client does not know yet is left out.
         if (auto status = from_wire(data.status); status && *status != PresenceStatus::OFFLINE) {
-            presences[data.member_id] = *status;
+            presences.push_back(MemberPresence { .member_id = data.member_id, .status = *status });
         }
     }
 
@@ -263,53 +281,15 @@ void Coordinator::advance(RequestId request, PresencesFlow& flow, net::HttpResul
     finish_presences(origin, std::move(presences));
 }
 
-void Coordinator::finish_presences(const std::string& origin, std::optional<std::unordered_map<std::string, PresenceStatus>>&& presences)
+void Coordinator::finish_presences(const std::string& origin, std::optional<std::vector<MemberPresence>>&& presences)
 {
-    presence_loading_.erase(origin);
+    auto outcome = presences_.finish(origin, live_.contains(origin), std::move(presences), apply_presence_change);
 
-    // Deactivated meanwhile: nothing keeps this current any more.
-    if (!live_.contains(origin)) {
-        presence_buffered_.erase(origin);
-        presence_reload_.erase(origin);
-        return;
-    }
-
-    if (presence_reload_.erase(origin) > 0) {
-        presence_buffered_.erase(origin);
+    if (outcome == LiveOutcome::RELOAD) {
         load_presences(origin);
-        return;
+    } else if (outcome == LiveOutcome::CHANGED) {
+        publish_presences(origin);
     }
-
-    auto buffered = presence_buffered_.extract(origin);
-
-    if (!presences && !buffered) {
-        return;
-    }
-
-    auto& current = presences_[origin];
-
-    if (presences) {
-        current = std::move(*presences);
-    }
-
-    // Frames that came while the list loaded go on top of it.
-    if (buffered) {
-        for (const auto& data : buffered.mapped()) {
-            auto status = from_wire(data.status);
-
-            if (!status) {
-                continue;
-            }
-
-            if (*status == PresenceStatus::OFFLINE) {
-                current.erase(data.member_id);
-            } else {
-                current[data.member_id] = *status;
-            }
-        }
-    }
-
-    publish_presences(origin);
 }
 
 bool Coordinator::apply_presence_frame(const std::string& origin, net::guild_api::PresenceData&& data)
@@ -324,45 +304,24 @@ bool Coordinator::apply_presence_frame(const std::string& origin, net::guild_api
         return true;
     }
 
-    if (presence_loading_.contains(origin)) {
-        presence_buffered_[origin].push_back(std::move(data));
+    if (presences_.buffer(origin, std::move(data))) {
         return true;
     }
 
-    auto& current = presences_[origin];
-
-    if (*status == PresenceStatus::OFFLINE) {
-        current.erase(data.member_id);
-    } else {
-        current[data.member_id] = *status;
-    }
-
+    apply_presence_change(presences_.edit(origin), data);
     publish_presences(origin);
     return true;
 }
 
 void Coordinator::publish_presences(const std::string& origin)
 {
-    std::vector<MemberPresence> presences;
-
-    for (const auto& [member_id, status] : presences_[origin]) {
-        presences.push_back(MemberPresence { .member_id = member_id, .status = status });
-    }
-
-    outbox_->push(PresencesChanged { origin, std::move(presences) });
+    outbox_->push(PresencesChanged { origin, presences_.view(origin) });
 }
 
 void Coordinator::drop_presences(const std::string& origin)
 {
-    bool had_presences = presences_.contains(origin);
-
-    presences_.erase(origin);
-    presence_buffered_.erase(origin);
-    presence_loading_.erase(origin);
-    presence_reload_.erase(origin);
-
-    if (had_presences) {
-        outbox_->push(PresencesChanged { origin, { }, false });
+    if (presences_.drop(origin)) {
+        outbox_->push(PresencesChanged { origin, std::make_shared<const std::vector<MemberPresence>>(), false });
     }
 }
 
