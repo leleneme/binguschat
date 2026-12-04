@@ -11,6 +11,7 @@
 #include "emoji_picker.hpp"
 #include "emoji_shortcode.hpp"
 #include "icons.hpp"
+#include "image_preview.hpp"
 #include "message_model.hpp"
 
 #include <QAbstractTextDocumentLayout>
@@ -30,8 +31,11 @@
 #include <QLocale>
 #include <QMimeData>
 #include <QPainter>
+#include <QPainterPath>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStyle>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
@@ -39,6 +43,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -68,6 +73,133 @@ namespace {
 
         return paths;
     }
+
+    // A file waiting to be sent: its picture (playing, when animated) or a file icon over its name,
+    // with buttons in the top right corner to view the picture and to take the file off.
+    class AttachmentCard : public QWidget {
+    public:
+        static constexpr int PICTURE = 120;
+        static constexpr int PADDING = 8;
+
+        AttachmentCard(const QString& path, QWidget* parent)
+            : QWidget { parent }
+            , path_ { path }
+            , image_ { preview_image_size(path) }
+            , animations_ { new PreviewAnimations { this, this } }
+        {
+            setObjectName("attachment_card");
+            setAttribute(Qt::WA_StyledBackground);
+
+            QFileInfo info { path };
+            name_ = info.fileName();
+            setToolTip(QStringLiteral("%1 (%2)").arg(path, QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat)));
+
+            int name_height = fontMetrics().height();
+            setFixedSize(PICTURE + 2 * PADDING, PADDING + PICTURE + 6 + name_height + PADDING);
+
+            actions_ = new QFrame { this };
+            actions_->setObjectName("attachment_actions");
+
+            view_ = new IconButton { QStringLiteral("eye"), actions_ };
+            view_->setToolTip(Composer::tr("View %1").arg(name_));
+            view_->setVisible(image_.isValid());
+
+            remove_ = new IconButton { QStringLiteral("trash-2"), actions_ };
+            remove_->setObjectName("remove_attachment");
+            remove_->setToolTip(Composer::tr("Remove %1").arg(name_));
+
+            auto* layout = new QHBoxLayout { actions_ };
+            layout->setContentsMargins(2, 2, 2, 2);
+            layout->setSpacing(0);
+            layout->addWidget(view_);
+            layout->addWidget(remove_);
+
+            place_actions();
+        }
+
+        [[nodiscard]] QToolButton* view_button() const noexcept { return view_; }
+        [[nodiscard]] QToolButton* remove_button() const noexcept { return remove_; }
+
+        [[nodiscard]] QSize image_size() const noexcept { return image_; }
+        [[nodiscard]] const QString& name() const noexcept { return name_; }
+
+    protected:
+        void paintEvent(QPaintEvent* event) override
+        {
+            QWidget::paintEvent(event);
+
+            QPainter painter { this };
+            painter.setRenderHint(QPainter::Antialiasing);
+
+            QRect area { PADDING, PADDING, PICTURE, PICTURE };
+            QPainterPath shape;
+            shape.addRoundedRect(QRectF { area }, 4, 4);
+            QColor backdrop = palette().color(QPalette::WindowText);
+            backdrop.setAlphaF(0.06F);
+            painter.fillPath(shape, backdrop);
+
+            QPixmap picture = this->picture();
+
+            if (!picture.isNull()) {
+                QSizeF shown = QSizeF { picture.size() } / picture.devicePixelRatio();
+                QPointF corner { area.left() + (area.width() - shown.width()) / 2, area.top() + (area.height() - shown.height()) / 2 };
+
+                painter.save();
+                painter.setClipPath(shape);
+                painter.drawPixmap(corner, picture);
+                painter.restore();
+            } else {
+                constexpr int ICON = 40;
+                QRect icon { 0, 0, ICON, ICON };
+                icon.moveCenter(area.center());
+                painter.drawPixmap(icon, feather_pixmap(QStringLiteral("file"), ICON, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+            }
+
+            QRect text { PADDING, area.bottom() + 1 + 6, PICTURE, fontMetrics().height() };
+            painter.setPen(palette().color(QPalette::WindowText));
+            painter.drawText(text, Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(name_, Qt::ElideMiddle, text.width()));
+        }
+
+    private:
+        void place_actions()
+        {
+            actions_->adjustSize();
+            actions_->move(width() - actions_->width() - 4, 4);
+        }
+
+        // The picture fitted in its square, never enlarged; null for other files and those that fail to decode.
+        [[nodiscard]] QPixmap picture()
+        {
+            if (!image_.isValid()) {
+                return { };
+            }
+
+            QSize fitted = image_.width() <= PICTURE && image_.height() <= PICTURE ? image_ : image_.scaled(PICTURE, PICTURE, Qt::KeepAspectRatio);
+            qreal ratio = devicePixelRatioF();
+
+            QPixmap picture = animations_->frame(path_, (QSizeF { fitted } * ratio).toSize(), ratio);
+
+            if (picture.isNull()) {
+                picture = preview_pixmap(path_, fitted, ratio);
+            }
+
+            // Opening it would fail the same way.
+            if (picture.isNull() && !view_->isHidden()) {
+                view_->hide();
+                QMetaObject::invokeMethod(this, [this] { place_actions(); }, Qt::QueuedConnection);
+            }
+
+            return picture;
+        }
+
+        QString path_;
+        QString name_;
+        QSize image_;
+        PreviewAnimations* animations_ = nullptr;
+        QFrame* actions_ = nullptr;
+        IconButton* view_ = nullptr;
+        IconButton* remove_ = nullptr;
+    };
 
     bool word_character(QChar c)
     {
@@ -322,12 +454,26 @@ Composer::Composer(QWidget* parent)
     reply_layout->addWidget(reply_cancel);
     reply_bar_->hide();
 
-    // Files to send, each with a button to take it off.
-    files_box_ = new QWidget { this };
-    files_layout_ = new QHBoxLayout { files_box_ };
+    // Files to send, as cards in a row that scrolls sideways when they do not fit.
+    files_box_ = new QScrollArea { this };
+    files_box_->setObjectName("attachment_row");
+    files_box_->setFrameShape(QFrame::NoFrame);
+    files_box_->setFocusPolicy(Qt::NoFocus);
+    files_box_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    files_box_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    files_box_->setWidgetResizable(true);
+    files_box_->viewport()->setAutoFillBackground(false);
+
+    auto* files_row = new QWidget { files_box_ };
+    files_row->setAutoFillBackground(false);
+    files_box_->setWidget(files_row);
+
+    files_layout_ = new QHBoxLayout { files_row };
     files_layout_->setContentsMargins(0, 0, 0, 0);
-    files_layout_->setSpacing(4);
+    files_layout_->setSpacing(8);
     files_box_->hide();
+
+    connect(files_box_->horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this] { fit_files(); });
 
     // The field: attach, the text, how much room is left near the limit, and emoji.
     auto* frame = new QFrame { this };
@@ -399,6 +545,7 @@ Composer::Composer(QWidget* parent)
 
     edit_->installEventFilter(this);
     box_->installEventFilter(this);
+    files_box_->viewport()->installEventFilter(this);
 
     connect(completions_, &CompletionPanel::picked, this, &Composer::pick);
 
@@ -838,6 +985,15 @@ bool Composer::eventFilter(QObject* watched, QEvent* event)
 
     if (watched == edit_ && event->type() == QEvent::FocusOut) {
         hide_completions();
+    }
+
+    // The wheel scrolls the row of files sideways.
+    if (watched == files_box_->viewport() && event->type() == QEvent::Wheel) {
+        auto* wheel = static_cast<QWheelEvent*>(event);
+        QScrollBar* bar = files_box_->horizontalScrollBar();
+        int delta = wheel->angleDelta().x() != 0 ? wheel->angleDelta().x() : wheel->angleDelta().y();
+        bar->setValue(bar->value() - delta / 2);
+        return true;
     }
 
     if (completions_->isVisible() && (watched == box_ || watched == completions_window_)
@@ -1299,25 +1455,27 @@ void Composer::rebuild_files()
         delete item;
     }
 
-    QLocale locale;
-
     for (const QString& path : files_) {
-        QFileInfo info { path };
+        auto* card = new AttachmentCard { path, files_box_->widget() };
 
-        auto* chip = new QToolButton { files_box_ };
-        chip->setObjectName("attachment_chip");
-        chip->setText(QStringLiteral("%1 (%2)").arg(info.fileName(), locale.formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat)));
-        chip->setToolTip(tr("Remove %1").arg(path));
-        chip->setIcon(feather_icon(QStringLiteral("x"), 10, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
-        chip->setIconSize({ 10, 10 });
-        chip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        chip->setLayoutDirection(Qt::RightToLeft);
+        connect(card->remove_button(), &QToolButton::clicked, this, [this, path] { remove_file(path); });
+        connect(card->view_button(), &QToolButton::clicked, this, [this, card, path] {
+            emit picture_requested({ { }, card->name(), path, card->image_size(), { } });
+        });
 
-        connect(chip, &QToolButton::clicked, this, [this, path] { remove_file(path); });
-        files_layout_->addWidget(chip);
+        files_layout_->addWidget(card);
     }
 
     files_layout_->addStretch();
+    fit_files();
+}
+
+void Composer::fit_files()
+{
+    QScrollBar* bar = files_box_->horizontalScrollBar();
+    int cards = files_layout_->count() > 1 ? files_layout_->itemAt(0)->sizeHint().height() : 0;
+    int scrolling = bar->maximum() > bar->minimum() ? bar->sizeHint().height() : 0;
+    files_box_->setFixedHeight(cards + scrolling);
 }
 
 } // namespace binguschat::ui

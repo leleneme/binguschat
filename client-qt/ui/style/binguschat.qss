@@ -442,6 +442,22 @@ QLabel#drop_hint {
     border-radius: 4px;
 }
 
+QScrollArea#attachment_row, QScrollArea#attachment_row > QWidget > QWidget {
+    background: transparent;
+}
+
+QWidget#attachment_card {
+    background: @raised;
+    border: 1px solid @line;
+    border-radius: 6px;
+}
+
+QFrame#attachment_actions {
+    background: @raised;
+    border: 1px solid @line;
+    border-radius: 5px;
+}
+
 QLineEdit#search {
     font-size: 12px;
     padding: 0 4px;

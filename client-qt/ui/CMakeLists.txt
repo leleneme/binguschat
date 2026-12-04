@@ -208,7 +208,9 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/coffee.svg
         icons/feather/corner-up-left.svg
         icons/feather/download.svg
+        icons/feather/eye.svg
         icons/feather/feather.svg
+        icons/feather/file.svg
         icons/feather/flag.svg
         icons/feather/headphones.svg
         icons/feather/heart.svg
@@ -223,6 +225,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/settings.svg
         icons/feather/sidebar.svg
         icons/feather/smile.svg
+        icons/feather/trash-2.svg
         icons/feather/user.svg
         icons/feather/video.svg
         icons/feather/volume-2.svg

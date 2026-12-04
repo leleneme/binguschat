@@ -255,6 +255,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     connect(composer_, &Composer::edit_requested, this, &ChannelTab::edit);
     connect(composer_, &Composer::edit_last_requested, this, &ChannelTab::edit_last);
     connect(composer_, &Composer::notice, this, &ChannelTab::status_message);
+    connect(composer_, &Composer::picture_requested, this, &ChannelTab::view_picture);
 
     connect(&drafts_, &DraftStore::restored, this, [this](const QString& origin, const QString& channel_id, const QString& text) {
         if (origin == origin_ && channel_id == channel_id_ && composer_->draft().isEmpty() && !composer_->editing()) {

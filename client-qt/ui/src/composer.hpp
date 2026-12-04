@@ -8,6 +8,7 @@
 
 #include "bridge.hpp"
 #include "completion_panel.hpp"
+#include "image_viewer.hpp"
 
 #include <QHash>
 #include <QPlainTextEdit>
@@ -23,6 +24,7 @@ class QDragMoveEvent;
 class QHBoxLayout;
 class QLabel;
 class QMimeData;
+class QScrollArea;
 class QToolButton;
 
 namespace binguschat::ui {
@@ -147,6 +149,9 @@ signals:
 
     void field_height_changed(int height);
 
+    // The view button on an attached picture: the page opens it in the image viewer.
+    void picture_requested(const ViewedPicture& picture);
+
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
@@ -168,6 +173,7 @@ private:
     void convert_shortcode();
     void remove_file(const QString& path);
     void rebuild_files();
+    void fit_files();
     void open_emoji_picker();
 
     ComposeEdit* edit_ = nullptr;
@@ -177,7 +183,7 @@ private:
     QString paste_directory_;
     QWidget* box_ = nullptr;
     QLabel* drop_hint_ = nullptr;
-    QWidget* files_box_ = nullptr;
+    QScrollArea* files_box_ = nullptr;
     QHBoxLayout* files_layout_ = nullptr;
     QWidget* editing_bar_ = nullptr;
     QWidget* reply_bar_ = nullptr;
