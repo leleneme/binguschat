@@ -3,3 +3,6 @@ node_modules/
 web-keys/
 /dev/test-account.env
 /dev/voice-test-account.env
+**/*.env*
+# Caddy binary built with xcaddy
+caddy
