@@ -193,8 +193,9 @@ void Coordinator::polled(const std::string& origin, net::guild_api::PollResponse
 void Coordinator::poll_failed(const PollFlow& flow, const Failure& failure)
 {
     auto found = polls_.find(flow.origin);
+    auto record = guilds_.find(flow.origin);
 
-    if (found == polls_.end() || !guilds_.contains(flow.origin)) {
+    if (found == polls_.end() || record == guilds_.end()) {
         return;
     }
 
@@ -204,7 +205,7 @@ void Coordinator::poll_failed(const PollFlow& flow, const Failure& failure)
     // The guild no longer has what follows our cursors: what was missed is gone, so start again
     // from its head, and load its state again so nothing shown is stale.
     if (loses_cursor(failure)) {
-        PollStats& stats = guilds_.at(flow.origin).poll;
+        PollStats& stats = record->second.poll;
         stats.poll_cursor.reset();
         stats.state_cursor.reset();
         save_poll_stats(flow.origin);

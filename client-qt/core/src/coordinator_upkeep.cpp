@@ -198,7 +198,13 @@ void Coordinator::run_upkeep()
 
 void Coordinator::schedule(const std::string& origin, bool renew_now)
 {
-    const Guild& guild = guilds_.at(origin).guild;
+    auto record = guilds_.find(origin);
+
+    if (record == guilds_.end()) {
+        return;
+    }
+
+    const Guild& guild = record->second.guild;
     Upkeep& upkeep = upkeep_[origin];
     WallTime now = wall_now();
 
@@ -613,7 +619,13 @@ void Coordinator::signed_in()
 
     // Revalidations that were waiting for an ID session can go now. Renewals keep their schedule.
     for (auto& [origin, upkeep] : upkeep_) {
-        const Guild& guild = guilds_.at(origin).guild;
+        auto record = guilds_.find(origin);
+
+        if (record == guilds_.end()) {
+            continue;
+        }
+
+        const Guild& guild = record->second.guild;
         bool revalidate = guild.revalidation_due || now >= upkeep.revalidate_from;
 
         if (revalidate && !upkeep.in_flight) {

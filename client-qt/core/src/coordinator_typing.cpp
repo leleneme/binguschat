@@ -61,8 +61,14 @@ bool Coordinator::apply_typing_frame(const std::string& origin, net::guild_api::
         return false;
     }
 
+    auto record = guilds_.find(origin);
+
+    if (record == guilds_.end()) {
+        return false;
+    }
+
     // The guild does not send the user's own typing back, but another session of theirs may.
-    if (data.member_id == guilds_.at(origin).guild.member_id) {
+    if (data.member_id == record->second.guild.member_id) {
         return true;
     }
 
