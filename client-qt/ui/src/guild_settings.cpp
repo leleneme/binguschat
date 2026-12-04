@@ -16,27 +16,12 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QListWidget>
-#include <QPainter>
 #include <QStackedWidget>
-#include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
 namespace binguschat::ui {
 
 namespace {
-
-    // Like the settings' sidebar: room at the sides, the selection inset from the edges.
-    class InsetDelegate : public QStyledItemDelegate {
-    public:
-        using QStyledItemDelegate::QStyledItemDelegate;
-
-        void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
-        {
-            QStyleOptionViewItem inset = option;
-            inset.rect.adjust(12, 1, -8, -1);
-            QStyledItemDelegate::paint(painter, inset, index);
-        }
-    };
 
     // Which permission each section needs, in the order of the pages; none for the sections every
     // member can open.

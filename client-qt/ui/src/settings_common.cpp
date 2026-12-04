@@ -19,6 +19,13 @@
 
 namespace binguschat::ui {
 
+void InsetDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
+{
+    QStyleOptionViewItem inset = option;
+    inset.rect.adjust(12, 1, -8, -1);
+    QStyledItemDelegate::paint(painter, inset, index);
+}
+
 QLabel* plain_label(const QString& text, QWidget* parent)
 {
     auto* label = new QLabel { text, parent };

@@ -11,6 +11,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QString>
+#include <QStyledItemDelegate>
 
 #include <initializer_list>
 #include <optional>
@@ -33,6 +34,14 @@ inline constexpr int SESSION_ROLE = Qt::UserRole + 2;
 
 // Sidebar entries that are not pages.
 inline constexpr int LOG_OUT = -1;
+
+// Sidebar rows with room at the sides, and the selection inset from the edges.
+class InsetDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+};
 
 QLabel* plain_label(const QString& text, QWidget* parent);
 QLabel* muted_label(const QString& text, QWidget* parent);

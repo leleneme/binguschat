@@ -17,33 +17,12 @@
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStackedWidget>
-#include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
 namespace binguschat::ui {
-
-namespace {
-
-    // Sidebar rows with room at the sides, and the selection inset from the edges, like the main
-    // window's channel list.
-    class InsetDelegate : public QStyledItemDelegate {
-    public:
-        using QStyledItemDelegate::QStyledItemDelegate;
-
-        void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
-        {
-            QStyleOptionViewItem inset = option;
-            inset.rect.adjust(8, 1, -8, -1);
-            inset.rect.setLeft(inset.rect.left() + 4);
-            QStyledItemDelegate::paint(painter, inset, index);
-        }
-    };
-
-} // namespace
 
 SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
     QWidget* parent)

@@ -26,13 +26,6 @@
 
 namespace binguschat::ui {
 
-void RowDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
-{
-    QStyleOptionViewItem inset = option;
-    inset.rect.adjust(0, 0, 0, 0);
-    QStyledItemDelegate::paint(painter, inset, index);
-}
-
 QSize RowDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
     QSize size = QStyledItemDelegate::sizeHint(option, index);
