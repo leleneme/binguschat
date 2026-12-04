@@ -66,8 +66,6 @@ namespace {
 
     using File = std::unique_ptr<std::FILE, FileCloser>;
 
-    // Opens a new owner-only file for writing, replacing any file of that name; creates its
-    // directory owner-only. Null on failure.
     // Two downloads of the same file at once each write their own, and the last to finish wins.
     std::filesystem::path partial_path(const std::filesystem::path& path)
     {
@@ -78,6 +76,8 @@ namespace {
         return partial;
     }
 
+    // Opens a new owner-only file for writing, replacing any file of that name; creates its
+    // directory owner-only. Null on failure.
     File create_private_file(const std::filesystem::path& path)
     {
         namespace fs = std::filesystem;
