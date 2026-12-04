@@ -73,14 +73,20 @@
         { "name": "tsan", "configurePreset": "tsan" }
     ],
     "testPresets": [
-        { "name": "gcc-debug", "configurePreset": "gcc-debug", "output": { "outputOnFailure": true } },
-        { "name": "gcc-release", "configurePreset": "gcc-release", "output": { "outputOnFailure": true } },
-        { "name": "clang-debug", "configurePreset": "clang-debug", "output": { "outputOnFailure": true } },
-        { "name": "clang-release", "configurePreset": "clang-release", "output": { "outputOnFailure": true } },
+        {
+            "name": "base",
+            "hidden": true,
+            "output": { "outputOnFailure": true },
+            "execution": { "jobs": 0 }
+        },
+        { "name": "gcc-debug", "inherits": "base", "configurePreset": "gcc-debug" },
+        { "name": "gcc-release", "inherits": "base", "configurePreset": "gcc-release" },
+        { "name": "clang-debug", "inherits": "base", "configurePreset": "clang-debug" },
+        { "name": "clang-release", "inherits": "base", "configurePreset": "clang-release" },
         {
             "name": "asan",
+            "inherits": "base",
             "configurePreset": "asan",
-            "output": { "outputOnFailure": true },
             "environment": {
                 "ASAN_OPTIONS": "detect_leaks=1:abort_on_error=1:strict_string_checks=1",
                 "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
@@ -88,8 +94,8 @@
         },
         {
             "name": "tsan",
+            "inherits": "base",
             "configurePreset": "tsan",
-            "output": { "outputOnFailure": true },
             "environment": { "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1" }
         }
     ]
