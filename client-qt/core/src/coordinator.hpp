@@ -167,7 +167,6 @@ private:
         net::guild_api::Discovery discovery;
     };
 
-    // Renewing or revalidating one guild session in the background.
     struct UpkeepFlow {
         enum class Step {
             RENEW,
@@ -183,7 +182,6 @@ private:
         std::string id_token = { };
     };
 
-    // Refreshing the ID session with GET /me.
     struct KeepAliveFlow {
         std::string id_token;
     };
@@ -201,12 +199,10 @@ private:
         int pages = 0;
     };
 
-    // One background poll of one guild.
     struct PollFlow {
         std::string origin;
     };
 
-    // Loading a page of one open channel's history.
     struct HistoryFlow {
         enum class Kind {
             LATEST,
@@ -227,26 +223,22 @@ private:
         RequestId reply_to;
     };
 
-    // Delivering one queued message.
     struct SendFlow {
         std::string origin;
         std::string client_message_id;
     };
 
-    // Uploading one file of a queued message.
     struct UploadFlow {
         std::string origin;
         std::string client_message_id;
         std::size_t index = 0;
     };
 
-    // Downloading one attachment into the cache directory.
     struct DownloadFlow {
         std::string origin;
         std::string attachment_id;
     };
 
-    // An edit or a delete the user asked for.
     struct MessageActionFlow {
         std::string origin;
         std::string channel_id;
@@ -265,30 +257,25 @@ private:
         bool shown = false;
     };
 
-    // A guild management command.
     struct ManageFlow {
         std::string origin;
         ManageAnswer answer = ManageAnswer::NOTHING;
         bool reload = false;
     };
 
-    // Leaving a guild.
     struct LeaveFlow {
         std::string origin;
     };
 
-    // A message search.
     struct SearchFlow {
         std::string origin;
     };
 
-    // A page of a channel's pins.
     struct PinListFlow {
         std::string origin;
         std::string channel_id;
     };
 
-    // Pinning or unpinning a message.
     struct PinFlow {
         std::string origin;
         std::string channel_id;
@@ -296,7 +283,6 @@ private:
         bool pin = true;
     };
 
-    // An account command the user gave, against the ID server.
     struct AccountFlow {
         enum class Kind {
             PROFILE,
@@ -320,17 +306,14 @@ private:
         std::string id_token = { };
     };
 
-    // Downloading the account's avatar into the cache directory.
     struct AvatarFlow {
         std::string url;
     };
 
-    // Downloading a member's avatar.
     struct MemberAvatarFlow {
         std::string url;
     };
 
-    // Fetching one user's public profile from their ID server.
     struct ProfileFlow {
         std::string issuer;
         std::string subject;
@@ -339,24 +322,20 @@ private:
     // Asking a guild for a token to join a voice channel; also the second try after a lost connection.
     struct VoiceJoinFlow { };
 
-    // Loading a guild's voice states.
     struct VoiceStatesFlow {
         std::string origin;
     };
 
-    // Reporting the user's own mute and deafen.
     struct VoiceSelfFlow { };
 
     // A revocation sent while signing out. Nothing waits for it, and nothing depends on its answer.
     struct RevokeFlow { };
 
-    // Reporting the user's presence to one guild.
     struct PresenceReportFlow {
         std::string origin;
         PresenceStatus status = PresenceStatus::ONLINE;
     };
 
-    // Loading who is online in a guild.
     struct PresencesFlow {
         std::string origin;
     };
