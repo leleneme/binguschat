@@ -462,8 +462,8 @@ public sealed partial class MessageService(
     }
 
     /// <summary>
-    /// Builds responses with attachments, mentions, reply previews and reactions, loaded in five queries for the
-    /// whole list. <c>Me</c> in reactions is <paramref name="viewerId"/>'s; without one it is always false.
+    /// Builds responses with attachments, mentions, reply previews, reactions and pins, loaded in six queries for
+    /// the whole list. <c>Me</c> in reactions is <paramref name="viewerId"/>'s; without one it is always false.
     /// </summary>
     public async Task<IReadOnlyList<MessageResponse>> DescribeAsync(
         IReadOnlyList<Message> messages, Guid? viewerId, CancellationToken cancellationToken)
@@ -485,6 +485,9 @@ public sealed partial class MessageService(
 
         var reactions = await ReactionsAsync(ids.Select(id => (id, viewerId)).ToList(), cancellationToken);
 
+        var pinned = ids.Count == 0 ? [] : await db.MessagePins.Where(item => ids.Contains(item.MessageId))
+            .Select(item => item.MessageId).ToHashSetAsync(cancellationToken);
+
         return messages.Select(message => new MessageResponse(
             message.Id, message.ChannelId, message.AuthorMemberId, message.ClientMessageId,
             message.DeletedAt is null ? message.Content : null, message.Revision,
@@ -492,7 +495,7 @@ public sealed partial class MessageService(
             message.CreatedAt, message.EditedAt, message.DeletedAt is not null,
             files[message.Id].ToList(), mentions[message.Id].ToList(),
             message.DeletedAt is null && message.ReplyToId is { } reply ? replies.GetValueOrDefault(reply) : null,
-            reactions.GetValueOrDefault((message.Id, viewerId)) ?? [], message.Kind,
+            reactions.GetValueOrDefault((message.Id, viewerId)) ?? [], pinned.Contains(message.Id), message.Kind,
             message.DeletedAt is null && message.Data is { } data ? JsonDocument.Parse(data).RootElement.Clone() : null)).ToList();
     }
 

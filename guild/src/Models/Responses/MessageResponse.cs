@@ -15,7 +15,7 @@ namespace Binguschat.Guild.Models.Responses;
 /// `Reactions` are in the order each emoji was first added; `Me` is the requesting member's, and always
 /// false in events, which every viewer shares. `Kind` is <c>default</c> for members' messages; any other kind
 /// is a system entry (see <see cref="MessageKinds"/>), whose `ReplyTo` is the message it refers to and whose
-/// `Data` (a JSON object, or null) holds its details.
+/// `Data` (a JSON object, or null) holds its details. `Pinned` says whether the message is in its channel's pins.
 /// </summary>
 public sealed record MessageResponse(
     Guid Id,
@@ -32,6 +32,7 @@ public sealed record MessageResponse(
     IReadOnlyList<Guid> Mentions,
     MessageReplyResponse? ReplyTo,
     IReadOnlyList<ReactionResponse> Reactions,
+    bool Pinned,
     string Kind,
     JsonElement? Data);
 
