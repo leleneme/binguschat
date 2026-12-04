@@ -25,7 +25,8 @@ ROADMAP AND NOTES
 
 ## Bugs:
 
-- [ ] Joining a call before fully loading audio devices does not work (sometimes, it's flaky)
+- [X] Joining a call before fully loading audio devices does not work (sometimes, it's flaky) 
+  > Seems to be fixed, needs more checking
 - [ ] Clicking on a search result does not jump to the message, only the channel
 - [ ] Notifications seems to not be working anymore, needs investigation
 
