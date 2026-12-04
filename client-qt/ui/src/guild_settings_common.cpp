@@ -75,6 +75,23 @@ GuildPage::GuildPage(GuildActions& actions, QWidget* parent)
 {
 }
 
+void GuildPage::save(EditFooter& footer, core::GuildAction action)
+{
+    footer.set_busy(true);
+    footer.set_status(tr("Saving…"));
+
+    actions_.run(
+        std::move(action),
+        [&footer](const core::GuildActionResult&) {
+            footer.set_busy(false);
+            footer.set_status(tr("Saved."));
+        },
+        [&footer](const QString& message) {
+            footer.set_busy(false);
+            footer.set_status(message, true);
+        });
+}
+
 EditFooter::EditFooter(QWidget* parent)
     : QWidget { parent }
 {

@@ -47,6 +47,8 @@ private:
     QHash<quint64, std::pair<Done, Failed>> pending_;
 };
 
+class EditFooter;
+
 // One section of the guild settings.
 class GuildPage : public QWidget {
     Q_OBJECT
@@ -61,6 +63,9 @@ public:
     virtual void shown() { }
 
 protected:
+    // Runs the action, and the footer shows the progress and what came of it.
+    void save(EditFooter& footer, core::GuildAction action);
+
     GuildActions& actions_;
 };
 

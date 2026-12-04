@@ -174,19 +174,7 @@ namespace {
                 update.membership_mode = MODES.at(static_cast<std::size_t>(mode)).value;
             }
 
-            footer_->set_busy(true);
-            footer_->set_status(tr("Saving…"));
-
-            actions_.run(
-                std::move(update),
-                [this](const core::GuildActionResult&) {
-                    footer_->set_busy(false);
-                    footer_->set_status(tr("Saved."));
-                },
-                [this](const QString& message) {
-                    footer_->set_busy(false);
-                    footer_->set_status(message, true);
-                });
+            save(*footer_, std::move(update));
         }
 
         GuildStatePtr state_;
