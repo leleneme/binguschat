@@ -59,6 +59,9 @@ struct HttpRequest {
 
     // Larger response bodies fail with TOO_LARGE instead of being buffered.
     std::size_t max_response_bytes = DEFAULT_MAX_RESPONSE_BYTES;
+
+    // When the client stops, the request still gets a short while to finish instead of SHUTDOWN.
+    bool finish_on_shutdown = false;
 };
 
 // Any status counts as a response; deciding what a 404 means is the caller's job.

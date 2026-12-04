@@ -1520,11 +1520,7 @@ TEST_CASE("signing out ends every session and forgets the account's data, but no
         CHECK(client.until<AccountActionFailed>().failure.kind == FailureKind::NOT_SIGNED_IN);
     }
 
-    // The servers were told, each with its own session (in the background, so maybe after the event).
-    for (int i = 0; i < 50 && seen->ends().size() < 2; ++i) {
-        std::this_thread::sleep_for(20ms);
-    }
-
+    // The servers were told, each with its own session, even though the client stopped at once.
     auto ended = seen->ends();
     CHECK(std::ranges::contains(ended, std::string { "logout" }));
     CHECK(std::ranges::contains(ended, std::string { "guild gs1 Bearer guild-token" }));

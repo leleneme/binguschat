@@ -401,6 +401,7 @@ void Coordinator::forget_account(Failure reason, bool revoke_id_session)
     auto revoke = [this](net::HttpRequest http_request) {
         RequestId request = internal_request();
         flows_[request.value] = RevokeFlow { };
+        http_request.finish_on_shutdown = true;
         send(request, std::move(http_request));
     };
 

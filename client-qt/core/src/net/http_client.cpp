@@ -44,6 +44,7 @@ namespace {
     using namespace std::chrono_literals;
 
     constexpr std::chrono::milliseconds MAX_CONNECT_TIMEOUT { 10'000 };
+    constexpr std::chrono::milliseconds SHUTDOWN_DRAIN { 2000 };
 
     struct StartRequest {
         HttpRequestId id;
@@ -127,6 +128,7 @@ namespace {
         std::string body;
         HttpResponse response;
         std::size_t max_response_bytes = 0;
+        bool finish_on_shutdown = false;
         std::size_t received = 0;
         bool too_large = false;
         std::array<char, CURL_ERROR_SIZE> error { };
@@ -340,13 +342,39 @@ namespace {
 
         void on_unhandled(NetworkMessage&& message)
         {
-            if (auto* start = std::get_if<StartRequest>(&message)) {
+            auto* start = std::get_if<StartRequest>(&message);
+
+            if (!start) {
+                return;
+            }
+
+            if (start->request.finish_on_shutdown) {
+                begin(std::move(*start));
+            } else {
                 start->done(failure(HttpErrorKind::SHUTDOWN, "the HTTP client stopped"));
             }
         }
 
         void on_stop()
         {
+            std::vector<std::uint64_t> cancelled;
+
+            for (const auto& [id, transfer] : transfers_) {
+                if (!transfer->finish_on_shutdown) {
+                    cancelled.push_back(id);
+                }
+            }
+
+            for (std::uint64_t id : cancelled) {
+                finish(HttpRequestId { id }, failure(HttpErrorKind::SHUTDOWN, "the HTTP client stopped"));
+            }
+
+            Deadline give_up = Clock::now() + SHUTDOWN_DRAIN;
+
+            while (!transfers_.empty() && Clock::now() < give_up) {
+                wait_until(give_up);
+            }
+
             while (!transfers_.empty()) {
                 finish(HttpRequestId { transfers_.begin()->first }, failure(HttpErrorKind::SHUTDOWN, "the HTTP client stopped"));
             }
@@ -365,6 +393,7 @@ namespace {
             transfer->easy.reset(curl_easy_init());
             transfer->body = std::move(start.request.body);
             transfer->max_response_bytes = start.request.max_response_bytes;
+            transfer->finish_on_shutdown = start.request.finish_on_shutdown;
             transfer->response_file = std::move(start.request.response_file);
             transfer->done = std::move(start.done);
 
