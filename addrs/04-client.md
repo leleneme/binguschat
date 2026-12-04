@@ -546,6 +546,27 @@ Every guild that is not active is polled in the background as described in
   about the user and kept otherwise; message events, whose `me` is always false,
   keep the user's own the same way. Reactions change no revision, so they are
   not `GuildLiveEvent`s and do not notify.
+- **System entries.** `Message::kind` is the guild's `kind` (`default` when a
+  guild has none); `is_system` tells entries the guild wrote (`MESSAGE_KIND_PIN`,
+  and kinds this client does not know) from members' messages. They are kept,
+  paged and cached like messages, but nothing treats them as the user's or
+  anyone's writing: Up does not edit them, and the UI offers no reply, reaction,
+  edit or pin for them. The guild's `data` is not read yet.
+- **Pins.** Nothing about pins is fetched until the UI asks. `ListPins` (a
+  channel and `before`, the cursor of the last pin already shown) calls `GET
+  /api/v1/channels/{id}/pins`, 25 to a page; `PinsListed` carries the page
+  newest pin first as `Pin`s (the pin's cursor, who pinned, when, and the
+  message converted like history), with `more` when the page was full, and
+  `PinsFailed` the failure. Pages are never kept. `PinMessage` pins or unpins
+  (`PUT` or `DELETE /api/v1/channels/{id}/pins/{messageId}`) and answers
+  `MessageActionDone` or `MessageActionFailed`; on success the open channel marks
+  the message at once, whether or not the guild is active. Messages carry the
+  guild's `pinned` as `Message::pinned`, in the message cache too; the
+  `message.pinned` and `message.unpinned` events of an active guild set it on a
+  loaded message and become `PinsChanged` (with the `Pin` when pinned), as do
+  `message.deleted` (unpinned) and `message.updated` (with the edited message,
+  for a list that shows it). Those events are not `GuildLiveEvent`s; the pin
+  entry's own `message.created` is.
 - **Drafts.** `SaveDraft` stores (origin, channel, content); empty content
   removes it; drafts come back in `Restored`. The UI owns the text while editing.
 - **Attachments.** `SendMessage` takes up to 10 files. They are uploaded one at a
@@ -582,9 +603,9 @@ Every guild that is not active is polled in the background as described in
   At startup the core also removes downloads an earlier run left unfinished
   (`.part` files untouched for an hour) and pasted pictures older than 7 days.
 - **History cache.** Every message an open channel receives (pages, live events,
-  sends, edits, deletes, reactions) is saved to `message_cache`, at most 500
+  sends, edits, deletes, reactions, pins) is saved to `message_cache`, at most 500
   per channel, a message replaced only by the same or a newer revision (the same
-  one when only its reactions changed). Opening a channel shows the cached
+  one when only its reactions or pinned state changed). Opening a channel shows the cached
   newest 50 at once, marked `cached`, while the guild is asked; the guild's
   page then replaces them entirely, since edits and deletes made meanwhile are
   not known. If the guild cannot be reached, the cached messages stay, with
@@ -881,7 +902,8 @@ system or the Qt installer.
 - **Replies** (schema version 8): `outbox` also holds the message an unsent
   message replies to.
 - **Reactions** need no new schema version: they are part of the message JSON in
-  `message_cache`, and copies cached before them read as having none.
+  `message_cache`, and copies cached before them read as having none. So do
+  `pinned` and `kind`: older copies read as not pinned and `default`.
 - Deleting the cache tables loses nothing the servers have. Unsent messages and drafts are not cache: they live
   only here.
 
@@ -923,6 +945,17 @@ system or the Qt installer.
     reply whose original is not loaded "Original message could not be loaded".
     Clicking the line shows the original like a search result (scrolled to and
     highlighted, its history loaded around it when needed).
+  - A pin entry stands alone, like Discord's: the pin icon in the avatar's
+    column, then "Lena pinned a message in this channel. See all pinned
+    messages." in muted text, with the name bold in their role color, "a
+    message" and "pinned messages" bold in the text color, and the time small and
+    muted after it. Words wrap; the name and the links do not break. The name
+    opens the profile card like an author's, "a message" shows the pinned message
+    like a reply's original, and "pinned messages" opens the pins popup. Its
+    menu has Jump to Pinned Message, See All Pinned Messages, Copy Message ID and
+    Delete Message… (the pinner's own, or with `manage_messages`). It is not
+    tinted for a mention, and the message after it starts a group. Entries of
+    kinds the client does not know, and deleted entries, are not shown.
   - Reactions sit in a row of chips under the message (its text and
     attachments), which takes space only when there are some and wraps like
     words. Each chip shows the emoji (Twemoji) and its count, shaped and colored
@@ -1070,7 +1103,8 @@ system or the Qt installer.
     Copy Text (the whole message), Save “file”… for each
     attachment, Retry Sending and Discard (or Cancel Sending) for unsent
     messages, View Profile (the author's), Copy Message ID, Reply (off while editing), Add Reaction…, Edit Message for the
-    user's own, and Delete
+    user's own, Pin Message or Unpin Message (with the pin icons, where the user
+    has `manage_messages` and can read history), and Delete
     Message… (after a confirmation) for the user's own messages or with
     `manage_messages`.
 - **Composer** (implemented). Below the messages of the selected channel, shown
@@ -1104,7 +1138,7 @@ system or the Qt installer.
   - Without `send_messages` in the channel, the composer says so instead. With
     slowmode (and no `manage_messages`), the placeholder says how often.
   - Up in an empty box, or Edit Message, edits the user's latest message that
-    still exists: the draft is put aside, a bar says Enter saves and Escape
+    still exists (not a system entry): the draft is put aside, a bar says Enter saves and Escape
     cancels, and the message stays selected. Saving sends `EditMessage` with the
     revision that was edited; unchanged text sends nothing, and empty text is
     refused (delete instead). Leaving the channel cancels the edit.
@@ -1137,8 +1171,20 @@ system or the Qt installer.
     and the member list, in one row: back and forward; the tabs (one fills the
     width, several share it) and a + for a new tab; pinned messages; the
     members button, which collapses and expands the list (as do View → Member
-    List, Ctrl+U, and dragging the divider closed); and search. Pinned
-    messages are shown but disabled until the guild server has them.
+    List, Ctrl+U, and dragging the divider closed); and search. The pinned
+    messages button (a pin) works in text channels the user can read.
+  - Pinned messages open in a popup under the pin button (also from a pin
+    entry's "pinned messages"), 420 wide and at most 560 tall: a "Pinned
+    Messages" heading with the pin icon, then the channel's pins newest first,
+    each drawn like a search result (avatar, name in role color, channel and
+    time, text). Nothing is asked for until it opens, and each opening starts
+    from the first page; the next page loads as the list scrolls within 300
+    pixels of its end (or at once when a page does not fill it). "Loading…",
+    "This channel has no pinned messages yet." or the failure show below the
+    list. While it is open, pins and unpins in the channel show at once, and
+    edits replace the pinned message's text. Clicking a pin closes the popup and
+    shows the message like a search result; its menu has Jump to Message and,
+    with `manage_messages`, Unpin Message. Escape or a click elsewhere closes it.
   - Back and forward (or Alt+Left and Alt+Right) move through the channels the
     current tab has shown, each tab with its own history, kept in memory only.
     A guild picked from the rail counts once, as its first channel; places in
@@ -1174,8 +1220,9 @@ system or the Qt installer.
     switching or opening a tab; a tab with no channel yet hands it over once
     it has one.
   - Icons are Feather's (MIT, `client-qt/ui/icons/feather`), bundled as SVG and
-    drawn in the theme's colors: muted, the text color on hover. Dialog
-    buttons have no icons.
+    drawn in the theme's colors: muted, the text color on hover. Feather has no
+    pin, so the pin and pin-off are Lucide's (ISC, `client-qt/ui/icons/lucide`),
+    which are drawn the same way. Dialog buttons have no icons.
   - The composer's attach button (a plus) and emoji button (a smile, at the
     right end) are one line of text tall and share the text's top, so they line
     up with the first line; the box has even room around them.
@@ -1283,6 +1330,10 @@ system or the Qt installer.
     one above unless set. A switch turns them all off.
   - Never for the user's own messages, nor for the channel the user is looking
     at in the active window.
+  - System entries notify only the member they mention, short of Nothing: a pin
+    entry that mentions the user says "Henrique pinned your message", with how
+    the pinned message starts. Other entries never notify, and count toward
+    unread channels and the mention badge only when they mention the user.
   - One notification per channel: a new one replaces it, with "and N more".
     It says who (and "mentioned you"), where ("#channel, Guild"), the text
     with mentions as names (or the files sent), and shows the author's avatar

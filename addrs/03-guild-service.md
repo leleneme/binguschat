@@ -204,6 +204,12 @@ promise deletion from backups or clients that already received it.
 Use bounded cursor pagination, never unbounded history reads. Sort by creation
 sequence, not client clocks. Membership removal does not rewrite old authorship.
 
+Besides members' messages, a channel's history holds system entries the guild
+writes itself (pins today; later, for example, a greeting when a member joins).
+They are messages with another `kind`, so they page, order, cache and arrive as
+events like any other, and clients draw them from structured data rather than
+content.
+
 ## 6. Live events and reconnects
 
 Use a versioned JSON protocol over an authenticated WebSocket at `/api/v1/events`.
@@ -211,7 +217,7 @@ Native clients supply the guild bearer credential in the upgrade request header,
 never the URL. Check authentication before upgrading. Start with one live socket
 per session; a new connection replaces the previous one.
 
-Durable events include message creation/edit/deletion and reactions, channel changes, member
+Durable events include message creation/edit/deletion, reactions and pins, channel changes, member
 profile changes and permission/membership changes. Presence, typing and later
 voice activity are ephemeral and are not written to the durable event log.
 Presence describes what the member's devices report, not whether a person is
@@ -310,13 +316,15 @@ GET /api/v1/events/poll?after=<cursor>&wait=<seconds>
   `cursor` is the last event the answer covers; the client polls next after it.
   `relevant` holds, in full and in order, the events that concern the caller:
   `message.created` and `message.updated` in a channel the caller can see whose
-  message currently mentions the caller's member ID, and `member.updated` /
+  message currently mentions the caller's member ID (a pin entry mentions the
+  pinned message's author), and `member.updated` /
   `member.removed` for the caller's own member. They are the same frames the
   socket would send, built from current state and current permissions, so deleted
   or no-longer-visible content is never returned, and a mention removed by an edit
   or a delete no longer counts. `activity.events` counts every event the caller
   may see in the covered range (by the socket's rules), and `activity.channels`
-  the `message.created` events per visible channel; no other content is included.
+  the `message.created` events of members' messages per visible channel (system
+  entries are not counted); no other content is included.
 - **Bounds.** One answer covers at most 10,000 events and returns at most 200
   relevant ones; when either limit is hit, the answer ends early (at the last
   relevant event returned) with `more: true`, and the client polls again at once.
@@ -362,6 +370,8 @@ are `no-store`; authenticated resources are not publicly cacheable.
 | `GET /api/v1/channels/:id/messages` / `POST /api/v1/channels/:id/messages` | History/send |
 | `PATCH /api/v1/channels/:id/messages/:messageId` / `DELETE /api/v1/channels/:id/messages/:messageId` | Edit/delete |
 | `PUT /api/v1/channels/:id/messages/:messageId/reactions/:emoji` / `DELETE …/reactions/:emoji` | Add/remove own reaction |
+| `GET /api/v1/channels/:id/pins` | A page of the channel's pins, newest first |
+| `PUT /api/v1/channels/:id/pins/:messageId` / `DELETE /api/v1/channels/:id/pins/:messageId` | Pin/unpin a message |
 | `GET /api/v1/invites` / `POST /api/v1/invites` / `DELETE /api/v1/invites/:id` | Manage invites |
 | `GET /api/v1/events` | WebSocket upgrade and resumable subscription |
 | `GET /api/v1/events/poll` | Background polling: relevant events and activity counts (§6) |
@@ -622,7 +632,7 @@ the author or with `manage_messages`. `GET` returns history: the latest or
 **Events.** `GET /api/v1/events` upgrades to a WebSocket after bearer
 authentication. The first frame is `{"v":1,"op":"ready","cursor":"…"}`; then
 `{"v":1,"op":"event","cursor","type","channel_id","resource_id","revision","data"}`.
-Types: `message.created|updated|deleted|reactions_updated`, `channel.created|updated|deleted`,
+Types: `message.created|updated|deleted|reactions_updated|pinned|unpinned`, `channel.created|updated|deleted`,
 `channel.permissions_updated`, `role.created|updated|deleted`,
 `member.joined|updated|removed` and `guild.updated`. A dispatcher reads committed
 events from PostgreSQL in order (woken after commits, polling every second) and
@@ -724,6 +734,55 @@ the reactions key, two queries for a whole history page, search page or event
 batch. Both cascade with their message, so purges and channel deletion need
 nothing more.
 
+**System entries.** Every message has a `kind`: `default` for members' messages,
+anything else for an entry the guild wrote into the channel's history. Clients
+must treat kinds they do not know as harmless: skip them, or show a generic
+line. A system entry has no content, attachments or reactions. Its fields mean:
+
+- `author_member_id`: the member it is about (who pinned; for a later greeting,
+  who joined).
+- `reply_to`: the message it refers to, previewed like a reply's, or null.
+- `data`: a JSON object with anything else the kind needs, or null; stored as
+  `jsonb` in `messages.data`, so new kinds need no schema change.
+- `mentions`: members it concerns, who are notified as for a mention.
+
+Kinds today: `pin` (the author pinned the message in `reply_to`; no data). A
+greeting would be `member_joined`, authored by the new member, with no
+reference. System entries cannot be edited (`422 system_message`), replied to
+(`422 invalid_reply`), reacted to or pinned (`422 system_message`); they are
+deleted like messages (by their author, or with `manage_messages`), which leaves
+a tombstone of the same kind. Search skips them, and they count neither toward
+send rate limits and slowmode nor as channel activity in polls.
+
+**Pins.** `PUT /api/v1/channels/{id}/pins/{messageId}` pins a live member's
+message and `DELETE` unpins it; both answer `204`, and doing what is already done
+changes nothing and emits no event. Both need `view_channel`, `read_history` and
+`manage_messages` in the channel (`404 channel_not_found`, `403
+missing_permission`), and a live message there (`404 message_not_found`); system
+entries cannot be pinned (`422 system_message`). There is no limit per channel.
+Pinning emits `message.pinned` (the message as `resource_id`, the pinner as
+`member_id`) and writes a `pin` entry, authored by the pinner, referring to the
+message, with its own `message.created`; when the pinner is not the message's
+author, the entry mentions the author (if still a member), which notifies them
+through the usual mention paths (live events, `relevant` in polls). Unpinning
+emits `message.unpinned` and writes no entry. Deleting a pinned message unpins
+it silently (`message.deleted` says enough).
+
+`GET /api/v1/channels/{id}/pins` lists pins newest first, up to `limit` (default
+50, at most 100), paged with `before` = the last pin's `cursor`; it needs
+`view_channel` and `read_history`. Each pin is `{cursor, pinned_by_member_id,
+pinned_at, message}`, where `cursor` is the sequence of the `message.pinned` event
+and `message` the full message response. `message.pinned` carries that pin
+object as `data` (null once unpinned again), `message.unpinned` carries
+`{message_id}`. Every message response carries `pinned`, so clients can offer Pin
+or Unpin without listing pins.
+
+Storage is `message_pins` (`message_id` primary key, `channel_id`,
+`pinned_by_member_id`, `sequence`, `pinned_at`), with a unique index on
+`(channel_id, sequence)`: a page is one index range scan in either direction,
+however many pins a channel has, and `pinned` for a page of messages is one
+primary-key lookup. Rows cascade with their message, so purges need nothing more.
+
 **Mentions** are written `<@member-id>` in content. Up to 50 active members per
 message are recorded in `message_mentions` on send and edit, cleared on delete,
 and returned as `mentions`.
@@ -734,7 +793,7 @@ with `websearch_to_tsquery`, so "phrases", `OR` and `-word` work), `author_id`,
 `channel_id`, `mentions` (each repeatable, up to 10), `has=attachment|image`,
 and `from`/`until` send times. Results are newest first, up to 50, paged with
 `before` = the last cursor. Only channels the searcher can view and read are
-searched, whatever the filters request; deleted messages never match. Invalid
+searched, whatever the filters request; deleted messages and system entries never match. Invalid
 filters return `422 invalid_search`.
 
 ### Implemented resume, snapshots and retention
