@@ -23,7 +23,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 # The ID server the login screen offers until the user picks another under Advanced. Builds for a
 # public deployment set it to that deployment's ID server; the default is the local development one
 # (dev/README.md).
-set(BINGUSCHAT_DEFAULT_ID_SERVER "https://id.bingus.internal"
+set(BINGUSCHAT_DEFAULT_ID_SERVER "https://id.binguschat.net:8443"
     CACHE STRING "ID server the login screen uses by default")
 
 configure_file(src/build_config.hpp.in generated/build_config.hpp @ONLY)
