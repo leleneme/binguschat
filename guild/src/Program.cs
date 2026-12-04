@@ -53,7 +53,7 @@ public static class Program
         }
         catch (Exception error)
         {
-            Log.Fatal("Application terminated ({Type}); check configuration, database and local control availability", error.GetType().Name);
+            Log.Fatal("Application terminated ({Type}); check configuration, database and local control availability, {Message}", error.GetType().Name, error.Message);
             return 1;
         }
         finally
