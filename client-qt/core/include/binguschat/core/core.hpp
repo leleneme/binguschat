@@ -1128,7 +1128,7 @@ struct Config {
 
     // Keeps a log of commands, events and network traffic for a developer console
     // (Core::debug_entries). Secrets are redacted, but message contents are kept in memory. It
-    // records from the start until Core::set_debug_recording(false).
+    // records only while Core::set_debug_recording(true) is in effect.
     bool debug_capture = false;
 
     // Starts the voice engine with the core and lists the audio devices once, so the first call and

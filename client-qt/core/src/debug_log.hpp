@@ -44,7 +44,7 @@ public:
     [[nodiscard]] std::optional<std::uint64_t> command_entry(std::uint64_t request) const;
 
 private:
-    std::atomic<bool> recording_ { true };
+    std::atomic<bool> recording_ { false };
     mutable std::mutex mutex_;
     std::deque<DebugEntry> entries_;
     std::uint64_t next_id_ = 1;

@@ -30,6 +30,7 @@ TEST_CASE("secret members are redacted and nothing else changes")
 TEST_CASE("the debug log keeps the newest entries and cuts large ones")
 {
     DebugLog log;
+    log.set_recording(true);
 
     for (std::size_t i = 0; i < DEBUG_MAX_ENTRIES + 10; ++i) {
         log.add(DebugEntry { .id = 0, .at = { }, .channel = DebugChannel::CORE, .direction = DebugDirection::SENT, .kind = "Command",

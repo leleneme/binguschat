@@ -2479,6 +2479,7 @@ TEST_CASE("the debug log records commands, events and HTTP exchanges, with secre
     auto id = id_server(seen);
 
     Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = { }, .cache = std::nullopt, .debug = true } };
+    client.core().set_debug_recording(true);
     client.sign_in(id->origin());
 
     auto entries = client.core().debug_entries();

@@ -295,9 +295,6 @@ DebugWindow::DebugWindow(Bridge& bridge, QWidget* parent)
         network_->set_filter(text);
         core_->set_filter(text);
     });
-
-    // Like a browser's console: nothing is recorded until the window opens.
-    bridge_.set_debug_recording(false);
 }
 
 DebugTab* DebugWindow::network() const noexcept
