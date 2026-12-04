@@ -33,35 +33,37 @@ struct WrongShape {
 
 using namespace api_tests;
 
-TEST_CASE("API error envelopes become problems with code, details and Retry-After")
+TEST_CASE("API errors become problems, with or without the error envelope")
 {
+    struct Row {
+        const char* path;
+        int status;
+        const char* code;
+        bool envelope;
+    };
+
+    constexpr Row ROWS[] = { { "/api/error", 403, "forbidden", true }, { "/api/html", 502, "unexpected_response", false } };
+
     TestServer server;
     HttpClient client;
 
-    auto thing = decode_response<Thing>(run(client, api_request(HttpMethod::GET, server.url("/api/error"))));
+    for (const auto& row : ROWS) {
+        INFO(row.path);
 
-    REQUIRE_FALSE(thing);
-    auto* problem = std::get_if<ApiProblem>(&thing.error());
-    REQUIRE(problem != nullptr);
-    CHECK(problem->status == 403);
-    CHECK(problem->error.code == "forbidden");
-    REQUIRE(problem->error.details.size() == 1);
-    CHECK(problem->error.details[0].field == "name");
-    CHECK(problem->retry_after == std::chrono::seconds { 7 });
-}
+        auto thing = decode_response<Thing>(run(client, api_request(HttpMethod::GET, server.url(row.path))));
 
-TEST_CASE("API errors without the envelope still become problems")
-{
-    TestServer server;
-    HttpClient client;
+        REQUIRE_FALSE(thing);
+        auto* problem = std::get_if<ApiProblem>(&thing.error());
+        REQUIRE(problem != nullptr);
+        CHECK(problem->status == row.status);
+        CHECK(problem->error.code == row.code);
 
-    auto thing = decode_response<Thing>(run(client, api_request(HttpMethod::GET, server.url("/api/html"))));
-
-    REQUIRE_FALSE(thing);
-    auto* problem = std::get_if<ApiProblem>(&thing.error());
-    REQUIRE(problem != nullptr);
-    CHECK(problem->status == 502);
-    CHECK(problem->error.code == "unexpected_response");
+        if (row.envelope) {
+            REQUIRE(problem->error.details.size() == 1);
+            CHECK(problem->error.details[0].field == "name");
+            CHECK(problem->retry_after == std::chrono::seconds { 7 });
+        }
+    }
 }
 
 TEST_CASE("API success bodies of the wrong shape are JSON errors")
