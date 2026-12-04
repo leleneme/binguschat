@@ -60,7 +60,11 @@ public:
     [[nodiscard]] std::vector<Event> drain()
     {
         std::scoped_lock lock { mutex_ };
-        std::vector<Event> events = std::exchange(events_, { });
+        std::vector<Event> events;
+        events.swap(events_);
+
+        // The next batch is likely about this big; growing from empty costs reallocations.
+        events_.reserve(events.size());
 
         if (dropped_ > 0) {
             events.emplace_back(EventsDropped { std::exchange(dropped_, 0) });
