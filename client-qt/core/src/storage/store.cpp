@@ -48,6 +48,7 @@ struct Message {
     bool deleted = false;
     std::vector<File> attachments;
     std::vector<std::string> mentions;
+    std::optional<core::ReplyPreview> reply_to;
 };
 
 // Guild state: only members hold times, so everything else is stored as the public types.
@@ -164,6 +165,7 @@ namespace {
             .deleted = message.deleted,
             .attachments = { },
             .mentions = message.mentions,
+            .reply_to = message.reply_to,
         };
 
         for (const auto& file : message.attachments) {
@@ -194,6 +196,7 @@ namespace {
             .deleted = row->deleted,
             .attachments = { },
             .mentions = std::move(row->mentions),
+            .reply_to = std::move(row->reply_to),
         };
 
         for (auto& file : row->attachments) {
@@ -448,7 +451,8 @@ DbResult<StoredState> Store::load()
     }
 
     auto pending = database_.prepare(R"sql(
-        SELECT client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message, attachments
+        SELECT client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message, attachments,
+            reply_to_id
         FROM outbox ORDER BY created_at, rowid)sql");
 
     if (!pending) {
@@ -472,6 +476,7 @@ DbResult<StoredState> Store::load()
             .channel_id = pending->column_text(2),
             .content = pending->column_text(3),
             .attachments = attachments_from(pending->column_text(9)),
+            .reply_to_id = optional_text(*pending, 10),
             .created_at = from_db(pending->column_int(4)),
             .state = pending->column_bool(5) ? PendingState::FAILED : PendingState::SENDING,
             .attempts = static_cast<int>(pending->column_int(6)),
@@ -657,11 +662,12 @@ DbResult<void> Store::save_pending(const PendingMessage& message)
 {
     return database_.run(R"sql(
         INSERT OR REPLACE INTO outbox
-            (client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message, attachments)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?))sql",
+            (client_message_id, origin, channel_id, content, created_at, failed, attempts, failure_code, failure_message, attachments,
+                reply_to_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))sql",
         message.client_message_id, message.origin, message.channel_id, message.content, to_db(message.created_at),
         message.state == PendingState::FAILED, std::int64_t { message.attempts }, message.failure_code, message.failure_message,
-        attachments_json(message.attachments));
+        attachments_json(message.attachments), message.reply_to_id);
 }
 
 DbResult<void> Store::remove_pending(std::string_view client_message_id)

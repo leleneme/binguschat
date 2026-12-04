@@ -138,6 +138,11 @@ namespace {
 
             INSERT INTO account_owner (singleton, issuer, account_id) SELECT 1, issuer, account_id FROM id_session;
         )sql" },
+
+        // Version 8: the message an unsent message replies to.
+        std::string_view { R"sql(
+            ALTER TABLE outbox ADD COLUMN reply_to_id TEXT;
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

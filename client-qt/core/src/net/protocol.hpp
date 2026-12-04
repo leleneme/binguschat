@@ -315,6 +315,13 @@ struct AttachmentData {
     std::string content_type;
 };
 
+struct MessageReplyData {
+    std::string id;
+    std::string author_member_id;
+    std::optional<std::string> excerpt;
+    bool deleted = false;
+};
+
 // A message or its tombstone, as history, sends, edits and message events carry it.
 struct MessageData {
     std::string id;
@@ -329,6 +336,7 @@ struct MessageData {
     bool deleted = false;
     std::vector<AttachmentData> attachments;
     std::vector<std::string> mentions;
+    std::optional<MessageReplyData> reply_to;
 };
 
 // Matches the search endpoint's default page size.
@@ -356,6 +364,7 @@ struct SendMessageBody {
     // Optional when attachments are sent.
     std::optional<std::string> content;
     std::vector<std::string> attachment_ids;
+    std::optional<std::string> reply_to_id;
 };
 
 struct EditMessageBody {

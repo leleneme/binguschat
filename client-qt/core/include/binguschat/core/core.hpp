@@ -223,6 +223,9 @@ struct SendMessage {
 
     // Up to 10 files, uploaded before the message is sent; their names are the files' own.
     std::vector<std::filesystem::path> files = { };
+
+    // A message in the same channel to reply to.
+    std::optional<std::string> reply_to_id = { };
 };
 
 // Sends a failed message again, with fresh automatic attempts. No reply beyond the send's own events.

@@ -100,7 +100,8 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
     };
 
     if (!is_uuid(data.id) || !is_uuid(data.channel_id) || !is_uuid(data.author_member_id) || !is_uuid(data.client_message_id)
-        || !std::ranges::all_of(data.mentions, is_uuid)) {
+        || !std::ranges::all_of(data.mentions, is_uuid)
+        || (data.reply_to && (!is_uuid(data.reply_to->id) || !is_uuid(data.reply_to->author_member_id)))) {
         return broken("a malformed ID");
     }
 
@@ -132,7 +133,17 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
         .deleted = data.deleted,
         .attachments = { },
         .mentions = std::move(data.mentions),
+        .reply_to = std::nullopt,
     };
+
+    if (data.reply_to) {
+        message.reply_to = ReplyPreview {
+            .id = std::move(data.reply_to->id),
+            .author_member_id = std::move(data.reply_to->author_member_id),
+            .excerpt = std::move(data.reply_to->excerpt),
+            .deleted = data.reply_to->deleted,
+        };
+    }
 
     for (auto& attachment : data.attachments) {
         if (!is_uuid(attachment.id)) {
@@ -601,6 +612,11 @@ void Coordinator::handle_send(SendMessage&& command)
         return;
     }
 
+    if (command.reply_to_id && !is_uuid(*command.reply_to_id)) {
+        outbox_->push(MessageActionFailed { request, invalid("a reply needs a message ID") });
+        return;
+    }
+
     if (command.files.size() > MAX_ATTACHMENTS
         || std::ranges::any_of(command.files, [](const auto& file) { return file.filename().empty(); })) {
         outbox_->push(MessageActionFailed { request, invalid(std::format("at most {} files, each with a name", MAX_ATTACHMENTS)) });
@@ -623,6 +639,7 @@ PendingMessage Coordinator::queue_message(SendMessage&& command)
         .channel_id = std::move(command.channel_id),
         .content = std::move(command.content),
         .attachments = { },
+        .reply_to_id = std::move(command.reply_to_id),
         .created_at = wall_now(),
         .state = PendingState::SENDING,
         .attempts = 0,
@@ -703,6 +720,7 @@ void Coordinator::start_send(Outgoing& outgoing)
         .client_message_id = message.client_message_id,
         .content = message.content.empty() ? std::nullopt : std::optional { message.content },
         .attachment_ids = { },
+        .reply_to_id = message.reply_to_id,
     };
 
     for (const auto& file : message.attachments) {

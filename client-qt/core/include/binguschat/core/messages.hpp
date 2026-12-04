@@ -29,6 +29,15 @@ struct Attachment {
     std::string content_type;
 };
 
+// The message a reply answers, as the guild previews it. `excerpt` is the start of its content
+// (absent for a deleted message, or one with only attachments).
+struct ReplyPreview {
+    std::string id;
+    std::string author_member_id;
+    std::optional<std::string> excerpt;
+    bool deleted = false;
+};
+
 // A message as the guild stores it. A deleted message is a tombstone: no content, attachments or
 // mentions, and `deleted` set.
 struct Message {
@@ -51,6 +60,8 @@ struct Message {
 
     // Member IDs mentioned as <@member-id>.
     std::vector<std::string> mentions;
+
+    std::optional<ReplyPreview> reply_to = { };
 };
 
 enum class PendingState {
@@ -77,6 +88,10 @@ struct PendingMessage {
     std::string channel_id;
     std::string content;
     std::vector<PendingAttachment> attachments;
+
+    // The message this one replies to.
+    std::optional<std::string> reply_to_id = { };
+
     WallTime created_at;
     PendingState state = PendingState::SENDING;
 
