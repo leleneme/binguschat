@@ -399,6 +399,11 @@ quint64 Bridge::load_newer_messages(const QString& origin, const QString& channe
     return submit(core::LoadNewerMessages { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
 }
 
+quint64 Bridge::load_messages_around(const QString& origin, const QString& channel_id, const QString& cursor)
+{
+    return submit(core::LoadMessagesAround { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), cursor.toStdString() });
+}
+
 void Bridge::retry_message(const QString& client_message_id)
 {
     submit(core::RetryMessage { core_->next_request_id(), client_message_id.toStdString() });

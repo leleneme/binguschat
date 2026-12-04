@@ -498,7 +498,10 @@ Every guild that is not active is polled in the background as described in
   messages: new ones drop the oldest, older pages drop the newest. A window
   without its newest messages ignores new ones until `LoadNewerMessages` pages
   back down to them, dropping the oldest again, or opening again jumps to the
-  latest. Message events from an active guild's socket update open channels,
+  latest. `LoadMessagesAround` (a message's cursor) replaces the window with the
+  page that ends at that message, with newer history after it; pages still on
+  their way for the window it replaced are dropped. Two tabs on one channel
+  share its window, so both move. Message events from an active guild's socket update open channels,
   a newer revision always replacing an older one; message events still go out
   as `GuildLiveEvent`s too, for notifications. When a socket opens after the
   guild's state had to load again (events were missed), its open channels
@@ -882,7 +885,8 @@ system or the Qt installer.
     the next page, in place of unsent messages, while the newest messages are
     dropped; the height they had stays below it, so the scroll bar keeps its
     size and place. Reaching the very bottom, or sending, jumps to the latest
-    messages instead. A line with the date starts each day. Messages from one author
+    messages instead. A window loaded around a message (from search) keeps no
+    such space, so its bottom loads the next page. A line with the date starts each day. Messages from one author
     less than 7 minutes apart form a group: the first shows a rounded-rectangle
     avatar with initials (colored from the member ID), the name in its highest
     colored role's color, and the time; the others show their time in the margin
@@ -1212,8 +1216,10 @@ system or the Qt installer.
   - A result shows the author's avatar and name in their role color, "#channel"
     and the date and time, and the text with mentions as names and the matched
     words in bold, and the names of any files. Clicking one opens its channel in
-    the current tab, as picking it in the channel list does; it does not scroll
-    to the message. "Load More" asks for the page before the last result.
+    the current tab, as picking it in the channel list does, and scrolls to the
+    message, highlighted for two seconds; when the message is not loaded, the
+    history around it is (`LoadMessagesAround`), and a failure is a note above
+    the messages. "Load More" asks for the page before the last result.
     Results are not kept: a new search replaces them.
 - **Notifications** (implemented). Desktop notifications for new messages,
   through `org.freedesktop.Notifications` on D-Bus where there is one (Linux

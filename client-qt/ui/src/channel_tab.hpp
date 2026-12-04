@@ -87,6 +87,10 @@ public:
     // An empty channel ID shows the guild without a channel. The channel left goes into the history.
     void show_channel(const QString& origin, const QString& channel_id);
 
+    // Shows the channel scrolled to one of its messages, loading the history around it when it is not
+    // in what is loaded.
+    void show_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor);
+
     [[nodiscard]] bool can_go_back() const;
     [[nodiscard]] bool can_go_forward() const;
     void go_back();
@@ -175,6 +179,10 @@ private:
     quint64 newer_request_ = 0;
     QString newer_last_;
     quint64 latest_request_ = 0;
+    quint64 around_request_ = 0;
+
+    // The message to scroll to once it is loaded, by row key.
+    QString reveal_;
     QString open_failure_;
 
     QLabel* message_status_ = nullptr;

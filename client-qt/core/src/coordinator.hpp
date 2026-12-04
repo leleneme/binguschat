@@ -212,11 +212,16 @@ private:
             LATEST,
             OLDER,
             NEWER,
+            // The page that ends at a given message.
+            AROUND,
         };
 
         Kind kind = Kind::LATEST;
         std::string origin;
         std::string channel_id;
+
+        // The window's generation when the page was asked for; a page for an older one is dropped.
+        std::uint64_t generation = 0;
 
         // The command that asked, if any (a reload has none).
         RequestId reply_to;
@@ -424,6 +429,9 @@ private:
 
         // A new message was left out while a page was loading: the newer page may not have it.
         bool missed = false;
+
+        // Raised when the window is replaced by a page around a message.
+        std::uint64_t generation = 0;
     };
 
     // The call: at most one, in any guild.
@@ -492,6 +500,7 @@ private:
     void handle_close_channel(CloseChannel&& command);
     void handle_load_older(LoadOlderMessages&& command);
     void handle_load_newer(LoadNewerMessages&& command);
+    void handle_load_around(LoadMessagesAround&& command);
     void handle_send(SendMessage&& command);
     void handle_retry(RetryMessage&& command);
     void handle_discard(DiscardMessage&& command);
@@ -674,7 +683,7 @@ private:
     void save_poll_stats(const std::string& origin);
 
     // Messages, in coordinator_messages.cpp.
-    void load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to);
+    void load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to, const std::string& around = { });
     void history_failed(const HistoryFlow& flow, Failure failure);
     void reload_windows(const std::string& origin);
     void reload_if_asked(const ChannelKey& key);

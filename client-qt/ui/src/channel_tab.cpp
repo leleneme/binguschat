@@ -29,8 +29,10 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <chrono>
 #include <ranges>
+#include <utility>
 
 namespace binguschat::ui {
 
@@ -363,6 +365,27 @@ void ChannelTab::show_channel(const QString& origin, const QString& channel_id)
     go_to(origin, channel_id);
 }
 
+void ChannelTab::show_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor)
+{
+    show_channel(origin, channel_id);
+
+    if (origin != open_origin_ || channel_id != open_channel_) {
+        return;
+    }
+
+    QString key = QStringLiteral("m:") + message_id;
+
+    if (message_view_->messages()->find(key) >= 0) {
+        reveal_.clear();
+        around_request_ = 0;
+        message_view_->reveal(key);
+        return;
+    }
+
+    reveal_ = key;
+    around_request_ = bridge_.load_messages_around(origin, channel_id, cursor);
+}
+
 bool ChannelTab::can_go_back() const
 {
     return !back_.isEmpty();
@@ -576,6 +599,8 @@ void ChannelTab::close_channel()
     newer_request_ = 0;
     newer_last_.clear();
     latest_request_ = 0;
+    around_request_ = 0;
+    reveal_.clear();
     open_failure_.clear();
     message_view_->clear_messages();
     set_message_status({ });
@@ -641,9 +666,19 @@ void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
 
     open_failure_.clear();
 
+    // The message asked for is shown once a page has it.
+    QString reveal;
+
+    if (!reveal_.isEmpty() && std::ranges::any_of(messages->messages, [&](const core::Message& message) {
+            return QStringLiteral("m:") + QString::fromStdString(message.id) == reveal_;
+        })) {
+        reveal = std::exchange(reveal_, QString { });
+        around_request_ = 0;
+    }
+
     // Shown before the rows go in, so they are laid out at the view's real size.
     message_stack_->setCurrentWidget(message_view_);
-    message_view_->set_messages(messages);
+    message_view_->set_messages(messages, reveal);
     update_notice();
 
     set_message_status(messages->cached ? tr("Showing saved messages while the guild answers…") : QString { });
@@ -669,6 +704,13 @@ void ChannelTab::messages_failed(quint64 request, const QString& origin, const Q
 
     if (request != 0 && request == latest_request_) {
         latest_request_ = 0;
+    }
+
+    if (request != 0 && request == around_request_) {
+        around_request_ = 0;
+        reveal_.clear();
+        set_message_status(tr("Could not load the message: %1").arg(message));
+        return;
     }
 
     if (message_view_->messages()->messages()) {

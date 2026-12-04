@@ -394,7 +394,7 @@ void SearchPanel::add_results(const QList<FoundMessage>& messages, bool more)
     for (const FoundMessage& message : messages) {
         auto* result = new SearchResult { message, state, terms_, avatars_, results_->parentWidget() };
 
-        connect(result, &SearchResult::clicked, this, [this, channel = message.channel_id] { emit channel_chosen(origin_, channel); });
+        connect(result, &SearchResult::clicked, this, [this, message] { emit message_chosen(origin_, message.channel_id, message.id, message.cursor); });
         results_->insertWidget(position++, result);
     }
 

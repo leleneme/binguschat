@@ -66,6 +66,9 @@ public:
     // Shows a message's spoiler until the view is cleared or the message leaves it.
     void reveal(const QString& key, int spoiler);
 
+    // Highlights a message for a moment; an empty key ends it.
+    void flash(const QString& key);
+
     bool helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option, const QModelIndex& index) override;
 
     void clear_cache();
@@ -112,6 +115,7 @@ private:
     mutable QHash<QString, Laid> texts_;
     QHash<QString, QSet<int>> revealed_;
     QHash<QString, MessageText::Range> selection_;
+    QString flash_;
     QString self_avatar_;
     AvatarStore* avatars_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
@@ -135,7 +139,11 @@ public:
     void clear_messages();
 
     void set_guild(const GuildStatePtr& state);
-    void set_messages(const ChannelMessagesPtr& messages);
+    // With `reveal`, the view scrolls to that message, when it is there, instead of keeping its place.
+    void set_messages(const ChannelMessagesPtr& messages, const QString& reveal = { });
+
+    // Scrolls to a loaded message and highlights it for a moment.
+    void reveal(const QString& key);
 
     // The account's downloaded avatar, shown on the user's own messages; empty for initials.
     void set_self_avatar(const QString& file);
@@ -247,6 +255,7 @@ private:
     bool pressed_ = false;
     bool dragged_ = false;
     QTimer* scroll_timer_ = nullptr;
+    QTimer* flash_timer_ = nullptr;
 
     // A double click selected a word; a click soon after it selects the block.
     QElapsedTimer word_clicked_;

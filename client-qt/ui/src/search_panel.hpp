@@ -46,7 +46,7 @@ public:
 
 signals:
     void close_requested();
-    void channel_chosen(const QString& origin, const QString& channel_id);
+    void message_chosen(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor);
 
 private:
     void request(const QString& before);

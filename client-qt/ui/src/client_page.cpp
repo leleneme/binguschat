@@ -557,18 +557,20 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(search_panel_, &SearchPanel::close_requested, this, &ClientPage::close_search);
 
-    connect(search_panel_, &SearchPanel::channel_chosen, this, [this](const QString& origin, const QString& channel_id) {
-        if (origin != origin_) {
-            return;
-        }
-
-        for (int row = 0; row < channel_model_->rowCount(); ++row) {
-            if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
-                channels_->setCurrentIndex(channel_model_->index(row, 0));
+    connect(search_panel_, &SearchPanel::message_chosen, this,
+        [this](const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor) {
+            if (origin != origin_) {
                 return;
             }
-        }
-    });
+
+            for (int row = 0; row < channel_model_->rowCount(); ++row) {
+                if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
+                    channels_->setCurrentIndex(channel_model_->index(row, 0));
+                    current_tab()->show_message(origin, channel_id, message_id, cursor);
+                    return;
+                }
+            }
+        });
 
     connect(new_tab_button, &QToolButton::clicked, this, &ClientPage::new_tab);
     connect(back_button_, &QToolButton::clicked, this, &ClientPage::go_back);

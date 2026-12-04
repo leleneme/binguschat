@@ -198,6 +198,17 @@ struct LoadNewerMessages {
     std::string channel_id;
 };
 
+// Replaces an open channel's history with the page that ends at the message with this cursor, which
+// has newer history after it (as LoadNewerMessages pages in), to show a message far from the latest.
+// Pages still on their way for the window it replaces are dropped. Answered by ChannelMessagesChanged
+// or ChannelMessagesFailed.
+struct LoadMessagesAround {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::string cursor;
+};
+
 // Sends a message. It is queued and saved at once (MessageQueued), sent in order with the channel's
 // other unsent messages, and retried on its own after transient failures. It ends as MessageSent,
 // or as MessageSendFailed after a refusal or too many failed attempts; failed messages stay until
@@ -585,7 +596,7 @@ struct SelectAudioDevice {
 };
 
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
-    CloseChannel, LoadOlderMessages, LoadNewerMessages, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
+    CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, SaveDraft, FetchAttachment,
     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping>;

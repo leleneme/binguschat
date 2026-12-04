@@ -256,7 +256,31 @@ void Coordinator::handle_load_newer(LoadNewerMessages&& command)
     load_history(key, HistoryFlow::Kind::NEWER, command.request);
 }
 
-void Coordinator::load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to)
+void Coordinator::handle_load_around(LoadMessagesAround&& command)
+{
+    ChannelKey key { command.origin, command.channel_id };
+    auto found = windows_.find(key);
+
+    if (found == windows_.end()) {
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("the channel is not open") });
+        return;
+    }
+
+    if (!is_cursor(command.cursor) || command.cursor == "9223372036854775807") {
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("not a valid cursor") });
+        return;
+    }
+
+    Window& window = found->second;
+    ++window.generation;
+    window.latest = false;
+    window.later.clear();
+    window.reload = false;
+
+    load_history(key, HistoryFlow::Kind::AROUND, command.request, command.cursor);
+}
+
+void Coordinator::load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to, const std::string& around)
 {
     Window& window = windows_.at(key);
     std::optional<std::string> before;
@@ -274,10 +298,15 @@ void Coordinator::load_history(const ChannelKey& key, HistoryFlow::Kind kind, Re
         window.latest = true;
     }
 
+    // `before` leaves its cursor out: the page before the next one ends at the message itself.
+    if (kind == HistoryFlow::Kind::AROUND) {
+        before = std::to_string(std::stoll(around) + 1);
+    }
+
     RequestId request = internal_request();
     window.loading = true;
     window.missed = false;
-    flows_[request.value] = HistoryFlow { .kind = kind, .origin = key.first, .channel_id = key.second, .reply_to = reply_to };
+    flows_[request.value] = HistoryFlow { .kind = kind, .origin = key.first, .channel_id = key.second, .generation = window.generation, .reply_to = reply_to };
     send_guild(request, key.first, net::guild_api::messages(key.first, key.second, before, after, HISTORY_PAGE));
 }
 
@@ -311,8 +340,8 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
     ChannelKey key { done.origin, done.channel_id };
     auto found = windows_.find(key);
 
-    // Closed while loading.
-    if (found == windows_.end()) {
+    // Closed while loading, or replaced by a page around a message.
+    if (found == windows_.end() || found->second.generation != done.generation) {
         return;
     }
 
@@ -324,12 +353,24 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
         save(storage::CacheMessages { done.origin, messages });
     }
 
+    // Nothing at or before the message any more: the latest page instead.
+    if (done.kind == HistoryFlow::Kind::AROUND && messages.empty()) {
+        load_history(key, HistoryFlow::Kind::LATEST, done.reply_to);
+        return;
+    }
+
     // Pages come newest first, except newer ones.
     if (done.kind != HistoryFlow::Kind::NEWER) {
         std::ranges::reverse(messages);
     }
 
-    if (done.kind == HistoryFlow::Kind::LATEST) {
+    if (done.kind == HistoryFlow::Kind::AROUND) {
+        data.messages = std::move(messages);
+        data.has_older = full;
+        data.has_newer = true;
+        data.cached = false;
+        found->second.fetched = true;
+    } else if (done.kind == HistoryFlow::Kind::LATEST) {
         // The cache only filled in until now; what it showed may be out of date. Live events that arrived
         // while the page was on its way stay: they are newer than the page.
         if ((data.cached || data.has_newer) && messages.empty()) {
@@ -393,6 +434,11 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
 void Coordinator::history_failed(const HistoryFlow& flow, Failure failure)
 {
     ChannelKey key { flow.origin, flow.channel_id };
+
+    // A page for a window that was replaced meanwhile: the newer one is still loading.
+    if (auto found = windows_.find(key); found != windows_.end() && found->second.generation != flow.generation) {
+        return;
+    }
 
     if (auto found = windows_.find(key); found != windows_.end()) {
         found->second.loading = false;

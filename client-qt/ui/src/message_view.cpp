@@ -34,6 +34,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <chrono>
 #include <ranges>
 #include <cmath>
 #include <limits>
@@ -62,6 +63,9 @@ namespace {
 
     // How close to either end before more history is asked for, in pixels.
     constexpr int PAGE_MARGIN = 300;
+
+    // How long a message shown from elsewhere (a search result) stays highlighted.
+    constexpr std::chrono::milliseconds FLASH_TIME { 2000 };
 
     // Mentions of the user, in both themes: a warm tint with a bar at the left.
     const QColor MENTION_TINT { 0xf0, 0xb2, 0x32 };
@@ -340,6 +344,11 @@ void MessageDelegate::reveal(const QString& key, int spoiler)
     revealed_[key].insert(spoiler);
 }
 
+void MessageDelegate::flash(const QString& key)
+{
+    flash_ = key;
+}
+
 bool MessageDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option, const QModelIndex& index)
 {
     if (event->type() == QEvent::ToolTip) {
@@ -565,6 +574,10 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
             painter->fillRect(QRect { area.left(), area.top(), 2, area.height() }, MENTION_TINT);
         }
 
+        if (!flash_.isEmpty() && row.key == flash_) {
+            painter->fillRect(area, alpha(palette.color(QPalette::Highlight), 45));
+        }
+
         if (selected) {
             painter->fillRect(area, alpha(palette.color(QPalette::Highlight), 55));
         } else if (hovered) {
@@ -738,6 +751,14 @@ MessageView::MessageView(QWidget* parent)
     author_timer_->setSingleShot(true);
     connect(author_timer_, &QTimer::timeout, this, [this] { emit author_clicked(pending_author_, pending_point_); });
 
+    flash_timer_ = new QTimer { this };
+    flash_timer_->setSingleShot(true);
+    flash_timer_->setInterval(FLASH_TIME);
+    connect(flash_timer_, &QTimer::timeout, this, [this] {
+        delegate_->flash({ });
+        viewport()->update();
+    });
+
     scroll_timer_ = new QTimer { this };
     scroll_timer_->setInterval(SCROLL_INTERVAL);
     connect(scroll_timer_, &QTimer::timeout, this, [this] { scroll_selecting(); });
@@ -785,14 +806,17 @@ void MessageView::set_guild(const GuildStatePtr& state)
     model_->set_guild(state);
 }
 
-void MessageView::set_messages(const ChannelMessagesPtr& messages)
+void MessageView::set_messages(const ChannelMessagesPtr& messages, const QString& reveal)
 {
     if (messages) {
         delegate_->set_previews(previews_, QString::fromStdString(messages->origin));
     }
 
-    // Keep what the user is looking at: the bottom, or the first visible message where it is.
-    bool stick = stick_;
+    // Keep what the user is looking at: the bottom, or the first visible message where it is. The bottom
+    // of a window with newer history and no space kept for it is where the newer page goes in, not a
+    // place to follow.
+    const ChannelMessagesPtr& shown = model_->messages();
+    bool stick = stick_ && reveal.isEmpty() && !(shown && shown->has_newer && newer_space_ == 0);
     QString anchor;
     int offset = 0;
 
@@ -830,13 +854,18 @@ void MessageView::set_messages(const ChannelMessagesPtr& messages)
     model_->set_messages(messages);
     doItemsLayout();
 
-    if (!messages || !messages->has_newer) {
+    if (!messages || !messages->has_newer || !reveal.isEmpty()) {
         newer_space_ = 0;
     } else if (int now = kept_key.isEmpty() ? -1 : model_->find(kept_key); now >= 0) {
         newer_space_ = std::max(0, newer_space_ + below - space_below(now));
     }
 
     updateGeometries();
+
+    if (!reveal.isEmpty() && model_->find(reveal) >= 0) {
+        this->reveal(reveal);
+        return;
+    }
 
     int row = anchor.isEmpty() ? -1 : model_->find(anchor);
 
@@ -879,6 +908,27 @@ MessageDelegate* MessageView::delegate() const noexcept
 bool MessageView::at_bottom() const noexcept
 {
     return stick_;
+}
+
+void MessageView::reveal(const QString& key)
+{
+    int row = model_->find(key);
+
+    if (row < 0) {
+        return;
+    }
+
+    stick_ = false;
+    adjusting_ = true;
+    scrollTo(model_->index(row), QAbstractItemView::PositionAtCenter);
+    adjusting_ = false;
+
+    delegate_->flash(key);
+    flash_timer_->start();
+    viewport()->update();
+
+    check_older();
+    check_newer();
 }
 
 void MessageView::scroll_to_bottom()
@@ -1317,7 +1367,9 @@ void MessageView::check_newer()
         return;
     }
 
-    if (stick_) {
+    // Scrolled into the space kept for newer messages: back to the latest. Without that space (shown from
+    // elsewhere), the next page.
+    if (stick_ && newer_space_ > 0) {
         emit latest_requested();
     } else if (visualRect(model_->index(last)).top() <= viewport()->height() + PAGE_MARGIN) {
         emit newer_requested();
