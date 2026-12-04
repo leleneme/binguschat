@@ -19,7 +19,6 @@ namespace binguschat::ui {
 
 class AvatarStore;
 class GuildStore;
-class SearchResult;
 
 // The results of a message search, in a panel beside the messages. Pages are asked for one at a
 // time; clicking a result names its channel.

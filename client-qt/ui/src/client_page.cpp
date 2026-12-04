@@ -19,6 +19,7 @@
 #include "notifications.hpp"
 #include "presence_store.hpp"
 #include "profile_card.hpp"
+#include "pins_panel.hpp"
 #include "search_panel.hpp"
 #include "search_query.hpp"
 #include "sidebar_lists.hpp"
@@ -325,10 +326,10 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     new_tab_button->setObjectName("new_tab");
     new_tab_button->setToolTip(tr("New Tab (Ctrl+T)"));
 
-    auto* pins = new IconButton { QStringLiteral("pin"), tab_header };
-    pins->setObjectName("pins");
-    pins->setToolTip(tr("Pinned messages are not available yet."));
-    pins->setEnabled(false);
+    pins_button_ = new IconButton { QStringLiteral("pin"), tab_header };
+    pins_button_->setObjectName("pins");
+    pins_button_->setToolTip(tr("Pinned Messages"));
+    pins_button_->setEnabled(false);
 
     members_button_ = new IconButton { QStringLiteral("sidebar"), tab_header };
     members_button_->setObjectName("toggle_members");
@@ -368,7 +369,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     tab_header_layout->addLayout(tabs_area, 1);
     tab_header_layout->addWidget(new_tab_button);
     tab_header_layout->addSpacing(6);
-    tab_header_layout->addWidget(pins);
+    tab_header_layout->addWidget(pins_button_);
     tab_header_layout->addWidget(members_button_);
     tab_header_layout->addWidget(search_);
 
@@ -558,20 +559,12 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(search_panel_, &SearchPanel::close_requested, this, &ClientPage::close_search);
 
-    connect(search_panel_, &SearchPanel::message_chosen, this,
-        [this](const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor) {
-            if (origin != origin_) {
-                return;
-            }
+    connect(search_panel_, &SearchPanel::message_chosen, this, &ClientPage::reveal_message);
 
-            for (int row = 0; row < channel_model_->rowCount(); ++row) {
-                if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
-                    channels_->setCurrentIndex(channel_model_->index(row, 0));
-                    current_tab()->show_message(origin, channel_id, message_id, cursor);
-                    return;
-                }
-            }
-        });
+    pins_panel_ = new PinsPanel { bridge_, store_, *avatars_, this };
+    pins_panel_->hide();
+    connect(pins_panel_, &PinsPanel::message_chosen, this, &ClientPage::reveal_message);
+    connect(pins_button_, &QToolButton::clicked, this, &ClientPage::open_pins);
 
     connect(new_tab_button, &QToolButton::clicked, this, &ClientPage::new_tab);
     connect(back_button_, &QToolButton::clicked, this, &ClientPage::go_back);
@@ -946,6 +939,47 @@ void ClientPage::guild_changed(const QString& origin)
 
     fill_channels();
     fill_members();
+    update_pins_button();
+}
+
+void ClientPage::reveal_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor)
+{
+    if (origin != origin_) {
+        return;
+    }
+
+    for (int row = 0; row < channel_model_->rowCount(); ++row) {
+        if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
+            channels_->setCurrentIndex(channel_model_->index(row, 0));
+            current_tab()->show_message(origin, channel_id, message_id, cursor);
+            return;
+        }
+    }
+}
+
+void ClientPage::open_pins()
+{
+    if (pins_button_->isEnabled()) {
+        pins_panel_->open(origin_, channel_id_, pins_button_);
+    }
+}
+
+void ClientPage::update_pins_button()
+{
+    const GuildEntry* guild = store_.find(origin_);
+    const core::Channel* channel = nullptr;
+
+    if (guild != nullptr && guild->state && !channel_id_.isEmpty()) {
+        auto found = std::ranges::find(guild->state->channels, channel_id_.toStdString(), &core::Channel::id);
+        channel = found != guild->state->channels.end() ? &*found : nullptr;
+    }
+
+    bool usable = channel != nullptr && channel->type != "voice" && channel->permissions.read_history;
+    pins_button_->setEnabled(usable);
+
+    if (!usable && pins_panel_->isVisible()) {
+        pins_panel_->hide();
+    }
 }
 
 void ClientPage::unread_changed(const QString& origin)

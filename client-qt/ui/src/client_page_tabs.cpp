@@ -103,6 +103,12 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
 
     connect(tab, &ChannelTab::author_opened, this, &ClientPage::open_profile);
 
+    connect(tab, &ChannelTab::pins_requested, this, [this, tab] {
+        if (tab == current_tab()) {
+            open_pins();
+        }
+    });
+
     connect(tab->composer(), &Composer::field_height_changed, this, [this, tab] { align_composer(*tab->composer()); });
     align_composer(*tab->composer());
 
@@ -267,6 +273,7 @@ void ClientPage::update_history()
 {
     back_button_->setEnabled(current_tab()->can_go_back());
     forward_button_->setEnabled(current_tab()->can_go_forward());
+    update_pins_button();
 }
 
 void ClientPage::align_composer(Composer& composer)

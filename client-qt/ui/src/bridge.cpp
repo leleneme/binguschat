@@ -278,12 +278,42 @@ namespace {
             result.attachments.push_back(QString::fromStdString(attachment.filename));
         }
 
+        if (core::is_system(message)) {
+            result.system_kind = QString::fromStdString(message.kind);
+            result.content = message.reply_to ? QString::fromStdString(message.reply_to->excerpt.value_or("")) : QString { };
+        }
+
         return result;
     }
 
     QDateTime from_wall(core::WallTime time)
     {
         return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count(), QTimeZone::UTC);
+    }
+
+    FoundMessage found(const core::Message& message)
+    {
+        QStringList attachments;
+
+        for (const auto& attachment : message.attachments) {
+            attachments.push_back(QString::fromStdString(attachment.filename));
+        }
+
+        return { .id = QString::fromStdString(message.id),
+            .channel_id = QString::fromStdString(message.channel_id),
+            .author_id = QString::fromStdString(message.author_member_id),
+            .content = QString::fromStdString(message.content.value_or("")),
+            .at = from_wall(message.created_at),
+            .cursor = QString::fromStdString(message.cursor),
+            .attachments = attachments };
+    }
+
+    PinnedMessage pinned(const core::Pin& pin)
+    {
+        return { .message = found(pin.message),
+            .cursor = QString::fromStdString(pin.cursor),
+            .pinned_by = QString::fromStdString(pin.pinned_by_member_id),
+            .pinned_at = from_wall(pin.pinned_at) };
     }
 
     AccountInfo account_info(const core::Account& account)
@@ -449,6 +479,17 @@ quint64 Bridge::react(const QString& origin, const QString& channel_id, const QS
 {
     return submit(core::ReactToMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), message_id.toStdString(),
         emoji.toStdString(), add });
+}
+
+quint64 Bridge::pin_message(const QString& origin, const QString& channel_id, const QString& message_id, bool pin)
+{
+    return submit(core::PinMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), message_id.toStdString(), pin });
+}
+
+quint64 Bridge::list_pins(const QString& origin, const QString& channel_id, const QString& before)
+{
+    return submit(core::ListPins { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(),
+        before.isEmpty() ? std::nullopt : std::optional { before.toStdString() } });
 }
 
 quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachment_id)
@@ -740,6 +781,22 @@ void Bridge::deliver(core::Event& event)
                            channels.push_back({ QString::fromStdString(channel.channel_id), channel.messages });
                        }
 
+                       // The guild counts members' messages only; a system entry that concerns the user counts too.
+                       for (const auto& notice : activity.notices) {
+                           if (notice.type != "message.created" || !notice.message || !core::is_system(*notice.message)) {
+                               continue;
+                           }
+
+                           QString channel_id = QString::fromStdString(notice.message->channel_id);
+                           auto channel = std::ranges::find(channels, channel_id, [](const auto& count) { return count.first; });
+
+                           if (channel == channels.end()) {
+                               channels.push_back({ channel_id, 1 });
+                           } else {
+                               ++channel->second;
+                           }
+                       }
+
                        auto mentions = static_cast<int>(std::ranges::count(activity.notices, std::string { "message.created" }, &core::GuildNotice::type));
                        emit guild_activity(origin, channels, mentions);
 
@@ -776,7 +833,7 @@ void Bridge::deliver(core::Event& event)
                            }
 
                            emit live_message_created(origin, QString::fromStdString(*live.event.channel_id), message ? message->author_member_id : QString { },
-                               message ? message->mentions : QStringList { });
+                               message ? message->mentions : QStringList { }, message && !message->system_kind.isEmpty());
 
                            if (message) {
                                emit message_received(origin, *message);
@@ -856,22 +913,36 @@ void Bridge::deliver(core::Event& event)
                        QList<FoundMessage> messages;
 
                        for (const auto& message : found.messages) {
-                           QStringList attachments;
-
-                           for (const auto& attachment : message.attachments) {
-                               attachments.push_back(QString::fromStdString(attachment.filename));
-                           }
-
-                           messages.push_back({ .id = QString::fromStdString(message.id),
-                               .channel_id = QString::fromStdString(message.channel_id),
-                               .author_id = QString::fromStdString(message.author_member_id),
-                               .content = QString::fromStdString(message.content.value_or("")),
-                               .at = from_wall(message.created_at),
-                               .cursor = QString::fromStdString(message.cursor),
-                               .attachments = attachments });
+                           messages.push_back(ui::found(message));
                        }
 
                        emit messages_found(found.request.value, QString::fromStdString(found.origin), messages, found.more);
+                   },
+                   [this](core::PinsListed& listed) {
+                       QList<PinnedMessage> pins;
+
+                       for (const auto& pin : listed.pins) {
+                           pins.push_back(pinned(pin));
+                       }
+
+                       emit pins_listed(listed.request.value, QString::fromStdString(listed.origin), QString::fromStdString(listed.channel_id), pins,
+                           listed.more);
+                   },
+                   [this](core::PinsFailed& failed) {
+                       emit pins_failed(failed.request.value, QString::fromStdString(failed.origin), QString::fromStdString(failed.channel_id),
+                           guild_failure_message(failed.failure));
+                   },
+                   [this](core::PinsChanged& changed) {
+                       QString origin = QString::fromStdString(changed.origin);
+                       QString channel_id = QString::fromStdString(changed.channel_id);
+
+                       if (changed.pin) {
+                           emit message_pinned(origin, channel_id, pinned(*changed.pin));
+                       } else if (changed.edited) {
+                           emit pinned_message_edited(origin, channel_id, ui::found(*changed.edited));
+                       } else {
+                           emit message_unpinned(origin, channel_id, QString::fromStdString(changed.message_id));
+                       }
                    },
                    [this](core::MessagesFailed& failed) {
                        emit messages_search_failed(failed.request.value, QString::fromStdString(failed.origin), search_message(failed.failure));

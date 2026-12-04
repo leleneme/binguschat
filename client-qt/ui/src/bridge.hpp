@@ -77,6 +77,10 @@ struct IncomingMessage {
     QString content;
     QStringList mentions;
     QStringList attachments;
+
+    // A system entry's kind (core::MESSAGE_KIND_PIN, ...); empty for a member's message. A pin entry's
+    // `content` is the start of the pinned message.
+    QString system_kind = { };
 };
 
 // One of the account's ID sessions (a signed-in device).
@@ -99,6 +103,14 @@ struct FoundMessage {
     QDateTime at;
     QString cursor;
     QStringList attachments;
+};
+
+// A message in its channel's pins. `cursor` is the pin's, which orders the pins newest first.
+struct PinnedMessage {
+    FoundMessage message;
+    QString cursor;
+    QString pinned_by;
+    QDateTime pinned_at;
 };
 
 // A member in a voice channel, as the guild reports it.
@@ -170,6 +182,13 @@ public:
 
     // Adds or removes the user's reaction; the open channel shows it at once.
     quint64 react(const QString& origin, const QString& channel_id, const QString& message_id, const QString& emoji, bool add);
+
+    // Pins or unpins a message; needs manage_messages in its channel.
+    quint64 pin_message(const QString& origin, const QString& channel_id, const QString& message_id, bool pin);
+
+    // A page of a channel's pins, newest first, `before` being the cursor of the last pin of the
+    // previous page. Answered by pins_listed or pins_failed.
+    quint64 list_pins(const QString& origin, const QString& channel_id, const QString& before);
 
     // What the user typed but did not send; empty content removes it.
     void save_draft(const QString& origin, const QString& channel_id, const QString& content);
@@ -275,8 +294,10 @@ signals:
     // Background polling saw new messages; `mentions` concern the user.
     void guild_activity(const QString& origin, const binguschat::ui::ChannelCounts& channels, int mentions);
 
-    // The live socket saw a new message, by `author_member_id`, naming these member IDs.
-    void live_message_created(const QString& origin, const QString& channel_id, const QString& author_member_id, const QStringList& mentions);
+    // The live socket saw a new message, by `author_member_id`, naming these member IDs; `system` for
+    // a system entry.
+    void live_message_created(const QString& origin, const QString& channel_id, const QString& author_member_id, const QStringList& mentions,
+        bool system);
 
     // A new message in a guild: every one in an active guild, mentions in the others.
     void message_received(const QString& origin, const binguschat::ui::IncomingMessage& message);
@@ -334,6 +355,15 @@ signals:
     // `more`: the page was full, so older results may follow.
     void messages_found(quint64 request, const QString& origin, const QList<binguschat::ui::FoundMessage>& messages, bool more);
     void messages_search_failed(quint64 request, const QString& origin, const QString& message);
+
+    // `more`: the page was full, so older pins may follow.
+    void pins_listed(quint64 request, const QString& origin, const QString& channel_id, const QList<binguschat::ui::PinnedMessage>& pins, bool more);
+    void pins_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
+
+    // Live changes to a channel's pins, from an active guild.
+    void message_pinned(const QString& origin, const QString& channel_id, const binguschat::ui::PinnedMessage& pin);
+    void message_unpinned(const QString& origin, const QString& channel_id, const QString& message_id);
+    void pinned_message_edited(const QString& origin, const QString& channel_id, const binguschat::ui::FoundMessage& message);
 
     // `message` is ready to show to the user.
     void sign_in_failed(quint64 request, const QString& message);

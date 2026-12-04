@@ -67,6 +67,8 @@ struct MessageRow {
         NEWER,
         MESSAGE,
         PENDING,
+        // A pin entry: the author pinned the message in `reply`.
+        PIN,
     };
 
     Kind kind = Kind::MESSAGE;
@@ -102,6 +104,7 @@ struct MessageRow {
     bool deleted = false;
     bool mentions_me = false;
     bool own = false;
+    bool pinned = false;
 
     // Unsent messages: failed ones say why.
     bool failed = false;

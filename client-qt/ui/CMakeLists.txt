@@ -109,6 +109,8 @@ add_library(binguschat_ui STATIC
     src/main_window.hpp
     src/markdown.cpp
     src/markdown.hpp
+    src/message_card.cpp
+    src/message_card.hpp
     src/message_model.cpp
     src/message_model.hpp
     src/message_text.cpp
@@ -119,6 +121,8 @@ add_library(binguschat_ui STATIC
     src/microphone_meter.hpp
     src/notifications.cpp
     src/notifications.hpp
+    src/pins_panel.cpp
+    src/pins_panel.hpp
     src/presence_store.cpp
     src/presence_store.hpp
     src/profile_card.cpp

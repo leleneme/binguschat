@@ -120,21 +120,25 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
     });
 
     connect(&bridge, &Bridge::live_message_created, this,
-        [this](const QString& origin, const QString& channel_id, const QString& author, const QStringList& mentions) {
+        [this](const QString& origin, const QString& channel_id, const QString& author, const QStringList& mentions, bool system) {
             GuildEntry* guild = entry(origin);
 
             if (guild == nullptr || (origin == current_origin_ && channel_id == current_channel_)) {
                 return;
             }
 
+            QString self = guild->state ? QString::fromStdString(guild->state->self.id) : QString { };
+            bool mentioned = !self.isEmpty() && author != self && mentions.contains(self);
+
+            // System entries count only when they concern the user.
+            if (system && !mentioned) {
+                return;
+            }
+
             guild->unread[channel_id] += 1;
 
-            if (guild->state) {
-                QString self = QString::fromStdString(guild->state->self.id);
-
-                if (author != self && mentions.contains(self)) {
-                    guild->mentions += 1;
-                }
+            if (mentioned) {
+                guild->mentions += 1;
             }
 
             emit unread_changed(origin);

@@ -124,6 +124,9 @@ signals:
     // The profile of a message's author was asked for.
     void author_opened(const QString& origin, const QString& member_id);
 
+    // The channel's pinned messages were asked for.
+    void pins_requested();
+
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
@@ -160,6 +163,7 @@ private:
     void start_edit(const QString& message_id);
     void reply_to(const QString& message_id);
     void react(const QString& message_id, const QString& emoji, bool add);
+    void pin(const QString& message_id, bool pin);
 
     // Lets the user choose an emoji to react to the message with, the picker's corner at `global`.
     void choose_reaction(const QString& message_id, QPoint global);
@@ -214,6 +218,7 @@ private:
     QSet<quint64> edits_;
     QSet<quint64> deletes_;
     QSet<quint64> reactions_;
+    QHash<quint64, bool> pins_;
 };
 
 } // namespace binguschat::ui

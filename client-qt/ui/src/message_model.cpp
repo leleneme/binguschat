@@ -265,7 +265,7 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
     case Qt::DisplayRole:
         return row.text;
     case Qt::ToolTipRole: {
-        if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING) {
+        if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING && row.kind != MessageRow::Kind::PIN) {
             return { };
         }
 
@@ -318,8 +318,15 @@ std::vector<MessageRow> MessageModel::build()
     QHash<QString, Parsed> parsed;
 
     for (const auto& message : messages_->messages) {
+        // System entries this client does not know, and deleted ones, are not shown.
+        bool pin = message.kind == core::MESSAGE_KIND_PIN;
+
+        if (core::is_system(message) && (!pin || message.deleted)) {
+            continue;
+        }
+
         MessageRow row;
-        row.kind = MessageRow::Kind::MESSAGE;
+        row.kind = pin ? MessageRow::Kind::PIN : MessageRow::Kind::MESSAGE;
         row.key = QStringLiteral("m:") + QString::fromStdString(message.id);
         row.id = QString::fromStdString(message.id);
         row.at = local_time(message.created_at);
@@ -354,6 +361,13 @@ std::vector<MessageRow> MessageModel::build()
         if (message.reply_to && !message.deleted) {
             row.reply = reply_line(state, *messages_, message.reply_to->id, message.reply_to);
         }
+
+        if (pin) {
+            rows.push_back(std::move(row));
+            continue;
+        }
+
+        row.pinned = message.pinned;
 
         if (!message.deleted) {
             for (const auto& reaction : message.reactions) {
@@ -404,14 +418,15 @@ std::vector<MessageRow> MessageModel::build()
     const MessageRow* previous = nullptr;
 
     for (auto& row : rows) {
-        if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING) {
+        if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING && row.kind != MessageRow::Kind::PIN) {
             previous = nullptr;
             continue;
         }
 
+        // Entries stand alone: they start a group, and the message after one starts another.
         row.day_start = previous == nullptr || previous->at.date() != row.at.date();
-        row.group_start = row.day_start || row.reply || previous->author_id != row.author_id || previous->at.secsTo(row.at) > GROUP_GAP_SECONDS
-            || previous->at > row.at;
+        row.group_start = row.day_start || row.reply || row.kind == MessageRow::Kind::PIN || previous->kind == MessageRow::Kind::PIN
+            || previous->author_id != row.author_id || previous->at.secsTo(row.at) > GROUP_GAP_SECONDS || previous->at > row.at;
         previous = &row;
     }
 

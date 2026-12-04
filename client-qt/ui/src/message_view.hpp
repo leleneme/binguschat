@@ -49,8 +49,12 @@ public:
     // Whether `point` is on the avatar or the name of the row's author (a group's first message).
     [[nodiscard]] bool author_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
-    // Whether `point` is on the line above a reply that shows the message it answers.
+    // Whether `point` is on the line above a reply that shows the message it answers, or on a pin
+    // entry's link to the pinned message.
     [[nodiscard]] bool reply_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+
+    // Whether `point` is on a pin entry's link to the channel's pins.
+    [[nodiscard]] bool pins_link_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
     // The reaction chip under `point`: its index in the row's reactions, their count for the add
     // button after them, or -1.
@@ -99,7 +103,12 @@ private:
 
     // Measures a row, and paints it when `painter` is set. Returns the height.
     int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-        std::vector<QRect>* author = nullptr, QRect* text_area = nullptr, QRect* reply = nullptr, std::vector<QRect>* reactions = nullptr) const;
+        std::vector<QRect>* author = nullptr, QRect* text_area = nullptr, QRect* reply = nullptr, std::vector<QRect>* reactions = nullptr,
+        QRect* pins = nullptr) const;
+
+    // A pin entry's line from `y` on, with its links' places; returns where it ends.
+    int layout_pin(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, int y, std::vector<QRect>* author,
+        QRect* reply, QRect* pins) const;
 
     [[nodiscard]] std::shared_ptr<const MessageText> text_for(const QStyleOptionViewItem& option, const MessageRow& row, int width) const;
 
@@ -195,8 +204,12 @@ signals:
     // ... or double-clicked.
     void author_opened(const QString& member_id);
 
-    // The line above a reply was clicked: show the message it answers.
+    // The line above a reply was clicked: show the message it answers. Also a pin entry's link to
+    // the pinned message.
     void reply_clicked(const QString& message_id, const QString& cursor);
+
+    // A pin entry's link to the channel's pins was clicked.
+    void pins_requested();
 
     // A reaction chip was clicked: add the user's reaction with `emoji`, or remove it.
     void reaction_clicked(const QString& message_id, const QString& emoji, bool add);
@@ -241,6 +254,7 @@ private:
     [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] bool author_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] bool reply_under(QPoint point, QModelIndex* index) const;
+    [[nodiscard]] bool pins_link_under(QPoint point) const;
     [[nodiscard]] int reaction_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] std::optional<MessageText::Hit> text_under(QPoint point, QModelIndex* index) const;
     void open_link(const QString& url, bool confirm);

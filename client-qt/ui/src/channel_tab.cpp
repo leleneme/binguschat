@@ -12,6 +12,7 @@
 #include "composer.hpp"
 #include "emoji_picker.hpp"
 #include "guild_store.hpp"
+#include "icons.hpp"
 #include "image_viewer.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
@@ -295,6 +296,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
         edits_.remove(request);
         reactions_.remove(request);
         sends_.remove(request);
+        pins_.remove(request);
     });
 
     connect(&bridge_, &Bridge::message_action_failed, this, [this](quint64 request, const QString& message) {
@@ -306,6 +308,9 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
             emit status_message(tr("Could not send the message: %1").arg(message));
         } else if (reactions_.remove(request)) {
             emit status_message(tr("Could not react: %1").arg(message));
+        } else if (auto pinning = pins_.find(request); pinning != pins_.end()) {
+            emit status_message(pinning.value() ? tr("Could not pin the message: %1").arg(message) : tr("Could not unpin the message: %1").arg(message));
+            pins_.erase(pinning);
         }
     });
 
@@ -334,6 +339,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
             show_message(open_origin_, open_channel_, message_id, cursor);
         }
     });
+    connect(message_view_, &MessageView::pins_requested, this, &ChannelTab::pins_requested);
     connect(message_view_, &MessageView::reaction_clicked, this, &ChannelTab::react);
     connect(message_view_, &MessageView::add_reaction_clicked, this, &ChannelTab::choose_reaction);
     connect(message_view_, &MessageView::author_opened, this, [this](const QString& member_id) { emit author_opened(origin_, member_id); });
@@ -751,7 +757,7 @@ void ChannelTab::show_message_menu(QPoint position)
 
     const MessageRow row = message_view_->messages()->row(index.row());
 
-    if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING) {
+    if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING && row.kind != MessageRow::Kind::PIN) {
         return;
     }
 
@@ -797,6 +803,40 @@ void ChannelTab::show_message_menu(QPoint position)
     const core::Channel* channel = find_channel(store_.find(open_origin_), open_channel_);
     bool can_manage = channel != nullptr && channel->permissions.manage_messages;
 
+    auto add_delete = [&] {
+        menu.addAction(tr("&Delete Message…"), this, [this, id = row.id, own = row.own] {
+            QString question = own ? tr("Delete this message? Everyone will see that it was deleted.")
+                                   : tr("Delete this message for everyone? Everyone will see that it was deleted.");
+
+            QString origin = open_origin_;
+            QString channel_id = open_channel_;
+
+            if (ask(this, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+                return;
+            }
+
+            if (quint64 request = bridge_.delete_message(origin, channel_id, id); request != 0) {
+                deletes_.insert(request);
+            }
+        });
+    };
+
+    // A pin entry: where it points, and removing it.
+    if (row.kind == MessageRow::Kind::PIN) {
+        if (row.reply && !row.reply->cursor.isEmpty()) {
+            menu.addAction(feather_icon(QStringLiteral("pin"), 16, palette().color(QPalette::PlaceholderText), devicePixelRatioF()),
+                tr("&Jump to Pinned Message"), this, [this, line = *row.reply] { show_message(open_origin_, open_channel_, line.id, line.cursor); });
+        }
+
+        menu.addAction(tr("See All &Pinned Messages"), this, &ChannelTab::pins_requested);
+        menu.addSeparator();
+        menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
+
+        if (row.own || can_manage) {
+            add_delete();
+        }
+    }
+
     if (row.kind == MessageRow::Kind::MESSAGE) {
         menu.addSeparator();
 
@@ -820,22 +860,20 @@ void ChannelTab::show_message_menu(QPoint position)
             menu.addAction(tr("&Edit Message"), this, [this, id = row.id] { start_edit(id); });
         }
 
+        if (!row.deleted && can_manage && channel->permissions.read_history) {
+            QColor muted = palette().color(QPalette::PlaceholderText);
+
+            if (row.pinned) {
+                menu.addAction(feather_icon(QStringLiteral("pin-off"), 16, muted, devicePixelRatioF()), tr("U&npin Message"), this,
+                    [this, id = row.id] { pin(id, false); });
+            } else {
+                menu.addAction(feather_icon(QStringLiteral("pin"), 16, muted, devicePixelRatioF()), tr("&Pin Message"), this,
+                    [this, id = row.id] { pin(id, true); });
+            }
+        }
+
         if (!row.deleted && (row.own || can_manage)) {
-            menu.addAction(tr("&Delete Message…"), this, [this, id = row.id, own = row.own] {
-                QString question = own ? tr("Delete this message? Everyone will see that it was deleted.")
-                                       : tr("Delete this message for everyone? Everyone will see that it was deleted.");
-
-                QString origin = open_origin_;
-                QString channel_id = open_channel_;
-
-                if (ask(this, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
-                    return;
-                }
-
-                if (quint64 request = bridge_.delete_message(origin, channel_id, id); request != 0) {
-                    deletes_.insert(request);
-                }
-            });
+            add_delete();
         }
     }
 
@@ -846,6 +884,13 @@ void ChannelTab::react(const QString& message_id, const QString& emoji, bool add
 {
     if (quint64 request = bridge_.react(open_origin_, open_channel_, message_id, emoji, add); request != 0) {
         reactions_.insert(request);
+    }
+}
+
+void ChannelTab::pin(const QString& message_id, bool pin)
+{
+    if (quint64 request = bridge_.pin_message(open_origin_, open_channel_, message_id, pin); request != 0) {
+        pins_.insert(request, pin);
     }
 }
 
@@ -1026,7 +1071,7 @@ void ChannelTab::edit_last()
     const std::string& self = guild->state->self.id;
 
     for (const auto& message : std::views::reverse(shown->messages)) {
-        if (message.author_member_id == self && !message.deleted) {
+        if (message.author_member_id == self && !message.deleted && !core::is_system(message)) {
             start_edit(QString::fromStdString(message.id));
             return;
         }

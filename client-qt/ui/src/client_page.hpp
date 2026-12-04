@@ -37,6 +37,7 @@ class IconButton;
 struct GuildEntry;
 class MessageView;
 class NotificationCenter;
+class PinsPanel;
 class SearchPanel;
 class PresenceStore;
 class VoiceStore;
@@ -136,6 +137,13 @@ private:
     void show_guild(const QString& origin);
     void run_search();
     void close_search();
+
+    // The current channel's pins, in a popup under the pin button.
+    void open_pins();
+    void update_pins_button();
+
+    // Shows a message found elsewhere (search, pins) in the current tab, selecting its channel.
+    void reveal_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor);
     void update_search_icon();
     void update_side();
     void guild_changed(const QString& origin);
@@ -213,6 +221,7 @@ private:
     QToolButton* members_button_ = nullptr;
     QToolButton* back_button_ = nullptr;
     QToolButton* forward_button_ = nullptr;
+    QToolButton* pins_button_ = nullptr;
     QLineEdit* search_ = nullptr;
     QAction* search_icon_ = nullptr;
 
@@ -237,6 +246,7 @@ private:
     QSet<quint64> moderation_requests_;
 
     SearchPanel* search_panel_ = nullptr;
+    PinsPanel* pins_panel_ = nullptr;
     bool member_list_ = true;
 
     QWidget* member_column_ = nullptr;

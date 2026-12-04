@@ -413,24 +413,37 @@ void NotificationCenter::message_received(const QString& origin, const IncomingM
     bool mention = message.mentions.contains(self);
     NotifyLevel level = effective_level(origin, message.channel_id);
 
-    if (level == NotifyLevel::NOTHING || (level == NotifyLevel::MENTIONS && !mention)) {
+    // System entries notify only the member they concern, whatever the level (short of nothing).
+    bool system = !message.system_kind.isEmpty();
+    bool pin = message.system_kind == QString::fromUtf8(core::MESSAGE_KIND_PIN);
+
+    if (level == NotifyLevel::NOTHING || (level == NotifyLevel::MENTIONS && !mention) || (system && !(pin && mention))) {
         return;
     }
 
     auto member = std::ranges::find(state.members, message.author_member_id.toStdString(), &core::Member::id);
     QString author = member != state.members.end() ? member_name(*member) : tr("Someone");
 
+    QString image;
+
+    if (member != state.members.end() && member->avatar) {
+        image = avatars_.file(QString::fromStdString(member->issuer), QString::fromStdString(*member->avatar));
+    }
+
+    // A pin entry's content is how the pinned message starts.
+    if (pin) {
+        QString excerpt = readable_text(&state, message.content).simplified();
+        show(origin, message.channel_id,
+            { .summary = tr("%1 pinned your message").arg(author), .body = excerpt.isEmpty() ? tr("A message of yours was pinned.") : excerpt,
+                .image = image, .mention = true });
+        return;
+    }
+
     QString body = readable_text(&state, message.content);
 
     if (body.isEmpty() && !message.attachments.isEmpty()) {
         body = message.attachments.size() == 1 ? tr("Sent a file: %1").arg(message.attachments.front())
                                                : tr("Sent %1 files: %2").arg(message.attachments.size()).arg(message.attachments.join(QStringLiteral(", ")));
-    }
-
-    QString image;
-
-    if (member != state.members.end() && member->avatar) {
-        image = avatars_.file(QString::fromStdString(member->issuer), QString::fromStdString(*member->avatar));
     }
 
     show(origin, message.channel_id,

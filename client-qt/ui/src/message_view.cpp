@@ -464,6 +464,15 @@ bool MessageDelegate::reply_at(const QStyleOptionViewItem& option, const QModelI
     return rect.contains(point);
 }
 
+bool MessageDelegate::pins_link_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    QRect rect;
+    layout(nullptr, option, model->row(index.row()), option.rect, nullptr, nullptr, nullptr, nullptr, nullptr, &rect);
+
+    return rect.contains(point);
+}
+
 int MessageDelegate::reaction_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
 {
     const MessageRow& row = static_cast<const MessageModel*>(index.model())->row(index.row());
@@ -590,7 +599,7 @@ std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionV
 }
 
 int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-    std::vector<QRect>* author, QRect* text_area, QRect* reply, std::vector<QRect>* reactions) const
+    std::vector<QRect>* author, QRect* text_area, QRect* reply, std::vector<QRect>* reactions, QRect* pins) const
 {
     const QPalette& palette = option.palette;
     const QFont& base = option.font;
@@ -677,6 +686,10 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
         } else if (hovered) {
             painter->fillRect(area, alpha(palette.color(QPalette::Text), 12));
         }
+    }
+
+    if (row.kind == MessageRow::Kind::PIN) {
+        return layout_pin(painter, option, row, rect, y, author, reply, pins) - rect.top();
     }
 
     y += row.group_start ? GROUP_TOP : CONTINUE_TOP;
@@ -914,6 +927,140 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
 
     y = std::max(y, avatar_bottom) + BOTTOM;
     return y - rect.top();
+}
+
+int MessageDelegate::layout_pin(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, int y,
+    std::vector<QRect>* author, QRect* reply, QRect* pins) const
+{
+    enum class Link { NONE, AUTHOR, MESSAGE, PINS };
+
+    // `space`: a space comes before it, unless it starts a line.
+    struct Piece {
+        QString text;
+        QFont font;
+        QColor color;
+        Link link = Link::NONE;
+        bool space = true;
+    };
+
+    const QPalette& palette = option.palette;
+    QFont base = option.font;
+    QFont strong = bold(base);
+    QColor muted = palette.color(QPalette::PlaceholderText);
+    QColor text = palette.color(QPalette::Text);
+    QFontMetrics metrics { base };
+    int line_height = metrics.height();
+    int text_left = rect.left() + TEXT_X;
+    int right = rect.right() - RIGHT;
+
+    y += GROUP_TOP;
+
+    // Words wrap; the name and the links stay whole. Without a pinned message to show, "a message" is plain.
+    std::vector<Piece> pieces;
+    QString sentence = MessageView::tr("%1 pinned %2 in this channel. See all %3.");
+    bool space = false;
+
+    auto add_words = [&](const QString& words) {
+        const QStringList split = words.split(u' ');
+
+        for (qsizetype i = 0; i < split.size(); ++i) {
+            space = space || i > 0;
+
+            if (!split[i].isEmpty()) {
+                pieces.push_back({ split[i], base, muted, Link::NONE, space });
+                space = false;
+            }
+        }
+    };
+
+    auto add_filler = [&](const QString& filler, QFont font, QColor color, Link link) {
+        pieces.push_back({ filler, std::move(font), color, link, space });
+        space = false;
+    };
+
+    qsizetype from = 0;
+
+    for (qsizetype at = sentence.indexOf(u'%'); at >= 0 && at + 1 < sentence.size(); at = sentence.indexOf(u'%', at + 1)) {
+        int number = sentence[at + 1].digitValue();
+
+        if (number < 1 || number > 3) {
+            continue;
+        }
+
+        add_words(sentence.mid(from, at - from));
+
+        if (number == 1) {
+            add_filler(row.author, strong, row.author_color.isValid() ? row.author_color : text, Link::AUTHOR);
+        } else if (number == 2) {
+            add_filler(MessageView::tr("a message"), row.reply ? strong : base, row.reply ? text : muted, row.reply ? Link::MESSAGE : Link::NONE);
+        } else {
+            add_filler(MessageView::tr("pinned messages"), strong, text, Link::PINS);
+        }
+
+        from = at + 2;
+    }
+
+    add_words(sentence.mid(from));
+
+    int x = text_left;
+    int line = 0;
+    int space_width = metrics.horizontalAdvance(u' ');
+
+    for (const Piece& piece : pieces) {
+        int width = static_cast<int>(std::ceil(emoji::text_width(QFontMetricsF { piece.font }, piece.text)));
+        int gap = piece.space && x > text_left ? space_width : 0;
+
+        if (x > text_left && x + gap + width > right) {
+            ++line;
+            x = text_left;
+            gap = 0;
+        }
+
+        x += gap;
+        QRect box { x, y + line * line_height, width, line_height };
+
+        if (painter != nullptr) {
+            painter->setFont(piece.font);
+            painter->setPen(piece.color);
+            emoji::draw_text(*painter, QPointF { static_cast<qreal>(x), static_cast<qreal>(box.top() + metrics.ascent()) }, piece.text);
+        }
+
+        if (piece.link == Link::AUTHOR && author != nullptr) {
+            author->push_back(box);
+        } else if (piece.link == Link::MESSAGE && reply != nullptr) {
+            *reply = box;
+        } else if (piece.link == Link::PINS && pins != nullptr) {
+            *pins = box;
+        }
+
+        x += width;
+    }
+
+    // The time, small and muted, after the sentence.
+    QFont small = scaled(base, 0.85);
+    QString time = QLocale().toString(row.at.time(), QLocale::ShortFormat);
+    int time_width = QFontMetrics { small }.horizontalAdvance(time);
+    int gap = 8;
+
+    if (x + gap + time_width > right) {
+        ++line;
+        x = text_left;
+        gap = 0;
+    }
+
+    if (painter != nullptr) {
+        painter->setFont(small);
+        painter->setPen(muted);
+        painter->drawText(QPoint { x + gap, y + line * line_height + metrics.ascent() }, time);
+
+        // The pin in the avatar's column, beside the first line.
+        int icon = metrics.ascent() + 2;
+        qreal ratio = painter->device()->devicePixelRatioF();
+        painter->drawPixmap(QPoint { rect.left() + LEFT + (AVATAR - icon) / 2, y + (line_height - icon) / 2 },
+            feather_pixmap(QStringLiteral("pin"), icon, muted, ratio));
+    }
+
+    return y + (line + 1) * line_height + GROUP_TOP / 2 + BOTTOM;
 }
 
 MessageView::MessageView(QWidget* parent)
@@ -1425,7 +1572,8 @@ void MessageView::mousePressEvent(QMouseEvent* event)
         return;
     }
 
-    if (author_under(point, nullptr) || reply_under(point, nullptr) || attachment_under(point, nullptr) >= 0 || reaction_under(point, nullptr) >= 0) {
+    if (author_under(point, nullptr) || reply_under(point, nullptr) || pins_link_under(point) || attachment_under(point, nullptr) >= 0
+        || reaction_under(point, nullptr) >= 0) {
         clear_text_selection();
         return;
     }
@@ -1481,7 +1629,7 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
         return;
     }
 
-    if (reaction >= 0 || attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || reply_under(point, nullptr)
+    if (reaction >= 0 || attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || reply_under(point, nullptr) || pins_link_under(point)
         || text_under(point, nullptr)) {
         viewport()->setCursor(Qt::PointingHandCursor);
     } else if (cursor_at(point, false)) {
@@ -1500,6 +1648,7 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     bool author = left && author_under(event->position().toPoint(), &author_index);
     QModelIndex reply_index;
     bool reply = left && reply_under(event->position().toPoint(), &reply_index);
+    bool pins = left && pins_link_under(event->position().toPoint());
     QModelIndex text_index;
     std::optional<MessageText::Hit> hit = left ? text_under(event->position().toPoint(), &text_index) : std::nullopt;
     QModelIndex reaction_index;
@@ -1531,6 +1680,11 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     if (reply) {
         const ReplyLine& line = *model_->row(reply_index.row()).reply;
         emit reply_clicked(line.id, line.cursor);
+        return;
+    }
+
+    if (pins) {
+        emit pins_requested();
         return;
     }
 
@@ -1734,6 +1888,21 @@ int MessageView::reaction_under(QPoint point, QModelIndex* index) const
     }
 
     return delegate_->reaction_at(option, found, point);
+}
+
+bool MessageView::pins_link_under(QPoint point) const
+{
+    QModelIndex found = indexAt(point);
+
+    if (!found.isValid() || model_->row(found.row()).kind != MessageRow::Kind::PIN) {
+        return false;
+    }
+
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(found);
+
+    return delegate_->pins_link_at(option, found, point);
 }
 
 bool MessageView::reply_under(QPoint point, QModelIndex* index) const
