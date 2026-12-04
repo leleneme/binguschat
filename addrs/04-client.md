@@ -1132,9 +1132,15 @@ system or the Qt installer.
     than a week go when the next one is pasted and when the core starts. While files
     are dragged over the channel, the box shows a dashed accent border and "Drop
     to attach to #channel"; nothing is accepted while editing a message, or for
-    drags that mix local files with anything else. Up to 10, each shown with a
-    button to take it off; unreadable and empty files are refused. A file alone
-    is a message.
+    drags that mix local files with anything else. Up to 10; unreadable and
+    empty files are refused. A file alone is a message.
+  - Attached files show as cards in a row above the box, which scrolls sideways
+    (the wheel too) when they do not fit. A picture Qt can read, up to 16 MB
+    (pasted ones too), shows fitted in a square with rounded corners, decoded at
+    that size like the previews in the message list, and an animated GIF or WebP
+    plays; its name is below. Other files, videos included, and pictures that
+    fail to decode show a file icon instead. Buttons in each card's top right
+    corner remove the file and, for pictures, open it in the image viewer.
   - Without `send_messages` in the channel, the composer says so instead. With
     slowmode (and no `manage_messages`), the placeholder says how often.
   - Up in an empty box, or Edit Message, edits the user's latest message that
