@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -154,14 +155,15 @@ struct Draft {
     std::string content;
 };
 
-// One open channel: a window of its history, newest last, and this client's unsent messages there.
+// One open view of a channel: a window of its history, newest last, and this client's unsent messages there.
 struct ChannelMessages {
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
 
     // Oldest first. Reaches the latest message, kept current by the guild's socket, unless
-    // `has_newer` says otherwise.
-    std::vector<Message> messages;
+    // `has_newer` says otherwise. Messages are shared between snapshots; none changes.
+    std::vector<std::shared_ptr<const Message>> messages;
 
     // There is history before the first message (LoadOlderMessages fetches it).
     bool has_older = false;

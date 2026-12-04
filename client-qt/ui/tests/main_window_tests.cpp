@@ -91,10 +91,18 @@ binguschat::core::Message message(std::string id, std::string author, std::strin
         .attachments = { }, .mentions = { } };
 }
 
-std::shared_ptr<binguschat::core::ChannelMessages> channel_messages(const QString& origin, std::vector<binguschat::core::Message> messages, bool has_older)
+// By default for the first tab, whose view is 1.
+std::shared_ptr<binguschat::core::ChannelMessages> channel_messages(const QString& origin, const std::vector<binguschat::core::Message>& messages, bool has_older,
+    std::uint64_t view = 1)
 {
-    return std::make_shared<binguschat::core::ChannelMessages>(binguschat::core::ChannelMessages {
-        .origin = origin.toStdString(), .channel_id = "c1", .messages = std::move(messages), .has_older = has_older, .cached = false, .pending = { } });
+    auto snapshot = std::make_shared<binguschat::core::ChannelMessages>(binguschat::core::ChannelMessages {
+        .origin = origin.toStdString(), .channel_id = "c1", .view = view, .messages = { }, .has_older = has_older, .cached = false, .pending = { } });
+
+    for (const auto& message : messages) {
+        snapshot->messages.push_back(std::make_shared<const binguschat::core::Message>(message));
+    }
+
+    return snapshot;
 }
 
 // The core's own startup event, which says no account is signed in. Tests that act out a signed-in
@@ -431,7 +439,7 @@ private slots:
         QCOMPARE(client->messages(), general);
         QVERIFY(client->composer()->editor()->toPlainText().isEmpty());
 
-        // The same channel in another tab, by Ctrl+click: its own view, sharing what the core has.
+        // The same channel in another tab, by Ctrl+click: its own view, with its own window of history.
         QRect row = channels->visualRect(channels->model()->index(0, 0));
         QTest::mouseClick(channels->viewport(), Qt::LeftButton, Qt::ControlModifier, row.center());
         QCOMPARE(tabs->count(), 3);
@@ -439,9 +447,9 @@ private slots:
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
         QVERIFY(client->messages() != general);
 
-        emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min), message("b", "m3", "hi", 1min) }, false));
+        emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min), message("b", "m3", "hi", 1min) }, false, 3));
         QCOMPARE(client->messages()->model()->rowCount(), 3);
-        QCOMPARE(general->model()->rowCount(), 3);
+        QCOMPARE(general->model()->rowCount(), 2);
 
         // Closing by the tab's own button, or Ctrl+W; the last tab stays.
         emit tabs->tabCloseRequested(2);

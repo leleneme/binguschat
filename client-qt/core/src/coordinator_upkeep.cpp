@@ -547,7 +547,7 @@ void Coordinator::forget_guild(const std::string& origin, Failure reason, Event 
     polls_.erase(origin);
     live_.erase(origin);
     buffered_.erase(origin);
-    std::erase_if(windows_, [&](const auto& entry) { return entry.first.first == origin; });
+    std::erase_if(windows_, [&](const auto& entry) { return entry.first.origin == origin; });
     states_.erase(origin);
     unsaved_states_.erase(origin);
     reload_.erase(origin);

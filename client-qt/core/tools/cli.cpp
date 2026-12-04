@@ -359,7 +359,7 @@ private:
 
                                   // Fetch every attachment shown, once each.
                                   for (const auto& message : messages) {
-                                      for (const auto& file : message.attachments) {
+                                      for (const auto& file : message->attachments) {
                                           if (fetched_.insert(file.id).second) {
                                               static_cast<void>(core_.submit(FetchAttachment { core_.next_request_id(), changed.messages->origin, file.id }));
                                           }
@@ -371,9 +371,9 @@ private:
                                       changed.messages->cached ? " (from the cache)" : "");
 
                                   for (const auto& message : messages | std::views::drop(messages.size() > 5 ? messages.size() - 5 : 0)) {
-                                      std::println("  {} {}: {}{}", message.cursor, message.author_member_id,
-                                          message.deleted ? "(deleted)" : message.content.value_or(""),
-                                          message.attachments.empty() ? "" : std::format(" [{} file(s)]", message.attachments.size()));
+                                      std::println("  {} {}: {}{}", message->cursor, message->author_member_id,
+                                          message->deleted ? "(deleted)" : message->content.value_or(""),
+                                          message->attachments.empty() ? "" : std::format(" [{} file(s)]", message->attachments.size()));
                                   }
 
                                   return std::nullopt;
@@ -493,7 +493,7 @@ int main(int argc, char* argv[])
         static_cast<void>(terminal.core().submit(ViewGuild { terminal.core().next_request_id(), *options->view }));
 
         if (options->channel) {
-            static_cast<void>(terminal.core().submit(OpenChannel { terminal.core().next_request_id(), *options->view, *options->channel }));
+            static_cast<void>(terminal.core().submit(OpenChannel { terminal.core().next_request_id(), *options->view, *options->channel, 1 }));
         }
 
         if (options->channel && (options->send || options->attach)) {

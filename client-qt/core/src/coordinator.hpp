@@ -22,6 +22,7 @@
 #include "storage/storage.hpp"
 #include "voice_engine.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -31,6 +32,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
@@ -59,8 +61,15 @@ struct SocketReport {
 struct CachedChannelLoaded {
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
     storage::CachedChannel cached;
 };
+
+// A view's message with this ID, or the end.
+[[nodiscard]] inline std::vector<std::shared_ptr<const Message>>::iterator find_shown(std::vector<std::shared_ptr<const Message>>& messages, std::string_view id)
+{
+    return std::ranges::find(messages, id, [](const std::shared_ptr<const Message>& message) -> const std::string& { return message->id; });
+}
 
 using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceEngineEvent>;
 
@@ -217,6 +226,7 @@ private:
         Kind kind = Kind::LATEST;
         std::string origin;
         std::string channel_id;
+        std::uint64_t view = 0;
 
         // The window's generation when the page was asked for; a page for an older one is dropped.
         std::uint64_t generation = 0;
@@ -416,7 +426,7 @@ private:
         bool fresh_state = false;
     };
 
-    // An open channel.
+    // An open view of a channel.
     struct Window {
         ChannelMessages data;
         bool loading = false;
@@ -483,6 +493,15 @@ private:
     };
 
     using ChannelKey = std::pair<std::string, std::string>;
+
+    // One view of a channel, as the UI numbered it.
+    struct ViewKey {
+        std::string origin;
+        std::string channel_id;
+        std::uint64_t view = 0;
+
+        auto operator<=>(const ViewKey&) const = default;
+    };
 
     // An ID server's origin and a user's account ID.
     using ProfileKey = std::pair<std::string, std::string>;
@@ -697,15 +716,16 @@ private:
     void save_poll_stats(const std::string& origin);
 
     // Messages, in coordinator_messages.cpp.
-    void load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to, const std::string& around = { });
+    [[nodiscard]] std::ranges::subrange<std::map<ViewKey, Window>::iterator> channel_windows(const std::string& origin, const std::string& channel_id);
+    void load_history(const ViewKey& key, HistoryFlow::Kind kind, RequestId reply_to, std::optional<std::int64_t> around = std::nullopt);
     void history_failed(const HistoryFlow& flow, Failure failure);
     void reload_windows(const std::string& origin);
-    void reload_if_asked(const ChannelKey& key);
-    void publish_window(const ChannelKey& key);
+    void reload_if_asked(const ViewKey& key);
+    void publish_window(const ViewKey& key);
     void publish_channel_of(const PendingMessage& message);
-    // Puts a message into its open channel, if it is open and the message is new there or newer
-    // than what it shows; returns whether the channel was published.
-    bool apply_message(const std::string& origin, Message&& message);
+    // Puts a message into the open views of its channel where it is new or newer than what they
+    // show, and publishes those; `publish_all` publishes the other views too.
+    void apply_message(const std::string& origin, Message&& message, bool publish_all = false);
     void apply_message_event(const std::string& origin, const net::guild_api::EventFrame& frame);
     void apply_reactions_event(const std::string& origin, const net::guild_api::EventFrame& frame);
     void apply_pins_event(const std::string& origin, const net::guild_api::EventFrame& frame);
@@ -814,8 +834,9 @@ private:
 
     OutgoingQueue unsent_;
 
-    // Open channels, by (origin, channel ID).
-    std::map<ChannelKey, Window> windows_;
+    // Open views of channels.
+    std::map<ViewKey, Window> windows_;
+
 
     // Public profiles fetched in the last minute, and the requests waiting for those on their way.
     std::map<ProfileKey, CachedProfile> profiles_;

@@ -2307,7 +2307,7 @@ TEST_CASE("live events reach open channels, and an echo of our own message settl
     }
 
     auto live = joined.client.until<ChannelMessagesChanged>([](const auto& changed) { return changed.messages->messages.size() == 3; }).messages;
-    CHECK(live->messages.back().content == "live");
+    CHECK(live->messages.back()->content == "live");
 
     // The guild stores the message and says so on the socket, but the answer to the send is lost.
     joined.seen->lose_send_answer = true;
@@ -2316,7 +2316,7 @@ TEST_CASE("live events reach open channels, and an echo of our own message settl
 
     CHECK(joined.client.until<MessageSent>().client_message_id == queued.client_message_id);
     auto settled = joined.client.until<ChannelMessagesChanged>([](const auto& changed) { return changed.messages->pending.empty(); }).messages;
-    CHECK(settled->messages.back().content == "echo");
+    CHECK(settled->messages.back()->content == "echo");
     CHECK(joined.seen->sent().size() == 1);
 }
 
@@ -2446,7 +2446,7 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
 
     CHECK(cached->cached);
     REQUIRE(cached->messages.size() == 50);
-    CHECK(cached->messages.back().content == "message 60");
+    CHECK(cached->messages.back()->content == "message 60");
     CHECK(cached->has_older);
     CHECK(refused->code == "service_busy");
 
@@ -2462,7 +2462,7 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
 
     open(restarted);
     auto fresh = restarted.until<ChannelMessagesChanged>([](const auto& changed) { return !changed.messages->cached; }).messages;
-    CHECK(fresh->messages.back().content == "message 61");
+    CHECK(fresh->messages.back()->content == "message 61");
     CHECK(fresh->messages.size() == 50);
 }
 

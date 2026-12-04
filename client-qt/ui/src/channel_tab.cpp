@@ -54,37 +54,6 @@ namespace {
 
 } // namespace
 
-OpenChannels::OpenChannels(Bridge& bridge)
-    : bridge_ { bridge }
-{
-}
-
-quint64 OpenChannels::acquire(const QString& origin, const QString& channel_id)
-{
-    ++counts_[channel_key(origin, channel_id)];
-    return bridge_.open_channel(origin, channel_id);
-}
-
-void OpenChannels::release(const QString& origin, const QString& channel_id)
-{
-    QString key = channel_key(origin, channel_id);
-    auto found = counts_.find(key);
-
-    if (found == counts_.end()) {
-        return;
-    }
-
-    if (--*found == 0) {
-        counts_.erase(found);
-        bridge_.close_channel(origin, channel_id);
-    }
-}
-
-quint64 OpenChannels::reload(const QString& origin, const QString& channel_id)
-{
-    return bridge_.open_channel(origin, channel_id);
-}
-
 DraftStore::DraftStore(Bridge& bridge, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
@@ -144,8 +113,8 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     : QWidget { parent }
     , bridge_ { bridge }
     , store_ { store }
-    , channels_ { channels }
     , drafts_ { drafts }
+    , view_ { channels.next_view() }
 {
     setAutoFillBackground(true);
     setBackgroundRole(QPalette::Base);
@@ -258,7 +227,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
             emit join_requested();
         } else if (!open_failure_.isEmpty()) {
             open_failure_.clear();
-            channels_.reload(open_origin_, open_channel_);
+            bridge_.open_channel(view_, open_origin_, open_channel_);
             update_notice();
         } else {
             bridge_.refresh_guild(origin_);
@@ -270,7 +239,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
 
     connect(&bridge_, &Bridge::events_dropped, this, [this] {
         if (!open_channel_.isEmpty()) {
-            channels_.reload(open_origin_, open_channel_);
+            bridge_.open_channel(view_, open_origin_, open_channel_);
         }
     });
 
@@ -386,7 +355,7 @@ void ChannelTab::show_message(const QString& origin, const QString& channel_id, 
     }
 
     reveal_ = key;
-    around_request_ = bridge_.load_messages_around(origin, channel_id, cursor);
+    around_request_ = bridge_.load_messages_around(view_, origin, channel_id, cursor);
 }
 
 bool ChannelTab::can_go_back() const
@@ -598,7 +567,7 @@ void ChannelTab::open_channel()
         message_view_->set_guild(guild->state);
     }
 
-    if (channels_.acquire(origin_, channel_id_) == 0) {
+    if (bridge_.open_channel(view_, origin_, channel_id_) == 0) {
         open_failure_ = tr("Binguschat is busy. Try again.");
     }
 }
@@ -606,7 +575,7 @@ void ChannelTab::open_channel()
 void ChannelTab::close_channel()
 {
     if (!open_channel_.isEmpty()) {
-        channels_.release(open_origin_, open_channel_);
+        bridge_.close_channel(view_, open_origin_, open_channel_);
     }
 
     open_origin_.clear();
@@ -631,8 +600,8 @@ void ChannelTab::request_older()
         return;
     }
 
-    older_first_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.front().id);
-    older_request_ = bridge_.load_older_messages(open_origin_, open_channel_);
+    older_first_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.front()->id);
+    older_request_ = bridge_.load_older_messages(view_, open_origin_, open_channel_);
 }
 
 void ChannelTab::request_newer()
@@ -643,8 +612,8 @@ void ChannelTab::request_newer()
         return;
     }
 
-    newer_last_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.back().id);
-    newer_request_ = bridge_.load_newer_messages(open_origin_, open_channel_);
+    newer_last_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.back()->id);
+    newer_request_ = bridge_.load_newer_messages(view_, open_origin_, open_channel_);
 }
 
 void ChannelTab::request_latest()
@@ -655,23 +624,24 @@ void ChannelTab::request_latest()
         return;
     }
 
-    latest_request_ = channels_.reload(open_origin_, open_channel_);
+    latest_request_ = bridge_.open_channel(view_, open_origin_, open_channel_);
 }
 
 void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
 {
-    if (!messages || QString::fromStdString(messages->origin) != open_origin_ || QString::fromStdString(messages->channel_id) != open_channel_) {
+    if (!messages || messages->view != view_ || QString::fromStdString(messages->origin) != open_origin_
+        || QString::fromStdString(messages->channel_id) != open_channel_) {
         return;
     }
 
     // The older page is in once the first message changed: live events can come before it.
-    QString first = messages->messages.empty() ? QString { } : QString::fromStdString(messages->messages.front().id);
+    QString first = messages->messages.empty() ? QString { } : QString::fromStdString(messages->messages.front()->id);
 
     if (older_request_ != 0 && (first != older_first_ || !messages->has_older)) {
         older_request_ = 0;
     }
 
-    QString last = messages->messages.empty() ? QString { } : QString::fromStdString(messages->messages.back().id);
+    QString last = messages->messages.empty() ? QString { } : QString::fromStdString(messages->messages.back()->id);
 
     if (newer_request_ != 0 && (last != newer_last_ || !messages->has_newer)) {
         newer_request_ = 0;
@@ -686,8 +656,8 @@ void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
     // The message asked for is shown once a page has it.
     QString reveal;
 
-    if (!reveal_.isEmpty() && std::ranges::any_of(messages->messages, [&](const core::Message& message) {
-            return QStringLiteral("m:") + QString::fromStdString(message.id) == reveal_;
+    if (!reveal_.isEmpty() && std::ranges::any_of(messages->messages, [&](const auto& message) {
+            return QStringLiteral("m:") + QString::fromStdString(message->id) == reveal_;
         })) {
         reveal = std::exchange(reveal_, QString { });
         around_request_ = 0;
@@ -701,9 +671,9 @@ void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
     set_message_status(messages->cached ? tr("Showing saved messages while the guild answers…") : QString { });
 }
 
-void ChannelTab::messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message)
+void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& origin, const QString& channel_id, const QString& message)
 {
-    if (origin != open_origin_ || channel_id != open_channel_) {
+    if (view != view_ || origin != open_origin_ || channel_id != open_channel_) {
         return;
     }
 
@@ -1026,13 +996,14 @@ void ChannelTab::start_edit(const QString& message_id)
         return;
     }
 
-    auto found = std::ranges::find(shown->messages, message_id.toStdString(), &core::Message::id);
+    std::string id = message_id.toStdString();
+    auto found = std::ranges::find_if(shown->messages, [&](const auto& message) { return message->id == id; });
 
-    if (found == shown->messages.end() || found->deleted) {
+    if (found == shown->messages.end() || (*found)->deleted) {
         return;
     }
 
-    composer_->start_edit(message_id, QString::fromStdString(found->content.value_or("")), found->revision);
+    composer_->start_edit(message_id, QString::fromStdString((*found)->content.value_or("")), (*found)->revision);
 
     if (int row = message_view_->messages()->find(QStringLiteral("m:") + message_id); row >= 0) {
         QModelIndex index = message_view_->model()->index(row, 0);
@@ -1068,8 +1039,8 @@ void ChannelTab::edit_last()
     const std::string& self = guild->state->self.id;
 
     for (const auto& message : std::views::reverse(shown->messages)) {
-        if (message.author_member_id == self && !message.deleted && !core::is_system(message)) {
-            start_edit(QString::fromStdString(message.id));
+        if (message->author_member_id == self && !message->deleted && !core::is_system(*message)) {
+            start_edit(QString::fromStdString(message->id));
             return;
         }
     }

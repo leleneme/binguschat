@@ -490,18 +490,21 @@ Every guild that is not active is polled in the background as described in
 
 ### Implemented: messages
 
-- **Open channels.** `OpenChannel` loads the latest 50 messages
-  (`ChannelMessagesChanged`, a `std::shared_ptr<const ChannelMessages>`: messages
-  oldest first, whether older or newer history exists, and the channel's unsent
+- **Open channels.** `OpenChannel` opens a view of a channel, numbered by the
+  UI, and loads the latest 50 messages (`ChannelMessagesChanged`, a
+  `std::shared_ptr<const ChannelMessages>`: the view, messages oldest first
+  (shared, immutable `shared_ptr<const Message>`s that snapshots of one view
+  reuse), whether older or newer history exists, and the channel's unsent
   messages); `LoadOlderMessages` adds the page before the first one; opening
-  again reloads; `CloseChannel` forgets it. A window keeps at most 1,000
+  an open view again reloads it; `CloseChannel` forgets it. Every view has its
+  own window, and every command names its view. A window keeps at most 1,000
   messages: new ones drop the oldest, older pages drop the newest. A window
   without its newest messages ignores new ones until `LoadNewerMessages` pages
   back down to them, dropping the oldest again, or opening again jumps to the
   latest. `LoadMessagesAround` (a message's cursor) replaces the window with the
   page that ends at that message, with newer history after it; pages still on
-  their way for the window it replaced are dropped. Two tabs on one channel
-  share its window, so both move. Message events from an active guild's socket update open channels,
+  their way for the window it replaced are dropped. Views of one channel do
+  not move each other. Message events from an active guild's socket update the open views of their channel,
   a newer revision always replacing an older one; message events still go out
   as `GuildLiveEvent`s too, for notifications. When a socket opens after the
   guild's state had to load again (events were missed), its open channels
@@ -919,7 +922,7 @@ system or the Qt installer.
     Heights are cached per row version and width. Each snapshot replaces the
     rows, but only the range that changed (matched by message or client message
     ID) is removed and inserted, so selection and scrolling survive updates.
-  - Selecting a channel opens it (`OpenChannel`) and closes the previous one;
+  - Each tab has one view (its own number) for as long as it lives. Selecting a channel opens it (`OpenChannel`) and closes the previous one;
     "Loading messages…" shows until its first snapshot. Saved messages show at
     once with a note above them until the guild's own arrive. A failure with
     nothing shown offers Try Again; with messages shown, it is a note above them.
@@ -1202,7 +1205,7 @@ system or the Qt installer.
     in the current guild with no channel ("Choose a channel."). Ctrl+click or
     middle-click on a channel, or Open in New Tab in its menu, opens it in a
     new tab. A channel may be open in several tabs, at different places in its
-    history; the core holds it once, and closes it when no tab shows it.
+    history; each tab has its own view in the core, closed with the tab.
   - Tabs close with their button, a middle-click or Ctrl+W (the last one
     stays); Ctrl+Tab and Ctrl+Shift+Tab cycle them, Ctrl+1…8 pick one and
     Ctrl+9 the last; they can be dragged to reorder. Tabs that no longer fit

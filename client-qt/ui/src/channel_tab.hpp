@@ -33,19 +33,13 @@ class ImageViewer;
 class MessageView;
 struct ViewedPicture;
 
-// Channels open in the core, counted by the tabs showing them: closed when the last one leaves.
+// Numbers the views the tabs open on channels: each tab's view has its own window of history.
 class OpenChannels {
 public:
-    explicit OpenChannels(Bridge& bridge);
-
-    // Also loads the channel again for every tab showing it. Returns the request, or 0.
-    quint64 acquire(const QString& origin, const QString& channel_id);
-    void release(const QString& origin, const QString& channel_id);
-    quint64 reload(const QString& origin, const QString& channel_id);
+    [[nodiscard]] quint64 next_view() noexcept { return ++last_; }
 
 private:
-    Bridge& bridge_;
-    QHash<QString, int> counts_;
+    quint64 last_ = 0;
 };
 
 // Drafts by channel, shared by the tabs. Attached files are kept in memory only.
@@ -150,7 +144,7 @@ private:
     void request_newer();
     void request_latest();
     void messages_changed(const ChannelMessagesPtr& messages);
-    void messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
+    void messages_failed(quint64 request, quint64 view, const QString& origin, const QString& channel_id, const QString& message);
     void set_message_status(const QString& text);
     void show_message_menu(QPoint position);
     void save_attachment(const QString& attachment_id, const QString& filename);
@@ -173,7 +167,6 @@ private:
 
     Bridge& bridge_;
     GuildStore& store_;
-    OpenChannels& channels_;
     DraftStore& drafts_;
 
     QString origin_;
@@ -186,6 +179,9 @@ private:
     // What the core has open for this tab, which lags show_channel until the channel exists.
     QString open_origin_;
     QString open_channel_;
+
+    // The view the core keeps for this tab, whatever channel it shows.
+    quint64 view_ = 0;
     quint64 older_request_ = 0;
     QString older_first_;
     quint64 newer_request_ = 0;

@@ -158,27 +158,32 @@ void Coordinator::apply_pins_event(const std::string& origin, const net::guild_a
 
 void Coordinator::show_pinned(const std::string& origin, const std::string& channel_id, const std::string& message_id, bool pinned)
 {
-    auto window = windows_.find(ChannelKey { origin, channel_id });
+    std::optional<Message> saved;
 
-    if (window == windows_.end()) {
-        return;
+    for (auto& [key, window] : channel_windows(origin, channel_id)) {
+        auto shown = find_shown(window.data.messages, message_id);
+        auto held = std::ranges::find(window.later, message_id, &Message::id);
+        bool visible = shown != window.data.messages.end();
+        const Message* current = visible ? shown->get() : held != window.later.end() ? &*held : nullptr;
+
+        if (current == nullptr || current->pinned == pinned) {
+            continue;
+        }
+
+        Message updated = *current;
+        updated.pinned = pinned;
+        saved = updated;
+
+        if (visible) {
+            *shown = std::make_shared<const Message>(std::move(updated));
+            publish_window(key);
+        } else {
+            *held = std::move(updated);
+        }
     }
 
-    auto& data = window->second.data.messages;
-    auto& later = window->second.later;
-    auto shown = std::ranges::find(data, message_id, &Message::id);
-    auto held = std::ranges::find(later, message_id, &Message::id);
-    Message* message = shown != data.end() ? &*shown : held != later.end() ? &*held : nullptr;
-
-    if (message == nullptr || message->pinned == pinned) {
-        return;
-    }
-
-    message->pinned = pinned;
-    save(storage::CacheMessages { origin, { *message } });
-
-    if (shown != data.end()) {
-        publish_window(window->first);
+    if (saved) {
+        save(storage::CacheMessages { origin, { std::move(*saved) } });
     }
 }
 

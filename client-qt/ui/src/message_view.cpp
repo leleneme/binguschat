@@ -221,7 +221,7 @@ std::optional<int> MessageDelegate::text_position(const QStyleOptionViewItem& op
     const auto* model = static_cast<const MessageModel*>(index.model());
     const MessageRow& row = model->row(index.row());
 
-    if (!is_message(row) || row.deleted || row.document.empty()) {
+    if (!is_message(row) || row.deleted || !row.has_text()) {
         return clamp ? std::optional<int> { 0 } : std::nullopt;
     }
 
@@ -247,7 +247,7 @@ std::optional<int> MessageDelegate::text_position(const QStyleOptionViewItem& op
 
 std::shared_ptr<const MessageText> MessageDelegate::text_of(const QStyleOptionViewItem& option, const MessageRow& row) const
 {
-    if (!is_message(row) || row.deleted || row.document.empty()) {
+    if (!is_message(row) || row.deleted || !row.has_text()) {
         return nullptr;
     }
 
@@ -458,10 +458,16 @@ std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionV
         return cached->text;
     }
 
-    markdown::Document deleted;
+    markdown::Document shown;
 
     if (row.deleted) {
-        deleted.push_back({ .runs = { markdown::styled(MessageView::tr("This message was deleted."), markdown::ITALIC) } });
+        shown.push_back({ .runs = { markdown::styled(MessageView::tr("This message was deleted."), markdown::ITALIC) } });
+    } else if (row.document) {
+        shown = *row.document;
+    }
+
+    if (row.edited) {
+        markdown::mark_edited(shown, MessageView::tr(" (edited)"));
     }
 
     // Layouts are cheap to rebuild; keeping every row's would grow with the history.
@@ -469,7 +475,7 @@ std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionV
         texts_.clear();
     }
 
-    auto text = std::make_shared<const MessageText>(row.deleted ? deleted : row.document, width, option.font, palette, revealed);
+    auto text = std::make_shared<const MessageText>(shown, width, option.font, palette, revealed);
     texts_.insert(row.key, { row.version, width, colors, revealed.size(), text });
     return text;
 }
@@ -659,7 +665,7 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
     }
 
     // The text: a deleted message says so; unsent messages are muted until the guild has them.
-    if (row.deleted || !row.document.empty()) {
+    if (row.deleted || row.has_text()) {
         std::shared_ptr<const MessageText> text = text_for(option, row, text_width);
         QPoint origin { text_left, y };
 
@@ -1069,7 +1075,7 @@ void MessageView::set_messages(const ChannelMessagesPtr& messages, const QString
 
     if (messages && messages->has_newer) {
         for (const auto& message : messages->messages | std::views::reverse) {
-            if (kept = model_->find(QStringLiteral("m:") + QString::fromStdString(message.id)); kept >= 0) {
+            if (kept = model_->find(QStringLiteral("m:") + QString::fromStdString(message->id)); kept >= 0) {
                 below = space_below(kept);
                 break;
             }
@@ -1692,7 +1698,7 @@ std::optional<MessageText::Hit> MessageView::text_under(QPoint point, QModelInde
 {
     QModelIndex found = indexAt(point);
 
-    if (!found.isValid() || model_->row(found.row()).document.empty()) {
+    if (!found.isValid() || !model_->row(found.row()).has_text()) {
         return std::nullopt;
     }
 

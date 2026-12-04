@@ -158,13 +158,13 @@ public:
 
     void save_setting(const QString& key, const QString& value);
 
-    // Opens a channel: its latest messages, kept current while the guild is active. Opening it
-    // again reloads it.
-    quint64 open_channel(const QString& origin, const QString& channel_id);
-    void close_channel(const QString& origin, const QString& channel_id);
-    quint64 load_older_messages(const QString& origin, const QString& channel_id);
-    quint64 load_newer_messages(const QString& origin, const QString& channel_id);
-    quint64 load_messages_around(const QString& origin, const QString& channel_id, const QString& cursor);
+    // Opens a view of a channel: its latest messages, kept current while the guild is active. Each
+    // view, numbered by the caller, has its own window of history. Opening an open view reloads it.
+    quint64 open_channel(quint64 view, const QString& origin, const QString& channel_id);
+    void close_channel(quint64 view, const QString& origin, const QString& channel_id);
+    quint64 load_older_messages(quint64 view, const QString& origin, const QString& channel_id);
+    quint64 load_newer_messages(quint64 view, const QString& origin, const QString& channel_id);
+    quint64 load_messages_around(quint64 view, const QString& origin, const QString& channel_id, const QString& cursor);
 
     // Unsent messages, by their client message ID.
     void retry_message(const QString& client_message_id);
@@ -309,7 +309,7 @@ signals:
     void channel_messages_changed(const binguschat::ui::ChannelMessagesPtr& messages);
 
     // Opening or paging failed; messages already shown (from the cache, say) stay.
-    void channel_messages_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
+    void channel_messages_failed(quint64 request, quint64 view, const QString& origin, const QString& channel_id, const QString& message);
 
     void message_action_done(quint64 request);
     void message_action_failed(quint64 request, const QString& message);

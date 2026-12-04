@@ -412,29 +412,29 @@ void Bridge::save_setting(const QString& key, const QString& value)
     submit(core::SetSetting { core_->next_request_id(), core::Setting { key.toStdString(), value.toStdString() } });
 }
 
-quint64 Bridge::open_channel(const QString& origin, const QString& channel_id)
+quint64 Bridge::open_channel(quint64 view, const QString& origin, const QString& channel_id)
 {
-    return submit(core::OpenChannel { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
+    return submit(core::OpenChannel { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), view });
 }
 
-void Bridge::close_channel(const QString& origin, const QString& channel_id)
+void Bridge::close_channel(quint64 view, const QString& origin, const QString& channel_id)
 {
-    submit(core::CloseChannel { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
+    submit(core::CloseChannel { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), view });
 }
 
-quint64 Bridge::load_older_messages(const QString& origin, const QString& channel_id)
+quint64 Bridge::load_older_messages(quint64 view, const QString& origin, const QString& channel_id)
 {
-    return submit(core::LoadOlderMessages { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
+    return submit(core::LoadOlderMessages { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), view });
 }
 
-quint64 Bridge::load_newer_messages(const QString& origin, const QString& channel_id)
+quint64 Bridge::load_newer_messages(quint64 view, const QString& origin, const QString& channel_id)
 {
-    return submit(core::LoadNewerMessages { core_->next_request_id(), origin.toStdString(), channel_id.toStdString() });
+    return submit(core::LoadNewerMessages { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), view });
 }
 
-quint64 Bridge::load_messages_around(const QString& origin, const QString& channel_id, const QString& cursor)
+quint64 Bridge::load_messages_around(quint64 view, const QString& origin, const QString& channel_id, const QString& cursor)
 {
-    return submit(core::LoadMessagesAround { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), cursor.toStdString() });
+    return submit(core::LoadMessagesAround { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), view, cursor.toStdString() });
 }
 
 void Bridge::retry_message(const QString& client_message_id)
@@ -866,8 +866,8 @@ void Bridge::deliver(core::Event& event)
                    },
                    [this](core::ChannelMessagesChanged& changed) { emit channel_messages_changed(changed.messages); },
                    [this](core::ChannelMessagesFailed& failed) {
-                       emit channel_messages_failed(failed.request.value, QString::fromStdString(failed.origin),
-                           QString::fromStdString(failed.channel_id), guild_failure_message(failed.failure));
+                       emit channel_messages_failed(failed.request.value, failed.view, QString::fromStdString(failed.origin), QString::fromStdString(failed.channel_id),
+                           guild_failure_message(failed.failure));
                    },
                    [this](core::MessageQueued& queued) { emit message_action_done(queued.request.value); },
                    [this](core::MessageActionDone& done) { emit message_action_done(done.request.value); },

@@ -124,7 +124,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     , store_ { store }
     , voice_ { voice }
     , presence_ { presence }
-    , open_channels_ { bridge }
 {
     drafts_ = new DraftStore { bridge_, this };
     avatars_ = new AvatarStore { bridge_, this };

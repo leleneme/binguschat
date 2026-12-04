@@ -167,38 +167,44 @@ struct ViewGuild {
     std::string origin;
 };
 
-// Opens a channel: loads its latest messages and keeps them current while the guild is active.
-// Answered by ChannelMessagesChanged or ChannelMessagesFailed; opening it again reloads it.
+// Opens a view of a channel: loads its latest messages and keeps them current while the guild is
+// active. Each view has its own window of history, so tabs on one channel do not move each other; the
+// UI picks the view's ID, and an ID that is already open reloads that view. Answered by
+// ChannelMessagesChanged or ChannelMessagesFailed.
 struct OpenChannel {
     RequestId request;
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
 };
 
-// Forgets an open channel's messages. No reply.
+// Forgets a view's messages. No reply.
 struct CloseChannel {
     RequestId request;
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
 };
 
-// Loads the page of history before the first message of an open channel. Answered by
+// Loads the page of history before the first message of an open view. Answered by
 // ChannelMessagesChanged or ChannelMessagesFailed.
 struct LoadOlderMessages {
     RequestId request;
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
 };
 
-// Loads the page of history after the last message of an open channel that has newer history.
+// Loads the page of history after the last message of an open view that has newer history.
 // Answered by ChannelMessagesChanged or ChannelMessagesFailed.
 struct LoadNewerMessages {
     RequestId request;
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
 };
 
-// Replaces an open channel's history with the page that ends at the message with this cursor, which
+// Replaces an open view's history with the page that ends at the message with this cursor, which
 // has newer history after it (as LoadNewerMessages pages in), to show a message far from the latest.
 // Pages still on their way for the window it replaces are dropped. Answered by ChannelMessagesChanged
 // or ChannelMessagesFailed.
@@ -206,6 +212,7 @@ struct LoadMessagesAround {
     RequestId request;
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
     std::string cursor;
 };
 
@@ -861,6 +868,7 @@ struct ChannelMessagesFailed {
     RequestId request;
     std::string origin;
     std::string channel_id;
+    std::uint64_t view = 0;
     Failure failure;
 };
 

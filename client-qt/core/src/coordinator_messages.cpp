@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
+#include <limits>
+#include <memory>
 #include <ranges>
 #include <set>
 
@@ -92,9 +94,48 @@ namespace {
         return Failure { .kind = FailureKind::INVALID_INPUT, .code = "invalid_input", .message = std::move(message) };
     }
 
-    bool by_cursor(const Message& a, const Message& b)
+    using MessagePtr = std::shared_ptr<const Message>;
+
+    bool by_cursor(const MessagePtr& a, const MessagePtr& b)
     {
-        return cursor_after(b.cursor, a.cursor);
+        return cursor_after(b->cursor, a->cursor);
+    }
+
+    std::vector<MessagePtr> shared(std::vector<Message>&& messages)
+    {
+        std::vector<MessagePtr> shown;
+        shown.reserve(messages.size());
+
+        for (auto& message : messages) {
+            shown.push_back(std::make_shared<const Message>(std::move(message)));
+        }
+
+        return shown;
+    }
+
+    // Adds or takes back the user's reaction; false when that changes nothing.
+    bool toggle_reaction(Message& message, const std::string& emoji, bool add)
+    {
+        auto& reactions = message.reactions;
+        auto found = std::ranges::find(reactions, emoji, &Reaction::emoji);
+
+        if ((found != reactions.end() && found->me) == add) {
+            return false;
+        }
+
+        if (add && found == reactions.end()) {
+            reactions.push_back(Reaction { .emoji = emoji, .count = 1, .me = true });
+        } else if (add) {
+            ++found->count;
+            found->me = true;
+        } else if (found->count <= 1) {
+            reactions.erase(found);
+        } else {
+            --found->count;
+            found->me = false;
+        }
+
+        return true;
     }
 
     std::optional<std::vector<Reaction>> to_reactions(std::vector<net::guild_api::ReactionData>&& data)
@@ -235,28 +276,30 @@ std::optional<Message> parse_message(const std::string& json)
 void Coordinator::handle_open_channel(OpenChannel&& command)
 {
     if (!guilds_.contains(command.origin) || !is_uuid(command.channel_id)) {
-        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id,
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, command.view,
             Failure { .kind = FailureKind::NOT_SIGNED_IN, .code = "no_guild_session", .message = "no session with this guild, or no such channel" } });
         return;
     }
 
-    ChannelKey key { command.origin, command.channel_id };
+    ViewKey key { command.origin, command.channel_id, command.view };
     auto [found, opened] = windows_.try_emplace(key);
     found->second.data.origin = command.origin;
     found->second.data.channel_id = command.channel_id;
+    found->second.data.view = command.view;
 
     // A channel opened now shows what the cache has while the guild is asked.
     if (opened) {
         auto self = *self_;
         std::string origin = command.origin;
         std::string channel_id = command.channel_id;
+        std::uint64_t view = command.view;
 
         static_cast<void>(storage_.send(storage::LoadCachedChannel {
             .origin = origin,
             .channel_id = channel_id,
             .limit = HISTORY_PAGE,
-            .reply = [self, origin, channel_id](storage::CachedChannel cached) {
-                static_cast<void>(self.reply(CachedChannelLoaded { origin, channel_id, std::move(cached) }));
+            .reply = [self, origin, channel_id, view](storage::CachedChannel cached) {
+                static_cast<void>(self.reply(CachedChannelLoaded { origin, channel_id, view, std::move(cached) }));
             },
         }));
     }
@@ -266,7 +309,7 @@ void Coordinator::handle_open_channel(OpenChannel&& command)
 
 void Coordinator::handle_cached_channel(CachedChannelLoaded&& loaded)
 {
-    ChannelKey key { loaded.origin, loaded.channel_id };
+    ViewKey key { loaded.origin, loaded.channel_id, loaded.view };
     auto found = windows_.find(key);
 
     // Closed, or the guild answered first: it knows better.
@@ -275,7 +318,7 @@ void Coordinator::handle_cached_channel(CachedChannelLoaded&& loaded)
     }
 
     ChannelMessages& data = found->second.data;
-    data.messages = std::move(loaded.cached.messages);
+    data.messages = shared(std::move(loaded.cached.messages));
     data.has_older = true;
     data.cached = true;
     publish_window(key);
@@ -283,16 +326,16 @@ void Coordinator::handle_cached_channel(CachedChannelLoaded&& loaded)
 
 void Coordinator::handle_close_channel(CloseChannel&& command)
 {
-    windows_.erase(ChannelKey { command.origin, command.channel_id });
+    windows_.erase(ViewKey { command.origin, command.channel_id, command.view });
 }
 
 void Coordinator::handle_load_older(LoadOlderMessages&& command)
 {
-    ChannelKey key { command.origin, command.channel_id };
+    ViewKey key { command.origin, command.channel_id, command.view };
     auto found = windows_.find(key);
 
     if (found == windows_.end()) {
-        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("the channel is not open") });
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, command.view, invalid("the channel is not open") });
         return;
     }
 
@@ -307,11 +350,11 @@ void Coordinator::handle_load_older(LoadOlderMessages&& command)
 
 void Coordinator::handle_load_newer(LoadNewerMessages&& command)
 {
-    ChannelKey key { command.origin, command.channel_id };
+    ViewKey key { command.origin, command.channel_id, command.view };
     auto found = windows_.find(key);
 
     if (found == windows_.end()) {
-        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("the channel is not open") });
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, command.view, invalid("the channel is not open") });
         return;
     }
 
@@ -325,16 +368,19 @@ void Coordinator::handle_load_newer(LoadNewerMessages&& command)
 
 void Coordinator::handle_load_around(LoadMessagesAround&& command)
 {
-    ChannelKey key { command.origin, command.channel_id };
+    ViewKey key { command.origin, command.channel_id, command.view };
     auto found = windows_.find(key);
 
     if (found == windows_.end()) {
-        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("the channel is not open") });
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, command.view, invalid("the channel is not open") });
         return;
     }
 
-    if (!is_cursor(command.cursor) || command.cursor == "9223372036854775807") {
-        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, invalid("not a valid cursor") });
+    // The page ends at the message itself, which asks for the cursor after it.
+    auto cursor = parse_cursor(command.cursor);
+
+    if (!cursor || *cursor == std::numeric_limits<std::int64_t>::max()) {
+        outbox_->push(ChannelMessagesFailed { command.request, command.origin, command.channel_id, command.view, invalid("not a valid cursor") });
         return;
     }
 
@@ -344,21 +390,21 @@ void Coordinator::handle_load_around(LoadMessagesAround&& command)
     window.later.clear();
     window.reload = false;
 
-    load_history(key, HistoryFlow::Kind::AROUND, command.request, command.cursor);
+    load_history(key, HistoryFlow::Kind::AROUND, command.request, *cursor + 1);
 }
 
-void Coordinator::load_history(const ChannelKey& key, HistoryFlow::Kind kind, RequestId reply_to, const std::string& around)
+void Coordinator::load_history(const ViewKey& key, HistoryFlow::Kind kind, RequestId reply_to, std::optional<std::int64_t> around)
 {
     Window& window = windows_.at(key);
     std::optional<std::string> before;
     std::optional<std::string> after;
 
     if (kind == HistoryFlow::Kind::OLDER && !window.data.messages.empty()) {
-        before = window.data.messages.front().cursor;
+        before = window.data.messages.front()->cursor;
     }
 
     if (kind == HistoryFlow::Kind::NEWER && !window.data.messages.empty()) {
-        after = window.data.messages.back().cursor;
+        after = window.data.messages.back()->cursor;
     }
 
     if (kind == HistoryFlow::Kind::LATEST) {
@@ -366,15 +412,15 @@ void Coordinator::load_history(const ChannelKey& key, HistoryFlow::Kind kind, Re
     }
 
     // `before` leaves its cursor out: the page before the next one ends at the message itself.
-    if (kind == HistoryFlow::Kind::AROUND) {
-        before = std::to_string(std::stoll(around) + 1);
+    if (around) {
+        before = std::to_string(*around);
     }
 
     RequestId request = internal_request();
     window.loading = true;
     window.missed = false;
-    flows_[request.value] = HistoryFlow { .kind = kind, .origin = key.first, .channel_id = key.second, .generation = window.generation, .reply_to = reply_to };
-    send_guild(request, key.first, net::guild_api::messages(key.first, key.second, before, after, HISTORY_PAGE));
+    flows_[request.value] = HistoryFlow { .kind = kind, .origin = key.origin, .channel_id = key.channel_id, .view = key.view, .generation = window.generation, .reply_to = reply_to };
+    send_guild(request, key.origin, net::guild_api::messages(key.origin, key.channel_id, before, after, HISTORY_PAGE));
 }
 
 void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&& result)
@@ -404,7 +450,7 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
     HistoryFlow done = std::move(flow);
     flows_.erase(request.value);
 
-    ChannelKey key { done.origin, done.channel_id };
+    ViewKey key { done.origin, done.channel_id, done.view };
     auto found = windows_.find(key);
 
     // Closed while loading, or replaced by a page around a message.
@@ -431,21 +477,23 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
         std::ranges::reverse(messages);
     }
 
+    std::vector<MessagePtr> loaded = shared(std::move(messages));
+
     if (done.kind == HistoryFlow::Kind::AROUND) {
-        data.messages = std::move(messages);
+        data.messages = std::move(loaded);
         data.has_older = full;
         data.has_newer = true;
         data.cached = false;
         found->second.fetched = true;
     } else if (done.kind == HistoryFlow::Kind::LATEST) {
         // The cache only filled in until now; what it showed may be out of date. Live events that arrived
-        // while the page was on its way stay: they are newer than the page.
-        if ((data.cached || data.has_newer) && messages.empty()) {
+        // while the loaded was on its way stay: they are newer than the loaded.
+        if ((data.cached || data.has_newer) && loaded.empty()) {
             data.messages.clear();
         }
 
         if (data.has_newer) {
-            std::ranges::move(found->second.later, std::back_inserter(data.messages));
+            std::ranges::move(shared(std::move(found->second.later)), std::back_inserter(data.messages));
         }
 
         found->second.latest = false;
@@ -454,25 +502,25 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
         data.cached = false;
         found->second.fetched = true;
 
-        if (!messages.empty()) {
-            const std::string& newest = messages.back().cursor;
+        if (!loaded.empty()) {
+            const std::string newest = loaded.back()->cursor;
 
             for (auto& message : data.messages) {
-                if (cursor_after(message.cursor, newest)) {
-                    messages.push_back(std::move(message));
+                if (cursor_after(message->cursor, newest)) {
+                    loaded.push_back(std::move(message));
                 }
             }
 
-            data.messages = std::move(messages);
+            data.messages = std::move(loaded);
         }
 
         data.has_older = full;
     } else if (done.kind == HistoryFlow::Kind::NEWER) {
-        std::erase_if(messages, [&](const Message& message) {
-            return !data.messages.empty() && !cursor_after(message.cursor, data.messages.back().cursor);
+        std::erase_if(loaded, [&](const MessagePtr& message) {
+            return !data.messages.empty() && !cursor_after(message->cursor, data.messages.back()->cursor);
         });
 
-        std::ranges::move(messages, std::back_inserter(data.messages));
+        std::ranges::move(loaded, std::back_inserter(data.messages));
         data.has_newer = data.has_newer && (full || found->second.missed);
 
         if (data.messages.size() > MAX_WINDOW) {
@@ -480,11 +528,11 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
             data.has_older = true;
         }
     } else {
-        std::erase_if(messages, [&](const Message& message) {
-            return !data.messages.empty() && !cursor_after(data.messages.front().cursor, message.cursor);
+        std::erase_if(loaded, [&](const MessagePtr& message) {
+            return !data.messages.empty() && !cursor_after(data.messages.front()->cursor, message->cursor);
         });
 
-        data.messages.insert(data.messages.begin(), std::make_move_iterator(messages.begin()), std::make_move_iterator(messages.end()));
+        data.messages.insert(data.messages.begin(), std::make_move_iterator(loaded.begin()), std::make_move_iterator(loaded.end()));
         data.has_older = full;
 
         // Scrolling back drops the newest end, which pages in again on the way down.
@@ -500,7 +548,7 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
 
 void Coordinator::history_failed(const HistoryFlow& flow, Failure failure)
 {
-    ChannelKey key { flow.origin, flow.channel_id };
+    ViewKey key { flow.origin, flow.channel_id, flow.view };
 
     // A page for a window that was replaced meanwhile: the newer one is still loading.
     if (auto found = windows_.find(key); found != windows_.end() && found->second.generation != flow.generation) {
@@ -516,15 +564,15 @@ void Coordinator::history_failed(const HistoryFlow& flow, Failure failure)
         }
     }
 
-    outbox_->push(ChannelMessagesFailed { flow.reply_to, flow.origin, flow.channel_id, std::move(failure) });
+    outbox_->push(ChannelMessagesFailed { flow.reply_to, flow.origin, flow.channel_id, flow.view, std::move(failure) });
     reload_if_asked(key);
 }
 
-void Coordinator::reload_if_asked(const ChannelKey& key)
+void Coordinator::reload_if_asked(const ViewKey& key)
 {
     auto found = windows_.find(key);
 
-    if (found != windows_.end() && found->second.reload && guilds_.contains(key.first)) {
+    if (found != windows_.end() && found->second.reload && guilds_.contains(key.origin)) {
         found->second.reload = false;
         load_history(key, HistoryFlow::Kind::LATEST, RequestId { });
     }
@@ -533,7 +581,7 @@ void Coordinator::reload_if_asked(const ChannelKey& key)
 void Coordinator::reload_windows(const std::string& origin)
 {
     for (auto& [key, window] : windows_) {
-        if (key.first != origin) {
+        if (key.origin != origin) {
             continue;
         }
 
@@ -545,7 +593,14 @@ void Coordinator::reload_windows(const std::string& origin)
     }
 }
 
-void Coordinator::publish_window(const ChannelKey& key)
+std::ranges::subrange<std::map<Coordinator::ViewKey, Coordinator::Window>::iterator> Coordinator::channel_windows(
+    const std::string& origin, const std::string& channel_id)
+{
+    return { windows_.lower_bound(ViewKey { origin, channel_id, 0 }),
+        windows_.upper_bound(ViewKey { origin, channel_id, std::numeric_limits<std::uint64_t>::max() }) };
+}
+
+void Coordinator::publish_window(const ViewKey& key)
 {
     auto found = windows_.find(key);
 
@@ -555,76 +610,93 @@ void Coordinator::publish_window(const ChannelKey& key)
 
     auto published = std::make_shared<ChannelMessages>(found->second.data);
 
-    std::ranges::move(unsent_.pending_in(key.first, key.second), std::back_inserter(published->pending));
+    std::ranges::move(unsent_.pending_in(key.origin, key.channel_id), std::back_inserter(published->pending));
 
     outbox_->push(ChannelMessagesChanged { std::move(published) });
 }
 
 void Coordinator::publish_channel_of(const PendingMessage& message)
 {
-    publish_window(ChannelKey { message.origin, message.channel_id });
+    for (const auto& entry : channel_windows(message.origin, message.channel_id)) {
+        publish_window(entry.first);
+    }
 }
 
-bool Coordinator::apply_message(const std::string& origin, Message&& message)
+void Coordinator::apply_message(const std::string& origin, Message&& message, bool publish_all)
 {
-    ChannelKey key { origin, message.channel_id };
-    auto found = windows_.find(key);
+    enum class Placed {
+        // Not newer than what the view has, or not in its reach.
+        IGNORED,
+        // After the view's window: it arrives with the newer page that holds it.
+        HELD,
+        SHOWN,
+    };
 
-    if (found == windows_.end()) {
-        return false;
+    auto views = channel_windows(origin, message.channel_id);
+
+    if (views.empty()) {
+        return;
     }
 
-    Window& window = found->second;
-    auto& messages = window.data.messages;
-    std::string id = message.id;
-    auto existing = std::ranges::find(messages, message.id, &Message::id);
+    auto fresh = std::make_shared<const Message>(std::move(message));
 
-    if (existing != messages.end()) {
-        // Delivery is at least once and answers race events: only a newer revision counts.
-        if (message.revision <= existing->revision) {
-            return false;
-        }
+    auto place = [&](Window& window) {
+        auto& messages = window.data.messages;
+        auto existing = find_shown(messages, fresh->id);
 
-        *existing = std::move(message);
-    } else if (window.data.has_newer && (messages.empty() || cursor_after(message.cursor, messages.back().cursor))) {
-        // After the window: it arrives with the newer page that holds it.
-        save(storage::CacheMessages { origin, { message } });
-
-        if (auto held = std::ranges::find(window.later, message.id, &Message::id); window.latest && held != window.later.end()) {
-            if (message.revision > held->revision) {
-                *held = std::move(message);
+        if (existing != messages.end()) {
+            // Delivery is at least once and answers race events: only a newer revision counts.
+            if (fresh->revision <= (*existing)->revision) {
+                return Placed::IGNORED;
             }
-        } else if (window.latest) {
-            window.later.push_back(std::move(message));
-        } else if (window.loading) {
-            window.missed = true;
+
+            *existing = fresh;
+        } else if (window.data.has_newer && (messages.empty() || cursor_after(fresh->cursor, messages.back()->cursor))) {
+            if (auto held = std::ranges::find(window.later, fresh->id, &Message::id); window.latest && held != window.later.end()) {
+                if (fresh->revision > held->revision) {
+                    *held = *fresh;
+                }
+            } else if (window.latest) {
+                window.later.push_back(*fresh);
+            } else if (window.loading) {
+                window.missed = true;
+            }
+
+            return Placed::HELD;
+        } else if (messages.empty() || cursor_after(fresh->cursor, messages.back()->cursor)) {
+            messages.push_back(fresh);
+        } else if (!window.data.has_older || cursor_after(fresh->cursor, messages.front()->cursor)) {
+            // Inside the window: an older message that was not there.
+            messages.insert(std::ranges::upper_bound(messages, fresh, by_cursor), fresh);
+        } else {
+            // Before the window: it arrives with the older page that holds it.
+            return Placed::IGNORED;
         }
 
-        return false;
-    } else if (messages.empty() || cursor_after(message.cursor, messages.back().cursor)) {
-        messages.push_back(std::move(message));
-    } else if (!found->second.data.has_older || cursor_after(message.cursor, messages.front().cursor)) {
-        // Inside the window: an older message that was not there.
-        messages.insert(std::ranges::upper_bound(messages, message, by_cursor), std::move(message));
-    } else {
-        // Before the window: it arrives with the older page that holds it.
-        return false;
+        if (messages.size() > MAX_WINDOW && window.data.has_newer) {
+            messages.pop_back();
+        } else if (messages.size() > MAX_WINDOW) {
+            messages.erase(messages.begin());
+            window.data.has_older = true;
+        }
+
+        return Placed::SHOWN;
+    };
+
+    bool keep = false;
+
+    for (auto& [key, window] : views) {
+        Placed placed = place(window);
+        keep = keep || placed != Placed::IGNORED;
+
+        if (placed == Placed::SHOWN || publish_all) {
+            publish_window(key);
+        }
     }
 
-    if (messages.size() > MAX_WINDOW && window.data.has_newer) {
-        messages.pop_back();
-    } else if (messages.size() > MAX_WINDOW) {
-        messages.erase(messages.begin());
-        window.data.has_older = true;
+    if (keep) {
+        save(storage::CacheMessages { origin, { *fresh } });
     }
-
-    // The newest copy, wherever it now sits in the window.
-    if (auto stored = std::ranges::find(messages, id, &Message::id); stored != messages.end()) {
-        save(storage::CacheMessages { origin, { *stored } });
-    }
-
-    publish_window(key);
-    return true;
 }
 
 void Coordinator::apply_message_event(const std::string& origin, const net::guild_api::EventFrame& frame)
@@ -650,13 +722,14 @@ void Coordinator::apply_message_event(const std::string& origin, const net::guil
         return;
     }
 
-    if (auto window = windows_.find(ChannelKey { origin, message->channel_id }); window != windows_.end()) {
-        if (const Message* had = find_in(window->second.data.messages, message->id)) {
-            keep_own_reactions(had->reactions, message->reactions);
+    for (auto& entry : channel_windows(origin, message->channel_id)) {
+        if (auto had = find_shown(entry.second.data.messages, message->id); had != entry.second.data.messages.end()) {
+            keep_own_reactions((*had)->reactions, message->reactions);
+            break;
         }
     }
 
-    static_cast<void>(apply_message(origin, std::move(*message)));
+    apply_message(origin, std::move(*message));
 }
 
 void Coordinator::apply_reactions_event(const std::string& origin, const net::guild_api::EventFrame& frame)
@@ -668,32 +741,44 @@ void Coordinator::apply_reactions_event(const std::string& origin, const net::gu
     }
 
     auto reactions = to_reactions(std::move(data->reactions));
-    auto window = windows_.find(ChannelKey { origin, *frame.channel_id });
+    auto guild = guilds_.find(origin);
+    auto views = channel_windows(origin, *frame.channel_id);
 
-    if (!reactions || window == windows_.end()) {
+    if (!reactions || guild == guilds_.end() || views.empty()) {
         return;
     }
 
-    Message* message = find_in(window->second.data.messages, data->message_id);
-    bool shown = message != nullptr;
+    bool own = data->member_id == guild->second.guild.member_id;
+    std::optional<Message> saved;
 
-    if (!message) {
-        message = find_in(window->second.later, data->message_id);
+    for (auto& [key, window] : views) {
+        auto shown = find_shown(window.data.messages, data->message_id);
+        Message* held = shown == window.data.messages.end() ? find_in(window.later, data->message_id) : nullptr;
+        const Message* current = shown != window.data.messages.end() ? shown->get() : held;
+
+        if (!current || current->deleted) {
+            continue;
+        }
+
+        Message updated = *current;
+        updated.reactions = *reactions;
+
+        if (!own) {
+            keep_own_reactions(current->reactions, updated.reactions);
+        }
+
+        saved = updated;
+
+        if (held) {
+            *held = std::move(updated);
+        } else {
+            *shown = std::make_shared<const Message>(std::move(updated));
+            publish_window(key);
+        }
     }
 
-    if (!message || message->deleted) {
-        return;
-    }
-
-    if (data->member_id != guilds_.at(origin).guild.member_id) {
-        keep_own_reactions(message->reactions, *reactions);
-    }
-
-    message->reactions = std::move(*reactions);
-    save(storage::CacheMessages { origin, { *message } });
-
-    if (shown) {
-        publish_window(window->first);
+    if (saved) {
+        save(storage::CacheMessages { origin, { std::move(*saved) } });
     }
 }
 
@@ -881,7 +966,7 @@ void Coordinator::message_sent(const std::string& origin, const std::string& cli
     // Already reported (the socket's event and the answer both say so), or discarded meanwhile:
     // it is an ordinary message now.
     if (!unsent_.remove(client_message_id)) {
-        static_cast<void>(apply_message(origin, std::move(message)));
+        apply_message(origin, std::move(message));
         return;
     }
 
@@ -889,11 +974,7 @@ void Coordinator::message_sent(const std::string& origin, const std::string& cli
     outbox_->push(MessageSent { origin, client_message_id, message });
 
     // The channel changes either way: the message stopped being pending.
-    ChannelKey key { origin, message.channel_id };
-
-    if (!apply_message(origin, std::move(message))) {
-        publish_window(key);
-    }
+    apply_message(origin, std::move(message), true);
 
     run_unsent();
 }
@@ -1015,36 +1096,33 @@ void Coordinator::handle_react(ReactToMessage&& command)
 
 bool Coordinator::show_reaction(const ReactionFlow& flow, bool add)
 {
-    ChannelKey key { flow.origin, flow.channel_id };
-    auto window = windows_.find(key);
-    Message* message = window == windows_.end() ? nullptr : find_in(window->second.data.messages, flow.message_id);
+    bool changed = false;
+    std::optional<Message> saved;
 
-    if (!message || message->deleted) {
-        return false;
+    for (auto& [key, window] : channel_windows(flow.origin, flow.channel_id)) {
+        auto shown = find_shown(window.data.messages, flow.message_id);
+
+        if (shown == window.data.messages.end() || (*shown)->deleted) {
+            continue;
+        }
+
+        Message updated = **shown;
+
+        if (!toggle_reaction(updated, flow.emoji, add)) {
+            continue;
+        }
+
+        saved = updated;
+        *shown = std::make_shared<const Message>(std::move(updated));
+        publish_window(key);
+        changed = true;
     }
 
-    auto& reactions = message->reactions;
-    auto found = std::ranges::find(reactions, flow.emoji, &Reaction::emoji);
-
-    if ((found != reactions.end() && found->me) == add) {
-        return false;
+    if (saved) {
+        save(storage::CacheMessages { flow.origin, { std::move(*saved) } });
     }
 
-    if (add && found == reactions.end()) {
-        reactions.push_back(Reaction { .emoji = flow.emoji, .count = 1, .me = true });
-    } else if (add) {
-        ++found->count;
-        found->me = true;
-    } else if (found->count <= 1) {
-        reactions.erase(found);
-    } else {
-        --found->count;
-        found->me = false;
-    }
-
-    save(storage::CacheMessages { flow.origin, { *message } });
-    publish_window(key);
-    return true;
+    return changed;
 }
 
 void Coordinator::advance(RequestId request, ReactionFlow&, net::HttpResult&& result)
@@ -1083,18 +1161,19 @@ void Coordinator::advance(RequestId request, MessageActionFlow& flow, net::HttpR
         flows_.erase(request.value);
 
         // The tombstone arrives as an event too, but only while the guild is active.
-        if (auto window = windows_.find(ChannelKey { done.origin, done.channel_id }); window != windows_.end()) {
-            auto& messages = window->second.data.messages;
+        for (auto& entry : channel_windows(done.origin, done.channel_id)) {
+            auto& messages = entry.second.data.messages;
 
-            if (auto found = std::ranges::find(messages, done.message_id, &Message::id); found != messages.end() && !found->deleted) {
-                Message tombstone = *found;
+            if (auto found = find_shown(messages, done.message_id); found != messages.end() && !(*found)->deleted) {
+                Message tombstone = **found;
                 tombstone.deleted = true;
                 tombstone.content.reset();
                 tombstone.attachments.clear();
                 tombstone.mentions.clear();
                 tombstone.reactions.clear();
                 ++tombstone.revision;
-                static_cast<void>(apply_message(done.origin, std::move(tombstone)));
+                apply_message(done.origin, std::move(tombstone));
+                break;
             }
         }
 
@@ -1118,7 +1197,7 @@ void Coordinator::advance(RequestId request, MessageActionFlow& flow, net::HttpR
 
     std::string origin = std::move(flow.origin);
     flows_.erase(request.value);
-    static_cast<void>(apply_message(origin, std::move(*message)));
+    apply_message(origin, std::move(*message));
     outbox_->push(MessageActionDone { request });
 }
 

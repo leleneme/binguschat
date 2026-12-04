@@ -17,6 +17,7 @@
 #include <QSize>
 #include <QString>
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -91,8 +92,11 @@ struct MessageRow {
     // The content as people read it, mentions written as names. For START, the channel's name; for OLDER, empty.
     QString text;
 
-    // The content formatted, with a muted "(edited)" at the end for edited messages.
-    markdown::Document document;
+    // The content formatted, shared by the snapshots that keep the message as it is. Null without content.
+    std::shared_ptr<const markdown::Document> document;
+
+    // Shown with a muted "(edited)" after the content.
+    bool edited = false;
     QList<AttachmentRow> attachments;
 
     // Replies: the message answered. A reply always starts a group.
@@ -117,10 +121,11 @@ struct MessageRow {
     // Raised by the model whenever anything above changes; the view caches heights by it.
     quint64 version = 0;
 
-    bool operator==(const MessageRow&) const = default;
-
     // Compares what is shown, not the version.
     [[nodiscard]] bool same_as(const MessageRow& other) const;
+
+    // Whether there is anything to lay out as text.
+    [[nodiscard]] bool has_text() const noexcept { return edited || (document && !document->empty()); }
 };
 
 // A member's name as shown: display name, else username, else the identity's subject.
@@ -168,7 +173,7 @@ private:
     struct Parsed {
         int revision = 0;
         const core::GuildState* state = nullptr;
-        markdown::Document document;
+        std::shared_ptr<const markdown::Document> document;
         QString text;
     };
 
