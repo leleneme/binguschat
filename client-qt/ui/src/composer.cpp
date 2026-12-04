@@ -1473,7 +1473,9 @@ void Composer::rebuild_files()
 void Composer::fit_files()
 {
     QScrollBar* bar = files_box_->horizontalScrollBar();
-    int cards = files_layout_->count() > 1 ? files_layout_->itemAt(0)->sizeHint().height() : 0;
+    // A card added to a row already showing is not shown yet, and its layout item has no size until it is.
+    QWidget* card = files_layout_->count() > 1 ? files_layout_->itemAt(0)->widget() : nullptr;
+    int cards = card != nullptr ? card->height() : 0;
     int scrolling = bar->maximum() > bar->minimum() ? bar->sizeHint().height() : 0;
     files_box_->setFixedHeight(cards + scrolling);
 }
