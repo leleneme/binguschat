@@ -43,6 +43,11 @@ struct GuildEntry {
     [[nodiscard]] bool has_unread() const;
 };
 
+// The state's channel with this ID, or null.
+[[nodiscard]] const core::Channel* find_channel(const core::GuildState* state, const QString& channel_id);
+
+[[nodiscard]] const core::Channel* find_channel(const GuildEntry* guild, const QString& channel_id);
+
 // Every guild the user has a session with, in the order they were added, kept from the bridge's
 // signals. Views read it and listen for changes.
 class GuildStore : public QObject {

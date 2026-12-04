@@ -22,6 +22,7 @@
 #include "pins_panel.hpp"
 #include "search_panel.hpp"
 #include "search_query.hpp"
+#include "settings_common.hpp"
 #include "sidebar_lists.hpp"
 #include "tab_strip.hpp"
 #include "voice_store.hpp"
@@ -86,14 +87,6 @@ namespace {
         line->setFrameShape(QFrame::VLine);
         line->setFrameShadow(QFrame::Sunken);
         return line;
-    }
-
-    QLabel* muted_label(QWidget* parent)
-    {
-        auto* label = new QLabel { parent };
-        label->setTextFormat(Qt::PlainText);
-        label->setForegroundRole(QPalette::PlaceholderText);
-        return label;
     }
 
     QLabel* bold_label(QWidget* parent)
@@ -180,7 +173,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; }, channels_ });
     connect(avatars_, &AvatarStore::changed, channels_->viewport(), qOverload<>(&QWidget::update));
 
-    channels_heading_ = muted_label(channel_column);
+    channels_heading_ = muted_label({ }, channel_column);
     channels_heading_->setObjectName("channels_heading");
     channels_heading_->setText(tr("Text Channels").toUpper());
     channels_heading_->setFont(bold_font(channels_heading_->font()));
@@ -196,7 +189,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     account_avatar_->installEventFilter(this);
     account_name_ = bold_label(account);
     account_name_->setObjectName("account_name");
-    account_handle_ = muted_label(account);
+    account_handle_ = muted_label({ }, account);
     account_handle_->setObjectName("account_handle");
 
     // The names give way to the buttons when the column is narrow.
@@ -240,7 +233,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     call_state_ = bold_label(call_bar_);
     call_state_->setObjectName("call_state");
-    call_where_ = muted_label(call_bar_);
+    call_where_ = muted_label({ }, call_bar_);
     call_where_->setObjectName("call_where");
     call_where_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
@@ -429,7 +422,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         });
     });
 
-    members_partial_ = muted_label(member_column_);
+    members_partial_ = muted_label({ }, member_column_);
     members_partial_->setText(tr("Only some members are shown."));
     members_partial_->setWordWrap(true);
     members_partial_->setContentsMargins(10, 4, 10, 6);
@@ -964,13 +957,7 @@ void ClientPage::open_pins()
 
 void ClientPage::update_pins_button()
 {
-    const GuildEntry* guild = store_.find(origin_);
-    const core::Channel* channel = nullptr;
-
-    if (guild != nullptr && guild->state && !channel_id_.isEmpty()) {
-        auto found = std::ranges::find(guild->state->channels, channel_id_.toStdString(), &core::Channel::id);
-        channel = found != guild->state->channels.end() ? &*found : nullptr;
-    }
+    const core::Channel* channel = find_channel(store_.find(origin_), channel_id_);
 
     bool usable = channel != nullptr && channel->type != "voice" && channel->permissions.read_history;
     pins_button_->setEnabled(usable);
@@ -1256,12 +1243,8 @@ void ClientPage::update_call()
     const GuildEntry* guild = store_.find(voice_.call_origin());
     QString channel = voice_.call_channel();
 
-    if (guild != nullptr && guild->state) {
-        auto found = std::ranges::find(guild->state->channels, voice_.call_channel().toStdString(), &core::Channel::id);
-
-        if (found != guild->state->channels.end()) {
-            channel = QString::fromStdString(found->name);
-        }
+    if (const core::Channel* found = find_channel(guild, channel)) {
+        channel = QString::fromStdString(found->name);
     }
 
     QString where = guild != nullptr ? QStringLiteral("%1 / %2").arg(channel, guild->name()) : channel;

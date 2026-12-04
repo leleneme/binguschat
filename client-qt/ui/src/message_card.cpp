@@ -8,6 +8,7 @@
 
 #include "avatar.hpp"
 #include "emoji_image.hpp"
+#include "guild_store.hpp"
 #include "message_model.hpp"
 #include "style.hpp"
 
@@ -94,12 +95,8 @@ MessageCard::MessageCard(const FoundMessage& message, const GuildStatePtr& state
 
     QString channel = tr("unknown channel");
 
-    if (state) {
-        auto found = std::ranges::find(state->channels, message.channel_id.toStdString(), &core::Channel::id);
-
-        if (found != state->channels.end()) {
-            channel = QString::fromStdString(found->name);
-        }
+    if (const core::Channel* found = find_channel(state.get(), message.channel_id)) {
+        channel = QString::fromStdString(found->name);
     }
 
     avatar_ = new AvatarWidget { AVATAR_SIDE, this };

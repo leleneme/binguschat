@@ -288,12 +288,8 @@ void PinsPanel::show_pin_menu(const Entry& entry, QPoint global)
     });
 
     const GuildEntry* guild = store_.find(origin_);
-    bool can_manage = false;
-
-    if (guild != nullptr && guild->state) {
-        auto channel = std::ranges::find(guild->state->channels, channel_id_.toStdString(), &core::Channel::id);
-        can_manage = channel != guild->state->channels.end() && channel->permissions.manage_messages;
-    }
+    const core::Channel* channel = find_channel(guild, channel_id_);
+    bool can_manage = channel != nullptr && channel->permissions.manage_messages;
 
     if (can_manage) {
         menu.addAction(feather_icon(QStringLiteral("pin-off"), ICON, muted, devicePixelRatioF()), tr("&Unpin Message"), this,

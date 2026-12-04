@@ -8,6 +8,8 @@
 
 #include <QUrl>
 
+#include <algorithm>
+
 namespace binguschat::ui {
 
 QString GuildEntry::name() const
@@ -29,6 +31,21 @@ bool GuildEntry::has_unread() const
     }
 
     return false;
+}
+
+const core::Channel* find_channel(const core::GuildState* state, const QString& channel_id)
+{
+    if (state == nullptr || channel_id.isEmpty()) {
+        return nullptr;
+    }
+
+    auto found = std::ranges::find(state->channels, channel_id.toStdString(), &core::Channel::id);
+    return found == state->channels.end() ? nullptr : &*found;
+}
+
+const core::Channel* find_channel(const GuildEntry* guild, const QString& channel_id)
+{
+    return find_channel(guild != nullptr ? guild->state.get() : nullptr, channel_id);
 }
 
 GuildStore::GuildStore(Bridge& bridge, QObject* parent)

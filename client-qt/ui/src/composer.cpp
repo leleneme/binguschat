@@ -10,6 +10,7 @@
 #include "emoji_image.hpp"
 #include "emoji_picker.hpp"
 #include "emoji_shortcode.hpp"
+#include "guild_store.hpp"
 #include "icons.hpp"
 #include "image_preview.hpp"
 #include "message_model.hpp"
@@ -604,12 +605,7 @@ CompletionPanel* Composer::completions() const noexcept
 
 void Composer::set_channel(const GuildStatePtr& state, const QString& channel_id)
 {
-    const core::Channel* channel = nullptr;
-
-    if (state) {
-        auto found = std::ranges::find(state->channels, channel_id.toStdString(), &core::Channel::id);
-        channel = found == state->channels.end() ? nullptr : &*found;
-    }
+    const core::Channel* channel = find_channel(state.get(), channel_id);
 
     // Names picked from the list belong to the guild they were picked in.
     QString origin = state ? QString::fromStdString(state->origin) : QString { };

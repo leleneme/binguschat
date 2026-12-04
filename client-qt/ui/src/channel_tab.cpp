@@ -52,24 +52,6 @@ namespace {
         return origin + u'\n' + channel_id;
     }
 
-    QLabel* muted_label(QWidget* parent)
-    {
-        auto* label = new QLabel { parent };
-        label->setTextFormat(Qt::PlainText);
-        label->setForegroundRole(QPalette::PlaceholderText);
-        return label;
-    }
-
-    const core::Channel* find_channel(const GuildEntry* guild, const QString& channel_id)
-    {
-        if (guild == nullptr || !guild->state || channel_id.isEmpty()) {
-            return nullptr;
-        }
-
-        auto found = std::ranges::find(guild->state->channels, channel_id.toStdString(), &core::Channel::id);
-        return found == guild->state->channels.end() ? nullptr : &*found;
-    }
-
 } // namespace
 
 OpenChannels::OpenChannels(Bridge& bridge)
@@ -168,7 +150,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     setAutoFillBackground(true);
     setBackgroundRole(QPalette::Base);
 
-    message_status_ = muted_label(this);
+    message_status_ = muted_label({ }, this);
     message_status_->setObjectName("message_status");
     message_status_->setWordWrap(true);
     message_status_->setContentsMargins(16, 4, 16, 4);
@@ -177,7 +159,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     message_stack_ = new QStackedWidget { this };
 
     notice_page_ = new QWidget { message_stack_ };
-    notice_ = muted_label(notice_page_);
+    notice_ = muted_label({ }, notice_page_);
     notice_->setObjectName("notice");
     notice_->setAlignment(Qt::AlignCenter);
     notice_->setWordWrap(true);
@@ -217,7 +199,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     layout->addWidget(message_stack_, 1);
 
     // Above the composer, its height kept while nobody types so the messages do not jump.
-    typing_ = muted_label(this);
+    typing_ = muted_label({ }, this);
     typing_->setObjectName("typing");
     typing_->setTextFormat(Qt::RichText);
     typing_->setContentsMargins(16, 2, 16, 0);

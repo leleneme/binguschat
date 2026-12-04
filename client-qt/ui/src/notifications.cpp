@@ -483,12 +483,8 @@ void NotificationCenter::show(const QString& origin, const QString& channel_id, 
     const GuildEntry* guild = guilds_.find(origin);
     QString channel_name;
 
-    if (guild != nullptr && guild->state) {
-        auto channel = std::ranges::find(guild->state->channels, channel_id.toStdString(), &core::Channel::id);
-
-        if (channel != guild->state->channels.end()) {
-            channel_name = QString::fromStdString(channel->name);
-        }
+    if (const core::Channel* channel = find_channel(guild, channel_id)) {
+        channel_name = QString::fromStdString(channel->name);
     }
 
     // Where it was, after who: "Henrique (#general, Rômulo's Place)", and how many are waiting there.
