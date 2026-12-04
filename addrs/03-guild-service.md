@@ -669,6 +669,17 @@ present. Pending uploads expire after an hour. Deleting a message deletes its
 attachments at once; a worker removes their files after commit, with expired
 uploads and abandoned temporary files.
 
+**Replies.** A send may name `reply_to_id`, an earlier message in the same
+channel, deleted or not (`422 invalid_reply` otherwise); a retry must name the
+same one. Every message response (sends, edits, history, search and message
+events) carries `reply_to`: null, or a preview of the answered message with its
+`id`, `cursor`, `author_member_id`, `excerpt` and `deleted`, so clients draw the
+reply line without more requests. The excerpt is the start of the content, at
+most 200 code points, cut before a mention it would split; it is null for a
+deleted message or one with only attachments. Previews use current state, so an
+edit or delete shows on the next read. Tombstones carry no preview. Purging a
+channel clears references to its messages.
+
 **Mentions** are written `<@member-id>` in content. Up to 50 active members per
 message are recorded in `message_mentions` on send and edit, cleared on delete,
 and returned as `mentions`.

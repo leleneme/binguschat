@@ -520,6 +520,12 @@ Every guild that is not active is polled in the background as described in
   - any other refusal (permissions, validation, no session) makes it failed at
     once.
 
+  A `SendMessage` may name `reply_to_id`, a message in the same channel; it is
+  saved with the unsent message and sent on every attempt, so retries and
+  restarts keep it. Messages carry the guild's `reply_to` preview as
+  `Message::reply_to` (ID, cursor, author, excerpt, deleted), kept in the
+  message cache with the rest of the message.
+
   `RetryMessage` gives a failed message five fresh attempts; `DiscardMessage`
   forgets it. Unsent messages come back in `Restored`: those still sending go
   out again, failed ones wait. A `SendMessage` still queued at shutdown is saved
@@ -859,6 +865,8 @@ system or the Qt installer.
 - **The account's profile** (schema version 6): `id_session` also holds the
   bio, avatar URL, profile version, email and whether activation is pending,
   filled in by the next `GET /api/v1/me` after an upgrade.
+- **Replies** (schema version 8): `outbox` also holds the message an unsent
+  message replies to.
 - Deleting the cache tables loses nothing the servers have. Unsent messages and drafts are not cache: they live
   only here.
 
@@ -891,6 +899,15 @@ system or the Qt installer.
     avatar with initials (colored from the member ID), the name in its highest
     colored role's color, and the time; the others show their time in the margin
     on hover.
+  - A reply always starts a group, under one line in small type: a Feather
+    corner-up-left arrow, "@Author" of the answered message in their role color,
+    and its text as plain text (mentions as names, on one line, cut with an
+    ellipsis to fit), or "Click to see attachment" for files alone. The answered
+    message as loaded wins over the guild's preview, so edits and deletes show at
+    once; a deleted one reads "Original message was deleted", and an unsent
+    reply whose original is not loaded "Original message could not be loaded".
+    Clicking the line shows the original like a search result (scrolled to and
+    highlighted, its history loaded around it when needed).
   - Mentions (`<@member-id>`) read as @Name in the link color; a message that
     mentions the user is tinted, with a bar at the left. Edited messages end in a
     muted "(edited)"; deleted ones say so. Unsent messages are muted, and failed
@@ -1038,12 +1055,11 @@ system or the Qt installer.
     usernames), then those that contain it, each group by name, ten at most;
     "@" alone lists members by name. A name typed out in full is a
     mention too, but not inside a word ("lena@Emily"). Unknown IDs stay as typed.
-  - Reply puts a quote of the message before the draft and the cursor on the empty
-    line after it: `> @Author first line`, then up to three lines or 300
-    characters (cut with "…") of the original's own text, each prefixed `> `.
-    Its quote lines are left out, code fences are flattened, and attachment-only
-    messages quote the file names. The mention is a real one, so it notifies the
-    author. Nothing is sent to the server until the user sends.
+  - Reply shows a bar on top of the box, "Replying to @Author" with the author in
+    their role color and an × to cancel; Escape cancels too, and so does
+    switching channels. The next message sent replies to that one, and the bar
+    goes. While editing, the bar is hidden and the reply waits for the edit to
+    end. The draft is left as it is.
   - Files come from the attach button, from pasting on the box, or from dropping
     them anywhere on the channel (a path is never inserted as text). A pasted
     picture with no text alongside it (a screenshot, a browser's "Copy Image") is
