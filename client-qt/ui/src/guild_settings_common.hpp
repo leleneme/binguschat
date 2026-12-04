@@ -112,8 +112,6 @@ inline constexpr std::size_t TEXT_CHANNEL_PERMISSIONS = 4;
 
 [[nodiscard]] QString role_label(const core::Role& role);
 
-[[nodiscard]] const core::Member* find_member(const core::GuildState& state, const std::string& id);
-
 // A member by ID, else the name the server gave, else a short form of the ID.
 [[nodiscard]] QString member_label(const core::GuildState* state, const std::optional<std::string>& id,
     const std::optional<std::string>& name = std::nullopt);

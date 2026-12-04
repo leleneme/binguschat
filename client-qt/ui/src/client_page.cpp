@@ -1149,7 +1149,7 @@ void ClientPage::fill_voice_channels(const core::GuildState& state)
                 continue;
             }
 
-            const core::Member* member = find_member(state, voice.member_id.toStdString());
+            const core::Member* member = find_member(&state, voice.member_id.toStdString());
             present.push_back({ member != nullptr ? member_name(*member) : voice.member_id.left(8), &voice, member });
         }
 
@@ -1328,17 +1328,6 @@ void ClientPage::fill_members()
         return presence_.status(origin_, QString::fromStdString(member.id)).value_or(core::PresenceStatus::OFFLINE);
     };
 
-    // Roles are ordered from highest to lowest; a member takes the color of the first they hold.
-    auto color_of = [&](const core::Member& member) {
-        for (const auto& role : state.roles) {
-            if (!role.is_everyone && std::ranges::contains(member.role_ids, role.id)) {
-                return role.color;
-            }
-        }
-
-        return 0;
-    };
-
     std::vector<const core::Member*> online;
     std::vector<const core::Member*> offline;
 
@@ -1388,8 +1377,8 @@ void ClientPage::fill_members()
 
             row->setToolTip(tooltip);
 
-            if (int color = color_of(*member); color != 0 && !dimmed) {
-                row->setForeground(QColor::fromRgb(static_cast<QRgb>(color)));
+            if (QColor color = role_color(&state, member); color.isValid() && !dimmed) {
+                row->setForeground(color);
             }
 
             member_model_->appendRow(row);

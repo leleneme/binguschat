@@ -226,16 +226,10 @@ QString role_label(const core::Role& role)
     return role.is_everyone ? QStringLiteral("@everyone") : QString::fromStdString(role.name);
 }
 
-const core::Member* find_member(const core::GuildState& state, const std::string& id)
-{
-    auto found = std::ranges::find(state.members, id, &core::Member::id);
-    return found == state.members.end() ? nullptr : &*found;
-}
-
 QString member_label(const core::GuildState* state, const std::optional<std::string>& id, const std::optional<std::string>& name)
 {
     if (state != nullptr && id) {
-        if (const core::Member* member = find_member(*state, *id)) {
+        if (const core::Member* member = find_member(state, *id)) {
             return member_name(*member);
         }
     }

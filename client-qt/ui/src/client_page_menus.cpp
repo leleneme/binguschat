@@ -9,6 +9,7 @@
 #include "guild_rail.hpp"
 #include "guild_settings_common.hpp"
 #include "guild_store.hpp"
+#include "message_model.hpp"
 #include "notifications.hpp"
 #include "profile_card.hpp"
 #include "profile_window.hpp"
@@ -146,7 +147,7 @@ void ClientPage::show_member_menu(QPoint position)
 
     menu.addAction(tr("&Copy User ID"), this, [this, origin = origin_, member_id] {
         const GuildEntry* guild = store_.find(origin);
-        const core::Member* member = guild != nullptr && guild->state ? find_member(*guild->state, member_id.toStdString()) : nullptr;
+        const core::Member* member = guild != nullptr ? find_member(guild->state.get(), member_id.toStdString()) : nullptr;
 
         if (member != nullptr) {
             QGuiApplication::clipboard()->setText(QString::fromStdString(member->subject));
@@ -164,7 +165,7 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
 
     const GuildEntry* guild = store_.find(origin_);
     const core::GuildState* state = guild != nullptr ? guild->state.get() : nullptr;
-    const core::Member* member = state != nullptr ? find_member(*state, member_id.toStdString()) : nullptr;
+    const core::Member* member = find_member(state, member_id.toStdString());
 
     // The guild may change while the menu is open: actions go to the one it was opened for.
     QMenu menu { this };
@@ -195,7 +196,7 @@ void ClientPage::show_profile(const QString& origin, const QString& member_id, Q
 {
     const GuildEntry* guild = store_.find(origin);
 
-    if (guild == nullptr || !guild->state || find_member(*guild->state, member_id.toStdString()) == nullptr) {
+    if (guild == nullptr || find_member(guild->state.get(), member_id.toStdString()) == nullptr) {
         return;
     }
 
@@ -210,7 +211,7 @@ void ClientPage::open_profile(const QString& origin, const QString& member_id)
 {
     const GuildEntry* guild = store_.find(origin);
 
-    if (guild == nullptr || !guild->state || find_member(*guild->state, member_id.toStdString()) == nullptr) {
+    if (guild == nullptr || find_member(guild->state.get(), member_id.toStdString()) == nullptr) {
         return;
     }
 

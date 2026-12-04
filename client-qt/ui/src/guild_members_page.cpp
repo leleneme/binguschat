@@ -165,7 +165,7 @@ namespace {
 
         [[nodiscard]] const core::Member* member() const
         {
-            return state_ && !member_id_.empty() ? find_member(*state_, member_id_) : nullptr;
+            return find_member(state_.get(), member_id_);
         }
 
         [[nodiscard]] bool can_act_on(const core::Member& target) const

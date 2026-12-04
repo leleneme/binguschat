@@ -52,7 +52,7 @@ ProfileCard::ProfileCard(const GuildStatePtr& state, const QString& member_id, A
     setBackgroundRole(QPalette::Window);
     setFixedWidth(CARD_WIDTH);
 
-    const core::Member* member = state ? find_member(*state, member_id.toStdString()) : nullptr;
+    const core::Member* member = find_member(state.get(), member_id.toStdString());
 
     if (member == nullptr) {
         return;

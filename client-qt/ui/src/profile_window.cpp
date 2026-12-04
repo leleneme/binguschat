@@ -58,7 +58,7 @@ ProfileWindow::ProfileWindow(Bridge& bridge, const GuildStatePtr& state, const Q
     setSizeGripEnabled(false);
     setFixedWidth(WINDOW_WIDTH);
 
-    const core::Member* member = state ? find_member(*state, member_id.toStdString()) : nullptr;
+    const core::Member* member = find_member(state.get(), member_id.toStdString());
 
     if (member == nullptr) {
         return;
