@@ -8,6 +8,7 @@
 
 #include <binguschat/core/overloaded.hpp>
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMetaObject>
 #include <QTimeZone>
@@ -20,6 +21,8 @@
 namespace binguschat::ui {
 
 namespace {
+
+    constexpr qint64 SLOW_DELIVERY_MS = 100;
 
     // What a failed sign-in tells the user. Servers' own messages are shown as plain text, and
     // only for errors we have no wording of our own for.
@@ -696,21 +699,42 @@ std::vector<DebugRecord> Bridge::debug_records(quint64 after) const
 
 void Bridge::drain()
 {
-    std::ranges::move(core_->drain(), std::back_inserter(undelivered_));
+    std::vector<core::Event> events = core_->drain();
 
     if (delivering_) {
+        std::ranges::move(events, std::back_inserter(undelivered_));
         return;
     }
 
     delivering_ = true;
 
+    for (core::Event& event : events) {
+        deliver_timed(event);
+    }
+
     while (!undelivered_.empty()) {
         core::Event event = std::move(undelivered_.front());
         undelivered_.pop_front();
-        deliver(event);
+        deliver_timed(event);
     }
 
     delivering_ = false;
+}
+
+void Bridge::deliver_timed(core::Event& event)
+{
+#ifndef NDEBUG
+    QElapsedTimer timer;
+    timer.start();
+    deliver(event);
+
+    // A slot that runs a nested event loop holds every later event back until it returns.
+    if (timer.elapsed() > SLOW_DELIVERY_MS) {
+        qWarning("Delivering an event took %lld ms: a slot may be running a nested event loop", timer.elapsed());
+    }
+#else
+    deliver(event);
+#endif
 }
 
 void Bridge::deliver(core::Event& event)

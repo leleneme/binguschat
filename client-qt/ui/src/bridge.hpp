@@ -402,6 +402,7 @@ signals:
 private:
     void drain();
     void deliver(core::Event& event);
+    void deliver_timed(core::Event& event);
 
     // Submits a command; its request ID, or 0 if the core refused it.
     quint64 submit(core::Command command);
