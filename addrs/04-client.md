@@ -534,6 +534,18 @@ Every guild that is not active is polled in the background as described in
   `DeleteMessage` answer `MessageActionDone` or `MessageActionFailed`, and
   update the open channel at once (a delete leaves a tombstone), whether or not
   the guild is active.
+- **Reactions.** Messages carry the guild's `reactions` as
+  `Message::reactions` (emoji, count, and `me` for the user), in the guild's
+  order, kept in the message cache with the rest of the message; messages from a
+  guild without reactions have none. `ReactToMessage` (a message, one emoji, and
+  whether to add or remove the user's reaction) answers `MessageActionDone` or
+  `MessageActionFailed`. The open channel shows the change at once (a new emoji
+  last, the count raised or lowered, an emoji gone at zero) and takes it back if
+  the guild refuses. `message.reactions_updated` events replace a loaded
+  message's reactions, the user's own `me` taken from the event only when it is
+  about the user and kept otherwise; message events, whose `me` is always false,
+  keep the user's own the same way. Reactions change no revision, so they are
+  not `GuildLiveEvent`s and do not notify.
 - **Drafts.** `SaveDraft` stores (origin, channel, content); empty content
   removes it; drafts come back in `Restored`. The UI owns the text while editing.
 - **Attachments.** `SendMessage` takes up to 10 files. They are uploaded one at a
@@ -570,8 +582,9 @@ Every guild that is not active is polled in the background as described in
   At startup the core also removes downloads an earlier run left unfinished
   (`.part` files untouched for an hour) and pasted pictures older than 7 days.
 - **History cache.** Every message an open channel receives (pages, live events,
-  sends, edits, deletes) is saved to `message_cache`, at most 500 per channel,
-  a message replaced only by a newer revision. Opening a channel shows the cached
+  sends, edits, deletes, reactions) is saved to `message_cache`, at most 500
+  per channel, a message replaced only by the same or a newer revision (the same
+  one when only its reactions changed). Opening a channel shows the cached
   newest 50 at once, marked `cached`, while the guild is asked; the guild's
   page then replaces them entirely, since edits and deletes made meanwhile are
   not known. If the guild cannot be reached, the cached messages stay, with
@@ -867,6 +880,8 @@ system or the Qt installer.
   filled in by the next `GET /api/v1/me` after an upgrade.
 - **Replies** (schema version 8): `outbox` also holds the message an unsent
   message replies to.
+- **Reactions** need no new schema version: they are part of the message JSON in
+  `message_cache`, and copies cached before them read as having none.
 - Deleting the cache tables loses nothing the servers have. Unsent messages and drafts are not cache: they live
   only here.
 
@@ -908,6 +923,21 @@ system or the Qt installer.
     reply whose original is not loaded "Original message could not be loaded".
     Clicking the line shows the original like a search result (scrolled to and
     highlighted, its history loaded around it when needed).
+  - Reactions sit in a row of chips under the message (its text and
+    attachments), which takes space only when there are some and wraps like
+    words. Each chip shows the emoji (Twemoji) and its count, shaped and colored
+    like the composer's emoji button (a rounded rectangle with the control
+    gradient and line, the line darker on hover); a chip the user reacted with
+    has an accent border over a light accent tint and its count in the accent
+    color, in both themes. A last chip with the Feather smile opens the emoji
+    picker, and the chosen emoji reacts (or takes the user's reaction back, if
+    they had it). Clicking a chip adds or removes the user's reaction. Tooltips
+    say how many reacted with which shortcode ("You and 2 others reacted with
+    :+1:"); the guild does not say who. The row is part of the
+    delegate's layout, measured with the rest, so a change raises the row's
+    version and its cached height, and clicks are hit-tested like attachments.
+    The message menu's Add Reaction… opens the picker for a message with none,
+    where the user can send and read history.
   - Mentions (`<@member-id>`) read as @Name in the link color; a message that
     mentions the user is tinted, with a bar at the left. Edited messages end in a
     muted "(edited)"; deleted ones say so. Unsent messages are muted, and failed
@@ -1039,7 +1069,7 @@ system or the Qt installer.
     "[time] Author: text" lines. The context menu has Copy (with a selection),
     Copy Text (the whole message), Save “file”… for each
     attachment, Retry Sending and Discard (or Cancel Sending) for unsent
-    messages, View Profile (the author's), Copy Message ID, Reply (off while editing), Edit Message for the
+    messages, View Profile (the author's), Copy Message ID, Reply (off while editing), Add Reaction…, Edit Message for the
     user's own, and Delete
     Message… (after a confirmation) for the user's own messages or with
     `manage_messages`.

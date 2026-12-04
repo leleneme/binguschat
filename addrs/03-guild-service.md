@@ -211,7 +211,7 @@ Native clients supply the guild bearer credential in the upgrade request header,
 never the URL. Check authentication before upgrading. Start with one live socket
 per session; a new connection replaces the previous one.
 
-Durable events include message creation/edit/deletion, channel changes, member
+Durable events include message creation/edit/deletion and reactions, channel changes, member
 profile changes and permission/membership changes. Presence, typing and later
 voice activity are ephemeral and are not written to the durable event log.
 Presence describes what the member's devices report, not whether a person is
@@ -361,6 +361,7 @@ are `no-store`; authenticated resources are not publicly cacheable.
 | `PATCH /api/v1/channels/:id` / `DELETE /api/v1/channels/:id` | Modify/remove channel |
 | `GET /api/v1/channels/:id/messages` / `POST /api/v1/channels/:id/messages` | History/send |
 | `PATCH /api/v1/channels/:id/messages/:messageId` / `DELETE /api/v1/channels/:id/messages/:messageId` | Edit/delete |
+| `PUT /api/v1/channels/:id/messages/:messageId/reactions/:emoji` / `DELETE …/reactions/:emoji` | Add/remove own reaction |
 | `GET /api/v1/invites` / `POST /api/v1/invites` / `DELETE /api/v1/invites/:id` | Manage invites |
 | `GET /api/v1/events` | WebSocket upgrade and resumable subscription |
 | `GET /api/v1/events/poll` | Background polling: relevant events and activity counts (§6) |
@@ -621,7 +622,7 @@ the author or with `manage_messages`. `GET` returns history: the latest or
 **Events.** `GET /api/v1/events` upgrades to a WebSocket after bearer
 authentication. The first frame is `{"v":1,"op":"ready","cursor":"…"}`; then
 `{"v":1,"op":"event","cursor","type","channel_id","resource_id","revision","data"}`.
-Types: `message.created|updated|deleted`, `channel.created|updated|deleted`,
+Types: `message.created|updated|deleted|reactions_updated`, `channel.created|updated|deleted`,
 `channel.permissions_updated`, `role.created|updated|deleted`,
 `member.joined|updated|removed` and `guild.updated`. A dispatcher reads committed
 events from PostgreSQL in order (woken after commits, polling every second) and
@@ -679,6 +680,49 @@ most 200 code points, cut before a mention it would split; it is null for a
 deleted message or one with only attachments. Previews use current state, so an
 edit or delete shows on the next read. Tombstones carry no preview. Purging a
 channel clears references to its messages.
+
+**Reactions.** `PUT /api/v1/channels/{id}/messages/{messageId}/reactions/{emoji}`
+adds the caller's reaction and `DELETE` removes it; both answer `204`, and doing
+what is already done changes nothing and emits no event. The emoji is one
+URL-encoded grapheme of at most 32 UTF-16 code units that holds a symbol
+(pictographs, flags' regional indicators) or is a keycap (`422 invalid_emoji`);
+the guild does not know the client's emoji set. Reacting needs `view_channel`,
+`read_history` and `send_messages` in the channel (`404 channel_not_found`,
+`403 missing_permission`), and a live message there (`404 message_not_found`). A
+message has at most 20 different emoji (`422 too_many_reactions`); each member
+counts once per emoji. Every member may change reactions 20 times per five
+seconds across channels (`429 rate_limited` with `Retry-After`), counted from
+their `message.reactions_updated` events, which writes being serialized makes
+exact.
+
+Every message response (sends, edits, history, search and message events) carries
+`reactions`: `{emoji, count, me}` in the order each emoji was first added. A new
+reaction to an emoji already there does not move it; when its last reaction goes,
+the emoji goes too, and added again it comes last. `me` is the requesting
+member's; message events are shared by every viewer, so there it is always false
+and clients keep their own. Tombstones have none: deleting a message deletes its
+reactions.
+
+Each change emits `message.reactions_updated` with the message as `resource_id`
+and no revision: reactions change neither a message's revision nor an edit's
+`expected_revision`. Its `data` is `{message_id, member_id, reactions}`, the
+message's reactions after `member_id` changed one, with `me` describing that
+member; it is null once the message is gone. Clients take the counts and their
+own `me` from it when the member is them, and keep their own otherwise.
+
+Storage is `message_reactions` (`message_id`, `member_id`, `emoji`,
+`created_at`), keyed by all three so a toggle is one primary-key lookup, and
+`message_reaction_counts` (`message_id`, `emoji`, `count`, `first_sequence`),
+keyed by message and emoji, with a row only while its count is above zero. Both
+change in the same transaction. The aggregate is what keeps the order: the
+first reactor taking theirs back would move an order derived from the remaining
+reactions' times. `first_sequence` is the sequence of the event that created the
+row, so ties cannot happen. It also makes summaries cheap however many members
+reacted: a page of messages reads at most 20 count rows per message by primary-key
+prefix, and the requester's own reactions by `(message_id, member_id)` prefix of
+the reactions key, two queries for a whole history page, search page or event
+batch. Both cascade with their message, so purges and channel deletion need
+nothing more.
 
 **Mentions** are written `<@member-id>` in content. Up to 50 active members per
 message are recorded in `message_mentions` on send and edit, cleared on delete,
