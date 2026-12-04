@@ -8,6 +8,7 @@
 
 #include "binguschat_voice.h"
 
+#include <span>
 #include <utility>
 
 namespace binguschat::core::detail {
@@ -54,8 +55,7 @@ namespace {
             .current = std::nullopt,
         };
 
-        for (std::size_t index = 0; index < list.count; ++index) {
-            const BvAudioDevice& device = list.devices[index];
+        for (const BvAudioDevice& device : std::span { list.devices, list.count }) {
             devices.names.push_back(text(device.name));
 
             if (device.index == list.current) {
@@ -82,8 +82,8 @@ namespace {
             voice::Speakers speakers;
             const auto& list = event.data.active_speakers;
 
-            for (std::size_t index = 0; index < list.count; ++index) {
-                speakers.identities.push_back(text(list.identities[index]));
+            for (const char* identity : std::span { list.identities, list.count }) {
+                speakers.identities.push_back(text(identity));
             }
 
             return speakers;
