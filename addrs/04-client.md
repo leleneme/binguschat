@@ -699,14 +699,19 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   `connected`, `reconnecting` or `disconnected` with a reason), `VoiceStatesChanged`,
   `VoiceSpeakers` (member IDs), `VoiceLevel` (0 to 1 in steps of 0.02, only
   when it changes), `AudioDevicesListed` and `VoiceFailed` (request, code, message).
-- **Joining.** `POST /api/v1/channels/{id}/voice` through the guild-call path,
-  then the engine connects with the URL (`wss://`) and token; the token is
+- **Joining.** A call waits (`connecting`) until the engine has answered for
+  both the input and the output devices, with a list or an error; the engine
+  starts with the core and lists both at once, so this is normally done long
+  before. Joining earlier left some machines without sound for the whole call.
+  Then `POST /api/v1/channels/{id}/voice` through the guild-call path,
+  and the engine connects with the URL (`wss://`) and token; the token is
   never logged. One call at a time across all guilds: joining another channel,
   of any guild, ends the current call first (reason `client`). Refusals
   (`voice_unavailable`, `missing_permission`, `channel_not_found`,
   `voice_channel_full`, network) arrive as `VoiceFailed` for the request, then
   `disconnected` with the code as the reason. `LeaveVoice` or a newer join
-  while the token is awaited answers the join with `VoiceFailed` `cancelled`.
+  while the devices or the token are awaited answers the join with `VoiceFailed`
+  `cancelled`.
 - **Ending.** The call also ends, with `disconnected`, when the guild session is
   lost, the guild is left, or the user signs out. Reasons the engine reports
   (`participant_removed`, `duplicate_identity`, `room_deleted`, ...) pass through

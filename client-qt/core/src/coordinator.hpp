@@ -429,6 +429,8 @@ private:
     // The call: at most one, in any guild.
     struct VoiceCall {
         enum class Phase {
+            // Waiting for the audio devices to load, before the guild hears of the call.
+            PREPARING,
             // Waiting for the guild's token.
             REQUESTING,
             // The engine has the token.
@@ -541,6 +543,9 @@ private:
     void voice_self_finished(std::optional<Failure> failure);
     bool ensure_engine();
     void request_voice_token();
+    [[nodiscard]] bool audio_ready() const noexcept;
+    void devices_loaded(AudioKind kind);
+    void start_prepared_call();
     void publish_voice(const VoiceCall& call, VoiceConnection state, const std::string& reason);
 
     // Ends the call, telling the engine, and publishes why.
@@ -815,6 +820,9 @@ private:
     // Device commands by request, and the newest selection of each kind.
     std::unordered_map<std::uint64_t, DeviceRequest> device_requests_;
     std::optional<RequestId> selecting_[2];
+
+    // Whether the engine has answered for each kind's devices, with a list or an error: calls wait for both.
+    bool devices_loaded_[2] = { false, false };
 
     bool preload_audio_ = false;
     std::vector<std::string> speaking_;

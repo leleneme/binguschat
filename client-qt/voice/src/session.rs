@@ -163,6 +163,11 @@ fn end_session(shared: &Shared, generation: u64) {
 }
 
 async fn run(shared: Arc<Shared>, generation: u64, url: String, token: String) {
+    // The call connects once the audio is ready: on some machines a call that connected first had no
+    // audio at all. A failure is reported when the microphone is published.
+    let preparing = shared.clone();
+    let _ = tokio::task::spawn_blocking(move || audio::prepare(&preparing)).await;
+
     let connected = Room::connect(&url, &token, RoomOptions::default()).await;
 
     let (room, mut events) = match connected {

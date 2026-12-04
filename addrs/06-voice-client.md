@@ -38,6 +38,9 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 - Join tokens come from the guild (`POST /api/v1/channels/{id}/voice`) through
   the existing guild requests and are passed to the engine; a new token is asked
   for when reconnecting.
+- The engine creates its one `PlatformAudio` on its audio thread right after
+  starting, one creation at a time. A connect waits for it first, and the core
+  asks for no token until both device lists have come back.
 
 ## 2. Who owns what
 

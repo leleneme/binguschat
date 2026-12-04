@@ -14,6 +14,7 @@ use crate::event::{AudioDevice, AudioKind, ErrorCode, Event};
 
 /// Device commands carry the caller's request, which their answer repeats.
 pub enum AudioCommand {
+    Prepare,
     ListDevices(AudioKind, u64),
     SelectDevice(AudioKind, String, u64),
 }
@@ -22,6 +23,9 @@ pub enum AudioCommand {
 pub fn run_worker(shared: Arc<Shared>, commands: Receiver<AudioCommand>) {
     for command in commands {
         match command {
+            AudioCommand::Prepare => {
+                let _ = prepare(&shared);
+            }
             AudioCommand::ListDevices(kind, request) => report_devices(&shared, kind, request),
             AudioCommand::SelectDevice(kind, name, request) => select_device(&shared, kind, &name, request),
         }
@@ -31,19 +35,27 @@ pub fn run_worker(shared: Arc<Shared>, commands: Receiver<AudioCommand>) {
 /// The engine's single `PlatformAudio`, created on first use if it could not be at startup. A failure
 /// answers `request`.
 pub fn ensure_audio(shared: &Shared, request: u64) -> Option<PlatformAudio> {
-    let existing = shared.state().audio.clone();
-
-    if existing.is_some() {
-        return existing;
-    }
-
-    match create_audio() {
-        Ok(audio) => Some(shared.state().audio.get_or_insert(audio).clone()),
+    match prepare(shared) {
+        Ok(audio) => Some(audio),
         Err(message) => {
             shared.emitter.answer_error(request, ErrorCode::AudioUnavailable, message);
             None
         }
     }
+}
+
+/// Creates the engine's `PlatformAudio` if there is none yet, one caller at a time; the others wait
+/// for it instead of racing to create their own.
+pub fn prepare(shared: &Shared) -> Result<PlatformAudio, String> {
+    let _creating = shared.creating_audio();
+
+    if let Some(audio) = shared.state().audio.clone() {
+        return Ok(audio);
+    }
+
+    let audio = create_audio()?;
+    shared.state().audio = Some(audio.clone());
+    Ok(audio)
 }
 
 // Echo cancellation, noise suppression and gain control are always on: webrtc-sys creates the device

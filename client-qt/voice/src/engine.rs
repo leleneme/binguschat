@@ -19,11 +19,17 @@ use crate::session::{self, Session};
 pub struct Shared {
     pub emitter: Emitter,
     state: Mutex<State>,
+    audio_creation: Mutex<()>,
 }
 
 impl Shared {
     pub fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Held while the audio is being created, which can take a while: the state stays usable meanwhile.
+    pub fn creating_audio(&self) -> MutexGuard<'_, ()> {
+        self.audio_creation.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -73,11 +79,7 @@ impl Engine {
 
         let (emitter, dispatcher) = Dispatcher::start(deliver);
 
-        let state = State {
-            audio: audio::create_audio().ok(),
-            ..State::default()
-        };
-        let shared = Arc::new(Shared { emitter, state: Mutex::new(state) });
+        let shared = Arc::new(Shared { emitter, state: Mutex::new(State::default()), audio_creation: Mutex::new(()) });
 
         let (audio_commands, audio_receiver) = mpsc::channel();
         let worker_shared = shared.clone();
@@ -85,6 +87,9 @@ impl Engine {
             .name("bv-audio".into())
             .spawn(move || audio::run_worker(worker_shared, audio_receiver))
             .ok()?;
+
+        // The audio starts with the engine, off the caller's thread; a failure is reported by what needs it.
+        let _ = audio_commands.send(AudioCommand::Prepare);
 
         Some(Engine { runtime, shared, audio_commands, audio_worker, dispatcher })
     }

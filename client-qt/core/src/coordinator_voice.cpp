@@ -115,6 +115,11 @@ bool Coordinator::ensure_engine()
         return false;
     }
 
+    // Lists both kinds once, which calls wait for.
+    for (AudioKind kind : { AudioKind::INPUT, AudioKind::OUTPUT }) {
+        ask_devices(internal_request(), { .kind = kind, .selecting = std::nullopt, .quiet = true });
+    }
+
     // A saved device that is gone says so.
     if (voice_settings_.input) {
         ask_devices(internal_request(), { .kind = AudioKind::INPUT, .selecting = *voice_settings_.input });
@@ -130,12 +135,8 @@ bool Coordinator::ensure_engine()
 
 void Coordinator::preload_audio_devices()
 {
-    if (!VoiceEngine::supported() || !ensure_engine()) {
-        return;
-    }
-
-    for (AudioKind kind : { AudioKind::INPUT, AudioKind::OUTPUT }) {
-        ask_devices(internal_request(), { .kind = kind, .selecting = std::nullopt, .quiet = true });
+    if (VoiceEngine::supported()) {
+        static_cast<void>(ensure_engine());
     }
 }
 
@@ -199,7 +200,33 @@ void Coordinator::handle_join_voice(JoinVoice&& command)
     voice_ = std::move(call);
 
     publish_voice(*voice_, VoiceConnection::CONNECTING, "");
+
+    // Joining before the audio devices had loaded left some machines without sound for the whole call.
+    if (!audio_ready()) {
+        voice_->phase = VoiceCall::Phase::PREPARING;
+        return;
+    }
+
     request_voice_token();
+}
+
+bool Coordinator::audio_ready() const noexcept
+{
+    return devices_loaded_[0] && devices_loaded_[1];
+}
+
+void Coordinator::devices_loaded(AudioKind kind)
+{
+    devices_loaded_[slot(kind)] = true;
+    start_prepared_call();
+}
+
+void Coordinator::start_prepared_call()
+{
+    if (voice_ && voice_->phase == VoiceCall::Phase::PREPARING && audio_ready()) {
+        voice_->phase = VoiceCall::Phase::REQUESTING;
+        request_voice_token();
+    }
 }
 
 void Coordinator::request_voice_token()
@@ -262,8 +289,8 @@ void Coordinator::end_voice(const std::string& reason)
         return;
     }
 
-    // Still waiting for the token: the engine knows nothing yet, and the JoinVoice gets its answer.
-    bool waiting = voice_->phase == VoiceCall::Phase::REQUESTING && !voice_->renewing;
+    // Still waiting for the devices or the token: the engine knows nothing yet, and the JoinVoice gets its answer.
+    bool waiting = voice_->phase == VoiceCall::Phase::PREPARING || (voice_->phase == VoiceCall::Phase::REQUESTING && !voice_->renewing);
 
     if (waiting) {
         outbox_->push(VoiceFailed { voice_->request, "cancelled", "the call ended before it started" });
@@ -504,7 +531,7 @@ void Coordinator::voice_disconnected(const std::string& reason)
 {
     // "client" answers our own disconnect, which already ended the call. Anything else about a call
     // that is not connected (or waiting for the engine) is left over from an earlier one.
-    if (reason == "client" || !voice_ || voice_->phase == VoiceCall::Phase::REQUESTING) {
+    if (reason == "client" || !voice_ || voice_->phase == VoiceCall::Phase::PREPARING || voice_->phase == VoiceCall::Phase::REQUESTING) {
         return;
     }
 
@@ -537,7 +564,15 @@ void Coordinator::voice_error(voice::Error&& error)
         }
 
         bool quiet = pending->second.quiet;
+        AudioKind kind = pending->second.kind;
+        bool listing = !pending->second.selecting;
         device_requests_.erase(pending);
+
+        // A list that failed is all there will be; a call waiting for it goes ahead and reports the audio
+        // it cannot use when publishing.
+        if (listing || error.code == "audio_unavailable") {
+            devices_loaded(kind);
+        }
 
         if (quiet) {
             return;
@@ -575,7 +610,9 @@ void Coordinator::voice_devices(voice::Devices&& devices)
         device_requests_.erase(pending);
     }
 
-    outbox_->push(AudioDevicesListed { request, devices.kind, std::move(devices.names), std::move(devices.current) });
+    AudioKind kind = devices.kind;
+    outbox_->push(AudioDevicesListed { request, kind, std::move(devices.names), std::move(devices.current) });
+    devices_loaded(kind);
 }
 
 void Coordinator::load_voice_states(const std::string& origin)
