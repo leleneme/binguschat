@@ -34,6 +34,12 @@ public sealed partial class MessageService(
     public static readonly ApiFailure RevisionConflict = new(409, "revision_conflict", "The message changed since that revision; reload it and retry");
     public static readonly ApiFailure NotAuthor = new(403, "not_message_author", "Only the author can edit a message");
     public static readonly ApiFailure InvalidReply = new(422, "invalid_reply", "Replies must target a message in the same channel");
+    public static readonly ApiFailure InvalidEmoji = new(422, "invalid_emoji", "Reactions must be a single emoji");
+    public static readonly ApiFailure TooManyReactions = new(422, "too_many_reactions",
+        $"A message can have at most {MessageReactionRules.MaxEmojisPerMessage} different reactions");
+
+    // Every member, adding and removing reactions anywhere: at most BurstReactions within BurstWindow.
+    public const int BurstReactions = 20;
 
     public const int MaxMentions = 50;
 
@@ -75,7 +81,7 @@ public sealed partial class MessageService(
             : await messages.Where(message => before == null || message.CreatedSequence < before)
                 .OrderByDescending(message => message.CreatedSequence).Take(take).ToListAsync(cancellationToken);
 
-        return Outcome<IReadOnlyList<MessageResponse>>.Success(await DescribeAsync(page, cancellationToken));
+        return Outcome<IReadOnlyList<MessageResponse>>.Success(await DescribeAsync(page, actor.MemberId, cancellationToken));
     }
 
     /// <summary>
@@ -101,7 +107,7 @@ public sealed partial class MessageService(
 
             if (existing is not null)
             {
-                var original = (await DescribeAsync([existing], cancellationToken))[0];
+                var original = (await DescribeAsync([existing], actor.MemberId, cancellationToken))[0];
                 bool same = existing.DeletedAt is null && existing.Content == request.Content &&
                     existing.ReplyToId == request.ReplyToId &&
                     original.Attachments.Select(item => item.Id).SequenceEqual(attachmentIds);
@@ -143,7 +149,7 @@ public sealed partial class MessageService(
             }
 
             await SetMentionsAsync(message, cancellationToken);
-            return Outcome<SentMessage>.Success(new SentMessage((await DescribeAsync([message], cancellationToken))[0], true));
+            return Outcome<SentMessage>.Success(new SentMessage((await DescribeAsync([message], actor.MemberId, cancellationToken))[0], true));
         }, cancellationToken);
 
     /// <summary>Edits the author's own message, if it is still at the expected revision.</summary>
@@ -189,7 +195,7 @@ public sealed partial class MessageService(
             await administration.EmitAsync(EventTypes.MessageUpdated, now, cancellationToken,
                 channelId: channelId, memberId: actor.MemberId, resourceId: message.Id, revision: message.Revision);
 
-            return Outcome<MessageResponse>.Success((await DescribeAsync([message], cancellationToken))[0]);
+            return Outcome<MessageResponse>.Success((await DescribeAsync([message], actor.MemberId, cancellationToken))[0]);
         }, cancellationToken);
 
     /// <summary>
@@ -243,6 +249,8 @@ public sealed partial class MessageService(
             await db.Attachments.Where(item => item.MessageId == message.Id && item.DeletedAt == null)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.DeletedAt, now), cancellationToken);
             await db.MessageMentions.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
+            await db.MessageReactions.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
+            await db.MessageReactionCounts.Where(item => item.MessageId == message.Id).ExecuteDeleteAsync(cancellationToken);
 
             if (message.AuthorMemberId != actor.MemberId)
             {
@@ -251,6 +259,92 @@ public sealed partial class MessageService(
 
             await administration.EmitAsync(EventTypes.MessageDeleted, now, cancellationToken,
                 channelId: channelId, memberId: message.AuthorMemberId, resourceId: message.Id, revision: revision);
+
+            return Outcome<bool>.Success(true);
+        }, cancellationToken);
+
+    /// <summary>
+    /// Adds the member's reaction with <paramref name="emoji"/>, or removes it. Doing what is already done
+    /// succeeds without an event. Requires view_channel, read_history and send_messages.
+    /// </summary>
+    public Task<Outcome<bool>> ReactAsync(
+        Guid actorId, Guid channelId, Guid messageId, string emoji, bool add, CancellationToken cancellationToken) =>
+        !MessageReactionRules.IsEmoji(emoji) ? Task.FromResult(Outcome<bool>.Fail(InvalidEmoji)) :
+        administration.RunAsync<bool>(actorId, async (actor, now) =>
+        {
+            var (_, permissions, failure) = await UsableChannelAsync(actor, channelId, cancellationToken);
+
+            if (failure is not null)
+            {
+                return Outcome<bool>.Fail(failure);
+            }
+
+            if (!permissions!.ReadHistory)
+            {
+                return Outcome<bool>.Fail(GuildAdministration.MissingPermission);
+            }
+
+            if (!await db.Messages.AnyAsync(item => item.Id == messageId && item.ChannelId == channelId && item.DeletedAt == null,
+                cancellationToken))
+            {
+                return Outcome<bool>.Fail(NotFound);
+            }
+
+            var reaction = await db.MessageReactions.SingleOrDefaultAsync(item =>
+                item.MessageId == messageId && item.MemberId == actor.MemberId && item.Emoji == emoji, cancellationToken);
+
+            if ((reaction is not null) == add)
+            {
+                return Outcome<bool>.Success(true);
+            }
+
+            if (await ReactionLimitAsync(actor, now, cancellationToken) is { } limited)
+            {
+                return Outcome<bool>.Fail(limited);
+            }
+
+            var count = await db.MessageReactionCounts.SingleOrDefaultAsync(item =>
+                item.MessageId == messageId && item.Emoji == emoji, cancellationToken);
+
+            if (add && count is null &&
+                await db.MessageReactionCounts.CountAsync(item => item.MessageId == messageId, cancellationToken) >=
+                MessageReactionRules.MaxEmojisPerMessage)
+            {
+                return Outcome<bool>.Fail(TooManyReactions);
+            }
+
+            long sequence = await administration.EmitAsync(EventTypes.MessageReactionsUpdated, now, cancellationToken,
+                channelId: channelId, memberId: actor.MemberId, resourceId: messageId);
+
+            if (add)
+            {
+                db.MessageReactions.Add(new MessageReaction { MessageId = messageId, MemberId = actor.MemberId, Emoji = emoji, CreatedAt = now });
+
+                if (count is null)
+                {
+                    db.MessageReactionCounts.Add(new MessageReactionCount { MessageId = messageId, Emoji = emoji, Count = 1, FirstSequence = sequence });
+                }
+                else
+                {
+                    count.Count++;
+                    db.MessageReactionCounts.Update(count);
+                }
+            }
+            else
+            {
+                db.MessageReactions.Remove(reaction!);
+
+                // The last one takes the emoji's place with it: added again, it goes to the end.
+                if (count!.Count <= 1)
+                {
+                    db.MessageReactionCounts.Remove(count);
+                }
+                else
+                {
+                    count.Count--;
+                    db.MessageReactionCounts.Update(count);
+                }
+            }
 
             return Outcome<bool>.Success(true);
         }, cancellationToken);
@@ -329,10 +423,31 @@ public sealed partial class MessageService(
         return new ApiFailure(429, "rate_limited", "You are sending messages too quickly", RetryAfter: Math.Max(retry, 1));
     }
 
+    // Writes are serialized, so the member's latest reaction events are an exact count of recent changes.
+    private async Task<ApiFailure?> ReactionLimitAsync(Actor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var since = now - BurstWindow;
+
+        var latest = await db.GuildEvents
+            .Where(item => item.CreatedAt > since && item.Type == EventTypes.MessageReactionsUpdated && item.MemberId == actor.MemberId)
+            .OrderByDescending(item => item.CreatedAt).Select(item => item.CreatedAt)
+            .Take(BurstReactions).ToListAsync(cancellationToken);
+
+        if (latest.Count < BurstReactions)
+        {
+            return null;
+        }
+
+        int retry = (int)Math.Ceiling((latest[^1] + BurstWindow - now).TotalSeconds);
+        return new ApiFailure(429, "rate_limited", "You are reacting too quickly", RetryAfter: Math.Max(retry, 1));
+    }
+
     /// <summary>
-    /// Builds responses with attachments, mentions and reply previews, loaded in three queries for the whole list.
+    /// Builds responses with attachments, mentions, reply previews and reactions, loaded in five queries for the
+    /// whole list. <c>Me</c> in reactions is <paramref name="viewerId"/>'s; without one it is always false.
     /// </summary>
-    public async Task<IReadOnlyList<MessageResponse>> DescribeAsync(IReadOnlyList<Message> messages, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<MessageResponse>> DescribeAsync(
+        IReadOnlyList<Message> messages, Guid? viewerId, CancellationToken cancellationToken)
     {
         var ids = messages.Where(message => message.DeletedAt is null).Select(message => message.Id).ToList();
         var files = await attachments.ForMessagesAsync(ids, cancellationToken);
@@ -349,13 +464,42 @@ public sealed partial class MessageService(
                 item.CreatedSequence.ToString(CultureInfo.InvariantCulture), item.AuthorMemberId,
                 item.DeletedAt is null ? Excerpt(item.Content) : null, item.DeletedAt is not null), cancellationToken);
 
+        var reactions = await ReactionsAsync(ids.Select(id => (id, viewerId)).ToList(), cancellationToken);
+
         return messages.Select(message => new MessageResponse(
             message.Id, message.ChannelId, message.AuthorMemberId, message.ClientMessageId,
             message.DeletedAt is null ? message.Content : null, message.Revision,
             message.CreatedSequence.ToString(CultureInfo.InvariantCulture),
             message.CreatedAt, message.EditedAt, message.DeletedAt is not null,
             files[message.Id].ToList(), mentions[message.Id].ToList(),
-            message.DeletedAt is null && message.ReplyToId is { } reply ? replies.GetValueOrDefault(reply) : null)).ToList();
+            message.DeletedAt is null && message.ReplyToId is { } reply ? replies.GetValueOrDefault(reply) : null,
+            reactions.GetValueOrDefault((message.Id, viewerId)) ?? [])).ToList();
+    }
+
+    /// <summary>
+    /// Each message's reactions, in the order each emoji was first added, with <c>Me</c> for the member paired
+    /// with it (none: always false). Two queries, both by primary-key prefix, for any number of pairs.
+    /// </summary>
+    public async Task<Dictionary<(Guid MessageId, Guid? MemberId), IReadOnlyList<ReactionResponse>>> ReactionsAsync(
+        IReadOnlyCollection<(Guid MessageId, Guid? MemberId)> pairs, CancellationToken cancellationToken)
+    {
+        var ids = pairs.Select(pair => pair.MessageId).Distinct().ToList();
+        var members = pairs.Select(pair => pair.MemberId).OfType<Guid>().Distinct().ToList();
+
+        var counts = ids.Count == 0 ? [] : await db.MessageReactionCounts.Where(item => ids.Contains(item.MessageId))
+            .OrderBy(item => item.FirstSequence).ToListAsync(cancellationToken);
+
+        var own = counts.Count == 0 || members.Count == 0 ? [] : await db.MessageReactions
+            .Where(item => ids.Contains(item.MessageId) && members.Contains(item.MemberId))
+            .Select(item => new { item.MessageId, item.MemberId, item.Emoji }).ToListAsync(cancellationToken);
+
+        var reacted = own.Select(item => (item.MessageId, item.MemberId, item.Emoji)).ToHashSet();
+        var byMessage = counts.ToLookup(item => item.MessageId);
+
+        return pairs.Distinct().ToDictionary(pair => pair, pair => (IReadOnlyList<ReactionResponse>)byMessage[pair.MessageId]
+            .Select(item => new ReactionResponse(item.Emoji, item.Count,
+                pair.MemberId is { } member && reacted.Contains((pair.MessageId, member, item.Emoji))))
+            .ToList());
     }
 
     // The first MaxExcerpt characters, backed off to before a mention the cut would split.

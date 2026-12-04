@@ -22,4 +22,5 @@ public static class EventTypes
     public const string MessageCreated = "message.created";
     public const string MessageUpdated = "message.updated";
     public const string MessageDeleted = "message.deleted";
+    public const string MessageReactionsUpdated = "message.reactions_updated";
 }

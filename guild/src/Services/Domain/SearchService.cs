@@ -116,7 +116,7 @@ public sealed class SearchService(GuildDbContext db, GuildAdministration adminis
             .Take(Math.Clamp(search.Limit, 1, MaxPageSize))
             .ToListAsync(cancellationToken);
 
-        return Outcome<IReadOnlyList<MessageResponse>>.Success(await messages.DescribeAsync(page, cancellationToken));
+        return Outcome<IReadOnlyList<MessageResponse>>.Success(await messages.DescribeAsync(page, actor.MemberId, cancellationToken));
     }
 
     private static bool Valid(MessageSearch search) =>

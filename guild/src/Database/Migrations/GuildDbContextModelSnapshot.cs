@@ -735,6 +735,62 @@ namespace Binguschat.Guild.Database.Migrations
                     b.ToTable("message_mentions", (string)null);
                 });
 
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageReaction", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("emoji");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("MessageId", "MemberId", "Emoji")
+                        .HasName("pk_message_reactions");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_message_reactions_member_id");
+
+                    b.ToTable("message_reactions", (string)null);
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageReactionCount", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("emoji");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.Property<long>("FirstSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("first_sequence");
+
+                    b.HasKey("MessageId", "Emoji")
+                        .HasName("pk_message_reaction_counts");
+
+                    b.ToTable("message_reaction_counts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_reaction_counts_positive", "count > 0");
+                        });
+                });
+
             modelBuilder.Entity("Binguschat.Guild.Database.Models.Role", b =>
                 {
                     b.Property<Guid>("Id")
@@ -981,6 +1037,33 @@ namespace Binguschat.Guild.Database.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_message_mentions_messages_message_id");
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageReaction", b =>
+                {
+                    b.HasOne("Binguschat.Guild.Database.Models.Member", null)
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_reactions_members_member_id");
+
+                    b.HasOne("Binguschat.Guild.Database.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_reactions_messages_message_id");
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageReactionCount", b =>
+                {
+                    b.HasOne("Binguschat.Guild.Database.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_reaction_counts_messages_message_id");
                 });
 #pragma warning restore 612, 618
         }

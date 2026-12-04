@@ -8,6 +8,7 @@ using System.Globalization;
 using Binguschat.Guild.Database;
 using Binguschat.Guild.Database.Models;
 using Binguschat.Guild.Models;
+using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,14 +23,23 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
         List<Guid> Ids(Func<GuildEvent, bool> select) =>
             events.Where(select).Select(item => item.ResourceId).OfType<Guid>().Distinct().ToList();
 
-        var messageIds = Ids(item => item.Type.StartsWith("message.", StringComparison.Ordinal));
+        var messageIds = Ids(item => item.Type is EventTypes.MessageCreated or EventTypes.MessageUpdated or EventTypes.MessageDeleted);
         var channelIds = Ids(item => item.Type is EventTypes.ChannelCreated or EventTypes.ChannelUpdated);
         var roleIds = Ids(item => item.Type is EventTypes.RoleCreated or EventTypes.RoleUpdated);
         var memberIds = Ids(item => item.Type is EventTypes.MemberJoined or EventTypes.MemberUpdated);
 
         var messageRows = await db.Messages.Where(item => messageIds.Contains(item.Id)).ToListAsync(cancellationToken);
-        var messages = (await messageService.DescribeAsync(messageRows, cancellationToken))
+        var messages = (await messageService.DescribeAsync(messageRows, null, cancellationToken))
             .ToDictionary(item => item.Id);
+
+        var reactionEvents = events.Where(item => item.Type == EventTypes.MessageReactionsUpdated && item.ResourceId is not null).ToList();
+        var reactedIds = reactionEvents.Select(item => item.ResourceId!.Value).Distinct().ToList();
+
+        var live = reactedIds.Count == 0 ? [] : await db.Messages.Where(item => reactedIds.Contains(item.Id) && item.DeletedAt == null)
+            .Select(item => item.Id).ToHashSetAsync(cancellationToken);
+
+        var reactions = await messageService.ReactionsAsync(reactionEvents.Where(item => live.Contains(item.ResourceId!.Value))
+            .Select(item => (item.ResourceId!.Value, item.MemberId)).ToList(), cancellationToken);
         var channels = await db.Channels.Where(item => channelIds.Contains(item.Id) && item.DeletedAt == null)
             .ToDictionaryAsync(item => item.Id, cancellationToken);
         var roles = await db.Roles.Where(item => roleIds.Contains(item.Id)).ToDictionaryAsync(item => item.Id, cancellationToken);
@@ -52,6 +62,8 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
             {
                 EventTypes.MessageCreated or EventTypes.MessageUpdated or EventTypes.MessageDeleted when messages.TryGetValue(id, out var message) =>
                     message,
+                EventTypes.MessageReactionsUpdated when item.MemberId is { } reactor && reactions.TryGetValue((id, reactor), out var summary) =>
+                    new MessageReactionsEventData(id, reactor, summary),
                 EventTypes.ChannelCreated or EventTypes.ChannelUpdated when channels.TryGetValue(id, out var channel) =>
                     new ChannelEventData(channel.Id, channel.Name, channel.Topic, channel.Type, channel.Position, channel.SlowmodeSeconds),
                 EventTypes.RoleCreated or EventTypes.RoleUpdated when roles.TryGetValue(id, out var role) => RoleService.Describe(role),

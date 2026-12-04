@@ -52,4 +52,17 @@ public sealed class MessagesController(MessageService messages) : MemberControll
     [HttpDelete("{messageId:guid}")]
     public async Task<IActionResult> DeleteAsync(Guid channelId, Guid messageId, CancellationToken cancellationToken) =>
         RespondNoContent(await messages.DeleteAsync(MemberId, channelId, messageId, cancellationToken));
+
+    /// <summary>
+    /// Adds your reaction with <c>emoji</c> (one emoji, URL-encoded). Adding it again changes nothing.
+    /// Requires view_channel, read_history and send_messages.
+    /// </summary>
+    [HttpPut("{messageId:guid}/reactions/{emoji}")]
+    public async Task<IActionResult> AddReactionAsync(Guid channelId, Guid messageId, string emoji, CancellationToken cancellationToken) =>
+        RespondNoContent(await messages.ReactAsync(MemberId, channelId, messageId, emoji, true, cancellationToken));
+
+    /// <summary>Removes your reaction with <c>emoji</c>; removing one you do not have changes nothing.</summary>
+    [HttpDelete("{messageId:guid}/reactions/{emoji}")]
+    public async Task<IActionResult> RemoveReactionAsync(Guid channelId, Guid messageId, string emoji, CancellationToken cancellationToken) =>
+        RespondNoContent(await messages.ReactAsync(MemberId, channelId, messageId, emoji, false, cancellationToken));
 }

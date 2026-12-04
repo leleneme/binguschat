@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Binguschat.Guild.Database.Models;
+using Binguschat.Guild.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Binguschat.Guild.Database;
@@ -18,6 +19,8 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
     public DbSet<ChannelRoleOverride> ChannelRoleOverrides => Set<ChannelRoleOverride>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<MessageMention> MessageMentions => Set<MessageMention>();
+    public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
+    public DbSet<MessageReactionCount> MessageReactionCounts => Set<MessageReactionCount>();
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<GuildSession> GuildSessions => Set<GuildSession>();
     public DbSet<AdmissionChallenge> AdmissionChallenges => Set<AdmissionChallenge>();
@@ -111,6 +114,20 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         mentions.HasIndex(item => new { item.MemberId, item.MessageId });
         mentions.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
         mentions.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
+
+        // Toggles hit the primary key. A message's summary reads its counts by primary-key prefix, and the
+        // viewer's own reactions by (message, member), so neither scans the message's reactions.
+        var reactions = model.Entity<MessageReaction>();
+        reactions.HasKey(item => new { item.MessageId, item.MemberId, item.Emoji });
+        reactions.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxEmojiLength);
+        reactions.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
+        reactions.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
+
+        var reactionCounts = model.Entity<MessageReactionCount>();
+        reactionCounts.HasKey(item => new { item.MessageId, item.Emoji });
+        reactionCounts.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxEmojiLength);
+        reactionCounts.ToTable(table => table.HasCheckConstraint("ck_message_reaction_counts_positive", "count > 0"));
+        reactionCounts.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
 
         var attachments = model.Entity<Attachment>();
         attachments.Property(item => item.Filename).HasMaxLength(255);
