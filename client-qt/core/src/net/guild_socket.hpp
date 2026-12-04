@@ -36,8 +36,8 @@ struct SocketClosed {
 using SocketEvent = std::variant<SocketFrame, SocketClosed>;
 
 // Receives what the socket reports, on the socket's thread. It must only hand the event off and
-// never block for long. Returning false means it could not take the event now: a frame then ends
-// the connection (it would otherwise be lost), and the closing report is offered again later.
+// never block. Returning false means it could not take the event now: the socket keeps it, reads
+// nothing more and offers it again shortly.
 using SocketSink = std::function<bool(SocketEvent& event)>;
 
 struct GuildSocketConfig {

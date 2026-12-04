@@ -15,8 +15,10 @@
 #include <algorithm>
 #include <array>
 #include <climits>
+#include <deque>
 #include <format>
 #include <string_view>
+#include <thread>
 
 namespace binguschat::core::net {
 
@@ -25,6 +27,9 @@ namespace {
     using namespace std::chrono_literals;
 
     constexpr std::chrono::milliseconds CONNECT_TIMEOUT = 10s;
+
+    // How soon a report the sink refused is offered again.
+    constexpr std::chrono::milliseconds RETRY_REPORT = 20ms;
 
     // A refused upgrade's body is an error envelope; anything larger is not one.
     constexpr std::size_t MAX_REFUSAL_BYTES = 64 * 1024;
@@ -77,14 +82,14 @@ namespace {
                 deadline = std::min({ deadline, last_received_ + config_.dead_after, next_ping_ });
             }
 
-            auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
-            auto timeout = std::clamp<std::chrono::milliseconds::rep>(remaining.count(), 0, INT_MAX);
-
-            if (CURLMcode code = curl_multi_poll(multi_.get(), nullptr, 0, static_cast<int>(timeout), nullptr); code != CURLM_OK) {
-                fatal(std::format("curl_multi_poll failed: {}", curl_multi_strerror(code)));
+            if (held_.empty()) {
+                poll(deadline);
+            } else {
+                std::this_thread::sleep_for(RETRY_REPORT);
             }
 
-            if (running_) {
+            // Nothing more is read while the coordinator is behind, so the backlog stays in the socket.
+            if (running_ && held_.empty()) {
                 perform();
             }
 
@@ -115,7 +120,7 @@ namespace {
         {
             // From here on nothing reaches the sink: the owner is being destroyed.
             stopping_ = true;
-            report_.reset();
+            held_.clear();
 
             if (running_ && upgraded_ && !close_received_) {
                 // Best effort: a normal closure, so the guild knows this was deliberate.
@@ -134,6 +139,16 @@ namespace {
         }
 
     private:
+        void poll(Deadline deadline)
+        {
+            auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+            auto timeout = std::clamp<std::chrono::milliseconds::rep>(remaining.count(), 0, INT_MAX);
+
+            if (CURLMcode code = curl_multi_poll(multi_.get(), nullptr, 0, static_cast<int>(timeout), nullptr); code != CURLM_OK) {
+                fatal(std::format("curl_multi_poll failed: {}", curl_multi_strerror(code)));
+            }
+        }
+
         std::expected<void, HttpError> configure()
         {
             CURL* easy = easy_.get();
@@ -240,15 +255,14 @@ namespace {
 
         void closed(SocketClosed closed_event)
         {
-            report_ = SocketEvent { std::move(closed_event) };
+            held_.emplace_back(std::move(closed_event));
             offer_report();
         }
 
-        // The closing report is offered until the sink takes it.
         void offer_report()
         {
-            if (report_ && sink_(*report_)) {
-                report_.reset();
+            while (!held_.empty() && sink_(held_.front())) {
+                held_.pop_front();
             }
         }
 
@@ -336,15 +350,9 @@ namespace {
                 return chunk.size();
             }
 
-            SocketEvent event { SocketFrame { std::move(message_) } };
+            held_.emplace_back(SocketFrame { std::move(message_) });
             message_.clear();
-
-            // Dropping a frame would lose an event silently; ending the connection makes the
-            // coordinator resume from the last event it applied.
-            if (!sink_(event)) {
-                failure_ = HttpError { HttpErrorKind::NETWORK, "the coordinator could not keep up with the event socket" };
-                return CURL_WRITEFUNC_ERROR;
-            }
+            offer_report();
 
             return chunk.size();
         }
@@ -369,7 +377,7 @@ namespace {
         std::optional<int> close_code_;
         std::string close_reason_;
         std::optional<HttpError> failure_;
-        std::optional<SocketEvent> report_;
+        std::deque<SocketEvent> held_;
     };
 
 } // namespace

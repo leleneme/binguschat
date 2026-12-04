@@ -39,9 +39,6 @@ namespace {
     // The applied cursor is saved at most this often while events stream in, and when the socket ends.
     constexpr milliseconds SAVE_INTERVAL = 30s;
 
-    // How long the socket's thread may wait to hand a report to a full coordinator inbox.
-    constexpr milliseconds REPORT_SEND_WAIT = 1s;
-
     // Close codes the guild sends (guild spec §6, events).
     constexpr int CLOSE_INVALID_SESSION = 4001;
     constexpr int CLOSE_REMOVED = 4003;
@@ -217,7 +214,7 @@ void Coordinator::open_socket(const std::string& origin)
     net::SocketSink sink = [self, origin, generation](net::SocketEvent& event) {
         SocketReport report { origin, generation, std::move(event) };
 
-        if (self.send_until(std::move(report), Clock::now() + REPORT_SEND_WAIT)) {
+        if (self.send(std::move(report))) {
             return true;
         }
 
