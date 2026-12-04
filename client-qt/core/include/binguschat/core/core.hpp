@@ -37,11 +37,9 @@ enum class FailureKind {
     NETWORK,
     TLS,
     TIMEOUT,
-    // The server answered with an error.
     SERVER,
     // The server's answer broke the protocol: unexpected shape, wrong origin, a discovery chain.
     PROTOCOL,
-    // The user declined a prompt.
     DECLINED,
     // A session passed a deadline while the client was not running or could not renew it.
     EXPIRED,
@@ -86,8 +84,6 @@ struct IdSessionInfo {
     WallTime created_at;
     WallTime last_activity_at;
     WallTime expires_at;
-
-    // The session this client signed in with.
     bool current = false;
 };
 
@@ -231,7 +227,7 @@ struct SendMessage {
     // Up to 10 files, uploaded before the message is sent; their names are the files' own.
     std::vector<std::filesystem::path> files = { };
 
-    // A message in the same channel to reply to.
+    // In the same channel.
     std::optional<std::string> reply_to_id = { };
 };
 
@@ -878,7 +874,6 @@ struct MessageQueued {
     PendingMessage message;
 };
 
-// A queued message reached the guild.
 struct MessageSent {
     std::string origin;
     std::string client_message_id;
@@ -955,8 +950,6 @@ struct AuditEntry {
 
 struct AuditPage {
     std::vector<AuditEntry> entries;
-
-    // Older entries remain.
     bool more = false;
 };
 
