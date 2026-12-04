@@ -18,6 +18,7 @@ ROADMAP AND NOTES
 - [ ] Command pallete and go-to guild/channel. Think of VSCode's Ctrl-P or Emacs M-x
 - [ ] Plugins/Applications (Slash commands, and traditional messaging bots)
 - [ ] "Open with Binguschat" browser thingy
+- [ ] Spell checking
 - [ ] More defined design language, visual identity and design a logo
 
 #### Low priority:
