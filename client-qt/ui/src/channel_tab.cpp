@@ -213,17 +213,17 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     layout->setSpacing(0);
     layout->addWidget(message_status_);
     layout->addWidget(message_stack_, 1);
-    layout->addWidget(composer_);
 
-    // Below the composer, its height kept while nobody types so the messages do not jump.
+    // Above the composer, its height kept while nobody types so the messages do not jump.
     typing_ = muted_label(this);
     typing_->setObjectName("typing");
     typing_->setTextFormat(Qt::RichText);
-    typing_->setContentsMargins(16, 0, 16, 2);
+    typing_->setContentsMargins(16, 2, 16, 0);
     typing_->setFont(scaled_font(typing_->font(), 0.85));
     typing_->setFixedHeight(typing_->fontMetrics().height() + 2);
     typing_->hide();
     layout->addWidget(typing_);
+    layout->addWidget(composer_);
 
     draft_timer_ = new QTimer { this };
     draft_timer_->setSingleShot(true);

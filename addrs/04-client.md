@@ -1183,7 +1183,7 @@ system or the Qt installer.
     so a long member list fetches only what is scrolled into view; each
     picture is asked for once per run.
   - Not yet: the tray icon (and closing to it).
-- **Typing** (implemented). Below the composer, a line says who else is typing
+- **Typing** (implemented). Above the composer, a line says who else is typing
   in the channel: "Lena is typing…", "Lena and João are typing…", "Lena, João
   and Emily are typing…", or "Several people are typing…" for more. The line
   keeps its height while empty, so the messages do not move. Editing a draft
