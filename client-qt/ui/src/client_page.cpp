@@ -188,6 +188,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     auto* account = new QWidget { channel_column };
     account->setAttribute(Qt::WA_StyledBackground);
     account->setObjectName("account_bar");
+    account_bar_ = account;
     account_avatar_ = new AvatarWidget { 24, account };
     account_avatar_->setObjectName("account_avatar");
     account_avatar_->setCursor(Qt::PointingHandCursor);

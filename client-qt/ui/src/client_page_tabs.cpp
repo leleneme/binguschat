@@ -103,6 +103,9 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
 
     connect(tab, &ChannelTab::author_opened, this, &ClientPage::open_profile);
 
+    connect(tab->composer(), &Composer::field_height_changed, this, [this, tab] { align_account_bar(*tab->composer()); });
+    align_account_bar(*tab->composer());
+
     connect(tab, &ChannelTab::history_changed, this, [this, tab] {
         if (tab == current_tab()) {
             update_history();
@@ -264,6 +267,11 @@ void ClientPage::update_history()
 {
     back_button_->setEnabled(current_tab()->can_go_back());
     forward_button_->setEnabled(current_tab()->can_go_forward());
+}
+
+void ClientPage::align_account_bar(const Composer& composer)
+{
+    account_bar_->setFixedHeight(composer.field_height() + 2 * composer.bottom_margin());
 }
 
 } // namespace binguschat::ui

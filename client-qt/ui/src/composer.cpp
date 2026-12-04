@@ -405,6 +405,7 @@ Composer::Composer(QWidget* parent)
     auto match_line = [this](int line) {
         attach_->setFixedSize(line, line);
         emoji_button_->setFixedSize(line, line);
+        emit field_height_changed(field_height());
     };
     connect(edit_, &ComposeEdit::line_height_changed, this, match_line);
     match_line(edit_->line_height());
@@ -753,6 +754,17 @@ void Composer::reply(const QString& quote)
     cursor.setPosition(static_cast<int>(text.size()));
     edit_->setTextCursor(cursor);
     edit_->setFocus();
+}
+
+int Composer::field_height() const
+{
+    QMargins margins = box_->layout()->contentsMargins();
+    return edit_->line_height() + margins.top() + margins.bottom() + 2 * static_cast<const QFrame*>(box_)->frameWidth();
+}
+
+int Composer::bottom_margin() const
+{
+    return layout()->contentsMargins().bottom();
 }
 
 QString Composer::to_wire(const QString& text) const

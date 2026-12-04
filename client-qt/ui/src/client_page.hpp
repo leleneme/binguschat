@@ -167,6 +167,9 @@ private:
     void open_profile(const QString& origin, const QString& member_id);
 
     ChannelTab* add_tab(const QString& origin, const QString& channel_id);
+
+    // The account bar shares its middle with the composer's field beside it.
+    void align_account_bar(const Composer& composer);
     [[nodiscard]] ChannelTab* tab_at(int index) const;
     void close_tab(int index);
     void remove_tab(int index);
@@ -220,6 +223,7 @@ private:
     QStandardItemModel* channel_model_ = nullptr;
     QString account_id_;
     AvatarWidget* account_avatar_ = nullptr;
+    QWidget* account_bar_ = nullptr;
     QLabel* account_name_ = nullptr;
     QLabel* account_handle_ = nullptr;
     IconButton* mute_button_ = nullptr;

@@ -125,6 +125,11 @@ public:
     // Does nothing while editing.
     void reply(const QString& quote);
 
+    // The field's height with one line, and the room below it: the account bar beside the composer is
+    // sized from them so the two share a middle.
+    [[nodiscard]] int field_height() const;
+    [[nodiscard]] int bottom_margin() const;
+
     // Writes a mention to the member as @Name; sent as <@member-id>.
     [[nodiscard]] QString to_wire(const QString& text) const;
     [[nodiscard]] QString from_wire(const QString& content);
@@ -141,6 +146,8 @@ signals:
 
     // Something the user should know, for the status bar.
     void notice(const QString& message);
+
+    void field_height_changed(int height);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
