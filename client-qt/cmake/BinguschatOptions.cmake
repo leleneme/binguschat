@@ -14,6 +14,13 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
     message(FATAL_ERROR "Binguschat supports GCC and Clang only (found ${CMAKE_CXX_COMPILER_ID})")
 endif()
 
+# clang-cl reports Clang but takes MSVC-style options, and there -Wall means -Weverything.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set(BINGUSCHAT_MSVC_FRONTEND ON)
+else()
+    set(BINGUSCHAT_MSVC_FRONTEND OFF)
+endif()
+
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -41,9 +48,13 @@ endif()
 add_library(binguschat_options INTERFACE)
 add_library(binguschat::options ALIAS binguschat_options)
 
+if(BINGUSCHAT_MSVC_FRONTEND)
+    target_compile_options(binguschat_options INTERFACE /W4)
+else()
+    target_compile_options(binguschat_options INTERFACE -Wall -Wextra)
+endif()
+
 target_compile_options(binguschat_options INTERFACE
-    -Wall
-    -Wextra
     -Wpedantic
     -Wshadow
     -Wconversion
@@ -67,10 +78,13 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 if(BINGUSCHAT_WARNINGS_AS_ERRORS)
-    target_compile_options(binguschat_options INTERFACE -Werror)
+    target_compile_options(binguschat_options INTERFACE $<IF:$<BOOL:${BINGUSCHAT_MSVC_FRONTEND}>,/WX,-Werror>)
 endif()
 
-if(BINGUSCHAT_HARDENING)
+if(BINGUSCHAT_HARDENING AND BINGUSCHAT_MSVC_FRONTEND)
+    target_compile_definitions(binguschat_options INTERFACE _MSVC_STL_HARDENING=1)
+    target_compile_options(binguschat_options INTERFACE /GS)
+elseif(BINGUSCHAT_HARDENING)
     # Bounds and precondition checks in the standard library; cheap enough to keep in every build.
     target_compile_definitions(binguschat_options INTERFACE _GLIBCXX_ASSERTIONS)
 

@@ -26,11 +26,18 @@ endif()
 # No C++ modules: without this, CMake preprocesses every file to scan for them and keeps the output.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-# Compressed debug information, for our code and the dependencies alike.
+# Compressed debug information, for our code and the dependencies alike. Not for clang-cl, which
+# writes PDBs.
 include(CheckCompilerFlag)
 include(CheckLinkerFlag)
 
-foreach(compression -gz=zstd -gz)
+if(BINGUSCHAT_MSVC_FRONTEND)
+    set(binguschat_compressions "")
+else()
+    set(binguschat_compressions -gz=zstd -gz)
+endif()
+
+foreach(compression IN LISTS binguschat_compressions)
     string(MAKE_C_IDENTIFIER "BINGUSCHAT_HAS${compression}" compression_variable)
     check_compiler_flag(CXX ${compression} ${compression_variable}_CXX)
     check_linker_flag(CXX ${compression} ${compression_variable}_LINK)
