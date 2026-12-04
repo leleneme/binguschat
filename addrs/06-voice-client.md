@@ -61,26 +61,31 @@ that is decided by the server.
 - Corrosion v0.6.1 through `FetchContent` (tarball + SHA-256) imports the crate
   with `corrosion_import_crate(... LOCKED)`, so Cargo always runs `--locked`.
 - `Cargo.toml` pins every direct dependency exactly:
-  `livekit = { version = "=0.12.1", default-features = false, features = ["native", "rustls-tls-native-roots", "glib-main-loop"] }`
-  plus an exact `tokio`; `futures-util` joins when video frames are consumed.
+  `livekit = { version = "=0.12.1", default-features = false, features = ["native", "rustls-tls-native-roots"] }`,
+  with `glib-main-loop` added for Linux only, plus an exact `tokio`; `futures-util` joins when video frames are consumed.
   `Cargo.lock` is committed.
   `rustls-tls-native-roots` makes the system's trusted certificates (Caddy's
   local CA in dev) work; `glib-main-loop` runs the GLib loop the portal needs.
-- libwebrtc is LiveKit's prebuilt release `webrtc-a545de4`,
+- libwebrtc is LiveKit's prebuilt release `webrtc-a545de4`:
   `webrtc-linux-x64-release.zip` (156,115,675 bytes, SHA-256
-  `2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd`), fetched by
+  `2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd`) on Linux and
+  `webrtc-win-x64-release.zip` (114,348,165 bytes, SHA-256
+  `862403fcb248c7d8803487e4c22b8821c6130e89100cb9c69be95ef45ff46146`) on Windows, fetched by
   CMake with `URL_HASH` and handed to the crate with
   `corrosion_set_env_vars(... LK_CUSTOM_WEBRTC=<dir>)`, so the crate's build
   script downloads nothing. That tag is a constant inside `webrtc-sys-build`:
   the configure step reads it from the locked crate (`cargo metadata`) and fails
   if it differs from `BINGUSCHAT_WEBRTC_TAG` in `voice/CMakeLists.txt`, so every
   bump updates both.
-- Only Linux x86-64 has an archive wired in. `BINGUSCHAT_BUILD_VOICE` defaults to
-  ON there and OFF elsewhere; turning it ON on another platform stops the
-  configure with an error naming the option. The configure also stops unless
-  `clang++` on `PATH` is version 21 or newer.
+- Only Linux and Windows x86-64 have an archive wired in. `BINGUSCHAT_BUILD_VOICE`
+  defaults to ON there and OFF elsewhere; turning it ON on another platform stops
+  the configure with an error naming the option. On Linux the configure also stops
+  unless `clang++` on `PATH` is version 21 or newer. The Windows archive is built for
+  the MSVC ABI, so Windows needs clang-cl (MinGW stops the configure), and every
+  target uses the release C runtime (`/MD`), as Rust and libwebrtc do.
 - Panics abort (`panic = "abort"`) in every profile.
-- Symbol isolation: libwebrtc's BoringSSL (and other libraries inside it) define names
+- Symbol isolation (Linux only; on Windows libcurl uses Schannel, so the crate's
+  library is linked as it is, with the Windows libraries webrtc-sys names): libwebrtc's BoringSSL (and other libraries inside it) define names
   that libssl, libcrypto and others also export, and a definition in the executable
   replaces the shared library's for every caller: libcurl crashed in its first
   certificate check. The crate's archive is therefore linked into one relocatable

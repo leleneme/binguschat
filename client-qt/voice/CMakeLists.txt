@@ -5,16 +5,23 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # The voice engine: a Rust crate over the LiveKit SDK and a prebuilt libwebrtc, behind a C API.
-# Only Linux x86-64 has a libwebrtc archive wired in; configure with -DBINGUSCHAT_BUILD_VOICE=OFF
-# elsewhere.
+# Linux and Windows x86-64 have a libwebrtc archive wired in; configure with
+# -DBINGUSCHAT_BUILD_VOICE=OFF elsewhere.
 
 cmake_minimum_required(VERSION 3.31)
 
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$" OR NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows)$")
     message(FATAL_ERROR
-        "The voice engine builds on Linux x86-64 only so far "
+        "The voice engine builds on Linux and Windows x86-64 only so far "
         "(found ${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}). "
         "Configure with -DBINGUSCHAT_BUILD_VOICE=OFF.")
+endif()
+
+# The Windows libwebrtc is built for the MSVC ABI, so MinGW toolchains cannot link it; use clang-cl.
+if(WIN32 AND NOT MSVC)
+    message(FATAL_ERROR
+        "On Windows the voice engine needs an MSVC-compatible toolchain (clang-cl). "
+        "Configure with -DBINGUSCHAT_BUILD_VOICE=OFF to build without it.")
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -22,7 +29,9 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(FetchContent)
 include(VoiceToolchain)
 
-binguschat_voice_require_clang(21)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    binguschat_voice_require_clang(21)
+endif()
 
 # Corrosion builds the crate with Cargo and exposes it as a CMake target.
 FetchContent_Declare(Corrosion
@@ -47,53 +56,73 @@ binguschat_voice_check_webrtc_pin(
     "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
     "${BINGUSCHAT_WEBRTC_TAG}")
 
+if(WIN32)
+    set(BINGUSCHAT_WEBRTC_ARCHIVE webrtc-win-x64-release.zip)
+    set(BINGUSCHAT_WEBRTC_HASH 862403fcb248c7d8803487e4c22b8821c6130e89100cb9c69be95ef45ff46146)
+else()
+    set(BINGUSCHAT_WEBRTC_ARCHIVE webrtc-linux-x64-release.zip)
+    set(BINGUSCHAT_WEBRTC_HASH 2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd)
+endif()
+
 FetchContent_Declare(libwebrtc
-    URL https://github.com/livekit/rust-sdks/releases/download/${BINGUSCHAT_WEBRTC_TAG}/webrtc-linux-x64-release.zip
-    URL_HASH SHA256=2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd
+    URL https://github.com/livekit/rust-sdks/releases/download/${BINGUSCHAT_WEBRTC_TAG}/${BINGUSCHAT_WEBRTC_ARCHIVE}
+    URL_HASH SHA256=${BINGUSCHAT_WEBRTC_HASH}
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     EXCLUDE_FROM_ALL)
 
 FetchContent_MakeAvailable(libwebrtc)
 
 # The crate's build script then downloads nothing. Do not set a plain CC or CXX here: without
-# them it picks clang itself, which its C++ glue needs.
+# them it picks clang itself on Linux, which its C++ glue needs.
 corrosion_set_env_vars(binguschat_voice LK_CUSTOM_WEBRTC=${libwebrtc_SOURCE_DIR})
 
-# libwebrtc brings its own BoringSSL (and more) under the names libssl, libcrypto and others use: in
-# one executable they would replace libcurl's OpenSSL. binguschat::voice is the crate's library
-# reduced to the C API's symbols; the crate's own target is not for linking.
-find_program(BINGUSCHAT_VOICE_AWK NAMES awk REQUIRED)
+# On Windows libcurl uses Schannel, so libwebrtc's BoringSSL has nothing to clash with and the
+# crate's library is linked as it is.
+if(WIN32)
+    add_library(binguschat_voice_engine INTERFACE)
+    target_link_libraries(binguschat_voice_engine INTERFACE binguschat_voice)
 
-set(BINGUSCHAT_VOICE_ISOLATED "${CMAKE_CURRENT_BINARY_DIR}/libbinguschat_voice_isolated.a")
+    # The libraries webrtc-sys asks rustc for, in case Corrosion does not pass them on.
+    target_link_libraries(binguschat_voice_engine INTERFACE
+        msdmo wmcodecdspuuid dmoguids crypt32 iphlpapi ole32 secur32 winmm ws2_32 strmiids d3d11 gdi32
+        dxgi dwmapi shcore user32)
+else()
+    # libwebrtc brings its own BoringSSL (and more) under the names libssl, libcrypto and others use: in
+    # one executable they would replace libcurl's OpenSSL. binguschat::voice is the crate's library
+    # reduced to the C API's symbols; the crate's own target is not for linking.
+    find_program(BINGUSCHAT_VOICE_AWK NAMES awk REQUIRED)
 
-add_custom_command(
-    OUTPUT "${BINGUSCHAT_VOICE_ISOLATED}"
-    COMMAND "${CMAKE_COMMAND}"
-        "-DARCHIVE=$<TARGET_FILE:binguschat_voice-static>"
-        "-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/include/binguschat_voice.h"
-        "-DOUTPUT=${BINGUSCHAT_VOICE_ISOLATED}"
-        "-DLINKER=${CMAKE_LINKER}"
-        "-DNM=${CMAKE_NM}"
-        "-DOBJCOPY=${CMAKE_OBJCOPY}"
-        "-DAR=${CMAKE_AR}"
-        "-DAWK=${BINGUSCHAT_VOICE_AWK}"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/IsolateSymbols.cmake"
-    DEPENDS binguschat_voice-static
-        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/IsolateSymbols.cmake"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/binguschat_voice.h"
-    COMMENT "Hiding the voice engine's internal symbols"
-    VERBATIM)
+    set(BINGUSCHAT_VOICE_ISOLATED "${CMAKE_CURRENT_BINARY_DIR}/libbinguschat_voice_isolated.a")
 
-add_custom_target(binguschat_voice_isolate DEPENDS "${BINGUSCHAT_VOICE_ISOLATED}")
+    add_custom_command(
+        OUTPUT "${BINGUSCHAT_VOICE_ISOLATED}"
+        COMMAND "${CMAKE_COMMAND}"
+            "-DARCHIVE=$<TARGET_FILE:binguschat_voice-static>"
+            "-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/include/binguschat_voice.h"
+            "-DOUTPUT=${BINGUSCHAT_VOICE_ISOLATED}"
+            "-DLINKER=${CMAKE_LINKER}"
+            "-DNM=${CMAKE_NM}"
+            "-DOBJCOPY=${CMAKE_OBJCOPY}"
+            "-DAR=${CMAKE_AR}"
+            "-DAWK=${BINGUSCHAT_VOICE_AWK}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/IsolateSymbols.cmake"
+        DEPENDS binguschat_voice-static
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/IsolateSymbols.cmake"
+            "${CMAKE_CURRENT_SOURCE_DIR}/include/binguschat_voice.h"
+        COMMENT "Hiding the voice engine's internal symbols"
+        VERBATIM)
 
-add_library(binguschat_voice_engine STATIC IMPORTED GLOBAL)
-set_target_properties(binguschat_voice_engine PROPERTIES IMPORTED_LOCATION "${BINGUSCHAT_VOICE_ISOLATED}")
-add_dependencies(binguschat_voice_engine binguschat_voice_isolate)
+    add_custom_target(binguschat_voice_isolate DEPENDS "${BINGUSCHAT_VOICE_ISOLATED}")
 
-# Corrosion misses the system libraries the dependency graph needs; check again after bumps.
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(BINGUSCHAT_VOICE_SYSTEM REQUIRED IMPORTED_TARGET glib-2.0 gobject-2.0 gio-2.0 xtst)
-target_link_libraries(binguschat_voice_engine INTERFACE PkgConfig::BINGUSCHAT_VOICE_SYSTEM)
+    add_library(binguschat_voice_engine STATIC IMPORTED GLOBAL)
+    set_target_properties(binguschat_voice_engine PROPERTIES IMPORTED_LOCATION "${BINGUSCHAT_VOICE_ISOLATED}")
+    add_dependencies(binguschat_voice_engine binguschat_voice_isolate)
+
+    # Corrosion misses the system libraries the dependency graph needs; check again after bumps.
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(BINGUSCHAT_VOICE_SYSTEM REQUIRED IMPORTED_TARGET glib-2.0 gobject-2.0 gio-2.0 xtst)
+    target_link_libraries(binguschat_voice_engine INTERFACE PkgConfig::BINGUSCHAT_VOICE_SYSTEM)
+endif()
 
 target_include_directories(binguschat_voice_engine INTERFACE include)
 add_library(binguschat::voice ALIAS binguschat_voice_engine)
