@@ -17,6 +17,7 @@
 #include <QSize>
 #include <QString>
 
+#include <optional>
 #include <vector>
 
 namespace binguschat::ui {
@@ -31,6 +32,19 @@ struct AttachmentRow {
     QString local_file;
 
     bool operator==(const AttachmentRow&) const = default;
+};
+
+// The line above a reply: who wrote the message it answers and how that message starts, as one line of
+// plain text. Without text, the message was deleted or is not known; `notice` says which.
+struct ReplyLine {
+    QString id;
+    QString cursor;
+    QString author;
+    QColor author_color;
+    QString text;
+    QString notice;
+
+    bool operator==(const ReplyLine&) const = default;
 };
 
 // One row of the message view: a message, an unsent message, or a marker at either end.
@@ -69,6 +83,9 @@ struct MessageRow {
     // The content formatted, with a muted "(edited)" at the end for edited messages.
     markdown::Document document;
     QList<AttachmentRow> attachments;
+
+    // Replies: the message answered. A reply always starts a group.
+    std::optional<ReplyLine> reply;
 
     bool deleted = false;
     bool mentions_me = false;

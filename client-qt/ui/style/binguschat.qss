@@ -419,6 +419,23 @@ QFrame#composer_box[dropping="true"] {
     border: 2px dashed @accent;
 }
 
+QFrame#composer_box[replying="true"] {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+QFrame#reply_bar {
+    background: @raised;
+    border: 1px solid @line;
+    border-bottom: none;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+}
+
+QFrame#reply_bar QLabel {
+    font-size: 12px;
+}
+
 QLabel#drop_hint {
     background: @content;
     color: @accent;

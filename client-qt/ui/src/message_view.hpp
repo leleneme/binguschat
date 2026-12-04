@@ -49,6 +49,9 @@ public:
     // Whether `point` is on the avatar or the name of the row's author (a group's first message).
     [[nodiscard]] bool author_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
+    // Whether `point` is on the line above a reply that shows the message it answers.
+    [[nodiscard]] bool reply_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+
     // The link or hidden spoiler drawn under `point` (viewport coordinates) in the row at `option.rect`.
     [[nodiscard]] std::optional<MessageText::Hit> text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
@@ -92,7 +95,7 @@ private:
 
     // Measures a row, and paints it when `painter` is set. Returns the height.
     int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-        std::vector<QRect>* author = nullptr, QRect* text_area = nullptr) const;
+        std::vector<QRect>* author = nullptr, QRect* text_area = nullptr, QRect* reply = nullptr) const;
 
     [[nodiscard]] std::shared_ptr<const MessageText> text_for(const QStyleOptionViewItem& option, const MessageRow& row, int width) const;
 
@@ -188,6 +191,9 @@ signals:
     // ... or double-clicked.
     void author_opened(const QString& member_id);
 
+    // The line above a reply was clicked: show the message it answers.
+    void reply_clicked(const QString& message_id, const QString& cursor);
+
 protected:
     void updateGeometries() override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -224,6 +230,7 @@ private:
     void scroll_selecting();
     [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] bool author_under(QPoint point, QModelIndex* index) const;
+    [[nodiscard]] bool reply_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] std::optional<MessageText::Hit> text_under(QPoint point, QModelIndex* index) const;
     void open_link(const QString& url, bool confirm);
 

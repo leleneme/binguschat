@@ -160,7 +160,9 @@ public:
 
     // Queues a message with up to 10 files (local paths, read when uploaded). Answered by the
     // channel's messages, or message_action_failed if the core refused it outright.
-    quint64 send_message(const QString& origin, const QString& channel_id, const QString& content, const QStringList& files);
+    // `reply_to` is the message answered, or empty.
+    quint64 send_message(const QString& origin, const QString& channel_id, const QString& content, const QStringList& files,
+        const QString& reply_to = { });
 
     // `expected_revision` is the revision the user edited; a newer one fails as a conflict.
     quint64 edit_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& content, int expected_revision);

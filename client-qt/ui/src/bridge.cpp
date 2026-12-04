@@ -414,7 +414,8 @@ void Bridge::discard_message(const QString& client_message_id)
     submit(core::DiscardMessage { core_->next_request_id(), client_message_id.toStdString() });
 }
 
-quint64 Bridge::send_message(const QString& origin, const QString& channel_id, const QString& content, const QStringList& files)
+quint64 Bridge::send_message(const QString& origin, const QString& channel_id, const QString& content, const QStringList& files,
+    const QString& reply_to)
 {
     std::vector<std::filesystem::path> paths;
 
@@ -422,7 +423,10 @@ quint64 Bridge::send_message(const QString& origin, const QString& channel_id, c
         paths.emplace_back(file.toStdU16String());
     }
 
-    return submit(core::SendMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), content.toStdString(), std::move(paths) });
+    std::optional<std::string> reply_to_id = reply_to.isEmpty() ? std::nullopt : std::optional { reply_to.toStdString() };
+
+    return submit(core::SendMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), content.toStdString(), std::move(paths),
+        std::move(reply_to_id) });
 }
 
 quint64 Bridge::edit_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& content, int expected_revision)

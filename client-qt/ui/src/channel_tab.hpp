@@ -154,7 +154,7 @@ private:
 
     void save_draft();
     void load_draft();
-    void send(const QString& content, const QStringList& files);
+    void send(const QString& content, const QStringList& files, const QString& reply_to);
     void edit(const QString& message_id, const QString& content, int revision);
     void start_edit(const QString& message_id);
     void reply_to(const QString& message_id);

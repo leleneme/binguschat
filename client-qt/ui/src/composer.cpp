@@ -109,60 +109,6 @@ namespace {
 
 } // namespace
 
-QString reply_quote(const QString& author_id, const QString& content, const QStringList& attachment_names)
-{
-    static constexpr qsizetype MAX_QUOTE_LINES = 3;
-    static constexpr qsizetype MAX_QUOTE_CHARACTERS = 300;
-
-    QStringList lines;
-
-    for (const QString& raw : content.split(QLatin1Char('\n'))) {
-        QString line = raw.trimmed();
-
-        if (line.isEmpty() || line.startsWith(u'>') || line.startsWith(QStringLiteral("```"))) {
-            continue;
-        }
-
-        lines.push_back(line);
-    }
-
-    if (lines.isEmpty() && !attachment_names.isEmpty()) {
-        lines.push_back(attachment_names.join(QStringLiteral(", ")));
-    }
-
-    bool cut = lines.size() > MAX_QUOTE_LINES;
-    lines = lines.mid(0, MAX_QUOTE_LINES);
-
-    qsizetype budget = MAX_QUOTE_CHARACTERS;
-
-    for (qsizetype i = 0; i < lines.size(); ++i) {
-        if (lines[i].size() > budget) {
-            lines[i].truncate(budget);
-            lines.erase(lines.begin() + (lines[i].isEmpty() ? i : i + 1), lines.end());
-            cut = true;
-            break;
-        }
-
-        budget -= lines[i].size();
-    }
-
-    if (cut && !lines.isEmpty()) {
-        lines.back() += QStringLiteral("…");
-    }
-
-    QString quote = QStringLiteral("> <@") + author_id + QStringLiteral(">");
-
-    for (qsizetype i = 0; i < lines.size(); ++i) {
-        quote += (i == 0 ? QStringLiteral(" ") : QStringLiteral("> ")) + lines[i] + QLatin1Char('\n');
-    }
-
-    if (lines.isEmpty()) {
-        quote += QLatin1Char('\n');
-    }
-
-    return quote;
-}
-
 ComposeEdit::ComposeEdit(QWidget* parent)
     : QPlainTextEdit { parent }
 {
@@ -358,6 +304,24 @@ Composer::Composer(QWidget* parent)
     editing_layout->addWidget(editing_cancel);
     editing_bar_->hide();
 
+    // Replying: to whom, and a button to stop. It sits on the field's top edge.
+    reply_bar_ = new QFrame { this };
+    reply_bar_->setObjectName("reply_bar");
+
+    reply_label_ = new QLabel { reply_bar_ };
+    reply_label_->setTextFormat(Qt::RichText);
+    reply_label_->setForegroundRole(QPalette::PlaceholderText);
+
+    auto* reply_cancel = new IconButton { QStringLiteral("x"), reply_bar_ };
+    reply_cancel->setObjectName("reply_cancel");
+    reply_cancel->setToolTip(tr("Cancel Reply"));
+
+    auto* reply_layout = new QHBoxLayout { reply_bar_ };
+    reply_layout->setContentsMargins(12, 4, 6, 4);
+    reply_layout->addWidget(reply_label_, 1);
+    reply_layout->addWidget(reply_cancel);
+    reply_bar_->hide();
+
     // Files to send, each with a button to take it off.
     files_box_ = new QWidget { this };
     files_layout_ = new QHBoxLayout { files_box_ };
@@ -423,7 +387,12 @@ Composer::Composer(QWidget* parent)
     layout->setSpacing(4);
     layout->addWidget(editing_bar_);
     layout->addWidget(files_box_);
-    layout->addWidget(box_);
+
+    auto* field = new QVBoxLayout;
+    field->setSpacing(0);
+    field->addWidget(reply_bar_);
+    field->addWidget(box_);
+    layout->addLayout(field);
     layout->addWidget(blocked_);
 
     completions_ = new CompletionPanel { this };
@@ -438,6 +407,10 @@ Composer::Composer(QWidget* parent)
         colon_typed_ = !loading_ && removed == 0 && added == 1 && edit_->document()->characterAt(position) == u':';
     });
     connect(editing_cancel, &QToolButton::clicked, this, &Composer::cancel_edit);
+    connect(reply_cancel, &QToolButton::clicked, this, [this] {
+        cancel_reply();
+        edit_->setFocus();
+    });
     connect(edit_, &ComposeEdit::files_dropped, this, &Composer::add_files);
     connect(edit_, &ComposeEdit::image_pasted, this, &Composer::attach_image);
 
@@ -545,6 +518,7 @@ void Composer::set_channel(const GuildStatePtr& state, const QString& channel_id
 
     if (!can_send) {
         cancel_edit();
+        cancel_reply();
     }
 
     update_state();
@@ -739,21 +713,31 @@ QString Composer::editing_id() const
     return editing_id_;
 }
 
-void Composer::reply(const QString& quote)
+void Composer::start_reply(const QString& message_id, const QString& author, const QColor& author_color)
 {
     if (editing()) {
         return;
     }
 
-    QString text = from_wire(quote);
-    bool has_draft = !edit_->toPlainText().isEmpty();
+    reply_id_ = message_id;
 
-    QTextCursor cursor { edit_->document() };
-    cursor.insertText(has_draft ? text + QLatin1Char('\n') : text);
+    QString name = (QStringLiteral("@") + author).toHtmlEscaped();
+    QString color = author_color.isValid() ? author_color.name() : palette().color(QPalette::Text).name();
+    reply_label_->setText(tr("Replying to %1").arg(QStringLiteral("<b style=\"color: %1\">%2</b>").arg(color, name)));
 
-    cursor.setPosition(static_cast<int>(text.size()));
-    edit_->setTextCursor(cursor);
+    update_state();
     edit_->setFocus();
+}
+
+void Composer::cancel_reply()
+{
+    reply_id_.clear();
+    update_state();
+}
+
+QString Composer::reply_id() const
+{
+    return reply_id_;
 }
 
 int Composer::field_height() const
@@ -914,6 +898,11 @@ bool Composer::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
 
+        if (!reply_id_.isEmpty()) {
+            cancel_reply();
+            return true;
+        }
+
         break;
     case Qt::Key_Up:
         if (plain && !editing() && edit_->document()->isEmpty()) {
@@ -975,11 +964,12 @@ void Composer::submit()
         return;
     }
 
-    emit send_requested(text.trimmed().isEmpty() ? QString { } : wire, files_);
+    emit send_requested(text.trimmed().isEmpty() ? QString { } : wire, files_, std::exchange(reply_id_, { }));
 
     files_.clear();
     rebuild_files();
     edit_->clear();
+    update_state();
 }
 
 void Composer::update_state()
@@ -1002,6 +992,16 @@ void Composer::update_state()
     }
 
     editing_bar_->setVisible(editing());
+
+    bool replying = !reply_id_.isEmpty() && !editing();
+    reply_bar_->setVisible(replying);
+
+    if (box_->property("replying").toBool() != replying) {
+        box_->setProperty("replying", replying);
+        box_->style()->unpolish(box_);
+        box_->style()->polish(box_);
+    }
+
     attach_->setEnabled(!editing() && files_.size() < MAX_FILES);
     files_box_->setVisible(!files_.isEmpty());
 }

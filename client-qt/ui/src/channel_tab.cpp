@@ -263,6 +263,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     connect(&drafts_, &DraftStore::cleared, this, [this] {
         draft_timer_->stop();
         composer_->cancel_edit();
+        composer_->cancel_reply();
         composer_->set_draft({ });
         composer_->clear_files();
     });
@@ -323,6 +324,12 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::save_attachment);
     connect(message_view_, &MessageView::picture_clicked, this, &ChannelTab::view_picture);
     connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
+
+    connect(message_view_, &MessageView::reply_clicked, this, [this](const QString& message_id, const QString& cursor) {
+        if (!cursor.isEmpty()) {
+            show_message(open_origin_, open_channel_, message_id, cursor);
+        }
+    });
     connect(message_view_, &MessageView::author_opened, this, [this](const QString& member_id) { emit author_opened(origin_, member_id); });
     connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
 
@@ -440,8 +447,9 @@ void ChannelTab::go_to(const QString& origin, const QString& channel_id)
         return;
     }
 
-    // An edit belongs to the channel it started in.
+    // An edit or a reply belongs to the channel it started in.
     composer_->cancel_edit();
+    composer_->cancel_reply();
     save_draft();
 
     origin_ = origin;
@@ -897,13 +905,13 @@ void ChannelTab::load_draft()
     composer_->add_files(drafts_.files(origin_, channel_id_));
 }
 
-void ChannelTab::send(const QString& content, const QStringList& files)
+void ChannelTab::send(const QString& content, const QStringList& files, const QString& reply_to)
 {
     if (origin_.isEmpty() || channel_id_.isEmpty()) {
         return;
     }
 
-    quint64 request = bridge_.send_message(origin_, channel_id_, content, files);
+    quint64 request = bridge_.send_message(origin_, channel_id_, content, files, reply_to);
 
     if (request == 0) {
         emit status_message(tr("Binguschat is busy. Try again."));
@@ -952,25 +960,17 @@ void ChannelTab::start_edit(const QString& message_id)
 
 void ChannelTab::reply_to(const QString& message_id)
 {
-    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
+    int index = message_view_->messages()->find(QStringLiteral("m:") + message_id);
 
-    if (!shown) {
+    if (index < 0) {
         return;
     }
 
-    auto found = std::ranges::find(shown->messages, message_id.toStdString(), &core::Message::id);
+    const MessageRow& row = message_view_->messages()->row(index);
 
-    if (found == shown->messages.end() || found->deleted) {
-        return;
+    if (row.kind == MessageRow::Kind::MESSAGE && !row.deleted) {
+        composer_->start_reply(message_id, row.author, row.author_color);
     }
-
-    QStringList names;
-
-    for (const auto& attachment : found->attachments) {
-        names.push_back(QString::fromStdString(attachment.filename));
-    }
-
-    composer_->reply(reply_quote(QString::fromStdString(found->author_member_id), QString::fromStdString(found->content.value_or("")), names));
 }
 
 void ChannelTab::edit_last()

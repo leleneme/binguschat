@@ -201,6 +201,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/chevron-right.svg
         icons/feather/clock.svg
         icons/feather/coffee.svg
+        icons/feather/corner-up-left.svg
         icons/feather/download.svg
         icons/feather/feather.svg
         icons/feather/flag.svg

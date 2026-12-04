@@ -12,6 +12,7 @@
 #include "emoji_image.hpp"
 
 #include "guild_rail.hpp"
+#include "icons.hpp"
 #include "message_model.hpp"
 
 #include <QApplication>
@@ -385,6 +386,15 @@ bool MessageDelegate::author_at(const QStyleOptionViewItem& option, const QModel
     return std::ranges::any_of(rects, [point](const QRect& rect) { return rect.contains(point); });
 }
 
+bool MessageDelegate::reply_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
+{
+    const auto* model = static_cast<const MessageModel*>(index.model());
+    QRect rect;
+    layout(nullptr, option, model->row(index.row()), option.rect, nullptr, nullptr, nullptr, &rect);
+
+    return rect.contains(point);
+}
+
 void MessageDelegate::set_self_avatar(const QString& file)
 {
     self_avatar_ = file;
@@ -496,7 +506,7 @@ std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionV
 }
 
 int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-    std::vector<QRect>* author, QRect* text_area) const
+    std::vector<QRect>* author, QRect* text_area, QRect* reply) const
 {
     const QPalette& palette = option.palette;
     const QFont& base = option.font;
@@ -586,6 +596,48 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
     }
 
     y += row.group_start ? GROUP_TOP : CONTINUE_TOP;
+
+    // A reply: an arrow, the answered message's author and how it starts, on one line.
+    if (row.reply) {
+        const ReplyLine& line = *row.reply;
+        QFont name_font = bold(small);
+        QFontMetricsF name_metrics { name_font };
+        QFontMetricsF text_metrics { small };
+        int height = small_metrics.height() + 4;
+        int icon = small_metrics.ascent();
+        int icon_left = text_left - icon - 6;
+        int baseline = y + (height - small_metrics.height()) / 2 + small_metrics.ascent();
+
+        QString name = line.notice.isEmpty() ? emoji::elided_text(name_metrics, line.author, text_width / 2.0) : QString { };
+        int name_width = name.isEmpty() ? 0 : static_cast<int>(std::ceil(emoji::text_width(name_metrics, name))) + 6;
+        QString text = emoji::elided_text(text_metrics, line.notice.isEmpty() ? line.text : line.notice, text_width - name_width);
+        int text_width_used = static_cast<int>(std::ceil(emoji::text_width(text_metrics, text)));
+
+        if (reply != nullptr) {
+            *reply = QRect { icon_left, y, text_left + name_width + text_width_used - icon_left, height };
+        }
+
+        if (painter != nullptr) {
+            QColor muted = palette.color(QPalette::PlaceholderText);
+            qreal ratio = painter->device()->devicePixelRatioF();
+            painter->drawPixmap(QPoint { icon_left, y + (height - icon) / 2 }, feather_pixmap(QStringLiteral("corner-up-left"), icon, muted, ratio));
+
+            if (!name.isEmpty()) {
+                painter->setFont(name_font);
+                painter->setPen(line.author_color.isValid() ? line.author_color : palette.color(QPalette::Text));
+                emoji::draw_text(*painter, QPointF { static_cast<qreal>(text_left), static_cast<qreal>(baseline) }, name);
+            }
+
+            QFont text_font = small;
+            text_font.setItalic(!line.notice.isEmpty());
+            painter->setFont(text_font);
+            painter->setPen(line.notice.isEmpty() ? alpha(palette.color(QPalette::Text), 190) : muted);
+            emoji::draw_text(*painter, QPointF { static_cast<qreal>(text_left + name_width), static_cast<qreal>(baseline) }, text);
+        }
+
+        y += height;
+    }
+
     int avatar_bottom = y;
 
     // A group's first message: avatar, then the name and the time.
@@ -1221,7 +1273,7 @@ void MessageView::mousePressEvent(QMouseEvent* event)
         return;
     }
 
-    if (author_under(point, nullptr) || attachment_under(point, nullptr) >= 0) {
+    if (author_under(point, nullptr) || reply_under(point, nullptr) || attachment_under(point, nullptr) >= 0) {
         clear_text_selection();
         return;
     }
@@ -1268,7 +1320,7 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
         return;
     }
 
-    if (attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || text_under(point, nullptr)) {
+    if (attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || reply_under(point, nullptr) || text_under(point, nullptr)) {
         viewport()->setCursor(Qt::PointingHandCursor);
     } else if (cursor_at(point, false)) {
         viewport()->setCursor(Qt::IBeamCursor);
@@ -1284,6 +1336,8 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     bool left = event->button() == Qt::LeftButton;
     int attachment = left ? attachment_under(event->position().toPoint(), &index) : -1;
     bool author = left && author_under(event->position().toPoint(), &author_index);
+    QModelIndex reply_index;
+    bool reply = left && reply_under(event->position().toPoint(), &reply_index);
     QModelIndex text_index;
     std::optional<MessageText::Hit> hit = left ? text_under(event->position().toPoint(), &text_index) : std::nullopt;
 
@@ -1294,6 +1348,12 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     scroll_timer_->stop();
 
     if (std::exchange(ignore_release_, false) || dragged) {
+        return;
+    }
+
+    if (reply) {
+        const ReplyLine& line = *model_->row(reply_index.row()).reply;
+        emit reply_clicked(line.id, line.cursor);
         return;
     }
 
@@ -1478,6 +1538,25 @@ bool MessageView::author_under(QPoint point, QModelIndex* index) const
     }
 
     return delegate_->author_at(option, found, point);
+}
+
+bool MessageView::reply_under(QPoint point, QModelIndex* index) const
+{
+    QModelIndex found = indexAt(point);
+
+    if (!found.isValid() || !model_->row(found.row()).reply) {
+        return false;
+    }
+
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(found);
+
+    if (index != nullptr) {
+        *index = found;
+    }
+
+    return delegate_->reply_at(option, found, point);
 }
 
 } // namespace binguschat::ui

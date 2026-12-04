@@ -64,15 +64,10 @@ private:
     int line_height_ = 0;
 };
 
-// The quote a reply starts with, as sent: "> <@author-id> first line", then more quoted lines, each
-// ending in a newline. Quotes and code fences in the content are left out; attachment names stand in
-// for text.
-[[nodiscard]] QString reply_quote(const QString& author_id, const QString& content, const QStringList& attachment_names);
-
 // Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
 // new line, the emoji button opens a picker, "@" suggests members and ":" and two letters suggest
 // emoji shortcodes (and ":name:" becomes the emoji), Up in an empty box edits the user's last
-// message, and Escape stops editing. Mentions are written as @Name and sent as
+// message, and Escape stops editing or replying. Mentions are written as @Name and sent as
 // <@member-id>; emoji are sent as the emoji themselves.
 class Composer : public QWidget {
     Q_OBJECT
@@ -121,9 +116,11 @@ public:
     [[nodiscard]] bool editing() const noexcept;
     [[nodiscard]] QString editing_id() const;
 
-    // Puts a quote (see reply_quote) before the draft and the cursor on the empty line after it.
-    // Does nothing while editing.
-    void reply(const QString& quote);
+    // The next message sent replies to this one; a bar above the field says to whom, until the reply
+    // is sent or cancelled. Does nothing while editing.
+    void start_reply(const QString& message_id, const QString& author, const QColor& author_color);
+    void cancel_reply();
+    [[nodiscard]] QString reply_id() const;
 
     // The field's height with one line, and the room below it, which the page sets so the field's top
     // lines up with the account bar beside it.
@@ -135,7 +132,8 @@ public:
     [[nodiscard]] QString from_wire(const QString& content);
 
 signals:
-    void send_requested(const QString& content, const QStringList& files);
+    // `reply_to` is the message answered, or empty.
+    void send_requested(const QString& content, const QStringList& files, const QString& reply_to);
     void edit_requested(const QString& message_id, const QString& content, int revision);
 
     // Up in an empty box: the page finds the user's last message and calls start_edit.
@@ -182,6 +180,8 @@ private:
     QWidget* files_box_ = nullptr;
     QHBoxLayout* files_layout_ = nullptr;
     QWidget* editing_bar_ = nullptr;
+    QWidget* reply_bar_ = nullptr;
+    QLabel* reply_label_ = nullptr;
     QLabel* counter_ = nullptr;
     QLabel* blocked_ = nullptr;
 
@@ -210,6 +210,8 @@ private:
     QString origin_;
     QString channel_name_;
     QStringList files_;
+
+    QString reply_id_;
 
     QString editing_id_;
     int editing_revision_ = 0;

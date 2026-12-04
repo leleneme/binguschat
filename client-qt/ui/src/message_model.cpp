@@ -56,6 +56,55 @@ namespace {
         }
     }
 
+    // The answered message as loaded, which is newer than the guild's preview; else the preview.
+    ReplyLine reply_line(const core::GuildState* state, const core::ChannelMessages& channel, const std::string& id,
+        const std::optional<core::ReplyPreview>& preview)
+    {
+        ReplyLine line;
+        line.id = QString::fromStdString(id);
+
+        auto loaded = std::ranges::find(channel.messages, id, &core::Message::id);
+        std::string author_id;
+        std::optional<std::string> content;
+        bool deleted = false;
+        bool attachments = false;
+
+        if (loaded != channel.messages.end()) {
+            line.cursor = QString::fromStdString(loaded->cursor);
+            author_id = loaded->author_member_id;
+            content = loaded->content;
+            deleted = loaded->deleted;
+            attachments = !loaded->attachments.empty();
+        } else if (preview) {
+            line.cursor = QString::fromStdString(preview->cursor);
+            author_id = preview->author_member_id;
+            content = preview->excerpt;
+            deleted = preview->deleted;
+            attachments = !content;
+        } else {
+            line.notice = MessageModel::tr("Original message could not be loaded");
+            return line;
+        }
+
+        if (deleted) {
+            line.notice = MessageModel::tr("Original message was deleted");
+            return line;
+        }
+
+        line.author = QStringLiteral("@") + author_name(state, author_id);
+        line.author_color = role_color(state, find_member(state, author_id));
+
+        if (content && !content->empty()) {
+            line.text = readable_text(state, QString::fromStdString(*content)).simplified();
+        }
+
+        if (line.text.isEmpty() && attachments) {
+            line.text = MessageModel::tr("Click to see attachment");
+        }
+
+        return line;
+    }
+
     // Pictures larger than this stay files to open, so a channel never downloads them unasked.
     constexpr qint64 MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
 
@@ -302,6 +351,10 @@ std::vector<MessageRow> MessageModel::build()
             row.attachments.push_back(attachment_row(attachment));
         }
 
+        if (message.reply_to && !message.deleted) {
+            row.reply = reply_line(state, *messages_, message.reply_to->id, message.reply_to);
+        }
+
         row.mentions_me = !self_id.empty() && std::ranges::contains(message.mentions, self_id);
         rows.push_back(std::move(row));
     }
@@ -322,6 +375,10 @@ std::vector<MessageRow> MessageModel::build()
         set_author(state, self_id, row);
         row.own = true;
         render_text(state, QString::fromStdString(pending.content), row);
+
+        if (pending.reply_to_id) {
+            row.reply = reply_line(state, *messages_, *pending.reply_to_id, std::nullopt);
+        }
 
         for (const auto& attachment : pending.attachments) {
             row.attachments.push_back(pending_row(attachment));
@@ -347,7 +404,7 @@ std::vector<MessageRow> MessageModel::build()
         }
 
         row.day_start = previous == nullptr || previous->at.date() != row.at.date();
-        row.group_start = row.day_start || previous->author_id != row.author_id || previous->at.secsTo(row.at) > GROUP_GAP_SECONDS
+        row.group_start = row.day_start || row.reply || previous->author_id != row.author_id || previous->at.secsTo(row.at) > GROUP_GAP_SECONDS
             || previous->at > row.at;
         previous = &row;
     }
