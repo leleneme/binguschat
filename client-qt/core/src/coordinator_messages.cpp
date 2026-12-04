@@ -177,6 +177,7 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
         .mentions = std::move(data.mentions),
         .reply_to = std::nullopt,
         .reactions = { },
+        .pinned = data.pinned.value_or(false),
         .kind = std::move(data.kind).value_or(std::string { MESSAGE_KIND_DEFAULT }),
     };
 

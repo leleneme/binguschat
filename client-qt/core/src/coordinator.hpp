@@ -289,7 +289,12 @@ private:
     };
 
     // Pinning or unpinning a message.
-    struct PinFlow { };
+    struct PinFlow {
+        std::string origin;
+        std::string channel_id;
+        std::string message_id;
+        bool pin = true;
+    };
 
     // An account command the user gave, against the ID server.
     struct AccountFlow {
@@ -721,6 +726,8 @@ private:
     void apply_message_event(const std::string& origin, const net::guild_api::EventFrame& frame);
     void apply_reactions_event(const std::string& origin, const net::guild_api::EventFrame& frame);
     void apply_pins_event(const std::string& origin, const net::guild_api::EventFrame& frame);
+    // Marks a loaded message pinned or not, in the open channel and the cache.
+    void show_pinned(const std::string& origin, const std::string& channel_id, const std::string& message_id, bool pinned);
     // Adds or removes the user's reaction in the open channel; returns whether that changed it.
     bool show_reaction(const ReactionFlow& flow, bool add);
     void reaction_failed(RequestId request, const ReactionFlow& flow, Failure reason);

@@ -12,6 +12,7 @@
 #include "net/timestamp.hpp"
 #include "validation.hpp"
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
@@ -51,11 +52,13 @@ void Coordinator::handle_pin(PinMessage&& command)
         return;
     }
 
-    flows_[command.request.value] = PinFlow { };
-    send_guild(command.request, command.origin, net::guild_api::pin(command.origin, command.channel_id, command.message_id, command.pin));
+    auto request = net::guild_api::pin(command.origin, command.channel_id, command.message_id, command.pin);
+    flows_[command.request.value] = PinFlow { .origin = command.origin, .channel_id = std::move(command.channel_id),
+        .message_id = std::move(command.message_id), .pin = command.pin };
+    send_guild(command.request, command.origin, std::move(request));
 }
 
-void Coordinator::advance(RequestId request, PinFlow&, net::HttpResult&& result)
+void Coordinator::advance(RequestId request, PinFlow& flow, net::HttpResult&& result)
 {
     auto done = net::decode_response<net::NoContent>(std::move(result));
 
@@ -64,7 +67,11 @@ void Coordinator::advance(RequestId request, PinFlow&, net::HttpResult&& result)
         return;
     }
 
+    // The event says so too, but only while the guild is active.
+    PinFlow pinned = std::move(flow);
     flows_.erase(request.value);
+    show_pinned(pinned.origin, pinned.channel_id, pinned.message_id, pinned.pin);
+
     outbox_->push(MessageActionDone { request });
 }
 
@@ -116,6 +123,10 @@ void Coordinator::apply_pins_event(const std::string& origin, const net::guild_a
         return;
     }
 
+    if (frame.type == "message.unpinned") {
+        show_pinned(origin, *frame.channel_id, *frame.resource_id, false);
+    }
+
     PinsChanged changed { .origin = origin, .channel_id = *frame.channel_id, .message_id = *frame.resource_id, .pin = std::nullopt, .edited = std::nullopt };
 
     if (frame.type == "message.pinned") {
@@ -132,6 +143,7 @@ void Coordinator::apply_pins_event(const std::string& origin, const net::guild_a
             return;
         }
 
+        show_pinned(origin, *frame.channel_id, *frame.resource_id, true);
         changed.pin = std::move(*pin);
     } else if (frame.type == "message.updated") {
         changed.edited = parse_message(frame.data.str);
@@ -142,6 +154,32 @@ void Coordinator::apply_pins_event(const std::string& origin, const net::guild_a
     }
 
     outbox_->push(std::move(changed));
+}
+
+void Coordinator::show_pinned(const std::string& origin, const std::string& channel_id, const std::string& message_id, bool pinned)
+{
+    auto window = windows_.find(ChannelKey { origin, channel_id });
+
+    if (window == windows_.end()) {
+        return;
+    }
+
+    auto& data = window->second.data.messages;
+    auto& later = window->second.later;
+    auto shown = std::ranges::find(data, message_id, &Message::id);
+    auto held = std::ranges::find(later, message_id, &Message::id);
+    Message* message = shown != data.end() ? &*shown : held != later.end() ? &*held : nullptr;
+
+    if (message == nullptr || message->pinned == pinned) {
+        return;
+    }
+
+    message->pinned = pinned;
+    save(storage::CacheMessages { origin, { *message } });
+
+    if (shown != data.end()) {
+        publish_window(window->first);
+    }
 }
 
 } // namespace binguschat::core::detail

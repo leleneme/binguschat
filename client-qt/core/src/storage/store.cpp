@@ -53,7 +53,8 @@ struct Message {
     // Absent from messages cached before reactions.
     std::optional<std::vector<core::Reaction>> reactions;
 
-    // Absent from messages cached before system entries.
+    // Absent from messages cached before pins and system entries.
+    std::optional<bool> pinned;
     std::optional<std::string> kind;
 };
 
@@ -173,6 +174,7 @@ namespace {
             .mentions = message.mentions,
             .reply_to = message.reply_to,
             .reactions = message.reactions,
+            .pinned = message.pinned,
             .kind = message.kind,
         };
 
@@ -206,6 +208,7 @@ namespace {
             .mentions = std::move(row->mentions),
             .reply_to = std::move(row->reply_to),
             .reactions = std::move(row->reactions).value_or(std::vector<Reaction> { }),
+            .pinned = row->pinned.value_or(false),
             .kind = std::move(row->kind).value_or(std::string { MESSAGE_KIND_DEFAULT }),
         };
 

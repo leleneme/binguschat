@@ -348,6 +348,9 @@ struct MessageData {
     // Absent from guilds without reactions. `me` is always false in events.
     std::optional<std::vector<ReactionData>> reactions;
 
+    // Absent from guilds without pins.
+    std::optional<bool> pinned;
+
     // Absent from guilds without system entries: "default".
     std::optional<std::string> kind;
 };

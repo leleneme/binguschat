@@ -86,6 +86,9 @@ struct Message {
     // In the order each emoji was first added; reactions change neither the revision nor the order.
     std::vector<Reaction> reactions = { };
 
+    // In its channel's pins.
+    bool pinned = false;
+
     std::string kind = std::string { MESSAGE_KIND_DEFAULT };
 };
 
