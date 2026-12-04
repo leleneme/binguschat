@@ -21,6 +21,7 @@
 #include "storage/storage.hpp"
 #include "voice_engine.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -845,10 +846,10 @@ private:
 
     // Device commands by request, and the newest selection of each kind.
     std::unordered_map<std::uint64_t, DeviceRequest> device_requests_;
-    std::optional<RequestId> selecting_[2];
+    std::array<std::optional<RequestId>, 2> selecting_;
 
     // Whether the engine has answered for each kind's devices, with a list or an error: calls wait for both.
-    bool devices_loaded_[2] = { false, false };
+    std::array<bool, 2> devices_loaded_ = { false, false };
 
     bool preload_audio_ = false;
     std::vector<std::string> speaking_;
