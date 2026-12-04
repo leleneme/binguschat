@@ -23,6 +23,7 @@ namespace binguschat::core::storage {
 namespace {
 
     constexpr int BUSY_TIMEOUT_MS = 5000;
+    constexpr std::size_t MAX_CACHED_STATEMENTS = 64;
 
     DbError error_of(sqlite3* handle, int code)
     {
@@ -139,6 +140,12 @@ DbResult<bool> Statement::step()
     return std::unexpected { error_of(sqlite3_db_handle(handle), code) };
 }
 
+void Statement::reset() noexcept
+{
+    sqlite3_reset(handle_.get());
+    sqlite3_clear_bindings(handle_.get());
+}
+
 std::int64_t Statement::column_int(int index) const
 {
     return sqlite3_column_int64(handle_.get(), index);
@@ -183,7 +190,7 @@ DbResult<Database> Database::open(const std::filesystem::path& path)
         return std::unexpected { std::move(prepared.error()) };
     }
 
-    auto database = open_uri(path.string(), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
+    auto database = open_file(path.string(), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
 
     if (!database) {
         return database;
@@ -199,10 +206,10 @@ DbResult<Database> Database::open(const std::filesystem::path& path)
 
 DbResult<Database> Database::open_in_memory()
 {
-    return open_uri(":memory:", SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_MEMORY);
+    return open_file(":memory:", SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_MEMORY);
 }
 
-DbResult<Database> Database::open_uri(const std::string& name, int flags)
+DbResult<Database> Database::open_file(const std::string& name, int flags)
 {
     sqlite3* raw = nullptr;
     int code = sqlite3_open_v2(name.c_str(), &raw, flags | SQLITE_OPEN_NOMUTEX | SQLITE_OPEN_EXRESCODE, nullptr);
@@ -249,6 +256,28 @@ DbResult<Statement> Database::prepare(std::string_view sql)
     }
 
     return Statement { raw };
+}
+
+DbResult<std::reference_wrapper<Statement>> Database::cached(std::string_view sql)
+{
+    if (auto found = statements_.find(sql); found != statements_.end()) {
+        return found->second;
+    }
+
+    // Statements built from changing text would otherwise pile up.
+    if (statements_.size() >= MAX_CACHED_STATEMENTS) {
+        statements_.clear();
+    }
+
+    sqlite3_stmt* raw = nullptr;
+    int code = sqlite3_prepare_v3(handle_.get(), sql.data(), length_of(sql), SQLITE_PREPARE_PERSISTENT, &raw, nullptr);
+
+    if (code != SQLITE_OK) {
+        sqlite3_finalize(raw);
+        return std::unexpected { error_of(handle_.get(), code) };
+    }
+
+    return statements_.emplace(std::string { sql }, Statement { raw }).first->second;
 }
 
 DbResult<Transaction> Transaction::begin(Database& database)

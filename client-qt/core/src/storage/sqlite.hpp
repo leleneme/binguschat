@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -58,6 +60,9 @@ public:
     // True when a row is available, false when the statement is done.
     DbResult<bool> step();
 
+    // Makes the statement ready to run again, with every parameter unbound.
+    void reset() noexcept;
+
     [[nodiscard]] std::int64_t column_int(int index) const;
     [[nodiscard]] double column_double(int index) const;
     [[nodiscard]] std::string column_text(int index) const;
@@ -86,11 +91,12 @@ public:
 
     DbResult<Statement> prepare(std::string_view sql);
 
-    // Prepares, binds the arguments in order and runs a statement that returns no rows.
+    // Binds the arguments in order and runs a statement that returns no rows. Statements are kept
+    // for the next call with the same text.
     template <typename... Args>
     DbResult<void> run(std::string_view sql, const Args&... args)
     {
-        auto statement = prepare(sql);
+        auto statement = cached(sql);
 
         if (!statement) {
             return std::unexpected { std::move(statement.error()) };
@@ -99,17 +105,16 @@ public:
         [[maybe_unused]] int index = 0;
         DbResult<void> bound { };
 
-        static_cast<void>(((bound = statement->bind(++index, args), bound.has_value()) && ...));
+        static_cast<void>(((bound = statement->get().bind(++index, args), bound.has_value()) && ...));
 
-        if (!bound) {
-            return bound;
+        if (bound) {
+            if (auto stepped = statement->get().step(); !stepped) {
+                bound = std::unexpected { std::move(stepped.error()) };
+            }
         }
 
-        if (auto stepped = statement->step(); !stepped) {
-            return std::unexpected { std::move(stepped.error()) };
-        }
-
-        return { };
+        statement->get().reset();
+        return bound;
     }
 
 private:
@@ -117,9 +122,14 @@ private:
         void operator()(sqlite3* handle) const noexcept;
     };
 
-    static DbResult<Database> open_uri(const std::string& name, int flags);
+    static DbResult<Database> open_file(const std::string& name, int flags);
+
+    DbResult<std::reference_wrapper<Statement>> cached(std::string_view sql);
 
     std::unique_ptr<sqlite3, Closer> handle_;
+
+    // After the handle: statements are finalized before the connection closes.
+    std::map<std::string, Statement, std::less<>> statements_;
 };
 
 // BEGIN IMMEDIATE on creation; rolls back on destruction unless committed.
