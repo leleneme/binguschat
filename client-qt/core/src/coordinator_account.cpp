@@ -464,6 +464,7 @@ void Coordinator::clear_account_state()
     live_.clear();
     buffered_.clear();
     states_.clear();
+    unsaved_states_.clear();
     windows_.clear();
     unsent_.clear();
     reload_.clear();

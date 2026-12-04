@@ -114,6 +114,10 @@ std::optional<Deadline> Coordinator::next_deadline()
         consider(*live);
     }
 
+    for (const auto& [origin, when] : unsaved_states_) {
+        consider(when);
+    }
+
     if (auto unsent = unsent_.next_deadline()) {
         consider(*unsent);
     }
@@ -159,6 +163,7 @@ void Coordinator::on_deadline(Deadline)
     run_presence();
     run_typing();
     run_cache_sweep();
+    run_state_saves(false);
     update_connections();
 }
 
@@ -544,6 +549,7 @@ void Coordinator::forget_guild(const std::string& origin, Failure reason, Event 
     buffered_.erase(origin);
     std::erase_if(windows_, [&](const auto& entry) { return entry.first.first == origin; });
     states_.erase(origin);
+    unsaved_states_.erase(origin);
     reload_.erase(origin);
     save(storage::RemoveGuild { origin });
     outbox_->push(std::move(announcement));

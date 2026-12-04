@@ -685,6 +685,8 @@ private:
 
     // Keeps, saves and publishes a new state of the guild.
     void publish_state(const std::string& origin, std::shared_ptr<const GuildState> state);
+    void flush_state(const std::string& origin);
+    void run_state_saves(bool everything);
 
     // Background polling, in coordinator_polls.cpp.
     void run_polls();
@@ -832,6 +834,9 @@ private:
 
     // Published guild state by origin; never modified once published.
     std::unordered_map<std::string, std::shared_ptr<const GuildState>> states_;
+
+    // Origins whose state changed since it was written, with when it is written.
+    std::unordered_map<std::string, WallTime> unsaved_states_;
     std::unordered_set<std::string> loading_;
     std::unordered_set<std::string> reload_;
     KeepAlive keep_alive_;

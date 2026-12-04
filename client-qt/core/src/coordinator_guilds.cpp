@@ -25,6 +25,9 @@ namespace {
     // until members are paged on demand.
     constexpr int MAX_MEMBER_PAGES = 25;
 
+    // A burst of changes is written once, this long after the first.
+    constexpr std::chrono::seconds STATE_SAVE_DELAY { 5 };
+
     Failure protocol_failure(std::string message)
     {
         return Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = std::move(message) };
@@ -282,6 +285,7 @@ void Coordinator::advance(RequestId request, LoadFlow& flow, net::HttpResult&& r
     save_poll_stats(origin);
 
     publish_state(origin, std::move(state));
+    flush_state(origin);
     load_finished(origin, true);
 }
 
@@ -375,9 +379,36 @@ void Coordinator::apply_member_event(const std::string& origin, const net::guild
 void Coordinator::publish_state(const std::string& origin, std::shared_ptr<const GuildState> state)
 {
     states_[origin] = state;
-    save(storage::SaveGuildState { state });
+    unsaved_states_.try_emplace(origin, wall_now() + STATE_SAVE_DELAY);
     outbox_->push(GuildStateChanged { origin, std::move(state) });
     check_profile(origin);
+}
+
+
+void Coordinator::flush_state(const std::string& origin)
+{
+    auto unsaved = unsaved_states_.extract(origin);
+    auto state = states_.find(origin);
+
+    if (unsaved && state != states_.end()) {
+        save(storage::SaveGuildState { state->second });
+    }
+}
+
+void Coordinator::run_state_saves(bool everything)
+{
+    WallTime now = wall_now();
+    std::vector<std::string> due;
+
+    for (const auto& [origin, when] : unsaved_states_) {
+        if (everything || when <= now) {
+            due.push_back(origin);
+        }
+    }
+
+    for (const auto& origin : due) {
+        flush_state(origin);
+    }
 }
 
 } // namespace binguschat::core::detail

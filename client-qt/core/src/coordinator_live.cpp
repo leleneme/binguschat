@@ -608,6 +608,7 @@ void Coordinator::update_connections()
 
 void Coordinator::on_stop()
 {
+    run_state_saves(true);
     say_goodbye();
 
     // Each socket's thread is joined here, while what its sink uses still exists.

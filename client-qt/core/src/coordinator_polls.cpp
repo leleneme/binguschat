@@ -253,6 +253,9 @@ void Coordinator::schedule_poll(const std::string& origin, bool now)
 
 void Coordinator::save_poll_stats(const std::string& origin)
 {
+    // The cursor must not get ahead of the state saved with it.
+    flush_state(origin);
+
     if (auto found = guilds_.find(origin); found != guilds_.end()) {
         save(storage::SavePollStats { origin, found->second.poll });
     }
