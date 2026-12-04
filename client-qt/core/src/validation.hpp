@@ -6,8 +6,10 @@
 
 #pragma once
 
-#include <algorithm>
+#include <charconv>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 // Checks for identifiers that come from servers or the UI and end up in URLs, keys or storage.
@@ -32,16 +34,29 @@ namespace binguschat::core::detail {
     return true;
 }
 
-// An event cursor: a decimal sequence number that fits in an int64.
-[[nodiscard]] inline bool is_cursor(std::string_view text) noexcept
+// An event cursor's number: decimal digits without leading zeros that fit in an int64.
+[[nodiscard]] inline std::optional<std::int64_t> parse_cursor(std::string_view text) noexcept
 {
-    constexpr std::string_view MAX = "9223372036854775807";
+    if (text.empty() || text.front() < '0' || text.front() > '9' || (text.size() > 1 && text.front() == '0')) {
+        return std::nullopt;
+    }
 
-    return !text.empty() && text.size() <= MAX.size() && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; }) &&
-        (text.size() < MAX.size() || text <= MAX);
+    std::int64_t value = 0;
+    auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+
+    if (error != std::errc { } || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+
+    return value;
 }
 
-// Whether cursor `a` comes after `b`. Both are cursors without leading zeros.
+[[nodiscard]] inline bool is_cursor(std::string_view text) noexcept
+{
+    return parse_cursor(text).has_value();
+}
+
+// Whether cursor `a` comes after `b`. Both are valid cursors.
 [[nodiscard]] inline bool cursor_after(std::string_view a, std::string_view b) noexcept
 {
     return a.size() != b.size() ? a.size() > b.size() : a > b;
