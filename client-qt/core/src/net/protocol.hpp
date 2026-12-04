@@ -317,6 +317,7 @@ struct AttachmentData {
 
 struct MessageReplyData {
     std::string id;
+    std::string cursor;
     std::string author_member_id;
     std::optional<std::string> excerpt;
     bool deleted = false;

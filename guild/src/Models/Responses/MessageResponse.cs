@@ -27,11 +27,11 @@ public sealed record MessageResponse(
     MessageReplyResponse? ReplyTo);
 
 /// <summary>
-/// The replied-to message: its author and the start of its content, cut to at most
+/// The replied-to message: its cursor, author and the start of its content, cut to at most
 /// <see cref="MessageReplyResponse.MaxExcerpt"/> characters without splitting a mention. A deleted target
 /// has no excerpt.
 /// </summary>
-public sealed record MessageReplyResponse(Guid Id, Guid AuthorMemberId, string? Excerpt, bool Deleted)
+public sealed record MessageReplyResponse(Guid Id, string Cursor, Guid AuthorMemberId, string? Excerpt, bool Deleted)
 {
     public const int MaxExcerpt = 200;
 }

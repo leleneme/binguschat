@@ -101,7 +101,7 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
 
     if (!is_uuid(data.id) || !is_uuid(data.channel_id) || !is_uuid(data.author_member_id) || !is_uuid(data.client_message_id)
         || !std::ranges::all_of(data.mentions, is_uuid)
-        || (data.reply_to && (!is_uuid(data.reply_to->id) || !is_uuid(data.reply_to->author_member_id)))) {
+        || (data.reply_to && (!is_uuid(data.reply_to->id) || !is_uuid(data.reply_to->author_member_id) || !is_cursor(data.reply_to->cursor)))) {
         return broken("a malformed ID");
     }
 
@@ -139,6 +139,7 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
     if (data.reply_to) {
         message.reply_to = ReplyPreview {
             .id = std::move(data.reply_to->id),
+            .cursor = std::move(data.reply_to->cursor),
             .author_member_id = std::move(data.reply_to->author_member_id),
             .excerpt = std::move(data.reply_to->excerpt),
             .deleted = data.reply_to->deleted,

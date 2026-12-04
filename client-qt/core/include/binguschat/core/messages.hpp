@@ -33,6 +33,10 @@ struct Attachment {
 // (absent for a deleted message, or one with only attachments).
 struct ReplyPreview {
     std::string id;
+
+    // Where it is in the channel's history, for LoadMessagesAround.
+    std::string cursor;
+
     std::string author_member_id;
     std::optional<std::string> excerpt;
     bool deleted = false;

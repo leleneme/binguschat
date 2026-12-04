@@ -344,8 +344,9 @@ public sealed partial class MessageService(
             .OfType<Guid>().Distinct().ToList();
 
         var replies = replyIds.Count == 0 ? [] : await db.Messages.Where(item => replyIds.Contains(item.Id))
-            .Select(item => new { item.Id, item.AuthorMemberId, item.Content, item.DeletedAt })
-            .ToDictionaryAsync(item => item.Id, item => new MessageReplyResponse(item.Id, item.AuthorMemberId,
+            .Select(item => new { item.Id, item.CreatedSequence, item.AuthorMemberId, item.Content, item.DeletedAt })
+            .ToDictionaryAsync(item => item.Id, item => new MessageReplyResponse(item.Id,
+                item.CreatedSequence.ToString(CultureInfo.InvariantCulture), item.AuthorMemberId,
                 item.DeletedAt is null ? Excerpt(item.Content) : null, item.DeletedAt is not null), cancellationToken);
 
         return messages.Select(message => new MessageResponse(
