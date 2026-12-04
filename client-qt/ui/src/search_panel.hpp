@@ -9,6 +9,7 @@
 #include "bridge.hpp"
 #include "search_query.hpp"
 
+#include <QRegularExpression>
 #include <QWidget>
 
 class QLabel;
@@ -58,7 +59,7 @@ private:
 
     QString origin_;
     SearchQuery query_;
-    QStringList terms_;
+    QRegularExpression highlight_;
     quint64 pending_ = 0;
     int count_ = 0;
     bool more_ = false;

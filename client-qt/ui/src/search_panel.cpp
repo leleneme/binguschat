@@ -40,34 +40,14 @@ SearchPanel::SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars
     head->setContentsMargins(10, 4, 8, 4);
     head->addWidget(header_, 1);
 
-    auto* body = new QWidget;
-    results_ = new QVBoxLayout { body };
-    results_->setContentsMargins(0, 0, 0, 0);
-    results_->setSpacing(0);
+    auto* scroll = card_panel_layout(this, head, 0, results_);
+    scroll->setObjectName("search_results");
 
-    more_button_ = new QPushButton { tr("Load More"), body };
+    more_button_ = new QPushButton { tr("Load More"), results_->parentWidget() };
     more_button_->setObjectName("search_more");
     more_button_->hide();
     results_->addWidget(more_button_);
     results_->addStretch(1);
-
-    auto* scroll = new QScrollArea { this };
-    scroll->setObjectName("search_results");
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(body);
-
-    auto* line = new QFrame { this };
-    line->setFrameShape(QFrame::HLine);
-    line->setFrameShadow(QFrame::Sunken);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addLayout(head);
-    layout->addWidget(line);
-    layout->addWidget(scroll, 1);
 
     connect(more_button_, &QPushButton::clicked, this, &SearchPanel::load_more);
 
@@ -99,7 +79,7 @@ void SearchPanel::search(const QString& origin, const SearchQuery& query)
     clear();
     origin_ = origin;
     query_ = query;
-    terms_ = search_terms(query.text);
+    highlight_ = highlight_pattern(search_terms(query.text));
     request({ });
 }
 
@@ -177,7 +157,7 @@ void SearchPanel::add_results(const QList<FoundMessage>& messages, bool more)
     int position = results_->count() - 2;
 
     for (const FoundMessage& message : messages) {
-        auto* result = new MessageCard { message, state, terms_, avatars_, results_->parentWidget() };
+        auto* result = new MessageCard { message, state, highlight_, avatars_, results_->parentWidget() };
 
         connect(result, &MessageCard::clicked, this, [this, message] { emit message_chosen(origin_, message.channel_id, message.id, message.cursor); });
         results_->insertWidget(position++, result);

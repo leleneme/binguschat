@@ -18,6 +18,7 @@
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScrollArea>
 #include <QRegularExpression>
 #include <QVBoxLayout>
 
@@ -33,21 +34,14 @@ namespace {
     // Long messages show their start, so a page of results stays scannable.
     constexpr qsizetype MAX_SHOWN = 400;
 
-    QString highlighted(const QString& text, const QStringList& terms)
+    QString highlighted(const QString& text, const QRegularExpression& pattern)
     {
         QString shown = text.size() > MAX_SHOWN ? text.left(MAX_SHOWN) + QStringLiteral("…") : text;
 
-        if (terms.isEmpty()) {
+        if (pattern.pattern().isEmpty()) {
             return shown.toHtmlEscaped().replace(u'\n', QStringLiteral("<br>"));
         }
 
-        QStringList escaped;
-
-        for (const QString& term : terms) {
-            escaped.push_back(QRegularExpression::escape(term));
-        }
-
-        QRegularExpression pattern { escaped.join(u'|'), QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption };
         QString html;
         qsizetype from = 0;
 
@@ -73,7 +67,45 @@ namespace {
 
 } // namespace
 
-MessageCard::MessageCard(const FoundMessage& message, const GuildStatePtr& state, const QStringList& terms, AvatarStore& avatars, QWidget* parent)
+QScrollArea* card_panel_layout(QWidget* panel, QLayout* head, int margin, QVBoxLayout*& list)
+{
+    auto* body = new QWidget;
+    list = new QVBoxLayout { body };
+    list->setContentsMargins(0, 0, 0, 0);
+    list->setSpacing(0);
+
+    auto* scroll = new QScrollArea { panel };
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(body);
+
+    auto* line = new QFrame { panel };
+    line->setFrameShape(QFrame::HLine);
+    line->setFrameShadow(QFrame::Sunken);
+
+    auto* layout = new QVBoxLayout { panel };
+    layout->setContentsMargins(margin, margin, margin, margin);
+    layout->setSpacing(0);
+    layout->addLayout(head);
+    layout->addWidget(line);
+    layout->addWidget(scroll, 1);
+
+    return scroll;
+}
+
+QRegularExpression highlight_pattern(const QStringList& terms)
+{
+    QStringList escaped;
+
+    for (const QString& term : terms) {
+        escaped.push_back(QRegularExpression::escape(term));
+    }
+
+    return QRegularExpression { escaped.join(u'|'), QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption };
+}
+
+MessageCard::MessageCard(const FoundMessage& message, const GuildStatePtr& state, const QRegularExpression& highlight, AvatarStore& avatars, QWidget* parent)
     : QFrame { parent }
     , avatars_ { avatars }
 {
@@ -130,7 +162,7 @@ MessageCard::MessageCard(const FoundMessage& message, const GuildStatePtr& state
     if (!text.isEmpty()) {
         auto* body = new QLabel { this };
         body->setTextFormat(Qt::RichText);
-        body->setText(emoji::with_images(highlighted(text, terms), static_cast<int>(std::lround(QFontMetricsF { body->font() }.height()))));
+        body->setText(emoji::with_images(highlighted(text, highlight), static_cast<int>(std::lround(QFontMetricsF { body->font() }.height()))));
         body->setWordWrap(true);
         column->addWidget(passive(body));
     }

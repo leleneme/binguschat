@@ -9,19 +9,31 @@
 #include "bridge.hpp"
 
 #include <QFrame>
+#include <QRegularExpression>
+
+class QLayout;
+class QScrollArea;
+class QVBoxLayout;
 
 namespace binguschat::ui {
 
 class AvatarStore;
 class AvatarWidget;
 
+// What marks `terms` in a card's text; empty when there are none.
+[[nodiscard]] QRegularExpression highlight_pattern(const QStringList& terms);
+
+// Lays out a panel that lists message cards: `head` over a rule over a scrolling list, all in
+// `margin`. `list` is the list's layout, inside the returned scroll area.
+QScrollArea* card_panel_layout(QWidget* panel, QLayout* head, int margin, QVBoxLayout*& list);
+
 // A message shown away from its channel (a search result, a pin): who wrote it, where and when,
-// and its text, with `terms` in bold. Clicking it says so.
+// and its text, with what `highlight` matches in bold. Clicking it says so.
 class MessageCard : public QFrame {
     Q_OBJECT
 
 public:
-    MessageCard(const FoundMessage& message, const GuildStatePtr& state, const QStringList& terms, AvatarStore& avatars, QWidget* parent);
+    MessageCard(const FoundMessage& message, const GuildStatePtr& state, const QRegularExpression& highlight, AvatarStore& avatars, QWidget* parent);
 
     [[nodiscard]] const QString& channel_id() const noexcept;
 

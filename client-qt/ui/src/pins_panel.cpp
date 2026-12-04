@@ -59,16 +59,9 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
     head->addWidget(icon);
     head->addWidget(title, 1);
 
-    auto* line = new QFrame { this };
-    line->setFrameShape(QFrame::HLine);
-    line->setFrameShadow(QFrame::Sunken);
+    scroll_ = card_panel_layout(this, head, 1, list_);
 
-    auto* body = new QWidget;
-    list_ = new QVBoxLayout { body };
-    list_->setContentsMargins(0, 0, 0, 0);
-    list_->setSpacing(0);
-
-    status_ = new QLabel { body };
+    status_ = new QLabel { list_->parentWidget() };
     status_->setObjectName("pins_status");
     status_->setAlignment(Qt::AlignCenter);
     status_->setWordWrap(true);
@@ -76,19 +69,6 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
     status_->setForegroundRole(QPalette::PlaceholderText);
     list_->addWidget(status_);
     list_->addStretch(1);
-
-    scroll_ = new QScrollArea { this };
-    scroll_->setWidgetResizable(true);
-    scroll_->setFrameShape(QFrame::NoFrame);
-    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll_->setWidget(body);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(1, 1, 1, 1);
-    layout->setSpacing(0);
-    layout->addLayout(head);
-    layout->addWidget(line);
-    layout->addWidget(scroll_, 1);
 
     connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this, &PinsPanel::load_more_if_near_end);
     connect(scroll_->verticalScrollBar(), &QScrollBar::rangeChanged, this, &PinsPanel::load_more_if_near_end);
@@ -239,7 +219,7 @@ void PinsPanel::add_pins(const QList<PinnedMessage>& pins, bool more)
 void PinsPanel::insert(int position, const PinnedMessage& pin)
 {
     const GuildEntry* guild = store_.find(origin_);
-    auto* card = new MessageCard { pin.message, guild ? guild->state : nullptr, { }, avatars_, list_->parentWidget() };
+    auto* card = new MessageCard { pin.message, guild ? guild->state : nullptr, QRegularExpression { }, avatars_, list_->parentWidget() };
     card->setContextMenuPolicy(Qt::CustomContextMenu);
 
     Entry entry { pin.message.id, pin.message.cursor, card };
