@@ -3,7 +3,7 @@ ROADMAP AND NOTES
 ## Future plans:
 
 - [X] Show member status in member sidebar
-- [ ] True server-side replies
+- [X] True server-side replies
 - [ ] Message reactions
 - [ ] Pinned messages
 - [ ] Attachment preview on message composer

@@ -6,3 +6,4 @@ web-keys/
 **/*.env*
 # Caddy binary built with xcaddy
 caddy
+client-qt/data/
