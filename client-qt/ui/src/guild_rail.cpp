@@ -148,7 +148,8 @@ void GuildRail::show_selected(const QString& origin)
 
 QString GuildRail::initials(const QString& name)
 {
-    QStringList words = name.split(QRegularExpression { QStringLiteral("[\\s._-]+") }, Qt::SkipEmptyParts);
+    static const QRegularExpression SEPARATORS { QStringLiteral("[\\s._-]+") };
+    QStringList words = name.split(SEPARATORS, Qt::SkipEmptyParts);
     QString letters;
     int count = 0;
 

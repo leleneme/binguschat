@@ -37,7 +37,7 @@ namespace {
 
 QPixmap feather_pixmap(const QString& name, int side, const QColor& color, qreal ratio)
 {
-    QString key = QStringLiteral("feather:%1:%2:%3:%4").arg(name).arg(side).arg(color.rgba()).arg(ratio);
+    QString key = QStringLiteral("feather:%1:%2:%3:%4").arg(name, QString::number(side), QString::number(color.rgba()), QString::number(ratio));
     QPixmap pixmap;
 
     if (QPixmapCache::find(key, &pixmap)) {

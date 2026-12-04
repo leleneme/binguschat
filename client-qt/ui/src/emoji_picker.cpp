@@ -181,7 +181,7 @@ namespace {
     }
 
     // How well a query fits an emoji: lower is better, -1 for not at all.
-    int rank(const emoji::Emoji& emoji, const QString& query, std::string_view query_utf8)
+    int rank(const emoji::Emoji& emoji, const QString& query, const QString& word_query, std::string_view query_utf8)
     {
         int best = -1;
 
@@ -205,7 +205,7 @@ namespace {
 
         if (name.startsWith(query)) {
             offer(2);
-        } else if (name.contains(QLatin1Char(' ') + query)) {
+        } else if (name.contains(word_query)) {
             offer(3);
         } else if (name.contains(query)) {
             offer(5);
@@ -377,7 +377,13 @@ namespace {
                 painter->drawPixmap(QRect { area.left(), area.bottom() - HEADER_ICON + 1, HEADER_ICON, HEADER_ICON }, icon);
 
                 painter->save();
-                painter->setFont(bold_font(scaled_font(option.font, 0.9)));
+
+                if (option.font != heading_base_) {
+                    heading_base_ = option.font;
+                    heading_font_ = bold_font(scaled_font(option.font, 0.9));
+                }
+
+                painter->setFont(heading_font_);
                 painter->setPen(color);
                 painter->drawText(area.adjusted(HEADER_ICON + 6, 0, 0, 3), Qt::AlignLeft | Qt::AlignBottom, index.data().toString());
                 painter->restore();
@@ -414,6 +420,10 @@ namespace {
 
             return heading ? QSize { COLUMNS * CELL, HEADER_HEIGHT } : QSize { CELL, CELL };
         }
+
+    private:
+        mutable QFont heading_base_;
+        mutable QFont heading_font_;
     };
 
 } // namespace
@@ -900,6 +910,7 @@ void EmojiPicker::rebuild()
         }
     } else {
         std::string utf8 = query.toStdString();
+        QString word_query = QLatin1Char(' ') + query;
         std::vector<std::pair<int, const emoji::Emoji*>> found;
 
         for (const emoji::Emoji& emoji : emoji::EMOJI) {
@@ -907,7 +918,7 @@ void EmojiPicker::rebuild()
                 continue;
             }
 
-            if (int fit = rank(emoji, query, utf8); fit >= 0) {
+            if (int fit = rank(emoji, query, word_query, utf8); fit >= 0) {
                 found.emplace_back(fit, &emoji);
             }
         }
