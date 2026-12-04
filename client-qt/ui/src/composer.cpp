@@ -573,7 +573,6 @@ Composer::Composer(QWidget* parent)
 
     connect(edit_, &QPlainTextEdit::textChanged, this, [this] {
         update_state();
-        update_completion();
 
         if (!loading_ && !editing()) {
             emit draft_changed();
@@ -616,6 +615,7 @@ void Composer::set_channel(const GuildStatePtr& state, const QString& channel_id
     }
 
     hide_completions();
+    wire_names_.reset();
     members_.clear();
     names_by_id_.clear();
     suggestions_.clear();
@@ -902,21 +902,25 @@ QString Composer::to_wire(const QString& text) const
         return text;
     }
 
-    // Longest names first, so "@Lena M" wins over "@Lena"; picked names over others like them.
-    QList<QPair<QString, QString>> names;
+    if (!wire_names_) {
+        // Longest names first, so "@Lena M" wins over "@Lena"; picked names over others like them.
+        QList<QPair<QString, QString>> names;
 
-    for (auto it = picked_.begin(); it != picked_.end(); ++it) {
-        names.push_back({ it.key(), it.value() });
-    }
-
-    for (auto it = members_.begin(); it != members_.end(); ++it) {
-        if (!picked_.contains(it.key())) {
+        for (auto it = picked_.begin(); it != picked_.end(); ++it) {
             names.push_back({ it.key(), it.value() });
         }
+
+        for (auto it = members_.begin(); it != members_.end(); ++it) {
+            if (!picked_.contains(it.key())) {
+                names.push_back({ it.key(), it.value() });
+            }
+        }
+
+        std::ranges::stable_sort(names, [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+        wire_names_ = std::move(names);
     }
 
-    std::ranges::stable_sort(names, [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
-
+    const auto& names = *wire_names_;
     QString wire;
     qsizetype i = 0;
 
@@ -964,6 +968,7 @@ QString Composer::from_wire(const QString& content)
         text += content.mid(from, match.capturedStart() - from);
         text += QStringLiteral("@") + *name;
         picked_.insert(*name, match.captured(1));
+        wire_names_.reset();
         from = match.capturedEnd();
     }
 
@@ -1134,8 +1139,11 @@ void Composer::update_state()
                                        : tr("%n character(s) left", nullptr, static_cast<int>(remaining)));
 
     QPalette palette = counter_->palette();
-    palette.setColor(QPalette::WindowText, this->palette().color(QPalette::PlaceholderText));
-    counter_->setPalette(palette);
+
+    if (QColor muted = this->palette().color(QPalette::PlaceholderText); palette.color(QPalette::WindowText) != muted) {
+        palette.setColor(QPalette::WindowText, muted);
+        counter_->setPalette(palette);
+    }
 
     if (bool over = remaining < 0; counter_->property("over").toBool() != over) {
         counter_->setProperty("over", over);
@@ -1176,7 +1184,7 @@ bool Composer::update_mention_completion()
     qsizetype at = before.lastIndexOf(u'@');
 
     // "@" at the start of a word, and no space typed since.
-    bool mention = at >= 0 && (at == 0 || !word_character(before[at - 1])) && !before.mid(at + 1).contains(QRegularExpression { QStringLiteral("\\s") });
+    bool mention = at >= 0 && (at == 0 || !word_character(before[at - 1])) && std::ranges::none_of(QStringView { before }.sliced(at + 1), [](QChar c) { return c.isSpace(); });
 
     if (!mention) {
         return false;
@@ -1383,6 +1391,7 @@ void Composer::complete(const QString& name, const QString& id)
     edit_->setTextCursor(cursor);
 
     picked_.insert(name, id);
+    wire_names_.reset();
 }
 
 void Composer::complete_shortcode(const QString& name)

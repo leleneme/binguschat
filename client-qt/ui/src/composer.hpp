@@ -11,11 +11,14 @@
 #include "image_viewer.hpp"
 
 #include <QHash>
+#include <QList>
 #include <QPlainTextEdit>
+#include <QPair>
 #include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
+#include <optional>
 #include <vector>
 
 class QDragEnterEvent;
@@ -206,6 +209,7 @@ private:
         bool self = false;
     };
 
+    mutable std::optional<QList<QPair<QString, QString>>> wire_names_;
     std::vector<Suggestion> suggestions_;
 
     // Member names and their IDs, for mentions; names the user picked win over others with the same name.
