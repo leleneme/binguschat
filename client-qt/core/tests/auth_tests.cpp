@@ -1100,6 +1100,13 @@ public:
         }
     }
 
+    // Joins a guild and waits until it has.
+    GuildJoined join(const std::string& origin)
+    {
+        submit(JoinGuild { .request = { }, .origin = origin, .invite = std::nullopt });
+        return expect<GuildJoined>();
+    }
+
     void sign_in(const std::string& issuer)
     {
         submit(SignIn { .request = { }, .issuer = issuer, .login = "lena", .password = "correct horse" });
@@ -1269,6 +1276,11 @@ struct TemporaryDatabase {
     {
         return directory / "data" / "binguschat.sqlite3";
     }
+
+    [[nodiscard]] ClientOptions options(FakeClock* clock = nullptr) const
+    {
+        return ClientOptions { .allow_loopback_http = true, .database = path(), .clock = clock };
+    }
 };
 
 } // namespace
@@ -1281,16 +1293,15 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
     TemporaryDatabase database;
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        Client client { database.options() };
         CHECK_FALSE(client.restored.account);
 
         client.sign_in(id->origin());
-        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-        static_cast<void>(client.expect<GuildJoined>());
+        client.join(guild->origin());
         client.submit(SetSetting { .request = { }, .setting = { "theme", "dark" } });
     }
 
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    Client restarted { database.options() };
 
     REQUIRE(restarted.restored.account);
     CHECK(restarted.restored.account->username == "lena");
@@ -1311,7 +1322,7 @@ TEST_CASE("an unopenable database falls back to memory and says so")
     std::filesystem::create_directories(database.path());
 
     // A directory where the file should be cannot be opened as a database.
-    Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    Client client { database.options() };
 
     CHECK_FALSE(client.restored.account);
     CHECK_FALSE(client.expect<StorageFailed>().message.empty());
@@ -1342,8 +1353,7 @@ struct Joined {
               .allow_loopback_http = true, .database = std::nullopt, .clock = &clock, .cache = files.directory / "cache" } }
     {
         client.sign_in(id->origin());
-        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-        static_cast<void>(client.expect<GuildJoined>());
+        client.join(guild->origin());
         state = client.expect<GuildStateChanged>().state;
     }
 
@@ -1530,10 +1540,9 @@ TEST_CASE("signing out ends every session and forgets the account's data, but no
     TemporaryDatabase database;
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        Client client { database.options() };
         client.sign_in(id->origin());
-        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-        static_cast<void>(client.expect<GuildJoined>());
+        client.join(guild->origin());
         client.submit(SetSetting { .request = { }, .setting = { "theme", "dark" } });
         client.submit(SaveDraft { .request = { }, .draft = { guild->origin(), "c1", "half a thought" } });
 
@@ -1553,7 +1562,7 @@ TEST_CASE("signing out ends every session and forgets the account's data, but no
     CHECK(std::ranges::contains(ended, std::string { "logout" }));
     CHECK(std::ranges::contains(ended, std::string { "guild gs1 Bearer guild-token" }));
 
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    Client restarted { database.options() };
 
     CHECK_FALSE(restarted.restored.account);
     CHECK(restarted.restored.guilds.empty());
@@ -1847,8 +1856,7 @@ TEST_CASE("a snapshot describing another guild is rejected")
     Client client;
     client.sign_in(id->origin());
 
-    client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-    static_cast<void>(client.expect<GuildJoined>());
+    client.join(guild->origin());
     auto failed = client.expect<GuildLoadFailed>();
 
     CHECK(failed.failure.kind == FailureKind::PROTOCOL);
@@ -1883,10 +1891,9 @@ TEST_CASE("background polls report mentions and activity, and keep their ranking
     seen->poll_answers.push_back(std::format(POLL_BODY, "15", "false", "", 3, ""));
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
+        Client client { database.options(&clock) };
         client.sign_in(id->origin());
-        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-        static_cast<void>(client.expect<GuildJoined>());
+        client.join(guild->origin());
 
         // Both polls report, and the state loads alongside them, in any order.
         std::vector<GuildActivity> reports;
@@ -1953,7 +1960,7 @@ TEST_CASE("background polls report mentions and activity, and keep their ranking
 
     // After a restart, polling resumes from the stored cursor.
     {
-        Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
+        Client restarted { database.options(&clock) };
         auto polls = seen->await_polls(3);
         REQUIRE(polls.size() >= 3);
         CHECK(polls[2].starts_with("after=15&"));
@@ -1970,10 +1977,9 @@ TEST_CASE("a guild that dropped the poll cursor's events is polled from its head
     seen->poll_answers.push_back(std::format(POLL_BODY, "12", "false", "", 1, ""));
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        Client client { database.options() };
         client.sign_in(id->origin());
-        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-        static_cast<void>(client.expect<GuildJoined>());
+        client.join(guild->origin());
         static_cast<void>(client.expect_skipping<GuildActivity, GuildStateChanged>());
     }
 
@@ -1981,7 +1987,7 @@ TEST_CASE("a guild that dropped the poll cursor's events is polled from its head
     std::size_t before = seen->polls().size();
     seen->resync_polls = 1;
 
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    Client restarted { database.options() };
     auto polls = seen->await_polls(before + 2);
     REQUIRE(polls.size() >= before + 2);
 
@@ -2069,10 +2075,9 @@ TEST_CASE("the last guild state is shown at startup, marked cached, until the gu
     }
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        Client client { database.options() };
         client.sign_in(id->origin());
-        client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
-        static_cast<void>(client.expect<GuildJoined>());
+        client.join(guild->origin());
         CHECK_FALSE(client.expect<GuildStateChanged>().state->cached);
 
         client.submit(ViewGuild { .request = { }, .origin = guild->origin() });
@@ -2081,7 +2086,7 @@ TEST_CASE("the last guild state is shown at startup, marked cached, until the gu
 
     // The guild is down: the saved state is all there is.
     seen->snapshot_down = true;
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    Client restarted { database.options() };
 
     REQUIRE(restarted.restored.states.size() == 1);
     const auto& cached = restarted.restored.states[0];
@@ -2274,7 +2279,7 @@ TEST_CASE("unsent messages and drafts survive a restart; failed ones wait for th
     }
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
+        Client client { database.options(&clock) };
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
         static_cast<void>(client.until<GuildJoined>());
@@ -2293,7 +2298,7 @@ TEST_CASE("unsent messages and drafts survive a restart; failed ones wait for th
         client.submit(SaveDraft { .request = { }, .draft = { .origin = guild->origin(), .channel_id = "elsewhere", .content = "" } });
     }
 
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
+    Client restarted { database.options(&clock) };
 
     REQUIRE(restarted.restored.pending.size() == 2);
     CHECK(restarted.restored.pending[0].client_message_id == refused);
@@ -2440,7 +2445,7 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
     };
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+        Client client { database.options() };
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
         static_cast<void>(client.until<GuildJoined>());
@@ -2451,7 +2456,7 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
 
     // The guild cannot serve history now: the cache still can.
     seen->history_down = true;
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = { } } };
+    Client restarted { database.options() };
     open(restarted);
 
     // The cache and the guild's refusal answer in either order.
