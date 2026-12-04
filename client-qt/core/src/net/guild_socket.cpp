@@ -186,6 +186,7 @@ namespace {
             set(CURLOPT_SSL_VERIFYHOST, 2L);
             set(CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
             set(CURLOPT_NOSIGNAL, 1L);
+            set(CURLOPT_SHARE, curl::shared_cache());
             set(CURLOPT_TCP_KEEPALIVE, 1L);
             set(CURLOPT_USERAGENT, config_.user_agent.c_str());
             set(CURLOPT_CONNECTTIMEOUT_MS, curl::milliseconds(CONNECT_TIMEOUT));

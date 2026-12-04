@@ -8,10 +8,67 @@
 
 #include "binguschat/core/fatal.hpp"
 
+#include <array>
 #include <format>
 #include <mutex>
 
 namespace binguschat::core::net::curl {
+
+namespace {
+
+    class SharedCache {
+    public:
+        SharedCache()
+        {
+            ensure_initialized();
+            handle_ = curl_share_init();
+
+            if (handle_ == nullptr) {
+                fatal("could not create the libcurl share handle");
+            }
+
+            curl_share_setopt(handle_, CURLSHOPT_LOCKFUNC, &SharedCache::lock);
+            curl_share_setopt(handle_, CURLSHOPT_UNLOCKFUNC, &SharedCache::unlock);
+            curl_share_setopt(handle_, CURLSHOPT_USERDATA, this);
+            curl_share_setopt(handle_, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+            curl_share_setopt(handle_, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
+        }
+
+        SharedCache(const SharedCache&) = delete;
+        SharedCache& operator=(const SharedCache&) = delete;
+
+        ~SharedCache()
+        {
+            curl_share_cleanup(handle_);
+        }
+
+        [[nodiscard]] CURLSH* handle() const noexcept
+        {
+            return handle_;
+        }
+
+    private:
+        static void lock(CURL*, curl_lock_data data, curl_lock_access, void* user)
+        {
+            static_cast<SharedCache*>(user)->locks_[static_cast<std::size_t>(data)].lock();
+        }
+
+        static void unlock(CURL*, curl_lock_data data, void* user)
+        {
+            static_cast<SharedCache*>(user)->locks_[static_cast<std::size_t>(data)].unlock();
+        }
+
+        CURLSH* handle_ = nullptr;
+        std::array<std::mutex, CURL_LOCK_DATA_LAST> locks_;
+    };
+
+} // namespace
+
+CURLSH* shared_cache()
+{
+    static SharedCache cache;
+    return cache.handle();
+}
 
 void ensure_initialized()
 {

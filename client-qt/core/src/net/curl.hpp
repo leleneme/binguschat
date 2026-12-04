@@ -54,6 +54,10 @@ using Url = std::unique_ptr<CURLU, UrlDeleter>;
 // Initializes libcurl once per process; fatal if it cannot.
 void ensure_initialized();
 
+// One DNS and TLS session cache for every handle in the process, so a reconnect or a new socket to
+// a known host starts faster. Safe to use from any thread.
+[[nodiscard]] CURLSH* shared_cache();
+
 // Appends a line to a header list; fatal if out of memory.
 void append(List& list, const std::string& line);
 
