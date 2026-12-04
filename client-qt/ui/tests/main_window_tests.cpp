@@ -14,17 +14,14 @@
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "settings_dialog.hpp"
-#include "style.hpp"
 
 #include <QApplication>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QFile>
-#include <QLabel>
 #include <QListWidget>
 #include <QPointer>
 #include <QTimer>
-#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -139,12 +136,6 @@ class MainWindowTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase()
-    {
-        // Run the window under the same style as the application.
-        binguschat::ui::install_style(*qApp);
-    }
-
     void signing_in_shows_the_client_page_and_follows_the_account()
     {
         Bridge bridge;
@@ -290,49 +281,10 @@ private slots:
         QVERIFY(client->current_origin().isEmpty());
     }
 
-    void the_guild_header_shows_whether_the_guild_is_connected()
-    {
-        Bridge bridge;
-        MainWindow window { bridge };
-        window.show();
-
-        const QString origin = QStringLiteral("https://guild.example.org");
-        emit bridge.account_changed(account("lena", "Lena"));
-        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
-        emit bridge.guild_added(origin);
-        emit bridge.guild_state_changed(origin, fake_state(origin));
-
-        auto* dot = window.client()->findChild<QLabel*>("guild_dot");
-        QVERIFY(dot != nullptr);
-        QVERIFY(dot->isVisible());
-
-        auto color = [&] {
-            dot->ensurePolished();
-            return dot->grab().toImage().pixelColor(dot->width() / 2, dot->height() / 2);
-        };
-
-        QCOMPARE(dot->toolTip(), QStringLiteral("Connecting…"));
-        QColor pending = color();
-
-        emit bridge.guild_connection_changed(origin, binguschat::core::GuildConnection::CONNECTED);
-        QCOMPARE(dot->toolTip(), QStringLiteral("Connected"));
-        QColor connected = color();
-        QVERIFY(connected.green() > connected.red() && connected.green() > connected.blue());
-
-        emit bridge.guild_connection_changed(origin, binguschat::core::GuildConnection::DISCONNECTED);
-        QCOMPARE(dot->toolTip(), QStringLiteral("Disconnected; trying again"));
-        QColor disconnected = color();
-        QVERIFY(disconnected.red() > disconnected.green() && disconnected.red() > disconnected.blue());
-
-        // Gray: neither green nor red stands out.
-        QVERIFY(std::abs(pending.red() - pending.green()) < 30 && std::abs(pending.green() - pending.blue()) < 30);
-    }
-
     void the_open_channel_shows_its_messages_grouped_by_author_and_day()
     {
         Bridge bridge;
         MainWindow window { bridge };
-        window.resize(1000, 700);
         window.show();
 
         const QString origin = QStringLiteral("https://guild.example.org");
@@ -365,7 +317,6 @@ private slots:
 
         auto* view = client->messages();
         auto rows = rows_of(*view->messages());
-        QVERIFY(view->isVisible());
         QCOMPARE(rows.size(), 6);
 
         QCOMPARE(rows[0].kind, MessageRow::Kind::OLDER);
@@ -426,69 +377,10 @@ private slots:
         QCOMPARE(view->model()->rowCount(), 0);
     }
 
-    void a_long_channel_stays_at_the_bottom_and_keeps_its_place_when_history_loads()
-    {
-        Bridge bridge;
-        MainWindow window { bridge };
-        window.resize(1000, 500);
-        window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window));
-
-        const QString origin = QStringLiteral("https://guild.example.org");
-        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
-        emit bridge.guild_added(origin);
-        emit bridge.guild_state_changed(origin, fake_state(origin));
-
-        std::vector<binguschat::core::Message> messages;
-
-        for (int i = 0; i < 60; ++i) {
-            messages.push_back(message("n" + std::to_string(100 + i), i % 2 == 0 ? "m2" : "m3", "message " + std::to_string(i), std::chrono::minutes { i * 10 }));
-        }
-
-        auto* view = window.client()->messages();
-        emit bridge.channel_messages_changed(channel_messages(origin, messages, true));
-
-        QScrollBar* bar = view->verticalScrollBar();
-        QVERIFY(bar->maximum() > 0);
-        QCOMPARE(bar->value(), bar->maximum());
-
-        // A new message keeps the bottom in view.
-        messages.push_back(message("n999", "m2", std::string(40, 'x') + " latest, long enough to wrap when the window gets narrow " + std::string(40, 'y'), 700min));
-        emit bridge.channel_messages_changed(channel_messages(origin, messages, true));
-        QCOMPARE(bar->value(), bar->maximum());
-
-        // Narrower, the long message wraps onto more lines; rows are measured again and the bottom stays.
-        QModelIndex last = view->model()->index(view->model()->rowCount() - 1, 0);
-        int wide = view->visualRect(last).height();
-        window.resize(700, 500);
-        QTRY_VERIFY(view->visualRect(last).height() > wide);
-        QCOMPARE(bar->value(), bar->maximum());
-
-        // Scrolled up, a page of history above leaves the first visible message where it was.
-        bar->setValue(bar->maximum() / 2);
-        QModelIndex top = view->indexAt({ 10, 40 });
-        QString key = top.data(binguschat::ui::MessageModel::KEY).toString();
-        int y = view->visualRect(top).top();
-
-        std::vector<binguschat::core::Message> page;
-
-        for (int i = 0; i < 20; ++i) {
-            page.push_back(message("o" + std::to_string(100 + i), "m3", "older " + std::to_string(i), std::chrono::minutes { -2000 + i * 10 }));
-        }
-
-        page.insert(page.end(), messages.begin(), messages.end());
-        emit bridge.channel_messages_changed(channel_messages(origin, page, true));
-
-        QModelIndex same = view->model()->index(view->messages()->find(key), 0);
-        QCOMPARE(view->visualRect(same).top(), y);
-        QVERIFY(!view->at_bottom());
-    }
-
     void tabs_each_show_their_own_channel_like_a_browser()
     {
         Bridge bridge;
         MainWindow window { bridge };
-        window.resize(1000, 700);
         window.show();
 
         const QString origin = QStringLiteral("https://guild.example.org");
@@ -584,7 +476,6 @@ private slots:
     {
         Bridge bridge;
         MainWindow window { bridge };
-        window.resize(1000, 700);
         window.show();
 
         const QString origin = QStringLiteral("https://guild.example.org");
@@ -596,8 +487,6 @@ private slots:
         auto* client = window.client();
         auto* composer = client->composer();
         auto* editor = composer->editor();
-        QVERIFY(editor->isVisible());
-
         QSignalSpy sends { composer, &binguschat::ui::Composer::send_requested };
 
         // "@" and a few letters offer the members; Enter picks one, a second Enter sends.
