@@ -265,6 +265,11 @@ QSize MessageDelegate::sizeHint(const QStyleOptionViewItem& option, const QModel
 
 std::optional<MessageText::Hit> MessageDelegate::text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
 {
+    // Tooltips ask about empty space below the rows too.
+    if (!index.isValid()) {
+        return std::nullopt;
+    }
+
     const auto* model = static_cast<const MessageModel*>(index.model());
     const MessageRow& row = model->row(index.row());
 
@@ -285,6 +290,10 @@ std::optional<MessageText::Hit> MessageDelegate::text_hit(const QStyleOptionView
 std::optional<int> MessageDelegate::text_position(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point, bool clamp,
     bool on_character) const
 {
+    if (!index.isValid()) {
+        return clamp ? std::optional<int> { 0 } : std::nullopt;
+    }
+
     const auto* model = static_cast<const MessageModel*>(index.model());
     const MessageRow& row = model->row(index.row());
 
