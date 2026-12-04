@@ -122,6 +122,7 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         attachments.HasOne<Member>().WithMany().HasForeignKey(item => item.UploaderMemberId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Channel>().WithMany().HasForeignKey(item => item.ChannelId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Member>().WithMany().HasForeignKey(item => item.AuthorMemberId).OnDelete(DeleteBehavior.Restrict);
+        messages.HasOne<Message>().WithMany().HasForeignKey(item => item.ReplyToId).OnDelete(DeleteBehavior.SetNull);
 
         var head = model.Entity<EventHead>();
         head.ToTable("event_heads", table => table.HasCheckConstraint("ck_event_heads_singleton", "id = 1"));

@@ -9,7 +9,7 @@ namespace Binguschat.Guild.Models.Responses;
 /// <summary>
 /// A message or, once deleted, its tombstone (no content, attachments or mentions). `Cursor` is the
 /// creation event's sequence, as a string; history is ordered by it. `Mentions` lists the members
-/// mentioned as <c>&lt;@member-id&gt;</c>.
+/// mentioned as <c>&lt;@member-id&gt;</c>. `ReplyTo` previews the message this one replies to, if any.
 /// </summary>
 public sealed record MessageResponse(
     Guid Id,
@@ -23,4 +23,15 @@ public sealed record MessageResponse(
     DateTimeOffset? EditedAt,
     bool Deleted,
     IReadOnlyList<AttachmentResponse> Attachments,
-    IReadOnlyList<Guid> Mentions);
+    IReadOnlyList<Guid> Mentions,
+    MessageReplyResponse? ReplyTo);
+
+/// <summary>
+/// The replied-to message: its author and the start of its content, cut to at most
+/// <see cref="MessageReplyResponse.MaxExcerpt"/> characters without splitting a mention. A deleted target
+/// has no excerpt.
+/// </summary>
+public sealed record MessageReplyResponse(Guid Id, Guid AuthorMemberId, string? Excerpt, bool Deleted)
+{
+    public const int MaxExcerpt = 200;
+}

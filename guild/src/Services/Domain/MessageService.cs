@@ -33,6 +33,7 @@ public sealed partial class MessageService(
     public static readonly ApiFailure Conflict = new(409, "message_conflict", "A different message was already sent with this client_message_id");
     public static readonly ApiFailure RevisionConflict = new(409, "revision_conflict", "The message changed since that revision; reload it and retry");
     public static readonly ApiFailure NotAuthor = new(403, "not_message_author", "Only the author can edit a message");
+    public static readonly ApiFailure InvalidReply = new(422, "invalid_reply", "Replies must target a message in the same channel");
 
     public const int MaxMentions = 50;
 
@@ -78,8 +79,8 @@ public sealed partial class MessageService(
     }
 
     /// <summary>
-    /// Sends a message. A retry with the same client_message_id, content and attachments returns the
-    /// original (Created = false); anything different is a conflict.
+    /// Sends a message. A retry with the same client_message_id, content, attachments and reply target
+    /// returns the original (Created = false); anything different is a conflict.
     /// </summary>
     public Task<Outcome<SentMessage>> SendAsync(
         Guid actorId, Guid channelId, SendMessageRequest request, CancellationToken cancellationToken) =>
@@ -102,9 +103,16 @@ public sealed partial class MessageService(
             {
                 var original = (await DescribeAsync([existing], cancellationToken))[0];
                 bool same = existing.DeletedAt is null && existing.Content == request.Content &&
+                    existing.ReplyToId == request.ReplyToId &&
                     original.Attachments.Select(item => item.Id).SequenceEqual(attachmentIds);
 
                 return same ? Outcome<SentMessage>.Success(new SentMessage(original, false)) : Outcome<SentMessage>.Fail(Conflict);
+            }
+
+            if (request.ReplyToId is { } replyToId &&
+                !await db.Messages.AnyAsync(item => item.Id == replyToId && item.ChannelId == channelId, cancellationToken))
+            {
+                return Outcome<SentMessage>.Fail(InvalidReply);
             }
 
             if (await RateLimitAsync(actor, channel!, permissions!, now, cancellationToken) is { } limited)
@@ -117,6 +125,7 @@ public sealed partial class MessageService(
                 ChannelId = channelId,
                 AuthorMemberId = actor.MemberId,
                 ClientMessageId = request.ClientMessageId,
+                ReplyToId = request.ReplyToId,
                 Content = request.Content,
                 CreatedAt = now
             };
@@ -320,7 +329,9 @@ public sealed partial class MessageService(
         return new ApiFailure(429, "rate_limited", "You are sending messages too quickly", RetryAfter: Math.Max(retry, 1));
     }
 
-    /// <summary>Builds responses with attachments and mentions, loaded in two queries for the whole list.</summary>
+    /// <summary>
+    /// Builds responses with attachments, mentions and reply previews, loaded in three queries for the whole list.
+    /// </summary>
     public async Task<IReadOnlyList<MessageResponse>> DescribeAsync(IReadOnlyList<Message> messages, CancellationToken cancellationToken)
     {
         var ids = messages.Where(message => message.DeletedAt is null).Select(message => message.Id).ToList();
@@ -329,12 +340,54 @@ public sealed partial class MessageService(
         var mentions = (await db.MessageMentions.Where(item => ids.Contains(item.MessageId)).ToListAsync(cancellationToken))
             .ToLookup(item => item.MessageId, item => item.MemberId);
 
+        var replyIds = messages.Where(message => message.DeletedAt is null).Select(message => message.ReplyToId)
+            .OfType<Guid>().Distinct().ToList();
+
+        var replies = replyIds.Count == 0 ? [] : await db.Messages.Where(item => replyIds.Contains(item.Id))
+            .Select(item => new { item.Id, item.AuthorMemberId, item.Content, item.DeletedAt })
+            .ToDictionaryAsync(item => item.Id, item => new MessageReplyResponse(item.Id, item.AuthorMemberId,
+                item.DeletedAt is null ? Excerpt(item.Content) : null, item.DeletedAt is not null), cancellationToken);
+
         return messages.Select(message => new MessageResponse(
             message.Id, message.ChannelId, message.AuthorMemberId, message.ClientMessageId,
             message.DeletedAt is null ? message.Content : null, message.Revision,
             message.CreatedSequence.ToString(CultureInfo.InvariantCulture),
             message.CreatedAt, message.EditedAt, message.DeletedAt is not null,
-            files[message.Id].ToList(), mentions[message.Id].ToList())).ToList();
+            files[message.Id].ToList(), mentions[message.Id].ToList(),
+            message.DeletedAt is null && message.ReplyToId is { } reply ? replies.GetValueOrDefault(reply) : null)).ToList();
+    }
+
+    // The first MaxExcerpt characters, backed off to before a mention the cut would split.
+    private static string? Excerpt(string? content)
+    {
+        if (content is null)
+        {
+            return null;
+        }
+
+        int end = 0;
+        int count = 0;
+
+        foreach (var rune in content.EnumerateRunes())
+        {
+            if (count == MessageReplyResponse.MaxExcerpt)
+            {
+                break;
+            }
+
+            end += rune.Utf16SequenceLength;
+            count++;
+        }
+
+        if (end == content.Length)
+        {
+            return content;
+        }
+
+        var excerpt = content[..end];
+        int open = excerpt.LastIndexOf("<@", StringComparison.Ordinal);
+
+        return open >= 0 && excerpt.IndexOf('>', open) < 0 ? excerpt[..open] : excerpt;
     }
 
     // Replaces the message's mentions with the active members its content mentions, up to MaxMentions.

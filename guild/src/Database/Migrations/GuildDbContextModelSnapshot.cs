@@ -672,6 +672,10 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("edited_at");
 
+                    b.Property<Guid?>("ReplyToId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reply_to_id");
+
                     b.Property<int>("Revision")
                         .HasColumnType("integer")
                         .HasColumnName("revision");
@@ -686,6 +690,9 @@ namespace Binguschat.Guild.Database.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_messages");
+
+                    b.HasIndex("ReplyToId")
+                        .HasDatabaseName("ix_messages_reply_to_id");
 
                     b.HasIndex("SearchVector")
                         .HasDatabaseName("ix_messages_search_vector");
@@ -951,6 +958,12 @@ namespace Binguschat.Guild.Database.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_messages_channels_channel_id");
+
+                    b.HasOne("Binguschat.Guild.Database.Models.Message", null)
+                        .WithMany()
+                        .HasForeignKey("ReplyToId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_messages_messages_reply_to_id");
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.MessageMention", b =>

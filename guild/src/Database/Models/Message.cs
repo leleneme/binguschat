@@ -12,6 +12,7 @@ public sealed class Message
     public Guid ChannelId { get; set; }
     public Guid AuthorMemberId { get; set; }
     public Guid ClientMessageId { get; set; }
+    public Guid? ReplyToId { get; set; }
     public long CreatedSequence { get; set; }
     public string? Content { get; set; }
     public int Revision { get; set; } = 1;
