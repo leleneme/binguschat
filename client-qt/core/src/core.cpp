@@ -29,12 +29,41 @@ namespace binguschat::core {
 
 namespace {
 
+    Restored restored_event(const storage::StoredState& state)
+    {
+        Restored restored;
+        restored.settings = state.settings;
+
+        if (state.id_session) {
+            restored.account = state.id_session->account;
+        }
+
+        for (const auto& record : state.guilds) {
+            restored.guilds.push_back(record.guild);
+
+            if (record.state) {
+                restored.states.push_back(record.state);
+            }
+        }
+
+        restored.pending = state.pending;
+        restored.drafts = state.drafts;
+        return restored;
+    }
+
     // What the database held at startup, and the store that now owns it.
     struct Opened {
         storage::Store store;
         storage::StoredState state;
+        Restored restored;
         std::optional<std::string> failure;
     };
+
+    Opened make_opened(storage::Store store, storage::StoredState state, std::optional<std::string> failure)
+    {
+        Restored restored = restored_event(state);
+        return Opened { std::move(store), std::move(state), std::move(restored), std::move(failure) };
+    }
 
     // Opening happens before any thread starts, so the first command already sees restored state.
     // A database that cannot be opened is replaced by an empty in-memory one, and reported.
@@ -47,7 +76,7 @@ namespace {
                 fatal(std::format("cannot open even an in-memory database: {}", memory.error().message));
             }
 
-            return Opened { std::move(*memory), { }, std::move(failure) };
+            return make_opened(std::move(*memory), { }, std::move(failure));
         };
 
         if (!config.database_path) {
@@ -79,7 +108,7 @@ namespace {
             }
         }
 
-        return Opened { std::move(*store), std::move(*state), std::nullopt };
+        return make_opened(std::move(*store), std::move(*state), std::nullopt);
     }
 
     // A command or event as a debug entry: its type, the request it carries, and its JSON.
@@ -138,32 +167,10 @@ namespace {
         };
     }
 
-    Restored restored_event(const storage::StoredState& state)
-    {
-        Restored restored;
-        restored.settings = state.settings;
-
-        if (state.id_session) {
-            restored.account = state.id_session->account;
-        }
-
-        for (const auto& record : state.guilds) {
-            restored.guilds.push_back(record.guild);
-
-            if (record.state) {
-                restored.states.push_back(record.state);
-            }
-        }
-
-        restored.pending = state.pending;
-        restored.drafts = state.drafts;
-        return restored;
-    }
-
 } // namespace
 
 struct Core::Impl {
-    Impl(Config config, std::function<void()> wake)
+    Impl(const Config& config, std::function<void()> wake)
         : Impl { config, std::move(wake), open_store(config) }
     {
     }
@@ -176,10 +183,10 @@ struct Core::Impl {
         , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox, config.cache_directory, debug } }
         , coordinator { "coordinator", config.inbox_capacity,
             detail::Coordinator { outbox, http, net::OriginPolicy { .allow_loopback_http = config.allow_loopback_http },
-                storage.address(), opened.state, config.wall_clock, config.cache_directory, debug, config.preload_audio } }
+                storage.address(), std::move(opened.state), config.wall_clock, config.cache_directory, debug, config.preload_audio } }
     {
         // No command can arrive before the constructor returns, so Restored is always first.
-        outbox->push(restored_event(opened.state));
+        outbox->push(std::move(opened.restored));
 
         if (opened.failure && !opened.failure->empty()) {
             outbox->push(StorageFailed { *opened.failure });
