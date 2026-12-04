@@ -99,6 +99,8 @@ add_library(binguschat_ui STATIC
     src/guild_store.hpp
     src/icons.cpp
     src/icons.hpp
+    src/image_preview.cpp
+    src/image_preview.hpp
     src/image_viewer.cpp
     src/image_viewer.hpp
     src/join_dialog.cpp

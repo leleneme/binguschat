@@ -6,8 +6,8 @@
 
 #include "message_model.hpp"
 
-#include <QFileInfo>
-#include <QImageReader>
+#include "image_preview.hpp"
+
 #include <QLocale>
 
 #include <algorithm>
@@ -105,9 +105,6 @@ namespace {
         return line;
     }
 
-    // Pictures larger than this stay files to open, so a channel never downloads them unasked.
-    constexpr qint64 MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
-
     bool previewable(const std::string& content_type)
     {
         return content_type == "image/png" || content_type == "image/jpeg" || content_type == "image/gif" || content_type == "image/webp";
@@ -131,13 +128,7 @@ namespace {
         QString path = QString::fromStdU16String(attachment.path.u16string());
         AttachmentRow row { QString::fromStdString(attachment.attachment_id.value_or("")), QString::fromStdString(attachment.filename), 0, { }, { } };
 
-        if (QFileInfo info { path }; info.size() > MAX_PREVIEW_BYTES) {
-            return row;
-        }
-
-        QImageReader reader { path };
-
-        if (QSize size = reader.size(); reader.canRead() && size.isValid() && !size.isEmpty()) {
+        if (QSize size = preview_image_size(path); size.isValid()) {
             row.image = size;
             row.local_file = path;
         }

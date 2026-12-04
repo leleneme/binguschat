@@ -14,22 +14,18 @@
 
 #include "guild_rail.hpp"
 #include "icons.hpp"
+#include "image_preview.hpp"
 #include "message_model.hpp"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QCursor>
 #include <QDesktopServices>
-#include <QElapsedTimer>
-#include <QFile>
-#include <QImageReader>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QMessageBox>
-#include <QMovie>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPixmapCache>
 #include <QScrollBar>
 #include <QSet>
 #include <QTimer>
@@ -155,127 +151,7 @@ namespace {
         return image.width() <= limit.width() && image.height() <= limit.height() ? image : image.scaled(limit, Qt::KeepAspectRatio);
     }
 
-    QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio)
-    {
-        // Files that are there but cannot be decoded, so they are not read again on every paint.
-        static QSet<QString> broken;
-
-        if (path.isEmpty() || broken.contains(path)) {
-            return { };
-        }
-
-        QString key = QStringLiteral("preview:%1:%2x%3:%4").arg(path).arg(size.width()).arg(size.height()).arg(ratio);
-        QPixmap pixmap;
-
-        if (QPixmapCache::find(key, &pixmap)) {
-            return pixmap;
-        }
-
-        QSize pixels = (QSizeF { size } * ratio).toSize();
-        QImageReader reader { path };
-        reader.setAutoTransform(true);
-
-        // Decoding at the shown size is much cheaper, but only when no rotation swaps the sides.
-        if (reader.transformation() == QImageIOHandler::TransformationNone) {
-            reader.setScaledSize(pixels);
-        }
-
-        QImage image = reader.read();
-
-        if (image.isNull()) {
-            if (QFile::exists(path)) {
-                broken.insert(path);
-            }
-
-            return { };
-        }
-
-        pixmap = QPixmap::fromImage(image.scaled(pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        pixmap.setDevicePixelRatio(ratio);
-        QPixmapCache::insert(key, pixmap);
-        return pixmap;
-    }
-
 } // namespace
-
-// Animated pictures play while they are drawn. One not drawn for a second (scrolled away, or the
-// window hidden) stops, and starts over when it comes back.
-class PreviewAnimations : public QObject {
-public:
-    PreviewAnimations(QWidget* viewport, QObject* parent)
-        : QObject { parent }
-        , viewport_ { viewport }
-    {
-        sweep_.setInterval(IDLE_MS);
-        connect(&sweep_, &QTimer::timeout, this, [this] { sweep(); });
-    }
-
-    // The current frame fitted in `pixels`, or a null pixmap when the file is not animated.
-    QPixmap frame(const QString& path, QSize pixels, qreal ratio)
-    {
-        if (path.isEmpty() || stills_.contains(path)) {
-            return { };
-        }
-
-        QString key = QStringLiteral("%1:%2x%3").arg(path).arg(pixels.width()).arg(pixels.height());
-        auto found = movies_.find(key);
-
-        if (found == movies_.end()) {
-            QImageReader reader { path };
-
-            if (!reader.supportsAnimation() || reader.imageCount() == 1 || !reader.size().isValid()) {
-                stills_.insert(path);
-                return { };
-            }
-
-            auto* movie = new QMovie { path, { }, this };
-            movie->setScaledSize(reader.size().scaled(pixels, Qt::KeepAspectRatio));
-            connect(movie, &QMovie::frameChanged, viewport_, qOverload<>(&QWidget::update));
-            movie->start();
-
-            found = movies_.insert(key, Playing { movie, { } });
-
-            if (!sweep_.isActive()) {
-                sweep_.start();
-            }
-        }
-
-        found->drawn.start();
-
-        QPixmap frame = found->movie->currentPixmap();
-        frame.setDevicePixelRatio(ratio);
-        return frame;
-    }
-
-private:
-    static constexpr int IDLE_MS = 1000;
-
-    struct Playing {
-        QMovie* movie = nullptr;
-        QElapsedTimer drawn;
-    };
-
-    void sweep()
-    {
-        for (auto it = movies_.begin(); it != movies_.end();) {
-            if (it->drawn.elapsed() > IDLE_MS) {
-                delete it->movie;
-                it = movies_.erase(it);
-            } else {
-                ++it;
-            }
-        }
-
-        if (movies_.isEmpty()) {
-            sweep_.stop();
-        }
-    }
-
-    QWidget* viewport_;
-    QHash<QString, Playing> movies_;
-    QSet<QString> stills_;
-    QTimer sweep_;
-};
 
 MessageDelegate::MessageDelegate(QListView* view)
     : QStyledItemDelegate { view }
