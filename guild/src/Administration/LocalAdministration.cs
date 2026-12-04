@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Mvc;
 using Binguschat.Guild.Services.Core;
 using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Events;
+using Binguschat.Guild.Services.Presence;
 using Binguschat.Guild.Services.Voice;
 using Serilog;
 
@@ -115,6 +116,7 @@ public sealed class LocalAdministration : IAsyncDisposable
         builder.Services.AddSingleton(services.GetRequiredService<EventHub>());
         builder.Services.AddSingleton(services.GetRequiredService<EventDispatcher>());
         builder.Services.AddSingleton(services.GetRequiredService<VoiceEnforcement>());
+        builder.Services.AddSingleton(services.GetRequiredService<PresenceTracker>());
         builder.Services.AddSingleton(services.GetRequiredService<IssuerPolicy>());
         builder.Services.AddSingleton(services.GetRequiredService<GuildIdentity>());
         builder.Services.AddScoped(typeof(ValidationFilter<>));
