@@ -196,7 +196,6 @@ qt_add_resources(binguschat_ui "icons"
     BASE icons/feather
     FILES
         icons/feather/award.svg
-        icons/feather/bookmark.svg
         icons/feather/chevron-left.svg
         icons/feather/chevron-right.svg
         icons/feather/clock.svg
@@ -225,6 +224,14 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/x.svg
         icons/feather/zoom-in.svg
         icons/feather/zoom-out.svg)
+
+# Lucide icons (ISC, icons/lucide/LICENSE), drawn like Feather's, for what Feather has no icon for.
+qt_add_resources(binguschat_ui "lucide-icons"
+    PREFIX "/icons"
+    BASE icons/lucide
+    FILES
+        icons/lucide/pin.svg
+        icons/lucide/pin-off.svg)
 
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 

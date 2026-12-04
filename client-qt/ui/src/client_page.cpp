@@ -325,7 +325,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     new_tab_button->setObjectName("new_tab");
     new_tab_button->setToolTip(tr("New Tab (Ctrl+T)"));
 
-    auto* pins = new IconButton { QStringLiteral("bookmark"), tab_header };
+    auto* pins = new IconButton { QStringLiteral("pin"), tab_header };
     pins->setObjectName("pins");
     pins->setToolTip(tr("Pinned messages are not available yet."));
     pins->setEnabled(false);
