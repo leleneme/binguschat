@@ -7,21 +7,21 @@
 	auto_https disable_redirects
 }
 
-id.bingus.internal {
+id.binguschat.net {
 	reverse_proxy 127.0.0.1:8080
 }
 
-guild.bingus.internal {
+guild.binguschat.net {
 	reverse_proxy 127.0.0.1:8081
 }
 
-livekit.bingus.internal {
+livekit.binguschat.net {
 	reverse_proxy 127.0.0.1:7880
 }
 
-old-guild.bingus.internal {
+old-guild.binguschat.net {
 	header Content-Type application/json
 	header Cache-Control no-store
-	respond /.well-known/binguschat-guild `{"origin":"https://guild.bingus.internal","guild_id":"00000000-0000-0000-0000-000000000000","protocol_version":1,"membership":"open","identity_freshness_days":30,"identity_grace_days":7}` 200
+	respond /.well-known/binguschat-guild `{"origin":"https://guild.binguschat.net","guild_id":"00000000-0000-0000-0000-000000000000","protocol_version":1,"membership":"open","identity_freshness_days":30,"identity_grace_days":7}` 200
 	respond 404
 }

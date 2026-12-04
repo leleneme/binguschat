@@ -5,7 +5,7 @@ rtc:
   tcp_port: 7881
   # Every media stream through one UDP port, so the container needs a single mapping.
   udp_port: 7882
-  use_external_ip: false
+  use_external_ip: true
 
 keys:
   devkey: binguschat-local-development-secret-0001
@@ -13,7 +13,7 @@ keys:
 webhook:
   api_key: devkey
   urls:
-    - http://127.0.0.1:8081/api/v1/voice/webhook
+    - http://127.0.0.1:8082/api/v1/voice/webhook
 
 logging:
   level: info
