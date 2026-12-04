@@ -40,6 +40,9 @@ namespace {
     // UTF-8 bytes of one emoji; the guild allows 32 UTF-16 code units.
     constexpr std::size_t MAX_EMOJI_BYTES = 128;
 
+    // UTF-8 bytes of a message kind; the guild allows 32 UTF-16 code units.
+    constexpr std::size_t MAX_KIND_BYTES = 128;
+
     // Automatic attempts at a message before it is left for the user to retry.
     constexpr int MAX_SEND_ATTEMPTS = 5;
 
@@ -144,6 +147,10 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
         return broken("a malformed cursor or revision");
     }
 
+    if (data.kind && (data.kind->empty() || data.kind->size() > MAX_KIND_BYTES)) {
+        return broken("a malformed kind");
+    }
+
     auto created_at = net::parse_timestamp(data.created_at);
     std::optional<WallTime> edited_at;
 
@@ -170,6 +177,7 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
         .mentions = std::move(data.mentions),
         .reply_to = std::nullopt,
         .reactions = { },
+        .kind = std::move(data.kind).value_or(std::string { MESSAGE_KIND_DEFAULT }),
     };
 
     if (data.reactions) {

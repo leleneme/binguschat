@@ -271,6 +271,26 @@ struct ReactToMessage {
     bool add = true;
 };
 
+// Pins a member's message in its channel, or unpins it; needs manage_messages there. Pinning writes a
+// pin entry into the channel. Answered by MessageActionDone or MessageActionFailed; open pin lists
+// hear of it through PinsChanged.
+struct PinMessage {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::string message_id;
+    bool pin = true;
+};
+
+// One page of a channel's pins, newest first; `before` is the cursor of the last pin of the previous
+// page. Pins are fetched only when asked for, and never kept. Answered by PinsListed or PinsFailed.
+struct ListPins {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::optional<std::string> before;
+};
+
 // Downloads an attachment into the cache directory (Config::cache_directory) with the guild
 // session, which attachments need: nothing is public. Answered by AttachmentReady (at once when this
 // run of the core already fetched it) or AttachmentFailed.
@@ -610,7 +630,7 @@ struct SelectAudioDevice {
 };
 
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
-    CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, SaveDraft,
+    CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping>;
@@ -977,6 +997,33 @@ struct MessagesFailed {
     Failure failure;
 };
 
+// One page of a channel's pins, newest first. `more` is set when the page was full, so older pins
+// may follow.
+struct PinsListed {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    std::vector<Pin> pins;
+    bool more = false;
+};
+
+struct PinsFailed {
+    RequestId request;
+    std::string origin;
+    std::string channel_id;
+    Failure failure;
+};
+
+// A live change to a channel's pins, from an active guild: `pin` is set when a message was pinned;
+// `edited` when a message that may be pinned was edited; neither when one was unpinned or deleted.
+struct PinsChanged {
+    std::string origin;
+    std::string channel_id;
+    std::string message_id;
+    std::optional<Pin> pin;
+    std::optional<Message> edited;
+};
+
 enum class VoiceConnection {
     CONNECTING,
     CONNECTED,
@@ -1056,7 +1103,7 @@ struct VoiceFailed {
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, VoiceConnectionChanged, VoiceStatesChanged,
+    IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
     VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged>;
 
 struct Config {

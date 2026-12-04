@@ -347,7 +347,21 @@ struct MessageData {
 
     // Absent from guilds without reactions. `me` is always false in events.
     std::optional<std::vector<ReactionData>> reactions;
+
+    // Absent from guilds without system entries: "default".
+    std::optional<std::string> kind;
 };
+
+// A pinned message, as the pins list and message.pinned events carry it.
+struct PinData {
+    std::string cursor;
+    std::string pinned_by_member_id;
+    std::string pinned_at;
+    MessageData message;
+};
+
+// The pins endpoint's page size.
+inline constexpr int PIN_PAGE_SIZE = 25;
 
 // A message.reactions_updated event: the message's reactions after `member_id` changed one, with
 // `me` describing that member.
@@ -414,6 +428,10 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
 // Adds or removes the caller's reaction; the emoji is escaped.
 [[nodiscard]] HttpRequest react(const std::string& origin, const std::string& channel_id, const std::string& message_id, const std::string& emoji,
     bool add);
+
+// A channel's pins, newest first; the cursor is checked by the caller.
+[[nodiscard]] HttpRequest pins(const std::string& origin, const std::string& channel_id, const std::optional<std::string>& before);
+[[nodiscard]] HttpRequest pin(const std::string& origin, const std::string& channel_id, const std::string& message_id, bool pin);
 
 // Guild management (guild spec §7).
 struct GuildPatch {

@@ -52,6 +52,9 @@ struct Message {
 
     // Absent from messages cached before reactions.
     std::optional<std::vector<core::Reaction>> reactions;
+
+    // Absent from messages cached before system entries.
+    std::optional<std::string> kind;
 };
 
 // Guild state: only members hold times, so everything else is stored as the public types.
@@ -170,6 +173,7 @@ namespace {
             .mentions = message.mentions,
             .reply_to = message.reply_to,
             .reactions = message.reactions,
+            .kind = message.kind,
         };
 
         for (const auto& file : message.attachments) {
@@ -202,6 +206,7 @@ namespace {
             .mentions = std::move(row->mentions),
             .reply_to = std::move(row->reply_to),
             .reactions = std::move(row->reactions).value_or(std::vector<Reaction> { }),
+            .kind = std::move(row->kind).value_or(std::string { MESSAGE_KIND_DEFAULT }),
         };
 
         for (auto& file : row->attachments) {

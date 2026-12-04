@@ -319,6 +319,22 @@ namespace guild_api {
             std::format("{}/api/v1/channels/{}/messages/{}/reactions/{}", origin, channel_id, message_id, query_escape(emoji)));
     }
 
+    HttpRequest pins(const std::string& origin, const std::string& channel_id, const std::optional<std::string>& before)
+    {
+        std::string url = std::format("{}/api/v1/channels/{}/pins?limit={}", origin, channel_id, PIN_PAGE_SIZE);
+
+        if (before) {
+            url += std::format("&before={}", *before);
+        }
+
+        return api_request(HttpMethod::GET, url);
+    }
+
+    HttpRequest pin(const std::string& origin, const std::string& channel_id, const std::string& message_id, bool pin)
+    {
+        return api_request(pin ? HttpMethod::PUT : HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}/pins/{}", origin, channel_id, message_id));
+    }
+
     HttpRequest update_guild(const std::string& origin, const GuildPatch& body)
     {
         return api_request(HttpMethod::PATCH, origin + "/api/v1/guild", body);

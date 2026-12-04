@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Messages as the client shows them (client spec §6, messages): what the guild stored, what this
@@ -49,6 +50,14 @@ struct Reaction {
     bool me = false;
 };
 
+// What a message is (guild spec, system entries). Members write MESSAGE_KIND_DEFAULT messages; any
+// other kind is an entry the guild wrote, with no content: its author is the member it is about and
+// `reply_to` the message it refers to. Kinds this client does not know are not shown.
+inline constexpr std::string_view MESSAGE_KIND_DEFAULT = "default";
+
+// The author pinned the message in `reply_to`.
+inline constexpr std::string_view MESSAGE_KIND_PIN = "pin";
+
 // A message as the guild stores it. A deleted message is a tombstone: no content, attachments or
 // mentions, and `deleted` set.
 struct Message {
@@ -76,6 +85,23 @@ struct Message {
 
     // In the order each emoji was first added; reactions change neither the revision nor the order.
     std::vector<Reaction> reactions = { };
+
+    std::string kind = std::string { MESSAGE_KIND_DEFAULT };
+};
+
+// A system entry rather than a member's message: it cannot be edited, replied to, reacted to or
+// pinned, and is not a message to notify about or count as unread, unless it mentions the user.
+[[nodiscard]] inline bool is_system(const Message& message)
+{
+    return message.kind != MESSAGE_KIND_DEFAULT;
+}
+
+// A pinned message. `cursor` orders a channel's pins, newest first (ListPins pages by it).
+struct Pin {
+    std::string cursor;
+    std::string pinned_by_member_id;
+    WallTime pinned_at;
+    Message message;
 };
 
 enum class PendingState {

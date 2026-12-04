@@ -496,8 +496,17 @@ void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFr
         return;
     }
 
+    if (frame.type == "message.pinned" || frame.type == "message.unpinned") {
+        apply_pins_event(origin, frame);
+        return;
+    }
+
     if (frame.type.starts_with("message.")) {
         apply_message_event(origin, frame);
+
+        if (frame.type == "message.updated" || frame.type == "message.deleted") {
+            apply_pins_event(origin, frame);
+        }
 
         // Also as it came, for notifications about channels that are not open.
         std::optional<Message> message = parse_message(frame.data.str);
