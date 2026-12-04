@@ -76,6 +76,12 @@ FetchContent_MakeAvailable(libwebrtc)
 # them it picks clang itself on Linux, which its C++ glue needs.
 corrosion_set_env_vars(binguschat_voice LK_CUSTOM_WEBRTC=${libwebrtc_SOURCE_DIR})
 
+find_program(BINGUSCHAT_SCCACHE sccache)
+
+if(BINGUSCHAT_SCCACHE)
+    corrosion_set_env_vars(binguschat_voice RUSTC_WRAPPER=${BINGUSCHAT_SCCACHE})
+endif()
+
 # On Windows libcurl uses Schannel, so libwebrtc's BoringSSL has nothing to clash with and the
 # crate's library is linked as it is.
 if(WIN32)

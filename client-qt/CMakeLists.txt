@@ -14,6 +14,13 @@ project(binguschat_client
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(BinguschatOptions)
 
+find_program(BINGUSCHAT_CCACHE ccache)
+
+if(BINGUSCHAT_CCACHE)
+    set(CMAKE_C_COMPILER_LAUNCHER "${BINGUSCHAT_CCACHE}")
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${BINGUSCHAT_CCACHE}")
+endif()
+
 # Thin archives: a static library refers to its object files instead of holding copies of them.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     foreach(language C CXX)
