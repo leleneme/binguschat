@@ -76,7 +76,7 @@ if(BINGUSCHAT_LINK_COMPILE_COMMANDS)
     file(CREATE_LINK
         "${CMAKE_BINARY_DIR}/compile_commands.json"
         "${CMAKE_SOURCE_DIR}/compile_commands.json"
-        SYMBOLIC)
+        SYMBOLIC COPY_ON_ERROR)
 endif()
 
 add_subdirectory(core)
