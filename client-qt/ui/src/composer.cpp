@@ -762,9 +762,11 @@ int Composer::field_height() const
     return edit_->line_height() + margins.top() + margins.bottom() + 2 * static_cast<const QFrame*>(box_)->frameWidth();
 }
 
-int Composer::bottom_margin() const
+void Composer::set_bottom_margin(int margin)
 {
-    return layout()->contentsMargins().bottom();
+    QMargins margins = layout()->contentsMargins();
+    margins.setBottom(margin);
+    layout()->setContentsMargins(margins);
 }
 
 QString Composer::to_wire(const QString& text) const

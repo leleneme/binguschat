@@ -1171,9 +1171,9 @@ system or the Qt installer.
   - The theme, the member list and the tabs are saved as settings.
   - The account at the bottom of the channels shows the avatar (24 pixels, a
     rounded rectangle, initials until it is downloaded), the name and
-    @username in small type, and a gear that opens the settings. It is as tall
-    as the composer's one-line field with the room below it on both sides, so the
-    two share a middle. The user's own messages show the avatar too.
+    @username in small type, and a gear that opens the settings. The composer's
+    room below its field is set so the field's top lines up with the top of the
+    account. The user's own messages show the avatar too.
   - Avatars are made the size they are shown at, in device pixels, before they
     are drawn: Qt's smooth scaling averages every pixel a small one covers,
     where drawing the 500×500 picture small would sample a few and turn fine

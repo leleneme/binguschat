@@ -168,8 +168,8 @@ private:
 
     ChannelTab* add_tab(const QString& origin, const QString& channel_id);
 
-    // The account bar shares its middle with the composer's field beside it.
-    void align_account_bar(const Composer& composer);
+    // The composer's field starts level with the account bar beside it.
+    void align_composer(Composer& composer);
     [[nodiscard]] ChannelTab* tab_at(int index) const;
     void close_tab(int index);
     void remove_tab(int index);

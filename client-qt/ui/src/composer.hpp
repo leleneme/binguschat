@@ -125,10 +125,10 @@ public:
     // Does nothing while editing.
     void reply(const QString& quote);
 
-    // The field's height with one line, and the room below it: the account bar beside the composer is
-    // sized from them so the two share a middle.
+    // The field's height with one line, and the room below it, which the page sets so the field's top
+    // lines up with the account bar beside it.
     [[nodiscard]] int field_height() const;
-    [[nodiscard]] int bottom_margin() const;
+    void set_bottom_margin(int margin);
 
     // Writes a mention to the member as @Name; sent as <@member-id>.
     [[nodiscard]] QString to_wire(const QString& text) const;
