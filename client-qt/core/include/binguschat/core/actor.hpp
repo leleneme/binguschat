@@ -10,7 +10,6 @@
 #include "binguschat/core/queue.hpp"
 #include "binguschat/core/time.hpp"
 
-#include <algorithm>
 #include <chrono>
 #include <concepts>
 #include <exception>
@@ -95,8 +94,8 @@ concept HasStart = requires(B& behavior, Address<Message> self) { behavior.on_st
 //
 // The behavior is moved in before the thread starts and from then on is touched only by that thread.
 // Other threads communicate through Address<Message>. Stopping closes the inbox, requests the stop
-// and joins; queued messages that have not started are discarded, or given to on_unhandled. An exception escaping the behavior
-// is a bug and aborts the process with the actor's name.
+// and joins; queued messages that have not started are discarded, or given to on_unhandled. An
+// exception escaping the behavior is a bug and aborts the process with the actor's name.
 //
 // By default the thread sleeps on its inbox. A behavior satisfying HasWait sleeps on its own source
 // instead and is woken through wake() when messages arrive.
@@ -104,9 +103,6 @@ template <std::movable Message, Behavior<Message> B>
 class Actor {
 public:
     static constexpr std::chrono::milliseconds DEFAULT_STOP_TIMEOUT { 5000 };
-
-    // Upper bound on a wait, so a stop request is noticed even if nothing else happens.
-    static constexpr std::chrono::milliseconds IDLE_WAIT { 1000 };
 
     Actor(std::string name, std::size_t capacity, B behavior)
         : name_ { std::move(name) }
@@ -174,27 +170,22 @@ private:
         }
     }
 
-    Deadline next_wake()
-    {
-        Deadline wake = Clock::now() + IDLE_WAIT;
-
-        if constexpr (HasDeadlines<B>) {
-            if (auto next = behavior_.next_deadline()) {
-                wake = std::min(wake, *next);
-            }
-        }
-
-        return wake;
-    }
-
-    void run_due_deadlines()
+    // Runs the deadlines that are due and returns when to wake next; no deadline means waiting
+    // until something arrives or the inbox closes.
+    Deadline run_due_deadlines()
     {
         if constexpr (HasDeadlines<B>) {
+            auto next = behavior_.next_deadline();
             Deadline now = Clock::now();
 
-            if (auto next = behavior_.next_deadline(); next && *next <= now) {
+            if (next && *next <= now) {
                 behavior_.on_deadline(now);
+                next = behavior_.next_deadline();
             }
+
+            return next.value_or(Deadline::max());
+        } else {
+            return Deadline::max();
         }
     }
 
@@ -237,15 +228,13 @@ private:
     void inbox_loop(const std::stop_token& stop)
     {
         while (!stop.stop_requested()) {
-            auto message = inbox_->pop_until(next_wake());
+            auto message = inbox_->pop_until(run_due_deadlines());
 
             if (message) {
                 behavior_.handle(std::move(*message));
             } else if (message.error() == QueueError::CLOSED) {
                 return;
             }
-
-            run_due_deadlines();
         }
     }
 
@@ -269,8 +258,7 @@ private:
                 break;
             }
 
-            run_due_deadlines();
-            behavior_.wait_until(next_wake());
+            behavior_.wait_until(run_due_deadlines());
         }
     }
 

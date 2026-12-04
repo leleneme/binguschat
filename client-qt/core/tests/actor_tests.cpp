@@ -211,12 +211,10 @@ TEST_CASE("a behavior with its own wait is woken by sends instead of idling")
     auto source = std::make_shared<Source>();
     Actor<int, Poller> actor { "poller", 16, Poller { source } };
 
-    // Well under IDLE_WAIT: only wake() can explain a delivery this fast.
+    // The poller would otherwise sleep forever: only wake() can explain a delivery.
     for (int value = 1; value <= 3; ++value) {
-        auto sent_at = Clock::now();
         REQUIRE(actor.address().send(int { value }));
         REQUIRE(wait_for_seen(*source, static_cast<std::size_t>(value), 500ms));
-        CHECK(Clock::now() - sent_at < Actor<int, Poller>::IDLE_WAIT / 2);
     }
 }
 

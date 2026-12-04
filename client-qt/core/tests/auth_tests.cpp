@@ -882,7 +882,8 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
     });
 }
 
-// A settable wall clock for the core's session deadlines.
+// A settable wall clock for the core's session deadlines. Changing it wakes the client using it, so
+// the core notices the new time at once.
 class FakeClock {
 public:
     explicit FakeClock(std::string_view start)
@@ -893,12 +894,16 @@ public:
     void set(std::string_view time)
     {
         now_ = net::parse_timestamp(time).value().time_since_epoch().count();
+        changed();
     }
 
     void advance(std::chrono::milliseconds by)
     {
         now_ += by.count();
+        changed();
     }
+
+    std::function<void()> on_change;
 
     [[nodiscard]] WallTime now() const
     {
@@ -911,13 +916,19 @@ public:
     }
 
 private:
+    void changed() const
+    {
+        if (on_change) {
+            on_change();
+        }
+    }
+
     std::atomic<std::int64_t> now_;
 };
 
 // Moves the fake clock on by `step` every 10 ms (a second at a time is about 100 seconds per real
 // second) until `done`. Unlike setting it, this cannot outrun a client that has not acted on an
-// answer yet: whatever it schedules is reached a moment later. The client checks its timers about
-// once a real second, so it notices a due time up to about 100 steps late.
+// answer yet: whatever it schedules is reached a moment later.
 bool advance_until(FakeClock& clock, const std::function<bool()>& done, std::chrono::milliseconds step = 1s)
 {
     return Seen::await([&] {
@@ -933,7 +944,7 @@ bool advance_until(FakeClock& clock, const std::function<bool()>& done, std::chr
 struct ClientOptions {
     bool allow_loopback_http = true;
     std::optional<std::filesystem::path> database;
-    std::function<WallTime()> clock;
+    FakeClock* clock = nullptr;
     std::optional<std::filesystem::path> cache = std::nullopt;
     bool debug = false;
 };
@@ -942,12 +953,13 @@ struct ClientOptions {
 class Client {
 public:
     explicit Client(ClientOptions options = { })
-        : core_ { Config { .inbox_capacity = 64,
+        : clock_ { options.clock }
+        , core_ { Config { .inbox_capacity = 64,
                       .outbox_capacity = 64,
                       .allow_loopback_http = options.allow_loopback_http,
                       .database_path = std::move(options.database),
                       .cache_directory = std::move(options.cache),
-                      .wall_clock = std::move(options.clock),
+                      .wall_clock = options.clock != nullptr ? options.clock->function() : nullptr,
                       .debug_capture = options.debug },
             [this] {
                 std::scoped_lock lock { mutex_ };
@@ -955,8 +967,22 @@ public:
                 changed_.notify_one();
             } }
     {
+        if (clock_ != nullptr) {
+            clock_->on_change = [this] { static_cast<void>(core_.submit(Ping { core_.next_request_id(), { } })); };
+        }
+
         restored = expect<Restored>();
     }
+
+    ~Client()
+    {
+        if (clock_ != nullptr) {
+            clock_->on_change = nullptr;
+        }
+    }
+
+    Client(const Client&) = delete;
+    Client& operator=(const Client&) = delete;
 
     // The startup event, always the first one.
     Restored restored;
@@ -1068,7 +1094,7 @@ public:
         for (auto& event : core_.drain()) {
             if (auto* change = std::get_if<GuildConnectionChanged>(&event)) {
                 connections_.push_back(std::move(*change));
-            } else {
+            } else if (!std::holds_alternative<Pong>(event)) {
                 pending_.push_back(std::move(event));
             }
         }
@@ -1087,6 +1113,8 @@ private:
     std::deque<Event> pending_;
 
     std::vector<GuildConnectionChanged> connections_;
+
+    FakeClock* clock_;
 
     // Last: its threads stop before the members its wake callback uses.
     Core core_;
@@ -1311,7 +1339,7 @@ struct Joined {
 
     Joined()
         : client { ClientOptions {
-              .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function(), .cache = files.directory / "cache" } }
+              .allow_loopback_http = true, .database = std::nullopt, .clock = &clock, .cache = files.directory / "cache" } }
     {
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
@@ -1597,7 +1625,7 @@ TEST_CASE("a profile is fetched from its ID server without credentials, and kept
     auto seen = std::make_shared<Seen>();
     auto id = id_server(seen);
     FakeClock clock { "2026-11-18T00:00:00Z" };
-    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = clock.function() } };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock } };
 
     client.submit(FetchProfile { .request = { }, .issuer = id->origin(), .subject = profile_subject(1) });
     auto fetched = client.until<ProfileFetched>();
@@ -1855,7 +1883,7 @@ TEST_CASE("background polls report mentions and activity, and keep their ranking
     seen->poll_answers.push_back(std::format(POLL_BODY, "15", "false", "", 3, ""));
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
         static_cast<void>(client.expect<GuildJoined>());
@@ -1925,7 +1953,7 @@ TEST_CASE("background polls report mentions and activity, and keep their ranking
 
     // After a restart, polling resumes from the stored cursor.
     {
-        Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+        Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
         auto polls = seen->await_polls(3);
         REQUIRE(polls.size() >= 3);
         CHECK(polls[2].starts_with("after=15&"));
@@ -2246,7 +2274,7 @@ TEST_CASE("unsent messages and drafts survive a restart; failed ones wait for th
     }
 
     {
-        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+        Client client { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
         static_cast<void>(client.until<GuildJoined>());
@@ -2265,7 +2293,7 @@ TEST_CASE("unsent messages and drafts survive a restart; failed ones wait for th
         client.submit(SaveDraft { .request = { }, .draft = { .origin = guild->origin(), .channel_id = "elsewhere", .content = "" } });
     }
 
-    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = clock.function() } };
+    Client restarted { ClientOptions { .allow_loopback_http = true, .database = database.path(), .clock = &clock } };
 
     REQUIRE(restarted.restored.pending.size() == 2);
     CHECK(restarted.restored.pending[0].client_message_id == refused);
