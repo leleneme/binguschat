@@ -188,6 +188,7 @@ public static class Program
         builder.Services.AddSingleton<IValidator<VoiceMemberRequest>, VoiceMemberRequestValidator>();
         builder.Services.AddSingleton<IValidator<SendMessageRequest>, SendMessageRequestValidator>();
         builder.Services.AddSingleton<IValidator<EditMessageRequest>, EditMessageRequestValidator>();
+        builder.Services.AddSingleton<IValidator<PresenceRequest>, PresenceRequestValidator>();
 
         builder.Services.AddControllers()
             .ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(new ControllerSelection(false)))
