@@ -27,6 +27,7 @@ namespace binguschat::ui {
 class AttachmentPreviews;
 class AvatarStore;
 class Composer;
+class EmojiPicker;
 class GuildStore;
 class ImageViewer;
 class MessageView;
@@ -158,6 +159,10 @@ private:
     void edit(const QString& message_id, const QString& content, int revision);
     void start_edit(const QString& message_id);
     void reply_to(const QString& message_id);
+    void react(const QString& message_id, const QString& emoji, bool add);
+
+    // Lets the user choose an emoji to react to the message with, the picker's corner at `global`.
+    void choose_reaction(const QString& message_id, QPoint global);
     void edit_last();
     void update_typing();
 
@@ -196,6 +201,10 @@ private:
     Composer* composer_ = nullptr;
     QLabel* typing_ = nullptr;
     QTimer* draft_timer_ = nullptr;
+    EmojiPicker* reaction_picker_ = nullptr;
+
+    // The message the reaction picker is for.
+    QString reacting_to_;
 
     // Who is typing where, for every channel heard of, so switching channels shows it at once.
     QHash<QPair<QString, QString>, QStringList> typists_;
@@ -204,6 +213,7 @@ private:
     QSet<quint64> sends_;
     QSet<quint64> edits_;
     QSet<quint64> deletes_;
+    QSet<quint64> reactions_;
 };
 
 } // namespace binguschat::ui

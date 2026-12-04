@@ -47,6 +47,15 @@ struct ReplyLine {
     bool operator==(const ReplyLine&) const = default;
 };
 
+// A reaction under a message: the emoji, how many reacted with it, and whether the user did.
+struct ReactionChip {
+    QString emoji;
+    int count = 0;
+    bool me = false;
+
+    bool operator==(const ReactionChip&) const = default;
+};
+
 // One row of the message view: a message, an unsent message, or a marker at either end.
 struct MessageRow {
     enum class Kind {
@@ -86,6 +95,9 @@ struct MessageRow {
 
     // Replies: the message answered. A reply always starts a group.
     std::optional<ReplyLine> reply;
+
+    // In the order each emoji was first added.
+    QList<ReactionChip> reactions;
 
     bool deleted = false;
     bool mentions_me = false;

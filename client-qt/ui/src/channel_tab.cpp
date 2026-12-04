@@ -10,6 +10,7 @@
 #include "attachment_save.hpp"
 #include "avatar.hpp"
 #include "composer.hpp"
+#include "emoji_picker.hpp"
 #include "guild_store.hpp"
 #include "image_viewer.hpp"
 #include "message_model.hpp"
@@ -292,6 +293,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     connect(&bridge_, &Bridge::message_action_done, this, [this](quint64 request) {
         deletes_.remove(request);
         edits_.remove(request);
+        reactions_.remove(request);
         sends_.remove(request);
     });
 
@@ -302,6 +304,8 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
             emit status_message(tr("Could not edit the message: %1").arg(message));
         } else if (sends_.remove(request)) {
             emit status_message(tr("Could not send the message: %1").arg(message));
+        } else if (reactions_.remove(request)) {
+            emit status_message(tr("Could not react: %1").arg(message));
         }
     });
 
@@ -330,6 +334,8 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
             show_message(open_origin_, open_channel_, message_id, cursor);
         }
     });
+    connect(message_view_, &MessageView::reaction_clicked, this, &ChannelTab::react);
+    connect(message_view_, &MessageView::add_reaction_clicked, this, &ChannelTab::choose_reaction);
     connect(message_view_, &MessageView::author_opened, this, [this](const QString& member_id) { emit author_opened(origin_, member_id); });
     connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
 
@@ -805,6 +811,11 @@ void ChannelTab::show_message_menu(QPoint position)
             reply->setEnabled(!composer_->editing());
         }
 
+        if (!row.deleted && channel != nullptr && channel->permissions.send_messages && channel->permissions.read_history) {
+            QPoint corner = message_view_->viewport()->mapToGlobal(position);
+            menu.addAction(tr("Add Re&action…"), this, [this, id = row.id, corner] { choose_reaction(id, corner); });
+        }
+
         if (row.own && !row.deleted && composer_->isVisible()) {
             menu.addAction(tr("&Edit Message"), this, [this, id = row.id] { start_edit(id); });
         }
@@ -829,6 +840,36 @@ void ChannelTab::show_message_menu(QPoint position)
     }
 
     menu.exec(message_view_->viewport()->mapToGlobal(position));
+}
+
+void ChannelTab::react(const QString& message_id, const QString& emoji, bool add)
+{
+    if (quint64 request = bridge_.react(open_origin_, open_channel_, message_id, emoji, add); request != 0) {
+        reactions_.insert(request);
+    }
+}
+
+void ChannelTab::choose_reaction(const QString& message_id, QPoint global)
+{
+    if (reaction_picker_ == nullptr) {
+        reaction_picker_ = new EmojiPicker { this };
+
+        // Choosing an emoji the user already reacted with takes the reaction back, as clicking its chip does.
+        connect(reaction_picker_, &EmojiPicker::chosen, this, [this](const QString& text, bool) {
+            int index = message_view_->messages()->find(QStringLiteral("m:") + reacting_to_);
+
+            if (index < 0) {
+                return;
+            }
+
+            const auto& reactions = message_view_->messages()->row(index).reactions;
+            auto chip = std::ranges::find(reactions, text, &ReactionChip::emoji);
+            react(reacting_to_, text, chip == reactions.end() || !chip->me);
+        });
+    }
+
+    reacting_to_ = message_id;
+    reaction_picker_->open_at(global);
 }
 
 void ChannelTab::dragEnterEvent(QDragEnterEvent* event)

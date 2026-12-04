@@ -355,6 +355,12 @@ std::vector<MessageRow> MessageModel::build()
             row.reply = reply_line(state, *messages_, message.reply_to->id, message.reply_to);
         }
 
+        if (!message.deleted) {
+            for (const auto& reaction : message.reactions) {
+                row.reactions.push_back({ QString::fromStdString(reaction.emoji), reaction.count, reaction.me });
+            }
+        }
+
         row.mentions_me = !self_id.empty() && std::ranges::contains(message.mentions, self_id);
         rows.push_back(std::move(row));
     }

@@ -340,6 +340,12 @@ ThemeMode theme_mode() noexcept
     return current_mode;
 }
 
+ControlColors control_colors()
+{
+    const Tokens& tokens = dark() ? DARK : LIGHT;
+    return { tokens.control_top, tokens.control_bottom, tokens.control_line, tokens.line, tokens.accent };
+}
+
 QColor error_color()
 {
     return (dark() ? DARK : LIGHT).error;

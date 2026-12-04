@@ -445,6 +445,12 @@ quint64 Bridge::delete_message(const QString& origin, const QString& channel_id,
     return submit(core::DeleteMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), message_id.toStdString() });
 }
 
+quint64 Bridge::react(const QString& origin, const QString& channel_id, const QString& message_id, const QString& emoji, bool add)
+{
+    return submit(core::ReactToMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), message_id.toStdString(),
+        emoji.toStdString(), add });
+}
+
 quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachment_id)
 {
     return submit(core::FetchAttachment { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString() });

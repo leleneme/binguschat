@@ -168,6 +168,9 @@ public:
     quint64 edit_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& content, int expected_revision);
     quint64 delete_message(const QString& origin, const QString& channel_id, const QString& message_id);
 
+    // Adds or removes the user's reaction; the open channel shows it at once.
+    quint64 react(const QString& origin, const QString& channel_id, const QString& message_id, const QString& emoji, bool add);
+
     // What the user typed but did not send; empty content removes it.
     void save_draft(const QString& origin, const QString& channel_id, const QString& content);
 

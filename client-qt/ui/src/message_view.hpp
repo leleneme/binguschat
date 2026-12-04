@@ -52,6 +52,10 @@ public:
     // Whether `point` is on the line above a reply that shows the message it answers.
     [[nodiscard]] bool reply_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
+    // The reaction chip under `point`: its index in the row's reactions, their count for the add
+    // button after them, or -1.
+    [[nodiscard]] int reaction_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
+
     // The link or hidden spoiler drawn under `point` (viewport coordinates) in the row at `option.rect`.
     [[nodiscard]] std::optional<MessageText::Hit> text_hit(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const;
 
@@ -95,7 +99,7 @@ private:
 
     // Measures a row, and paints it when `painter` is set. Returns the height.
     int layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-        std::vector<QRect>* author = nullptr, QRect* text_area = nullptr, QRect* reply = nullptr) const;
+        std::vector<QRect>* author = nullptr, QRect* text_area = nullptr, QRect* reply = nullptr, std::vector<QRect>* reactions = nullptr) const;
 
     [[nodiscard]] std::shared_ptr<const MessageText> text_for(const QStyleOptionViewItem& option, const MessageRow& row, int width) const;
 
@@ -194,6 +198,12 @@ signals:
     // The line above a reply was clicked: show the message it answers.
     void reply_clicked(const QString& message_id, const QString& cursor);
 
+    // A reaction chip was clicked: add the user's reaction with `emoji`, or remove it.
+    void reaction_clicked(const QString& message_id, const QString& emoji, bool add);
+
+    // The button after a message's reactions was clicked, at `global`: choose another emoji.
+    void add_reaction_clicked(const QString& message_id, QPoint global);
+
 protected:
     void updateGeometries() override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -231,6 +241,7 @@ private:
     [[nodiscard]] int attachment_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] bool author_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] bool reply_under(QPoint point, QModelIndex* index) const;
+    [[nodiscard]] int reaction_under(QPoint point, QModelIndex* index) const;
     [[nodiscard]] std::optional<MessageText::Hit> text_under(QPoint point, QModelIndex* index) const;
     void open_link(const QString& url, bool confirm);
 
@@ -270,6 +281,10 @@ private:
 
     // The release that ends a double click is not a click.
     bool ignore_release_ = false;
+
+    // The reaction chip under the pointer, by row key and index, to repaint as it changes.
+    QString hovered_row_;
+    int hovered_reaction_ = -1;
 };
 
 } // namespace binguschat::ui

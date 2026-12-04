@@ -9,6 +9,7 @@
 
 #include "attachment_previews.hpp"
 #include "avatar.hpp"
+#include "emoji.hpp"
 #include "emoji_image.hpp"
 
 #include "guild_rail.hpp"
@@ -17,6 +18,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QFile>
@@ -91,6 +93,47 @@ namespace {
     bool is_message(const MessageRow& row)
     {
         return row.kind == MessageRow::Kind::MESSAGE || row.kind == MessageRow::Kind::PENDING;
+    }
+
+    // Reaction chips, shaped and colored like the composer's emoji button.
+    constexpr int CHIP_GAP = 4;
+    constexpr int CHIP_PADDING = 8;
+    constexpr int CHIP_RADIUS = 5;
+    constexpr int CHIP_ICON = 16;
+
+    // A chip the user reacted with: an accent border over a light accent tint, in both themes.
+    constexpr int ACTIVE_TINT = 40;
+
+    void paint_chip(QPainter& painter, QRect box, bool active, bool hovered, const ControlColors& colors)
+    {
+        QRectF frame = QRectF { box }.adjusted(0.5, 0.5, -0.5, -0.5);
+
+        if (active) {
+            painter.setPen(colors.accent);
+            painter.setBrush(alpha(colors.accent, ACTIVE_TINT));
+        } else {
+            QLinearGradient fill { frame.topLeft(), frame.bottomLeft() };
+            fill.setColorAt(0, colors.top);
+            fill.setColorAt(1, colors.bottom);
+
+            painter.setPen(hovered ? colors.hover_line : colors.line);
+            painter.setBrush(fill);
+        }
+
+        painter.drawRoundedRect(frame, CHIP_RADIUS, CHIP_RADIUS);
+    }
+
+    // The emoji's first shortcode, for tooltips; empty when the client does not know it.
+    QString shortcode_of(const QString& text)
+    {
+        auto match = emoji::match_at(text, 0);
+
+        if (!match || match->length != text.size()) {
+            return { };
+        }
+
+        auto names = emoji::shortcodes(*match->emoji);
+        return names.empty() ? QString { } : QStringLiteral(":%1:").arg(QString::fromUtf8(names.front().data(), static_cast<qsizetype>(names.front().size())));
     }
 
     QString attachment_label(const AttachmentRow& attachment)
@@ -352,6 +395,32 @@ void MessageDelegate::flash(const QString& key)
 
 bool MessageDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view, const QStyleOptionViewItem& option, const QModelIndex& index)
 {
+    if (event->type() == QEvent::ToolTip && index.isValid()) {
+        const MessageRow& row = static_cast<const MessageModel*>(index.model())->row(index.row());
+
+        if (int reaction = reaction_at(option, index, event->pos()); reaction >= 0) {
+            QString tip;
+
+            if (reaction == row.reactions.size()) {
+                tip = MessageView::tr("Add Reaction");
+            } else {
+                const ReactionChip& chip = row.reactions.at(reaction);
+                QString name = shortcode_of(chip.emoji);
+                QString who = chip.me ? MessageView::tr("You and %n other(s) reacted", nullptr, chip.count - 1)
+                                      : MessageView::tr("%n member(s) reacted", nullptr, chip.count);
+
+                if (chip.me && chip.count == 1) {
+                    who = MessageView::tr("You reacted");
+                }
+
+                tip = name.isEmpty() ? who : QStringLiteral("%1 %2").arg(who, MessageView::tr("with %1").arg(name));
+            }
+
+            QToolTip::showText(event->globalPos(), tip, view->viewport());
+            return true;
+        }
+    }
+
     if (event->type() == QEvent::ToolTip) {
         if (auto hit = text_hit(option, index, event->pos()); hit && !hit->url.isEmpty()) {
             QToolTip::showText(event->globalPos(), hit->url, view->viewport());
@@ -393,6 +462,21 @@ bool MessageDelegate::reply_at(const QStyleOptionViewItem& option, const QModelI
     layout(nullptr, option, model->row(index.row()), option.rect, nullptr, nullptr, nullptr, &rect);
 
     return rect.contains(point);
+}
+
+int MessageDelegate::reaction_at(const QStyleOptionViewItem& option, const QModelIndex& index, QPoint point) const
+{
+    const MessageRow& row = static_cast<const MessageModel*>(index.model())->row(index.row());
+
+    if (row.reactions.isEmpty()) {
+        return -1;
+    }
+
+    std::vector<QRect> rects;
+    layout(nullptr, option, row, option.rect, nullptr, nullptr, nullptr, nullptr, &rects);
+
+    auto found = std::ranges::find_if(rects, [point](const QRect& rect) { return rect.contains(point); });
+    return found == rects.end() ? -1 : static_cast<int>(found - rects.begin());
 }
 
 void MessageDelegate::set_self_avatar(const QString& file)
@@ -506,7 +590,7 @@ std::shared_ptr<const MessageText> MessageDelegate::text_for(const QStyleOptionV
 }
 
 int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& option, const MessageRow& row, QRect rect, std::vector<QRect>* attachments,
-    std::vector<QRect>* author, QRect* text_area, QRect* reply) const
+    std::vector<QRect>* author, QRect* text_area, QRect* reply, std::vector<QRect>* reactions) const
 {
     const QPalette& palette = option.palette;
     const QFont& base = option.font;
@@ -744,6 +828,74 @@ int MessageDelegate::layout(QPainter* painter, const QStyleOptionViewItem& optio
 
             y = box.bottom() + 1;
         }
+    }
+
+    // Reactions: a chip per emoji with its count, wrapping like words, then a button to add another.
+    if (!row.reactions.isEmpty()) {
+        QFont count_font = bold(small);
+        QFontMetricsF count_metrics { count_font };
+        QFontMetricsF emoji_metrics { base };
+        int chip_height = metrics.height() + 6;
+        int x = text_left;
+        int top = y + CHIP_GAP;
+
+        auto place = [&](int width) {
+            if (x > text_left && x + width > text_left + text_width) {
+                x = text_left;
+                top += chip_height + CHIP_GAP;
+            }
+
+            QRect box { x, top, width, chip_height };
+            x += width + CHIP_GAP;
+            return box;
+        };
+
+        bool hovered = painter != nullptr && option.state.testFlag(QStyle::State_MouseOver);
+        QPoint pointer = hovered ? view_->viewport()->mapFromGlobal(QCursor::pos()) : QPoint { -1, -1 };
+        ControlColors colors = control_colors();
+
+        for (const ReactionChip& chip : row.reactions) {
+            QString count = QLocale().toString(chip.count);
+            int emoji_width = static_cast<int>(std::ceil(emoji::text_width(emoji_metrics, chip.emoji)));
+            int count_width = static_cast<int>(std::ceil(count_metrics.horizontalAdvance(count)));
+            QRect box = place(CHIP_PADDING + emoji_width + 5 + count_width + CHIP_PADDING);
+
+            if (reactions != nullptr) {
+                reactions->push_back(box);
+            }
+
+            if (painter != nullptr) {
+                paint_chip(*painter, box, chip.me, box.contains(pointer), colors);
+
+                painter->setFont(base);
+                painter->setPen(palette.color(QPalette::Text));
+                int baseline = box.top() + (chip_height - metrics.height()) / 2 + metrics.ascent();
+                emoji::draw_text(*painter, QPointF { static_cast<qreal>(box.left() + CHIP_PADDING), static_cast<qreal>(baseline) }, chip.emoji);
+
+                painter->setFont(count_font);
+                painter->setPen(chip.me ? colors.accent : palette.color(QPalette::PlaceholderText));
+                painter->drawText(QRect { box.right() - CHIP_PADDING - count_width, box.top(), count_width + 1, chip_height },
+                    Qt::AlignCenter, count);
+            }
+        }
+
+        QRect add = place(chip_height + 8);
+
+        if (reactions != nullptr) {
+            reactions->push_back(add);
+        }
+
+        if (painter != nullptr) {
+            bool over = add.contains(pointer);
+            paint_chip(*painter, add, false, over, colors);
+
+            QRect icon { 0, 0, CHIP_ICON, CHIP_ICON };
+            icon.moveCenter(add.center());
+            QColor color = palette.color(over ? QPalette::ButtonText : QPalette::PlaceholderText);
+            painter->drawPixmap(icon, feather_pixmap(QStringLiteral("smile"), CHIP_ICON, color, painter->device()->devicePixelRatioF()));
+        }
+
+        y = top + chip_height + 1;
     }
 
     // Unsent messages: why the last attempt failed, and what can be done.
@@ -1273,7 +1425,7 @@ void MessageView::mousePressEvent(QMouseEvent* event)
         return;
     }
 
-    if (author_under(point, nullptr) || reply_under(point, nullptr) || attachment_under(point, nullptr) >= 0) {
+    if (author_under(point, nullptr) || reply_under(point, nullptr) || attachment_under(point, nullptr) >= 0 || reaction_under(point, nullptr) >= 0) {
         clear_text_selection();
         return;
     }
@@ -1302,6 +1454,15 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
     QListView::mouseMoveEvent(event);
 
     QPoint point = event->position().toPoint();
+    QModelIndex reaction_index;
+    int reaction = reaction_under(point, &reaction_index);
+    QString reaction_row = reaction >= 0 ? model_->row(reaction_index.row()).key : QString { };
+
+    if (reaction_row != hovered_row_ || reaction != hovered_reaction_) {
+        hovered_row_ = reaction_row;
+        hovered_reaction_ = reaction;
+        viewport()->update();
+    }
 
     if (pressed_ && event->buttons().testFlag(Qt::LeftButton)) {
         if (!dragged_ && (point - press_point_).manhattanLength() >= QApplication::startDragDistance()) {
@@ -1320,7 +1481,8 @@ void MessageView::mouseMoveEvent(QMouseEvent* event)
         return;
     }
 
-    if (attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || reply_under(point, nullptr) || text_under(point, nullptr)) {
+    if (reaction >= 0 || attachment_under(point, nullptr) >= 0 || author_under(point, nullptr) || reply_under(point, nullptr)
+        || text_under(point, nullptr)) {
         viewport()->setCursor(Qt::PointingHandCursor);
     } else if (cursor_at(point, false)) {
         viewport()->setCursor(Qt::IBeamCursor);
@@ -1340,6 +1502,8 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     bool reply = left && reply_under(event->position().toPoint(), &reply_index);
     QModelIndex text_index;
     std::optional<MessageText::Hit> hit = left ? text_under(event->position().toPoint(), &text_index) : std::nullopt;
+    QModelIndex reaction_index;
+    int reaction = left ? reaction_under(event->position().toPoint(), &reaction_index) : -1;
 
     QListView::mouseReleaseEvent(event);
 
@@ -1348,6 +1512,19 @@ void MessageView::mouseReleaseEvent(QMouseEvent* event)
     scroll_timer_->stop();
 
     if (std::exchange(ignore_release_, false) || dragged) {
+        return;
+    }
+
+    if (reaction >= 0) {
+        const MessageRow& row = model_->row(reaction_index.row());
+
+        if (reaction == row.reactions.size()) {
+            emit add_reaction_clicked(row.id, event->globalPosition().toPoint());
+        } else {
+            const ReactionChip& chip = row.reactions.at(reaction);
+            emit reaction_clicked(row.id, chip.emoji, !chip.me);
+        }
+
         return;
     }
 
@@ -1538,6 +1715,25 @@ bool MessageView::author_under(QPoint point, QModelIndex* index) const
     }
 
     return delegate_->author_at(option, found, point);
+}
+
+int MessageView::reaction_under(QPoint point, QModelIndex* index) const
+{
+    QModelIndex found = indexAt(point);
+
+    if (!found.isValid() || model_->row(found.row()).reactions.isEmpty()) {
+        return -1;
+    }
+
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(found);
+
+    if (index != nullptr) {
+        *index = found;
+    }
+
+    return delegate_->reaction_at(option, found, point);
 }
 
 bool MessageView::reply_under(QPoint point, QModelIndex* index) const

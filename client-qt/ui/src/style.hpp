@@ -35,6 +35,18 @@ ThemeMode theme_mode() noexcept;
 // The fill of unread and mention counts, which carry white text.
 [[nodiscard]] QColor badge_color();
 
+// Raised controls, such as the composer's buttons, in the current theme: a gradient from `top` to
+// `bottom` inside `line`, which turns `hover_line` under the pointer.
+struct ControlColors {
+    QColor top;
+    QColor bottom;
+    QColor line;
+    QColor hover_line;
+    QColor accent;
+};
+
+[[nodiscard]] ControlColors control_colors();
+
 // Adwaita Mono, at the application's text size.
 [[nodiscard]] QFont monospace_font();
 
