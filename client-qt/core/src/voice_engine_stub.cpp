@@ -1,8 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
-//
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Builds without the voice engine (BINGUSCHAT_BUILD_VOICE off): voice commands are refused before
 // they reach an engine, so none of these is ever called.

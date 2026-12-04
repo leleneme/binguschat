@@ -1,8 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
 # Copyright (c) 2026 leleneme
-#
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # The voice engine: a Rust crate over the LiveKit SDK and a prebuilt libwebrtc, behind a C API.
 # Linux and Windows x86-64 have a libwebrtc archive wired in; configure with

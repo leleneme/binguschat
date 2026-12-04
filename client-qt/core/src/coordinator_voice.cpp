@@ -1,8 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
-//
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Voice (client spec §6, voice): joining and leaving the one call, the engine's events, the user's own
 // mute and deafen, audio devices, and the voice states of active guilds.

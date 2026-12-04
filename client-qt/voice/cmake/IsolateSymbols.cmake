@@ -1,8 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
 # Copyright (c) 2026 leleneme
-#
-# This Source Code Form is subject to the terms of the Mozilla Public
-# License, v. 2.0. If a copy of the MPL was not distributed with this
-# file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # Run with cmake -P. Turns the crate's static library into one whose only global symbols are the C
 # API's: libwebrtc brings its own BoringSSL (and more) under the names libssl and libcrypto use, and

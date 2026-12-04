@@ -1,8 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
-//
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Background polling (client spec §6, guild connections): every guild is polled at a pace set by
 // its ranking tier, for the events that concern the user and counts of everything else.
