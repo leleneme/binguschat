@@ -122,8 +122,9 @@ that is decided by the server.
   crate only, line tables for its dependencies, and build without incremental
   compilation: with full debug info everywhere the tree passed 12 GB.
 
-Bumping: change the `livekit` version, `cargo update -p livekit --precise …`,
-check the libwebrtc tag, update the zip URL and hash, clean build, and run the
+Bumping: change the `livekit` version, copy the new release over
+`voice/vendor/livekit` and apply the stereo change again (§5),
+`cargo update -p livekit --precise …`, check the libwebrtc tag, update the zip URL and hash, clean build, and run the
 audio, camera and screen checks again.
 
 ## 4. Risks
@@ -231,13 +232,19 @@ Decided before building it (camera first; screen sharing follows the same path):
   control, published as the `screen_share_audio` source with the screen (Opus,
   128 kbps by default, no DTX). It needs the channel's `stream` permission; if it
   cannot be sent the screen goes on without it. Verified against the dev
-  LiveKit: a tone from another application reaches the other side. It arrives
-  mono: the SDK cannot mark a track as stereo (`TF_STEREO` in the add track
-  request), so the server does not negotiate it. The dialog lists "All
+  LiveKit: a tone from another application reaches the other side in stereo
+  (440 Hz on the left and 660 Hz on the right arrive apart). The dialog lists "All
   applications" (the default), then each application playing with its icon; a
   chosen one stays listed after it stops playing.
-- **Later:** stereo application audio (one line in the SDK's add track
-  request, with the fork below); application audio on Windows (process
+- **Stereo:** every audio track, the microphone included, is published as
+  stereo. The server negotiates stereo Opus only for tracks marked `TF_STEREO`
+  in the add track request, libwebrtc encodes mono otherwise, and the SDK (up
+  to 0.12.2) cannot ask for it. So the crate builds `livekit` 0.12.1 from
+  `voice/vendor/livekit` (`[patch.crates-io]`), changed only in
+  `prepare_publish` to mark audio tracks stereo; `BINGUSCHAT.md` there says
+  how to update it. A mono microphone sent as stereo costs little: Opus codes
+  matching channels together.
+- **Later:** application audio on Windows (process
   loopback) and macOS (ScreenCaptureKit); an FFmpeg-backed encoder factory in a
   `webrtc-sys` fork (NVENC, AMF, QuickSync, Media Foundation on Windows, VA-API
   on Linux) keeps simulcast and gives Windows hardware encoding. Until then
