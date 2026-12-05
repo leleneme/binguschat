@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use livekit::options::{self, TrackPublishOptions, VideoCodec, VideoEncoding, VideoPreset};
+use livekit::options::{self, DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoding, VideoPreset};
 use livekit::prelude::*;
 use livekit::track::VideoQuality;
 use livekit::webrtc::video_source::native::NativeVideoSource;
@@ -16,19 +16,20 @@ use tokio::task::AbortHandle;
 use tokio::time::{self, MissedTickBehavior};
 
 use crate::audio;
-use crate::engine::{Quality, Shared, WatchKey};
+use crate::engine::{Quality, Shared, State, WatchKey};
 use crate::event::{ErrorCode, Event, Source, TrackInfo};
-use crate::video::{self, Camera, CameraOptions};
+use crate::video::{self, CameraOptions, LocalOptions, LocalVideo, ScreenOptions};
 
 // livekit.TrackSource values in the permission's list of publishable sources.
 const CAMERA_SOURCE: i32 = 1;
 const MICROPHONE_SOURCE: i32 = 2;
+const SCREEN_SOURCE: i32 = 3;
 const LEVEL_INTERVAL: Duration = Duration::from_millis(100);
 
-struct CameraTrack {
+struct PublishedVideo {
     publication: LocalTrackPublication,
-    options: CameraOptions,
-    input: Arc<Camera>,
+    options: LocalOptions,
+    input: Arc<LocalVideo>,
 }
 
 struct WatchedVideo {
@@ -48,8 +49,10 @@ pub struct Session {
     microphone: Option<Microphone>,
     microphone_publishing: bool,
     remote_audio: HashMap<String, RemoteAudioTrack>,
-    camera: Option<CameraTrack>,
+    camera: Option<PublishedVideo>,
     camera_busy: bool,
+    screen: Option<PublishedVideo>,
+    screen_busy: bool,
     remote_video: HashMap<WatchKey, WatchedVideo>,
 }
 
@@ -64,11 +67,21 @@ impl Session {
             remote_audio: HashMap::new(),
             camera: None,
             camera_busy: false,
+            screen: None,
+            screen_busy: false,
             remote_video: HashMap::new(),
         }
     }
 
     /// Stops the session's tasks and hands back the room, if one was joined, to be closed.
+    fn published(&mut self, source: Source) -> &mut Option<PublishedVideo> {
+        if source == Source::Screen { &mut self.screen } else { &mut self.camera }
+    }
+
+    fn busy(&mut self, source: Source) -> &mut bool {
+        if source == Source::Screen { &mut self.screen_busy } else { &mut self.camera_busy }
+    }
+
     pub fn into_room(self) -> Option<Arc<Room>> {
         self.task.abort();
 
@@ -76,8 +89,8 @@ impl Session {
             microphone.level_task.abort();
         }
 
-        if let Some(camera) = &self.camera {
-            camera.input.retire();
+        for video in [&self.camera, &self.screen].into_iter().flatten() {
+            video.input.retire();
         }
 
         for watched in self.remote_video.values() {
@@ -167,8 +180,26 @@ pub fn set_camera(runtime: &Handle, shared: &Arc<Shared>, options: Option<Camera
     };
 
     if let Some((generation, room)) = target {
-        runtime.spawn(sync_camera(shared.clone(), generation, room));
+        runtime.spawn(sync_video(shared.clone(), generation, room, Source::Camera));
     }
+}
+
+pub fn set_screen(runtime: &Handle, shared: &Arc<Shared>, options: Option<ScreenOptions>) {
+    let target = {
+        let mut state = shared.state();
+        state.screen = options;
+
+        state.session.as_ref().and_then(|session| session.room.clone().map(|room| (session.generation, room)))
+    };
+
+    if let Some((generation, room)) = target {
+        runtime.spawn(sync_video(shared.clone(), generation, room, Source::Screen));
+    }
+}
+
+fn sync_videos(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>) {
+    tokio::spawn(sync_video(shared.clone(), generation, room.clone(), Source::Camera));
+    tokio::spawn(sync_video(shared.clone(), generation, room.clone(), Source::Screen));
 }
 
 /// Keeps a wish to see a track, or None to drop it; the subscription follows once the track exists.
@@ -331,7 +362,7 @@ async fn run(shared: Arc<Shared>, generation: u64, url: String, token: String) {
     }
 
     tokio::spawn(publish_microphone(shared.clone(), generation, room.clone()));
-    tokio::spawn(sync_camera(shared.clone(), generation, room.clone()));
+    sync_videos(&shared, generation, &room);
 
     while let Some(event) = events.recv().await {
         if !is_current(&shared, generation) {
@@ -475,7 +506,7 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
 
             match source {
                 Source::Microphone => forget_microphone(shared, Some(&publication.sid())),
-                Source::Camera => forget_camera(shared, Some(&publication.sid())),
+                Source::Camera | Source::Screen => forget_video(shared, source, Some(&publication.sid())),
                 _ => {}
             }
 
@@ -492,7 +523,7 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
         }
         RoomEvent::ParticipantPermissionChanged { participant: Participant::Local(_), .. } => {
             tokio::spawn(publish_microphone(shared.clone(), generation, room.clone()));
-            tokio::spawn(sync_camera(shared.clone(), generation, room.clone()));
+            sync_videos(shared, generation, room);
         }
         RoomEvent::Reconnecting => emitter.emit(Event::Reconnecting),
         RoomEvent::Reconnected => {
@@ -502,7 +533,7 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
                 reconcile_participant(shared, &participant);
             }
 
-            tokio::spawn(sync_camera(shared.clone(), generation, room.clone()));
+            sync_videos(shared, generation, room);
         }
         RoomEvent::Disconnected { reason } => {
             end_session(shared, generation);
@@ -631,16 +662,29 @@ fn failed_source(participant: &RemoteParticipant, sid: &TrackSid) -> Source {
 }
 
 /// Only the track `sid` names, when given: an unpublish reported late must not end a newer track.
-fn forget_camera(shared: &Shared, sid: Option<&TrackSid>) {
+fn forget_video(shared: &Shared, source: Source, sid: Option<&TrackSid>) {
     if let Some(session) = shared.state().session.as_mut() {
-        if sid.is_some_and(|sid| session.camera.as_ref().is_some_and(|camera| camera.publication.sid() != *sid)) {
+        let published = session.published(source);
+
+        if sid.is_some_and(|sid| published.as_ref().is_some_and(|video| video.publication.sid() != *sid)) {
             return;
         }
 
-        if let Some(camera) = session.camera.take() {
-            camera.input.retire();
+        if let Some(video) = published.take() {
+            video.input.retire();
         }
     }
+}
+
+fn wish(state: &State, source: Source) -> Option<LocalOptions> {
+    match source {
+        Source::Screen => state.screen.map(LocalOptions::Screen),
+        _ => state.camera.map(LocalOptions::Camera),
+    }
+}
+
+fn name_of(source: Source) -> &'static str {
+    if source == Source::Screen { "screen" } else { "camera" }
 }
 
 fn watch_video_track(
@@ -693,8 +737,8 @@ fn forget_watched(shared: &Shared, identity: &str, sid: &TrackSid) {
     });
 }
 
-/// Brings the published camera in line with the wish: published with the wanted options, or not at all.
-async fn sync_camera(shared: Arc<Shared>, generation: u64, room: Arc<Room>) {
+/// Brings the published camera or screen in line with the wish: published with the wanted options, or not at all.
+async fn sync_video(shared: Arc<Shared>, generation: u64, room: Arc<Room>, source: Source) {
     {
         let mut state = shared.state();
 
@@ -702,43 +746,46 @@ async fn sync_camera(shared: Arc<Shared>, generation: u64, room: Arc<Room>) {
             return;
         };
 
-        if session.camera_busy {
+        if *session.busy(source) {
             return;
         }
 
-        session.camera_busy = true;
+        *session.busy(source) = true;
     }
 
     loop {
         let (wish, current) = {
-            let state = shared.state();
+            let mut state = shared.state();
+            let wish = wish(&state, source);
 
-            let Some(session) = state.session.as_ref().filter(|session| session.generation == generation) else {
+            let Some(session) = state.session.as_mut().filter(|session| session.generation == generation) else {
                 return;
             };
 
-            let current = session.camera.as_ref().map(|camera| (camera.options, camera.publication.sid()));
-            (state.camera, current)
+            let current = session.published(source).as_ref().map(|video| (video.options, video.publication.sid()));
+            (wish, current)
         };
 
         match (wish, current) {
             (None, None) => break,
             (Some(wanted), Some((options, _))) if wanted == options => break,
             (_, Some((_, sid))) => {
-                forget_camera(&shared, None);
+                forget_video(&shared, source, None);
                 let _ = room.local_participant().unpublish_track(&sid).await;
             }
             (Some(wanted), None) => {
-                if !may_publish(&room, CAMERA_SOURCE) {
+                let permitted = if source == Source::Screen { SCREEN_SOURCE } else { CAMERA_SOURCE };
+
+                if !may_publish(&room, permitted) {
                     shared.emitter.track_error(
                         ErrorCode::PermissionDenied,
-                        Source::Camera,
-                        "the token does not allow publishing the camera",
+                        source,
+                        format!("the token does not allow publishing the {}", name_of(source)),
                     );
                     break;
                 }
 
-                if !publish_camera(&shared, generation, &room, wanted).await {
+                if !publish_video(&shared, generation, &room, wanted).await {
                     break;
                 }
             }
@@ -746,22 +793,31 @@ async fn sync_camera(shared: Arc<Shared>, generation: u64, room: Arc<Room>) {
     }
 
     if let Some(session) = shared.state().session.as_mut().filter(|session| session.generation == generation) {
-        session.camera_busy = false;
+        *session.busy(source) = false;
     }
 }
 
 /// False when publishing failed, or the session ended meanwhile.
-async fn publish_camera(shared: &Arc<Shared>, generation: u64, room: &Room, options: CameraOptions) -> bool {
+async fn publish_video(shared: &Arc<Shared>, generation: u64, room: &Room, options: LocalOptions) -> bool {
+    let source = options.source();
     let identity = room.local_participant().identity().to_string();
 
-    let source = NativeVideoSource::new(VideoResolution { width: options.width, height: options.height }, false);
-    let input = Arc::new(Camera::new(source.clone(), options, identity, shared.emitter.clone()));
+    let (resolution, screencast, publish_options) = match options {
+        LocalOptions::Camera(camera) => (VideoResolution { width: camera.width, height: camera.height }, false, camera_publish_options(camera)),
+        LocalOptions::Screen(screen) => {
+            let height = screen.max_height.unwrap_or(1080);
+            (VideoResolution { width: height * 16 / 9, height }, true, screen_publish_options(screen))
+        }
+    };
+
+    let native = NativeVideoSource::new(resolution, screencast);
+    let input = Arc::new(LocalVideo::new(native.clone(), &options, identity, shared.emitter.clone()));
 
     // Frames pushed while the track is being published are encoded as soon as it is.
-    shared.set_camera_input(Some(input.clone()));
+    shared.set_video_input(source, Some(input.clone()));
 
-    let track = LocalVideoTrack::create_video_track("camera", RtcVideoSource::Native(source));
-    let result = room.local_participant().publish_track(LocalTrack::Video(track), camera_publish_options(options)).await;
+    let track = LocalVideoTrack::create_video_track(name_of(source), RtcVideoSource::Native(native));
+    let result = room.local_participant().publish_track(LocalTrack::Video(track), publish_options).await;
 
     let stale = {
         let mut state = shared.state();
@@ -769,7 +825,7 @@ async fn publish_camera(shared: &Arc<Shared>, generation: u64, room: &Room, opti
 
         match (&result, current) {
             (Ok(publication), Some(session)) => {
-                session.camera = Some(CameraTrack { publication: publication.clone(), options, input: input.clone() });
+                *session.published(source) = Some(PublishedVideo { publication: publication.clone(), options, input: input.clone() });
                 false
             }
             _ => true,
@@ -785,9 +841,25 @@ async fn publish_camera(shared: &Arc<Shared>, generation: u64, room: &Room, opti
         }
         Err(error) => {
             input.retire();
-            shared.emitter.track_error(ErrorCode::PublishFailed, Source::Camera, format!("publishing the camera: {error}"));
+            shared.emitter.track_error(ErrorCode::PublishFailed, source, format!("publishing the {}: {error}", name_of(source)));
             false
         }
+    }
+}
+
+/// One layer at the chosen bitrate. Text stays sharp, dropping frames, unless motion is preferred.
+fn screen_publish_options(options: ScreenOptions) -> TrackPublishOptions {
+    TrackPublishOptions {
+        source: TrackSource::Screenshare,
+        video_codec: VideoCodec::H264,
+        video_encoding: Some(VideoEncoding { max_bitrate: u64::from(options.kbps) * 1000, max_framerate: f64::from(options.fps) }),
+        simulcast: false,
+        degradation_preference: Some(if options.motion {
+            DegradationPreference::MaintainFramerate
+        } else {
+            DegradationPreference::MaintainResolution
+        }),
+        ..Default::default()
     }
 }
 

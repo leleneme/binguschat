@@ -564,7 +564,10 @@ void Coordinator::voice_error(voice::Error&& error)
 {
     RequestId request;
 
-    video_error(error);
+    if (auto video = video_error(error)) {
+        outbox_->push(VoiceFailed { *video, std::move(error.code), std::move(error.message) });
+        return;
+    }
 
     if (error.request != 0) {
         auto pending = device_requests_.find(error.request);

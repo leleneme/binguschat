@@ -6,7 +6,7 @@ use std::ptr;
 
 use crate::engine::{Engine, Quality};
 use crate::event::{AudioDevice, AudioKind, ErrorCode, Event, Source, TrackInfo};
-use crate::video::{CameraOptions, FrameInput, I420View, PixelFormat, ReceivedFrame, VideoCallback, VideoSink};
+use crate::video::{CameraOptions, FrameInput, I420View, PixelFormat, ReceivedFrame, ScreenOptions, VideoCallback, VideoSink};
 
 pub struct BvEngine(Engine);
 
@@ -308,6 +308,14 @@ pub struct BvCameraOptions {
 }
 
 #[repr(C)]
+pub struct BvScreenOptions {
+    max_height: u32,
+    fps: u32,
+    kbps: u32,
+    motion: bool,
+}
+
+#[repr(C)]
 pub struct BvFrameInput {
     format: c_int,
     width: u32,
@@ -340,14 +348,44 @@ pub extern "C" fn bv_set_camera(engine_ptr: *mut BvEngine, enabled: bool, option
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn bv_set_screen(engine_ptr: *mut BvEngine, enabled: bool, options: *const BvScreenOptions) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    if !enabled {
+        engine.set_screen(None);
+        return;
+    }
+
+    // SAFETY: the caller passes NULL or a valid options struct, read only during the call.
+    let wanted = match unsafe { options.as_ref() } {
+        Some(options) => ScreenOptions::from_c(options.max_height, options.fps, options.kbps, options.motion),
+        None => ScreenOptions::from_c(0, 0, 0, false),
+    };
+
+    match wanted {
+        Some(options) => engine.set_screen(Some(options)),
+        None => report_invalid(engine, 0, "screen options"),
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn bv_push_camera_frame(engine_ptr: *mut BvEngine, frame: *const BvFrameInput) -> bool {
+    push_frame(engine_ptr, Source::Camera, frame)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_push_screen_frame(engine_ptr: *mut BvEngine, frame: *const BvFrameInput) -> bool {
+    push_frame(engine_ptr, Source::Screen, frame)
+}
+
+fn push_frame(engine_ptr: *mut BvEngine, source: Source, frame: *const BvFrameInput) -> bool {
     let Some(engine) = engine(engine_ptr) else { return false };
 
     // SAFETY: the caller passes NULL or a valid frame, read only during the call.
     let Some(frame) = (unsafe { frame.as_ref() }) else { return false };
     let Some(format) = PixelFormat::from_c(frame.format) else { return false };
 
-    engine.push_camera_frame(&FrameInput {
+    engine.push_frame(source, &FrameInput {
         format,
         width: frame.width,
         height: frame.height,

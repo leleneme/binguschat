@@ -41,11 +41,13 @@ void VoiceEngine::select_device(AudioKind, const std::string&, std::uint64_t) { 
 
 void VoiceEngine::set_camera(bool, std::uint32_t, std::uint32_t, std::uint32_t) { }
 
+void VoiceEngine::set_screen(bool, std::uint32_t, std::uint32_t, std::uint32_t, bool) { }
+
 void VoiceEngine::watch(const std::string&, VideoSource, VideoQuality) { }
 
 void VoiceEngine::unwatch(const std::string&, VideoSource) { }
 
-bool VoiceEngine::push_camera_frame(const VideoFrameView&)
+bool VoiceEngine::push_frame(VideoSource, const VideoFrameView&)
 {
     return false;
 }

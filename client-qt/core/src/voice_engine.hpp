@@ -120,11 +120,12 @@ public:
     void list_devices(AudioKind kind, std::uint64_t request);
     void select_device(AudioKind kind, const std::string& name, std::uint64_t request);
     void set_camera(bool enabled, std::uint32_t width, std::uint32_t height, std::uint32_t fps);
+    void set_screen(bool enabled, std::uint32_t max_height, std::uint32_t fps, std::uint32_t kbps, bool motion);
     void watch(const std::string& identity, VideoSource source, VideoQuality quality);
     void unwatch(const std::string& identity, VideoSource source);
 
     // Thread-safe, never blocks. False when the frame was not taken.
-    bool push_camera_frame(const VideoFrameView& frame);
+    bool push_frame(VideoSource source, const VideoFrameView& frame);
 
 private:
     struct Impl;

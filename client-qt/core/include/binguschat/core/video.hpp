@@ -56,24 +56,37 @@ struct VideoFrameView {
     std::int64_t timestamp_us = 0;
 };
 
-// Where the UI pushes camera frames while SetCamera is on. Thread-safe; a push never blocks and
-// never waits on the coordinator. Outlives the voice engine safely: pushes then return false.
+// Where the UI pushes camera frames while SetCamera is on, or screen frames while SetScreen is.
+// Thread-safe; a push never blocks and never waits on the coordinator. Outlives the voice engine
+// safely: pushes then return false.
 class VideoInput {
 public:
     struct Impl;
 
-    explicit VideoInput(std::shared_ptr<Impl> impl);
+    VideoInput(std::shared_ptr<Impl> impl, VideoSource source);
     ~VideoInput();
 
     VideoInput(const VideoInput&) = delete;
     VideoInput& operator=(const VideoInput&) = delete;
 
-    // False when the frame was not taken: the camera is not published, or there is no engine.
+    // False when the frame was not taken: the track is not published, or there is no engine.
     bool push(const VideoFrameView& frame);
 
 private:
     std::shared_ptr<Impl> impl_;
+    VideoSource source_;
 };
+
+// The bitrate a screen share is sent at unless the user picks one: by the height sent, for 30 fps
+// 3000 kbps up to 720p, 5000 up to 1080p, 8000 up to 1440p and 12000 beyond; half at 15 fps and
+// one and a half times at 60, at most 12000.
+[[nodiscard]] constexpr std::uint32_t automatic_screen_kbps(std::uint32_t height, std::uint32_t fps) noexcept
+{
+    std::uint32_t base = height <= 720 ? 3000 : height <= 1080 ? 5000 : height <= 1440 ? 8000 : 12000;
+    std::uint32_t scaled = fps <= 30 ? base * fps / 30 : base + base * (fps - 30) / 60;
+
+    return scaled < 500 ? 500 : scaled > 12000 ? 12000 : scaled;
+}
 
 // A received frame in I420, owning the engine's buffer. Release it soon: decoders reuse a small
 // pool of buffers.

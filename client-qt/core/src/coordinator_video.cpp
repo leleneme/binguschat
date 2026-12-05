@@ -30,12 +30,24 @@ std::string Coordinator::voice_self_id() const
     return state == states_.end() ? std::string { } : state->second->self.id;
 }
 
-void Coordinator::set_local_video(LocalVideoState state)
+void Coordinator::set_local_video(VideoSource source, LocalVideoState state)
 {
-    if (voice_ && voice_->local_video != state) {
-        voice_->local_video = state;
-        outbox_->push(LocalVideoChanged { VideoSource::CAMERA, state });
+    if (!voice_) {
+        return;
     }
+
+    LocalVideoState& current = source == VideoSource::SCREEN ? voice_->local_screen : voice_->local_video;
+
+    if (current != state) {
+        current = state;
+        outbox_->push(LocalVideoChanged { source, state });
+    }
+}
+
+void Coordinator::send_screen()
+{
+    const SetScreen& screen = *voice_->screen;
+    engine_->set_screen(true, screen.max_height, screen.fps, screen.kbps, screen.motion);
 }
 
 void Coordinator::publish_video_tracks()
@@ -55,7 +67,7 @@ void Coordinator::handle_set_camera(SetCamera&& command)
 
     if (!command.enabled) {
         voice_->camera.reset();
-        set_local_video(LocalVideoState::OFF);
+        set_local_video(VideoSource::CAMERA, LocalVideoState::OFF);
         engine_->set_camera(false, 0, 0, 0);
         return;
     }
@@ -72,10 +84,46 @@ void Coordinator::handle_set_camera(SetCamera&& command)
     }
 
     voice_->camera = command;
-    set_local_video(LocalVideoState::STARTING);
+    set_local_video(VideoSource::CAMERA, LocalVideoState::STARTING);
 
     if (voice_->phase == VoiceCall::Phase::CONNECTED || voice_->phase == VoiceCall::Phase::RECONNECTING) {
         engine_->set_camera(true, command.width, command.height, command.fps);
+    }
+}
+
+void Coordinator::handle_set_screen(SetScreen&& command)
+{
+    if (!voice_) {
+        if (command.enabled) {
+            outbox_->push(VoiceFailed { command.request, "not_in_call", "there is no call to share the screen in" });
+        }
+
+        return;
+    }
+
+    if (!command.enabled) {
+        voice_->screen.reset();
+        set_local_video(VideoSource::SCREEN, LocalVideoState::OFF);
+        engine_->set_screen(false, 0, 0, 0, false);
+        return;
+    }
+
+    auto state = states_.find(voice_->origin);
+
+    if (state != states_.end()) {
+        auto channel = std::ranges::find(state->second->channels, voice_->channel_id, &Channel::id);
+
+        if (channel != state->second->channels.end() && !channel->permissions.stream) {
+            outbox_->push(VoiceFailed { command.request, "missing_permission", "you cannot share your screen in this channel" });
+            return;
+        }
+    }
+
+    voice_->screen = command;
+    set_local_video(VideoSource::SCREEN, LocalVideoState::STARTING);
+
+    if (voice_->phase == VoiceCall::Phase::CONNECTED || voice_->phase == VoiceCall::Phase::RECONNECTING) {
+        send_screen();
     }
 }
 
@@ -178,8 +226,13 @@ void Coordinator::start_video()
     }
 
     if (voice_->camera) {
-        set_local_video(LocalVideoState::STARTING);
+        set_local_video(VideoSource::CAMERA, LocalVideoState::STARTING);
         engine_->set_camera(true, voice_->camera->width, voice_->camera->height, voice_->camera->fps);
+    }
+
+    if (voice_->screen) {
+        set_local_video(VideoSource::SCREEN, LocalVideoState::STARTING);
+        send_screen();
     }
 }
 
@@ -189,8 +242,16 @@ void Coordinator::finish_video(VoiceCall& call)
         engine_->set_camera(false, 0, 0, 0);
     }
 
+    if (call.screen && engine_) {
+        engine_->set_screen(false, 0, 0, 0, false);
+    }
+
     if (call.local_video != LocalVideoState::OFF) {
         outbox_->push(LocalVideoChanged { VideoSource::CAMERA, LocalVideoState::OFF });
+    }
+
+    if (call.local_screen != LocalVideoState::OFF) {
+        outbox_->push(LocalVideoChanged { VideoSource::SCREEN, LocalVideoState::OFF });
     }
 
     if (!call.video_tracks.empty()) {
@@ -206,7 +267,9 @@ void Coordinator::video_track_published(voice::TrackPublished&& track)
 
     if (track.identity == voice_self_id()) {
         if (track.source == VideoSource::CAMERA && voice_->camera) {
-            set_local_video(LocalVideoState::LIVE);
+            set_local_video(VideoSource::CAMERA, LocalVideoState::LIVE);
+        } else if (track.source == VideoSource::SCREEN && voice_->screen) {
+            set_local_video(VideoSource::SCREEN, LocalVideoState::LIVE);
         }
 
         return;
@@ -242,7 +305,9 @@ void Coordinator::video_track_unpublished(const voice::TrackUnpublished& track)
 
     if (track.identity == voice_self_id()) {
         if (track.source == VideoSource::CAMERA) {
-            set_local_video(voice_->camera ? LocalVideoState::STARTING : LocalVideoState::OFF);
+            set_local_video(VideoSource::CAMERA, voice_->camera ? LocalVideoState::STARTING : LocalVideoState::OFF);
+        } else if (track.source == VideoSource::SCREEN) {
+            set_local_video(VideoSource::SCREEN, voice_->screen ? LocalVideoState::STARTING : LocalVideoState::OFF);
         }
 
         return;
@@ -282,16 +347,31 @@ void Coordinator::video_track_resized(const voice::TrackResized& track)
     }
 }
 
-void Coordinator::video_error(const voice::Error& error)
+std::optional<RequestId> Coordinator::video_error(const voice::Error& error)
 {
-    // The camera failed to publish: it stays off until the user asks again.
     bool stopped = error.code == "missing_permission" || error.code == "publish_failed";
 
-    if (stopped && error.source == VideoSource::CAMERA && voice_ && voice_->camera) {
+    if (!stopped || !voice_) {
+        return std::nullopt;
+    }
+
+    if (error.source == VideoSource::CAMERA && voice_->camera) {
+        RequestId request = voice_->camera->request;
         voice_->camera.reset();
         engine_->set_camera(false, 0, 0, 0);
-        set_local_video(LocalVideoState::OFF);
+        set_local_video(VideoSource::CAMERA, LocalVideoState::OFF);
+        return request;
     }
+
+    if (error.source == VideoSource::SCREEN && voice_->screen) {
+        RequestId request = voice_->screen->request;
+        voice_->screen.reset();
+        engine_->set_screen(false, 0, 0, 0, false);
+        set_local_video(VideoSource::SCREEN, LocalVideoState::OFF);
+        return request;
+    }
+
+    return std::nullopt;
 }
 
 } // namespace binguschat::core::detail

@@ -51,6 +51,57 @@ impl Default for CameraOptions {
     }
 }
 
+pub const DEFAULT_SCREEN_KBPS: u32 = 5000;
+const MAX_KBPS: u32 = 100_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScreenOptions {
+    /// None sends the screen at its own size.
+    pub max_height: Option<u32>,
+    pub fps: u32,
+    pub kbps: u32,
+    /// Keeps the frame rate rather than the sharpness when the encoder or the network cannot keep up.
+    pub motion: bool,
+}
+
+impl ScreenOptions {
+    pub fn from_c(max_height: u32, fps: u32, kbps: u32, motion: bool) -> Option<Self> {
+        let options = Self {
+            max_height: (max_height != 0).then_some(max_height),
+            fps: if fps == 0 { DEFAULT_FPS } else { fps },
+            kbps: if kbps == 0 { DEFAULT_SCREEN_KBPS } else { kbps },
+            motion,
+        };
+
+        let valid = options.max_height.is_none_or(|height| height <= MAX_DIMENSION) && options.fps <= MAX_FPS && options.kbps <= MAX_KBPS;
+        valid.then_some(options)
+    }
+}
+
+/// What a published track is wished to be: its options, which differ by source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalOptions {
+    Camera(CameraOptions),
+    Screen(ScreenOptions),
+}
+
+impl LocalOptions {
+    /// The box frames are shrunk to fit.
+    pub fn bounds(&self) -> (u32, u32) {
+        match self {
+            Self::Camera(options) => (options.width, options.height),
+            Self::Screen(options) => (MAX_DIMENSION, options.max_height.unwrap_or(MAX_DIMENSION)),
+        }
+    }
+
+    pub fn source(&self) -> Source {
+        match self {
+            Self::Camera(_) => Source::Camera,
+            Self::Screen(_) => Source::Screen,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PixelFormat {
     I420,
@@ -369,10 +420,11 @@ fn pack(width: u32, height: u32) -> u64 {
     (u64::from(width) << 32) | u64::from(height)
 }
 
-/// The camera's frame source: converts what the capture hands over and feeds the published track.
-pub struct Camera {
+/// A camera's or screen's frame source: converts what the capture hands over and feeds the published track.
+pub struct LocalVideo {
     source: NativeVideoSource,
-    options: CameraOptions,
+    kind: Source,
+    bounds: (u32, u32),
     identity: String,
     emitter: Emitter,
     alive: AtomicBool,
@@ -380,11 +432,12 @@ pub struct Camera {
     scratch: Mutex<Vec<u8>>,
 }
 
-impl Camera {
-    pub fn new(source: NativeVideoSource, options: CameraOptions, identity: String, emitter: Emitter) -> Self {
+impl LocalVideo {
+    pub fn new(source: NativeVideoSource, options: &LocalOptions, identity: String, emitter: Emitter) -> Self {
         Self {
             source,
-            options,
+            kind: options.source(),
+            bounds: options.bounds(),
             identity,
             emitter,
             alive: AtomicBool::new(true),
@@ -402,16 +455,17 @@ impl Camera {
         let turned = input.rotation == 90 || input.rotation == 270;
         let (width, height) = if turned { (input.height, input.width) } else { (input.width, input.height) };
 
-        let (max_width, max_height) = (self.options.width, self.options.height);
+        let (max_width, max_height) = self.bounds;
 
+        // Even, since encoders work on pairs of pixels.
         let (width, height) = if width <= max_width && height <= max_height {
             (width, height)
         } else if u64::from(width) * u64::from(max_height) > u64::from(height) * u64::from(max_width) {
             let scaled = (u64::from(height) * u64::from(max_width)).div_ceil(u64::from(width)).max(2);
-            (max_width, scaled as u32)
+            (max_width & !1, scaled as u32 & !1)
         } else {
             let scaled = (u64::from(width) * u64::from(max_height)).div_ceil(u64::from(height)).max(2);
-            (scaled as u32, max_height)
+            (scaled as u32 & !1, max_height & !1)
         };
 
         if turned { (height, width) } else { (width, height) }
@@ -489,7 +543,7 @@ impl Camera {
         if self.last_size.swap(pack(width, height), Ordering::Relaxed) != pack(width, height) {
             self.emitter.emit(Event::TrackResized(TrackInfo {
                 identity: self.identity.clone(),
-                source: Source::Camera,
+                source: self.kind,
                 muted: false,
                 width,
                 height,

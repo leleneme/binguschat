@@ -192,7 +192,7 @@ typedef enum BvPixelFormat {
     BV_PIXEL_RGBA = 6,
 } BvPixelFormat;
 
-// A captured frame, read only during bv_push_camera_frame. Unused planes are NULL.
+// A captured frame, read only during bv_push_camera_frame or bv_push_screen_frame. Unused planes are NULL.
 typedef struct BvFrameInput {
     BvPixelFormat format;
     uint32_t width;
@@ -231,6 +231,25 @@ void bv_set_camera(BvEngine* engine, bool enabled, const BvCameraOptions* option
 // on the network or the encoder, and is callable from any thread except the callbacks. Returns
 // false when the frame was not taken (the camera is not published, or the frame is invalid).
 bool bv_push_camera_frame(BvEngine* engine, const BvFrameInput* frame);
+
+typedef struct BvScreenOptions {
+    // Larger frames are scaled down to this height, keeping their aspect. 0 sends the screen's own size.
+    uint32_t max_height;
+    // 0 means 30.
+    uint32_t fps;
+    // 0 means 5000.
+    uint32_t kbps;
+    // Keeps the frame rate rather than the sharpness when the encoder or the network cannot keep up.
+    bool motion;
+} BvScreenOptions;
+
+// Publishes the screen, or stops publishing it, like bv_set_camera: kept across reconnects, answered
+// by a track published event with BV_SOURCE_SCREEN or an error. Sent as one layer, without simulcast.
+// `options` may be NULL for the defaults; it is read during the call.
+void bv_set_screen(BvEngine* engine, bool enabled, const BvScreenOptions* options);
+
+// Hands a captured frame to the screen track, like bv_push_camera_frame.
+bool bv_push_screen_frame(BvEngine* engine, const BvFrameInput* frame);
 
 // Subscribes to a participant's camera or screen at a quality, now or as soon as it is published,
 // and delivers its frames to the video callback. Watching again changes the quality. Kept across

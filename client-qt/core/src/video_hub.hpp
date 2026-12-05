@@ -28,6 +28,7 @@ public:
     VideoHub& operator=(const VideoHub&) = delete;
 
     [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;
+    [[nodiscard]] std::shared_ptr<VideoInput> screen_input() const;
 
     // The feed of a track, the same one for as long as someone holds it.
     [[nodiscard]] std::shared_ptr<VideoFeed> feed(const std::string& identity, VideoSource source);
@@ -51,6 +52,7 @@ private:
 
     std::shared_ptr<VideoInput::Impl> input_impl_;
     std::shared_ptr<VideoInput> input_;
+    std::shared_ptr<VideoInput> screen_input_;
 
     std::mutex mutex_;
     std::unordered_map<std::string, Feeds, Hash, std::equal_to<>> feeds_;

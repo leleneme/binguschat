@@ -22,8 +22,9 @@ struct VideoFeed::Impl {
     bool pending = false;
 };
 
-VideoInput::VideoInput(std::shared_ptr<Impl> impl)
+VideoInput::VideoInput(std::shared_ptr<Impl> impl, VideoSource source)
     : impl_ { std::move(impl) }
+    , source_ { source }
 {
 }
 
@@ -33,7 +34,7 @@ bool VideoInput::push(const VideoFrameView& frame)
 {
     std::shared_lock lock { impl_->mutex };
 
-    return impl_->engine != nullptr && impl_->engine->push_camera_frame(frame);
+    return impl_->engine != nullptr && impl_->engine->push_frame(source_, frame);
 }
 
 VideoFrame::VideoFrame(void* handle, Release release, std::array<Plane, 3> planes, std::uint32_t width, std::uint32_t height, int rotation,
@@ -89,13 +90,19 @@ namespace detail {
 
     VideoHub::VideoHub()
         : input_impl_ { std::make_shared<VideoInput::Impl>() }
-        , input_ { std::make_shared<VideoInput>(input_impl_) }
+        , input_ { std::make_shared<VideoInput>(input_impl_, VideoSource::CAMERA) }
+        , screen_input_ { std::make_shared<VideoInput>(input_impl_, VideoSource::SCREEN) }
     {
     }
 
     std::shared_ptr<VideoInput> VideoHub::camera_input() const
     {
         return input_;
+    }
+
+    std::shared_ptr<VideoInput> VideoHub::screen_input() const
+    {
+        return screen_input_;
     }
 
     std::shared_ptr<VideoFeed> VideoHub::feed(const std::string& identity, VideoSource source)

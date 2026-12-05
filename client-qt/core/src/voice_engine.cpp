@@ -295,6 +295,12 @@ void VoiceEngine::set_camera(bool enabled, std::uint32_t width, std::uint32_t he
     bv_set_camera(impl_->engine, enabled, &options);
 }
 
+void VoiceEngine::set_screen(bool enabled, std::uint32_t max_height, std::uint32_t fps, std::uint32_t kbps, bool motion)
+{
+    BvScreenOptions options { .max_height = max_height, .fps = fps, .kbps = kbps, .motion = motion };
+    bv_set_screen(impl_->engine, enabled, &options);
+}
+
 void VoiceEngine::watch(const std::string& identity, VideoSource source, VideoQuality quality)
 {
     bv_watch_video(impl_->engine, identity.c_str(), to_engine(source), to_engine(quality));
@@ -305,7 +311,7 @@ void VoiceEngine::unwatch(const std::string& identity, VideoSource source)
     bv_unwatch_video(impl_->engine, identity.c_str(), to_engine(source));
 }
 
-bool VoiceEngine::push_camera_frame(const VideoFrameView& frame)
+bool VoiceEngine::push_frame(VideoSource source, const VideoFrameView& frame)
 {
     BvFrameInput input {
         .format = to_engine(frame.format),
@@ -317,7 +323,7 @@ bool VoiceEngine::push_camera_frame(const VideoFrameView& frame)
         .timestamp_us = frame.timestamp_us,
     };
 
-    return bv_push_camera_frame(impl_->engine, &input);
+    return source == VideoSource::SCREEN ? bv_push_screen_frame(impl_->engine, &input) : bv_push_camera_frame(impl_->engine, &input);
 }
 
 } // namespace binguschat::core::detail

@@ -294,6 +294,11 @@ std::shared_ptr<VideoInput> Core::camera_input() const
     return impl_->video->camera_input();
 }
 
+std::shared_ptr<VideoInput> Core::screen_input() const
+{
+    return impl_->video->screen_input();
+}
+
 std::shared_ptr<VideoFeed> Core::video_feed(const std::string& member_id, VideoSource source) const
 {
     return impl_->video->feed(member_id, source);

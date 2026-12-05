@@ -492,6 +492,10 @@ private:
         std::optional<SetCamera> camera;
         LocalVideoState local_video = LocalVideoState::OFF;
 
+        // Likewise the screen.
+        std::optional<SetScreen> screen;
+        LocalVideoState local_screen = LocalVideoState::OFF;
+
         // The video of the others, in the order it was published.
         std::vector<VideoTrack> video_tracks;
         std::map<VideoKey, VideoWatch> watches;
@@ -623,13 +627,15 @@ private:
 
     // Video, in coordinator_video.cpp.
     void handle_set_camera(SetCamera&& command);
+    void handle_set_screen(SetScreen&& command);
     void handle_watch_video(WatchVideo&& command);
     void handle_unwatch_video(UnwatchVideo&& command);
     void video_track_published(voice::TrackPublished&& track);
     void video_track_unpublished(const voice::TrackUnpublished& track);
     void video_track_muted(const voice::TrackMuted& track);
     void video_track_resized(const voice::TrackResized& track);
-    void video_error(const voice::Error& error);
+    // The request that turned on a camera or screen that failed to publish, which then stays off.
+    std::optional<RequestId> video_error(const voice::Error& error);
 
     // Tells the engine what the call wants after it connects, and forgets the tracks of the old session.
     void start_video();
@@ -637,7 +643,8 @@ private:
     // Forgets the call's video and tells the UI.
     void finish_video(VoiceCall& call);
     void send_watch(const VideoKey& key, VideoWatch& watch);
-    void set_local_video(LocalVideoState state);
+    void set_local_video(VideoSource source, LocalVideoState state);
+    void send_screen();
     void publish_video_tracks();
     [[nodiscard]] std::string voice_self_id() const;
     void load_voice_states(const std::string& origin);

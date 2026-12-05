@@ -628,6 +628,19 @@ struct SetCamera {
     std::uint32_t fps = 30;
 };
 
+// Shares the screen in the current call, or stops, like SetCamera; the UI pushes frames into
+// Core::screen_input(). Needs the channel's stream permission. `max_height` scales larger frames
+// down (0 keeps the screen's size); `kbps` is the bitrate (automatic_screen_kbps for the usual one);
+// `motion` keeps the frame rate rather than the sharpness when the encoder or network cannot keep up.
+struct SetScreen {
+    RequestId request;
+    bool enabled = false;
+    std::uint32_t max_height = 1080;
+    std::uint32_t fps = 30;
+    std::uint32_t kbps = 5000;
+    bool motion = false;
+};
+
 // Receives a member's camera or screen in the current call for one view (a tile), now or once it
 // is published. Views of the same track share one subscription at the highest quality any of them
 // asks for; watching again changes the view's quality. Frames go to Core::video_feed. At most
@@ -669,7 +682,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, WatchVideo, UnwatchVideo>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchVideo, UnwatchVideo>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -1231,6 +1244,9 @@ public:
     // Where the UI pushes camera frames while SetCamera is on. The same input for the core's
     // lifetime; thread-safe.
     [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;
+
+    // Where the UI pushes screen frames while SetScreen is on, like camera_input().
+    [[nodiscard]] std::shared_ptr<VideoInput> screen_input() const;
 
     // The newest frames of a member's camera or screen while it is watched. Asking again for a track
     // whose feed is still held returns that same feed. Thread-safe.

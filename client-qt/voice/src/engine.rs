@@ -13,7 +13,7 @@ use tokio::runtime::{Builder, Runtime};
 use crate::audio::{self, AudioCommand};
 use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode, Source};
 use crate::session::{self, Session};
-use crate::video::{Camera, CameraOptions, FrameInput, VideoSink};
+use crate::video::{CameraOptions, FrameInput, LocalVideo, ScreenOptions, VideoSink};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
@@ -38,7 +38,8 @@ pub type WatchKey = (String, Source);
 pub struct Shared {
     pub emitter: Emitter,
     pub video: VideoSink,
-    camera_input: RwLock<Option<Arc<Camera>>>,
+    camera_input: RwLock<Option<Arc<LocalVideo>>>,
+    screen_input: RwLock<Option<Arc<LocalVideo>>>,
     state: Mutex<State>,
     audio_creation: Mutex<()>,
 }
@@ -49,12 +50,16 @@ impl Shared {
     }
 
     /// Held while the audio is being created, which can take a while: the state stays usable meanwhile.
-    pub fn camera_input(&self) -> Option<Arc<Camera>> {
-        self.camera_input.read().unwrap_or_else(PoisonError::into_inner).clone()
+    fn input_slot(&self, source: Source) -> &RwLock<Option<Arc<LocalVideo>>> {
+        if source == Source::Screen { &self.screen_input } else { &self.camera_input }
     }
 
-    pub fn set_camera_input(&self, camera: Option<Arc<Camera>>) {
-        *self.camera_input.write().unwrap_or_else(PoisonError::into_inner) = camera;
+    pub fn video_input(&self, source: Source) -> Option<Arc<LocalVideo>> {
+        self.input_slot(source).read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn set_video_input(&self, source: Source, input: Option<Arc<LocalVideo>>) {
+        *self.input_slot(source).write().unwrap_or_else(PoisonError::into_inner) = input;
     }
 
     pub fn creating_audio(&self) -> MutexGuard<'_, ()> {
@@ -70,6 +75,7 @@ pub struct State {
     pub microphone_muted: bool,
     pub deafened: bool,
     pub camera: Option<CameraOptions>,
+    pub screen: Option<ScreenOptions>,
     pub watches: HashMap<WatchKey, Quality>,
     selected_input: Option<String>,
     selected_output: Option<String>,
@@ -114,6 +120,7 @@ impl Engine {
             emitter,
             video,
             camera_input: RwLock::new(None),
+            screen_input: RwLock::new(None),
             state: Mutex::new(State::default()),
             audio_creation: Mutex::new(()),
         });
@@ -156,9 +163,13 @@ impl Engine {
         session::set_camera(self.runtime.handle(), &self.shared, options);
     }
 
-    pub fn push_camera_frame(&self, frame: &FrameInput) -> bool {
-        match self.shared.camera_input() {
-            Some(camera) => camera.push(frame),
+    pub fn set_screen(&self, options: Option<ScreenOptions>) {
+        session::set_screen(self.runtime.handle(), &self.shared, options);
+    }
+
+    pub fn push_frame(&self, source: Source, frame: &FrameInput) -> bool {
+        match self.shared.video_input(source) {
+            Some(input) => input.push(frame),
             None => false,
         }
     }
