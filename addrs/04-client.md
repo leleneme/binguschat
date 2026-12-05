@@ -783,7 +783,7 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   needing a call (otherwise `VoiceFailed` `not_in_call`): `SetCamera` (on or
   off, with the largest layer's size and fps), `WatchVideo` and `UnwatchVideo`
   (a view ID, a member and a source). Events: `LocalVideoChanged` (`off`,
-  `starting`, `live`), `VideoTracksChanged` and `VideoCodecChanged`.
+  `starting`, `live`) and `VideoTracksChanged`.
   - The camera choice lasts for the call: it is sent to the engine after every
     connect, the fresh-token reconnect included, and dropped when the call ends
     (`LocalVideoChanged` `off`). It is refused with `missing_permission` when the
@@ -798,8 +798,6 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   - `VideoTracksChanged` holds every track of the others (the participant
     identity is the member ID; the user's own are left out), in publish order,
     each with size, `muted` and `watched`, and is empty once the call ends.
-    `VideoCodecChanged` says which codec and implementation encodes the local
-    camera, and whether it is hardware. Decoders are not reported for now.
   - Frames never pass through the coordinator. `Core::camera_input()` is one
     thread-safe `VideoInput` for the core's lifetime; the UI pushes captured
     frames into it and they go straight to the engine, converted to I420 there.

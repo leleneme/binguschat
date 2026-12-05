@@ -170,10 +170,10 @@ Decided before building it (camera first; screen sharing follows the same path):
   libyuv's own entry points, since the crate's helpers assert on plane sizes a
   borrowed frame may not have); only scaling a non-I420 frame uses a scratch area
   that is kept between frames. Received I420 frames are handed over as decoded.
-- **Reported:** which codec and implementation encodes the camera, and whether
-  it is hardware, for the UI and for debugging. Decoders are not reported: the
-  SDK panics on receiver stats it cannot parse (`RtpReceiver::get_stats` in
-  libwebrtc 0.4.2 unwraps its JSON), and the crate aborts on panics.
+- **No stats:** which codec and implementation are in use is not reported. The
+  SDK panics on stats it cannot parse (`get_stats` of `RtpSender` and
+  `RtpReceiver` in libwebrtc 0.4.2 unwrap their JSON, which fails on real
+  calls), and the crate aborts on panics, so the engine never asks for stats.
 - **In the UI:** a voice channel opens in a tab, like a text channel, as a grid of
   16:9 tiles, one per member, sized to fill the tab. A tile shows the member's
   camera or, while it is off, their avatar. Tiles draw with QRhi, uploading the
