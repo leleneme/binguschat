@@ -1,8 +1,8 @@
 # Voice Client
 
 **Project:** Binguschat
-**Status:** Voice engine crate built and used by the client core and the UI; camera in the core and the UI (§5), screen sharing not started
-**Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera
+**Status:** Voice engine crate built and used by the client core and the UI; camera and screen sharing in the core and the UI (§5), without application audio
+**Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera and screen
 **Scope:** How the desktop client joins voice channels and sends and receives audio, camera and screen. The protocol is in [Voice and Video](05-voice.md).
 
 Everything below was built and run on Linux x64 (GNOME on Wayland, PipeWire,
@@ -50,7 +50,7 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 | Device lists and choice | `PlatformAudio` (enumerate, select, switch while live) | Linux device IDs are `index:N` and not stable: store the device name and match it again at startup. |
 | Level meter before joining | Qt (`QAudioSource`) | The device module has no level API outside a call. |
 | Camera | Qt (`QCamera` → `QVideoSink`), frames pushed through the C API | The SDK has no camera capture. Prefer a raw format (YUYV, NV12, I420) at 720p or less; MJPEG needs a decode. Conversion to I420 happens in Rust (libyuv). |
-| Screen | Qt (`QScreenCapture`, `QWindowCapture`), frames pushed like the camera's | Qt handles the system picker and permissions (the xdg-desktop-portal on Wayland). libwebrtc's `DesktopCapturer` was verified on GNOME Wayland but is not used. No system audio. |
+| Screen | Qt (`QScreenCapture`, `QWindowCapture`), frames pushed like the camera's | Qt handles the system picker and permissions (the xdg-desktop-portal and PipeWire on Wayland, where Qt lists no windows). Verified on GNOME Wayland: 1920x1080 BGRX frames. libwebrtc's `DesktopCapturer` was verified there too but is not used. No system audio. |
 | Remote video | Rust hands over the decoded I420 frame itself; the UI uploads its planes | Subscribe only while a tile is visible. Viewers start on a lower simulcast layer and step up. |
 
 Mute is muting the published microphone track. Deafen disables the remote
@@ -185,7 +185,30 @@ Decided before building it (camera first; screen sharing follows the same path):
   the call cannot take (most webcams send JPEG) are decoded once, for both the
   call and the user's tile. A camera that fails or is unplugged turns the
   camera off with a notice.
-- **Later:** an FFmpeg-backed encoder factory in a `webrtc-sys` fork (NVENC, AMF,
-  QuickSync, Media Foundation on Windows, VA-API on Linux) keeps simulcast and
-  gives Windows hardware encoding; screen sharing at 1080p, 15 fps by default,
-  one or two layers.
+- **Screen sharing** takes the camera's path with its own input
+  (`bv_push_screen_frame`) and track (the `screen_share` source, needing the
+  channel's `stream` permission). It is sent as one layer, without simulcast,
+  at a chosen bitrate, and marked as screen content. Larger frames are scaled
+  down to the chosen height keeping their aspect (never up); "Source" sends the
+  screen's own size. "Clearer text" keeps the resolution and drops frames when
+  the encoder or network cannot keep up; "Smoother motion" keeps the frame rate.
+  The automatic bitrate follows the height sent, at 30 fps: 3000 kbps up to
+  720p, 5000 up to 1080p, 8000 up to 1440p, 12000 beyond; half at 15 fps and one
+  and a half times at 60, at most 12000. Verified against the dev LiveKit: 720p
+  arrives at 1280x720 and about 29 fps, the screen's own size at 1920x1080.
+- **Sharing in the UI:** the share button (call bar and call view) starts the
+  capture first. On Wayland the system's picker opens, and the dialog shows once
+  something is picked; elsewhere the dialog lists the screens and windows. The
+  dialog shows a live preview over the choices: resolution (720p, 1080p, 1440p,
+  Source), frame rate (15, 30, 60), quality (Clearer text by default, or
+  Smoother motion), application audio (disabled for now) and, under Advanced,
+  the bitrate (automatic, or chosen). Going live sends what is previewed;
+  cancelling stops the capture, and so does the system's own control to stop
+  sharing. A shared screen is a larger tile above the people, received only
+  while the view is on screen; the sharer's own tile shows the capture without
+  going through the call.
+- **Later:** application audio; an FFmpeg-backed encoder factory in a
+  `webrtc-sys` fork (NVENC, AMF, QuickSync, Media Foundation on Windows, VA-API
+  on Linux) keeps simulcast and gives Windows hardware encoding. Until then
+  encoding is software (OpenH264), so 1440p or the screen's own size at 60 fps
+  may be heavy.
