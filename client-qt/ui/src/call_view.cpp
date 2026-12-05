@@ -183,9 +183,23 @@ CallView::CallView(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarS
     grid_ = new QWidget { this };
     grid_->installEventFilter(this);
 
-    empty_ = muted_label(tr("No one is here yet."), grid_);
-    empty_->setAlignment(Qt::AlignCenter);
+    empty_ = new QWidget { grid_ };
     empty_->hide();
+
+    empty_name_ = new QLabel { empty_ };
+    empty_name_->setFont(bold_font(scaled_font(font(), 1.5)));
+    empty_name_->setAlignment(Qt::AlignCenter);
+
+    QLabel* nobody = muted_label(tr("No one is here yet."), empty_);
+    nobody->setAlignment(Qt::AlignCenter);
+
+    auto* empty_layout = new QVBoxLayout { empty_ };
+    empty_layout->setContentsMargins(0, 0, 0, 0);
+    empty_layout->setSpacing(4);
+    empty_layout->addStretch();
+    empty_layout->addWidget(empty_name_);
+    empty_layout->addWidget(nobody);
+    empty_layout->addStretch();
 
     join_button_ = new QPushButton { tr("Join Voice"), this };
     join_button_->setObjectName("call_join");
@@ -426,6 +440,7 @@ void CallView::update_controls()
     bool joined = here();
     const core::Channel* channel = find_channel(store_.find(origin_), channel_id_);
 
+    empty_name_->setText(channel != nullptr ? QString::fromStdString(channel->name) : QString { });
     join_button_->setVisible(!joined && channel != nullptr);
     mute_button_->setVisible(joined);
     camera_button_->setVisible(joined);

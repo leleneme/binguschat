@@ -72,7 +72,8 @@ private:
     QString channel_id_;
 
     QWidget* grid_ = nullptr;
-    QLabel* empty_ = nullptr;
+    QWidget* empty_ = nullptr;
+    QLabel* empty_name_ = nullptr;
     QHash<QString, CallTile*> tiles_;
     QStringList order_;
 
