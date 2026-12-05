@@ -782,10 +782,12 @@ command is answered with `VoiceFailed` `voice_unsupported`.
 - **Video** (camera and screen). Commands, all needing a call (otherwise
   `VoiceFailed` `not_in_call`): `SetCamera` (on or off, with the largest
   layer's size and fps), `SetScreen` (on or off, with the largest height or 0
-  for the screen's own size, fps, kbps and whether motion beats sharpness),
+  for the screen's own size, fps, kbps, whether motion beats sharpness, and the
+  application audio that goes with it), `WatchShareableApps` (on or off),
   `WatchVideo` and `UnwatchVideo` (a view ID, a member and a source). Events:
-  `LocalVideoChanged` (a source, and `off`, `starting` or `live`) and
-  `VideoTracksChanged`. `automatic_screen_kbps` is the usual screen bitrate.
+  `LocalVideoChanged` (a source, and `off`, `starting` or `live`),
+  `VideoTracksChanged` and `ShareableAppsChanged`. `automatic_screen_kbps` is
+  the usual screen bitrate.
   - The camera choice lasts for the call: it is sent to the engine after every
     connect, the fresh-token reconnect included, and dropped when the call ends
     (`LocalVideoChanged` `off`). It is refused with `missing_permission` when the
@@ -794,6 +796,12 @@ command is answered with `VoiceFailed` `voice_unsupported`.
     and a publish that fails (`publish_failed`) turns it off. Either failure is
     reported with the request that turned the camera on. The screen works the
     same way with the `stream` permission.
+  - The screen's application audio is every application but this one, or those
+    named by key from `ShareableAppsChanged` (applications playing sound, while
+    watched, at once and on every change; empty when they cannot be known, and
+    unwatched when the call ends). It follows the screen on and off. When it
+    cannot be sent the screen goes on without it, and `VoiceFailed`
+    `screen_audio_failed` carries the screen's request.
   - Watching is per view and per (member, source). The engine subscribes once
     per track, at the highest quality any view asks for, and unsubscribes when no
     view is left. At most `MAX_WATCHED_VIDEOS` (10) tracks, then `VoiceFailed`

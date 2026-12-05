@@ -1,7 +1,7 @@
 # Voice Client
 
 **Project:** Binguschat
-**Status:** Voice engine crate built and used by the client core and the UI; camera and screen sharing in the core and the UI (§5), without application audio
+**Status:** Voice engine crate built and used by the client core and the UI; camera and screen sharing in the core and the UI (§5), with application audio on Linux
 **Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera and screen
 **Scope:** How the desktop client joins voice channels and sends and receives audio, camera and screen. The protocol is in [Voice and Video](05-voice.md).
 
@@ -50,7 +50,8 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 | Device lists and choice | `PlatformAudio` (enumerate, select, switch while live) | Linux device IDs are `index:N` and not stable: store the device name and match it again at startup. |
 | Level meter before joining | Qt (`QAudioSource`) | The device module has no level API outside a call. |
 | Camera | Qt (`QCamera` → `QVideoSink`), frames pushed through the C API | The SDK has no camera capture. Prefer a raw format (YUYV, NV12, I420) at 720p or less; MJPEG needs a decode. Conversion to I420 happens in Rust (libyuv). |
-| Screen | Qt (`QScreenCapture`, `QWindowCapture`), frames pushed like the camera's | Qt handles the system picker and permissions (the xdg-desktop-portal and PipeWire on Wayland, where Qt lists no windows). Verified on GNOME Wayland: 1920x1080 BGRX frames. libwebrtc's `DesktopCapturer` was verified there too but is not used. No system audio. |
+| Screen | Qt (`QScreenCapture`, `QWindowCapture`), frames pushed like the camera's | Qt handles the system picker and permissions (the xdg-desktop-portal and PipeWire on Wayland, where Qt lists no windows). Verified on GNOME Wayland: 1920x1080 BGRX frames. libwebrtc's `DesktopCapturer` was verified there too but is not used. |
+| Application audio | The crate, through PipeWire (`pipewire` crate), mixed and pushed to a `NativeAudioSource` | Neither Qt nor the screen portal captures sound. Linux only so far. |
 | Remote video | Rust hands over the decoded I420 frame itself; the UI uploads its planes | Subscribe only while a tile is visible. Viewers start on a lower simulcast layer and step up. |
 
 Mute is muting the published microphone track. Deafen disables the remote
@@ -98,11 +99,17 @@ that is decided by the server.
   `libbinguschat_voice_isolated.a`, is `binguschat::voice`; the crate's own target
   is not linked directly. Needs binutils and awk.
 - Linking: LiveKit, libwebrtc, BoringSSL, rustls, Tokio and the codecs are
-  static. Dynamic: the C and C++ runtimes, glib, gobject, gio and libXtst (and
-  their dependencies). Corrosion misses glib, gobject, gio and Xtst, so they are
+  static. Dynamic: the C and C++ runtimes, glib, gobject, gio, libXtst and
+  libpipewire (and their dependencies). Corrosion misses them, so they are
   added with `pkg_check_modules` and recheck after bumps. PulseAudio, ALSA,
-  PipeWire, DRM, VA and EGL are loaded at runtime only if present; without them
-  a feature degrades instead of the app failing to start.
+  DRM, VA and EGL are loaded at runtime only if present; without them a feature
+  degrades instead of the app failing to start. libpipewire is linked, so the
+  app needs it to start (every current Linux desktop has it).
+- libwebrtc carries weak stand-ins for PipeWire's functions, which call through
+  pointers it fills only when it loads PipeWire for its own screen capture; left
+  as they are, they take the place of the real functions and the first call
+  crashes. The isolation step makes them local in `pipewire_stubs.o` before
+  combining, so libwebrtc's calls and the engine's go to libpipewire.
 - C++ libraries: libwebrtc carries its own libc++ under `std::__Cr::`, so it
   cannot clash with GCC's libstdc++. Its C++ glue (`webrtc-sys`) must be built
   with clang ≥ 21 (GCC silently miscompiles libc++'s `trivial_abi`); its build
@@ -201,13 +208,35 @@ Decided before building it (camera first; screen sharing follows the same path):
   something is picked; elsewhere the dialog lists the screens and windows. The
   dialog shows a live preview over the choices: resolution (720p, 1080p, 1440p,
   Source), frame rate (15, 30, 60), quality (Clearer text by default, or
-  Smoother motion), application audio (disabled for now) and, under Advanced,
-  the bitrate (automatic, or chosen). Going live sends what is previewed;
+  Smoother motion), application audio and, under Advanced, the video and audio
+  bitrates. Going live sends what is previewed;
   cancelling stops the capture, and so does the system's own control to stop
   sharing. A shared screen is a larger tile above the people, received only
   while the view is on screen; the sharer's own tile shows the capture without
   going through the call.
-- **Later:** application audio; an FFmpeg-backed encoder factory in a
+- **Application audio** (`bv_watch_shareable_apps`, `bv_set_screen_audio`): the
+  crate watches PipeWire's playback streams on a thread of its own and lists the
+  applications playing, merging each stream's properties with its client's
+  (native PipeWire clients keep the process there), one entry per binary or
+  name. This process and other instances of the same binary are never listed or
+  captured, so a call is never heard twice. Each chosen stream gets a capture
+  stream aimed at it (`target.object`), converted by PipeWire to 48 kHz stereo
+  floats; they are mixed into 10 ms frames once every stream still playing has
+  one (a stream silent for 200 ms is no longer waited for, and one lagging by
+  100 ms is filled with silence). "All applications" also takes those that start
+  later; streams that come back are captured again. The mix goes to a
+  `NativeAudioSource` without echo cancellation, noise suppression or gain
+  control, published as the `screen_share_audio` source with the screen (Opus,
+  128 kbps by default, no DTX). It needs the channel's `stream` permission; if it
+  cannot be sent the screen goes on without it. Verified against the dev
+  LiveKit: a tone from another application reaches the other side. It arrives
+  mono: the SDK cannot mark a track as stereo (`TF_STEREO` in the add track
+  request), so the server does not negotiate it. The dialog lists "All
+  applications" (the default), then each application playing with its icon; a
+  chosen one stays listed after it stops playing.
+- **Later:** stereo application audio (one line in the SDK's add track
+  request, with the fork below); application audio on Windows (process
+  loopback) and macOS (ScreenCaptureKit); an FFmpeg-backed encoder factory in a
   `webrtc-sys` fork (NVENC, AMF, QuickSync, Media Foundation on Windows, VA-API
   on Linux) keeps simulcast and gives Windows hardware encoding. Until then
   encoding is software (OpenH264), so 1440p or the screen's own size at 60 fps
