@@ -6,6 +6,7 @@
 #include "attachment_previews.hpp"
 #include "attachment_save.hpp"
 #include "avatar.hpp"
+#include "call_view.hpp"
 #include "composer.hpp"
 #include "emoji_picker.hpp"
 #include "guild_store.hpp"
@@ -106,7 +107,8 @@ void DraftStore::save(const QString& origin, const QString& channel_id, const QS
     bridge_.save_draft(origin, channel_id, text);
 }
 
-ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars, QWidget* parent)
+ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
+    QWidget* parent)
     : QWidget { parent }
     , bridge_ { bridge }
     , store_ { store }
@@ -147,8 +149,11 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels
     previews_ = new AttachmentPreviews { bridge_, this };
     message_view_->set_previews(previews_);
 
+    call_view_ = new CallView { bridge_, store_, voice, avatars, view_, message_stack_ };
+
     message_stack_->addWidget(notice_page_);
     message_stack_->addWidget(message_view_);
+    message_stack_->addWidget(call_view_);
 
     composer_ = new Composer { this };
     composer_->set_paste_directory(bridge_.pasted_directory());
@@ -423,10 +428,16 @@ void ChannelTab::go_to(const QString& origin, const QString& channel_id)
     update_notice();
 }
 
+bool ChannelTab::showing_call() const
+{
+    const core::Channel* channel = find_channel(store_.find(origin_), channel_id_);
+    return channel != nullptr && channel->type == "voice";
+}
+
 QString ChannelTab::title() const
 {
     if (const core::Channel* channel = find_channel(store_.find(origin_), channel_id_)) {
-        return QStringLiteral("#") + QString::fromStdString(channel->name);
+        return (channel->type == "voice" ? QString { } : QStringLiteral("#")) + QString::fromStdString(channel->name);
     }
 
     return tr("New Tab");
@@ -441,7 +452,7 @@ QString ChannelTab::full_title() const
     }
 
     if (const core::Channel* channel = find_channel(guild, channel_id_)) {
-        return QStringLiteral("#%1 — %2").arg(QString::fromStdString(channel->name), guild->name());
+        return QStringLiteral("%1%2 — %3").arg(channel->type == "voice" ? QString { } : QStringLiteral("#"), QString::fromStdString(channel->name), guild->name());
     }
 
     return guild->name();
@@ -464,6 +475,7 @@ void ChannelTab::guild_changed(const QString& origin)
         open_channel();
     }
 
+    call_view_->refresh();
     update_composer();
     update_notice();
 }
@@ -523,8 +535,16 @@ void ChannelTab::update_notice()
         notice_->setText(tr("Choose a channel."));
     }
 
+    bool call = showing_call();
+    call_view_->show_channel(call ? origin_ : QString { }, call ? channel_id_ : QString { });
+
     bool loaded = channel != nullptr && message_view_->messages()->messages() != nullptr;
-    message_stack_->setCurrentWidget(loaded ? static_cast<QWidget*>(message_view_) : notice_page_);
+
+    if (call) {
+        message_stack_->setCurrentWidget(call_view_);
+    } else {
+        message_stack_->setCurrentWidget(loaded ? static_cast<QWidget*>(message_view_) : notice_page_);
+    }
 
     if (!loaded) {
         set_message_status({ });
@@ -544,7 +564,7 @@ void ChannelTab::update_composer()
         composer_->set_channel(state, channel_id_);
     }
 
-    composer_->setVisible(find_channel(guild, channel_id_) != nullptr);
+    composer_->setVisible(find_channel(guild, channel_id_) != nullptr && !showing_call());
     update_typing();
 }
 
@@ -552,8 +572,9 @@ void ChannelTab::open_channel()
 {
     close_channel();
 
-    // Only channels the guild has: a restored tab waits for the guild's state.
-    if (find_channel(store_.find(origin_), channel_id_) == nullptr) {
+    // Only channels the guild has: a restored tab waits for the guild's state. Voice channels have no
+    // messages.
+    if (find_channel(store_.find(origin_), channel_id_) == nullptr || showing_call()) {
         return;
     }
 

@@ -59,6 +59,8 @@ add_library(binguschat_ui STATIC
     src/avatar_cropper.hpp
     src/bridge.cpp
     src/bridge.hpp
+    src/call_view.cpp
+    src/call_view.hpp
     src/camera_capture.cpp
     src/camera_capture.hpp
     src/channel_tab.cpp
@@ -241,6 +243,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/trash-2.svg
         icons/feather/user.svg
         icons/feather/video.svg
+        icons/feather/video-off.svg
         icons/feather/volume-2.svg
         icons/feather/volume-x.svg
         icons/feather/x.svg

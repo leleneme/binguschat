@@ -23,11 +23,13 @@ namespace binguschat::ui {
 
 class AttachmentPreviews;
 class AvatarStore;
+class CallView;
 class Composer;
 class EmojiPicker;
 class GuildStore;
 class ImageViewer;
 class MessageView;
+class VoiceStore;
 struct ViewedPicture;
 
 // Numbers the views the tabs open on channels: each tab's view has its own window of history.
@@ -60,12 +62,13 @@ private:
     QHash<QString, QStringList> files_;
 };
 
-// One tab: a channel's messages and its composer.
+// One tab: a channel's messages and its composer, or a voice channel's call.
 class ChannelTab : public QWidget {
     Q_OBJECT
 
 public:
-    ChannelTab(Bridge& bridge, GuildStore& store, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars, QWidget* parent = nullptr);
+    ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
+        QWidget* parent = nullptr);
     ~ChannelTab() override;
 
     ChannelTab(const ChannelTab&) = delete;
@@ -131,6 +134,7 @@ private:
     };
 
     void go_to(const QString& origin, const QString& channel_id);
+    [[nodiscard]] bool showing_call() const;
     void step(QList<Place>& from, QList<Place>& to);
 
     void update_notice();
@@ -196,6 +200,7 @@ private:
     QLabel* notice_ = nullptr;
     QPushButton* notice_button_ = nullptr;
     MessageView* message_view_ = nullptr;
+    CallView* call_view_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
     QPointer<ImageViewer> viewer_;
     Composer* composer_ = nullptr;

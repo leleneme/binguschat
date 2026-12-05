@@ -233,6 +233,10 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     call_where_->setObjectName("call_where");
     call_where_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
+    camera_button_ = new IconButton { QStringLiteral("video-off"), call_bar_ };
+    camera_button_->setObjectName("call_camera");
+    camera_button_->setCheckable(true);
+
     auto* disconnect_button = new IconButton { QStringLiteral("phone-off"), call_bar_ };
     disconnect_button->setObjectName("call_disconnect");
     disconnect_button->setToolTip(tr("Disconnect"));
@@ -246,10 +250,13 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     call_layout->setContentsMargins(10, 8, 10, 8);
     call_layout->setSpacing(8);
     call_layout->addLayout(call_text, 1);
+    call_layout->addWidget(camera_button_);
     call_layout->addWidget(disconnect_button);
     call_bar_->hide();
 
     connect(disconnect_button, &QToolButton::clicked, &voice_, &VoiceStore::leave);
+    connect(camera_button_, &QToolButton::clicked, &voice_, &VoiceStore::toggle_camera);
+    connect(&voice_, &VoiceStore::camera_changed, this, &ClientPage::update_call);
 
     // Guild operators need the account ID, not the username, to make someone an owner.
     account->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -533,7 +540,11 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(channels_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
         if (index.data(CHANNEL_KIND).toInt() == VOICE_CHANNEL) {
-            voice_.join(origin_, index.data(CHANNEL_ID).toString());
+            QString channel_id = index.data(CHANNEL_ID).toString();
+            voice_.join(origin_, channel_id);
+            current_tab()->show_channel(origin_, channel_id);
+            follow_tab();
+            emit tabs_changed();
         }
     });
 
@@ -1213,6 +1224,15 @@ void ClientPage::update_call()
     if (!voice_.in_call()) {
         return;
     }
+
+    const core::Channel* call_channel = find_channel(store_.find(voice_.call_origin()), voice_.call_channel());
+    bool camera_allowed = call_channel != nullptr && call_channel->permissions.video;
+    bool camera = voice_.camera() != core::LocalVideoState::OFF;
+
+    camera_button_->setEnabled(camera_allowed || camera);
+    camera_button_->setChecked(camera);
+    camera_button_->set_icon(camera ? QStringLiteral("video") : QStringLiteral("video-off"));
+    camera_button_->setToolTip(!camera_allowed && !camera ? tr("You cannot use video in this channel") : camera ? tr("Turn Off Camera") : tr("Turn On Camera"));
 
     auto [name, text] = [&]() -> std::pair<const char*, QString> {
         switch (voice_.phase()) {

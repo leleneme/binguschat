@@ -224,6 +224,7 @@ private:
     QWidget* call_bar_ = nullptr;
     QLabel* call_state_ = nullptr;
     QLabel* call_where_ = nullptr;
+    IconButton* camera_button_ = nullptr;
 
     // Guild actions a moderator asked for from the channel list.
     QSet<quint64> moderation_requests_;
