@@ -117,8 +117,10 @@ that is decided by the server.
   Our C++ only sees `extern "C"` plain types.
 - Costs on 24 threads: clean build about a minute (8 CPU-minutes, 1.3 GB peak
   memory); the release binary grows by about 36 MB stripped; a debug build tree
-  takes 2–3 GB for the crate alone, 4 GB with libwebrtc's sources (the debug
-  static library alone is 541 MB).
+  takes about 2 GB for the crate alone and 6 GB for the whole client (the debug
+  static library alone is 350 MB). Debug builds keep full debug info for the
+  crate only, line tables for its dependencies, and build without incremental
+  compilation: with full debug info everywhere the tree passed 12 GB.
 
 Bumping: change the `livekit` version, `cargo update -p livekit --precise …`,
 check the libwebrtc tag, update the zip URL and hash, clean build, and run the
