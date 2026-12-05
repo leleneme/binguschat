@@ -28,30 +28,31 @@ VideoFeeds::~VideoFeeds()
     }
 }
 
-void VideoFeeds::hold(const QString& member_id)
+void VideoFeeds::hold(const QString& member_id, core::VideoSource source)
 {
-    Feed& feed = feeds_[member_id];
+    Key key { member_id, source };
+    Feed& feed = feeds_[key];
 
     if (feed.holders++ > 0) {
         return;
     }
 
-    feed.feed = bridge_.video_feed(member_id, core::VideoSource::CAMERA);
+    feed.feed = bridge_.video_feed(member_id, source);
     feed.guard = std::make_shared<Guard>();
     feed.guard->owner = this;
 
-    feed.feed->set_notify([guard = feed.guard, member_id] {
+    feed.feed->set_notify([guard = feed.guard, key] {
         std::scoped_lock lock { guard->mutex };
 
         if (guard->owner != nullptr) {
-            QMetaObject::invokeMethod(guard->owner, [owner = guard->owner, member_id] { owner->take(member_id); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(guard->owner, [owner = guard->owner, key] { owner->take(key); }, Qt::QueuedConnection);
         }
     });
 }
 
-void VideoFeeds::release(const QString& member_id)
+void VideoFeeds::release(const QString& member_id, core::VideoSource source)
 {
-    auto feed = feeds_.find(member_id);
+    auto feed = feeds_.find(Key { member_id, source });
 
     if (feed == feeds_.end() || --feed->holders > 0) {
         return;
@@ -61,15 +62,15 @@ void VideoFeeds::release(const QString& member_id)
     feeds_.erase(feed);
 }
 
-std::shared_ptr<const core::VideoFrame> VideoFeeds::frame(const QString& member_id) const
+std::shared_ptr<const core::VideoFrame> VideoFeeds::frame(const QString& member_id, core::VideoSource source) const
 {
-    auto feed = feeds_.constFind(member_id);
+    auto feed = feeds_.constFind(Key { member_id, source });
     return feed == feeds_.constEnd() ? nullptr : feed->frame;
 }
 
-void VideoFeeds::take(const QString& member_id)
+void VideoFeeds::take(const Key& key)
 {
-    auto feed = feeds_.find(member_id);
+    auto feed = feeds_.find(key);
 
     if (feed == feeds_.end()) {
         return;
@@ -79,7 +80,7 @@ void VideoFeeds::take(const QString& member_id)
 
     if (frame) {
         feed->frame = std::move(frame);
-        emit frame_arrived(member_id);
+        emit frame_arrived(key.first, key.second);
     }
 }
 

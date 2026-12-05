@@ -259,6 +259,10 @@ public:
     quint64 set_camera(bool enabled);
     [[nodiscard]] std::shared_ptr<core::VideoInput> camera_input() const;
 
+    // The screen in the current call, like the camera; frames go to screen_input().
+    quint64 set_screen(bool enabled, std::uint32_t max_height = 0, std::uint32_t fps = 0, std::uint32_t kbps = 0, bool motion = false);
+    [[nodiscard]] std::shared_ptr<core::VideoInput> screen_input() const;
+
     // A view (a tile) receives a member's video, at the quality its size needs; watching again changes
     // the quality. Frames go to video_feed().
     void watch_video(quint64 view, const QString& member_id, core::VideoSource source, core::VideoQuality quality);

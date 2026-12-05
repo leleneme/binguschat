@@ -15,8 +15,8 @@ namespace binguschat::ui {
 
 class Bridge;
 
-// The newest received frame of each member's camera that a tile shows. Tiles of the same member,
-// in any tab, share it.
+// The newest received frame of each member's camera or screen that a tile shows. Tiles of the same
+// track, in any tab, share it.
 class VideoFeeds : public QObject {
     Q_OBJECT
 
@@ -30,14 +30,14 @@ public:
     VideoFeeds& operator=(VideoFeeds&&) = delete;
 
     // Counted: frames are kept while anything holds the member.
-    void hold(const QString& member_id);
-    void release(const QString& member_id);
+    void hold(const QString& member_id, core::VideoSource source);
+    void release(const QString& member_id, core::VideoSource source);
 
     // Null until a frame arrives.
-    [[nodiscard]] std::shared_ptr<const core::VideoFrame> frame(const QString& member_id) const;
+    [[nodiscard]] std::shared_ptr<const core::VideoFrame> frame(const QString& member_id, core::VideoSource source) const;
 
 signals:
-    void frame_arrived(const QString& member_id);
+    void frame_arrived(const QString& member_id, binguschat::core::VideoSource source);
 
 private:
     struct Guard;
@@ -49,11 +49,13 @@ private:
         int holders = 0;
     };
 
-    void take(const QString& member_id);
+    using Key = std::pair<QString, core::VideoSource>;
+
+    void take(const Key& key);
     static void close(Feed& feed);
 
     Bridge& bridge_;
-    QHash<QString, Feed> feeds_;
+    QHash<Key, Feed> feeds_;
 };
 
 } // namespace binguschat::ui

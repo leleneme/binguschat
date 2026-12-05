@@ -4,6 +4,7 @@
 #include "voice_store.hpp"
 
 #include "camera_capture.hpp"
+#include "screen_capture.hpp"
 #include "video_feeds.hpp"
 
 #include <algorithm>
@@ -14,13 +15,30 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
     , capture_ { new CameraCapture { bridge.camera_input(), this } }
+    , screen_capture_ { new ScreenCapture { bridge.screen_input(), this } }
     , feeds_ { new VideoFeeds { bridge, this } }
 {
     connect(&bridge_, &Bridge::voice_connection_changed, this, &VoiceStore::connection_changed);
     connect(&bridge_, &Bridge::voice_failed, this, &VoiceStore::failed);
 
     connect(&bridge_, &Bridge::local_video_changed, this, [this](core::VideoSource source, core::LocalVideoState state) {
-        if (source != core::VideoSource::CAMERA || state == camera_) {
+        if (source == core::VideoSource::SCREEN) {
+            if (state == screen_) {
+                return;
+            }
+
+            screen_ = state;
+
+            if (state == core::LocalVideoState::OFF && screen_wanted_) {
+                screen_wanted_ = false;
+                screen_capture_->stop();
+            }
+
+            emit screen_changed();
+            return;
+        }
+
+        if (state == camera_) {
             return;
         }
 
@@ -43,6 +61,14 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     connect(capture_, &CameraCapture::failed, this, [this](const QString& message) {
         stop_camera();
         emit notice(message);
+    });
+
+    connect(screen_capture_, &ScreenCapture::failed, this, [this](const QString& message) {
+        stop_screen();
+
+        if (!message.isEmpty()) {
+            emit notice(message);
+        }
     });
 
     connect(&bridge_, &Bridge::voice_states_changed, this, [this](const QString& origin, const QList<VoiceMemberState>& states) {
@@ -169,7 +195,12 @@ VoiceStore::~VoiceStore() = default;
 
 core::LocalVideoState VoiceStore::camera() const noexcept
 {
-    return camera_wanted_ && camera_ == core::LocalVideoState::OFF ? core::LocalVideoState::STARTING : camera_;
+    // Off as soon as the user turns it off, without waiting for the call to agree.
+    if (!camera_wanted_) {
+        return core::LocalVideoState::OFF;
+    }
+
+    return camera_ == core::LocalVideoState::OFF ? core::LocalVideoState::STARTING : camera_;
 }
 
 void VoiceStore::toggle_camera()
@@ -204,6 +235,45 @@ void VoiceStore::stop_camera()
 CameraCapture& VoiceStore::capture() const noexcept
 {
     return *capture_;
+}
+
+core::LocalVideoState VoiceStore::screen() const noexcept
+{
+    if (!screen_wanted_) {
+        return core::LocalVideoState::OFF;
+    }
+
+    return screen_ == core::LocalVideoState::OFF ? core::LocalVideoState::STARTING : screen_;
+}
+
+ScreenCapture& VoiceStore::screen_capture() const noexcept
+{
+    return *screen_capture_;
+}
+
+void VoiceStore::go_live(const ScreenOptions& options)
+{
+    if (!in_call() || !screen_capture_->active()) {
+        return;
+    }
+
+    screen_wanted_ = true;
+    screen_request_ = bridge_.set_screen(true, options.max_height, options.fps, options.kbps, options.motion);
+    screen_capture_->set_live(true);
+    emit screen_changed();
+}
+
+void VoiceStore::stop_screen()
+{
+    screen_capture_->stop();
+
+    if (!screen_wanted_) {
+        return;
+    }
+
+    screen_wanted_ = false;
+    bridge_.set_screen(false);
+    emit screen_changed();
 }
 
 const QList<VideoTrackInfo>& VoiceStore::video_tracks() const noexcept
@@ -245,6 +315,9 @@ void VoiceStore::connection_changed(const QString& origin, const QString& channe
             capture_->stop();
         }
 
+        screen_wanted_ = false;
+        screen_capture_->stop();
+
         call_origin_.clear();
         call_channel_.clear();
         level_ = 0;
@@ -276,12 +349,15 @@ void VoiceStore::failed(quint64 request, const QString& code, const QString& mes
         return;
     }
 
-    // In a call, only the camera is refused for want of a permission.
-    bool camera = (request != 0 && request == camera_request_) || (phase_ == Phase::CONNECTED && code == QStringLiteral("missing_permission"));
-
-    if (camera) {
+    if (request != 0 && request == camera_request_) {
         stop_camera();
         emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot use your camera in this channel.") : tr("Your camera could not be shared."));
+        return;
+    }
+
+    if (request != 0 && request == screen_request_) {
+        stop_screen();
+        emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot share your screen in this channel.") : tr("Your screen could not be shared."));
         return;
     }
 

@@ -7,6 +7,7 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -24,8 +25,8 @@ class IconButton;
 class VideoFeeds;
 class VoiceStore;
 
-// A voice channel: a tile for everyone in it, showing their camera when it is on, and the call's
-// buttons. Video is received only while the view is on screen.
+// A voice channel: a tile for everyone in it, showing their camera when it is on, a larger tile for
+// each screen shared, and the call's buttons. Video is received only while the view is on screen.
 class CallView : public QWidget {
     Q_OBJECT
 
@@ -59,6 +60,7 @@ private:
     void update_controls();
     void update_videos();
     void layout_tiles();
+    void place(const QRect& area, const QStringList& keys, const QHash<QString, CallTile*>& tiles);
     void unwatch_all();
 
     Bridge& bridge_;
@@ -77,13 +79,20 @@ private:
     QHash<QString, CallTile*> tiles_;
     QStringList order_;
 
+    // The screens shared, by member.
+    QHash<QString, CallTile*> screens_;
+    QStringList screen_order_;
+
     // The members whose cameras this view receives, at the quality asked for.
     QHash<QString, core::VideoQuality> watched_;
+    QSet<QString> watched_screens_;
     bool previewing_ = false;
+    bool previewing_screen_ = false;
 
     QPushButton* join_button_ = nullptr;
     IconButton* mute_button_ = nullptr;
     IconButton* camera_button_ = nullptr;
+    IconButton* screen_button_ = nullptr;
     IconButton* leave_button_ = nullptr;
     QObject* filtered_window_ = nullptr;
 };

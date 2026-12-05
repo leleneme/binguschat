@@ -137,6 +137,10 @@ add_library(binguschat_ui STATIC
     src/profile_parts.hpp
     src/profile_window.cpp
     src/profile_window.hpp
+    src/screen_capture.cpp
+    src/screen_capture.hpp
+    src/screen_share_dialog.cpp
+    src/screen_share_dialog.hpp
     src/search_panel.cpp
     src/search_panel.hpp
     src/search_query.cpp
@@ -158,6 +162,8 @@ add_library(binguschat_ui STATIC
     src/style.hpp
     src/tab_strip.cpp
     src/tab_strip.hpp
+    src/video_capture.cpp
+    src/video_capture.hpp
     src/video_feeds.cpp
     src/video_feeds.hpp
     src/video_tile.cpp

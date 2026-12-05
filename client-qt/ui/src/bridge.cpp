@@ -652,6 +652,17 @@ std::shared_ptr<core::VideoInput> Bridge::camera_input() const
     return core_->camera_input();
 }
 
+quint64 Bridge::set_screen(bool enabled, std::uint32_t max_height, std::uint32_t fps, std::uint32_t kbps, bool motion)
+{
+    return submit(core::SetScreen {
+        .request = core_->next_request_id(), .enabled = enabled, .max_height = max_height, .fps = fps, .kbps = kbps, .motion = motion });
+}
+
+std::shared_ptr<core::VideoInput> Bridge::screen_input() const
+{
+    return core_->screen_input();
+}
+
 void Bridge::watch_video(quint64 view, const QString& member_id, core::VideoSource source, core::VideoQuality quality)
 {
     submit(core::WatchVideo { core_->next_request_id(), view, member_id.toStdString(), source, quality });

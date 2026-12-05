@@ -16,6 +16,7 @@
 #include "notifications.hpp"
 #include "presence_store.hpp"
 #include "profile_card.hpp"
+#include "screen_share_dialog.hpp"
 #include "pins_panel.hpp"
 #include "search_panel.hpp"
 #include "search_query.hpp"
@@ -237,6 +238,10 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     camera_button_->setObjectName("call_camera");
     camera_button_->setCheckable(true);
 
+    screen_button_ = new IconButton { QStringLiteral("monitor"), call_bar_ };
+    screen_button_->setObjectName("call_screen");
+    screen_button_->setCheckable(true);
+
     auto* disconnect_button = new IconButton { QStringLiteral("phone-off"), call_bar_ };
     disconnect_button->setObjectName("call_disconnect");
     disconnect_button->setToolTip(tr("Disconnect"));
@@ -251,12 +256,15 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     call_layout->setSpacing(8);
     call_layout->addLayout(call_text, 1);
     call_layout->addWidget(camera_button_);
+    call_layout->addWidget(screen_button_);
     call_layout->addWidget(disconnect_button);
     call_bar_->hide();
 
     connect(disconnect_button, &QToolButton::clicked, &voice_, &VoiceStore::leave);
     connect(camera_button_, &QToolButton::clicked, &voice_, &VoiceStore::toggle_camera);
     connect(&voice_, &VoiceStore::camera_changed, this, &ClientPage::update_call);
+    connect(screen_button_, &QToolButton::clicked, this, [this] { ScreenShareDialog::toggle(voice_, window()); });
+    connect(&voice_, &VoiceStore::screen_changed, this, &ClientPage::update_call);
 
     // Guild operators need the account ID, not the username, to make someone an owner.
     account->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -1233,6 +1241,13 @@ void ClientPage::update_call()
     camera_button_->setChecked(camera);
     camera_button_->set_icon(camera ? QStringLiteral("video") : QStringLiteral("video-off"));
     camera_button_->setToolTip(!camera_allowed && !camera ? tr("You cannot use video in this channel") : camera ? tr("Turn Off Camera") : tr("Turn On Camera"));
+
+    bool screen_allowed = call_channel != nullptr && call_channel->permissions.stream;
+    bool screen = voice_.screen() != core::LocalVideoState::OFF;
+
+    screen_button_->setEnabled(screen_allowed || screen);
+    screen_button_->setChecked(screen);
+    screen_button_->setToolTip(!screen_allowed && !screen ? tr("You cannot share your screen in this channel") : screen ? tr("Stop Sharing") : tr("Share Your Screen"));
 
     auto [name, text] = [&]() -> std::pair<const char*, QString> {
         switch (voice_.phase()) {

@@ -14,6 +14,7 @@
 namespace binguschat::ui {
 
 class CameraCapture;
+class ScreenCapture;
 class VideoFeeds;
 
 // The voice call and who is in the voice channels of the guilds, kept from the bridge's signals.
@@ -70,6 +71,20 @@ public:
     void toggle_camera();
     [[nodiscard]] CameraCapture& capture() const noexcept;
 
+    // How the screen is sent; see core::SetScreen.
+    struct ScreenOptions {
+        std::uint32_t max_height = 1080;
+        std::uint32_t fps = 30;
+        std::uint32_t kbps = 5000;
+        bool motion = false;
+    };
+
+    // The user's screen in the call. The capture runs first for the preview; going live sends it.
+    [[nodiscard]] core::LocalVideoState screen() const noexcept;
+    [[nodiscard]] ScreenCapture& screen_capture() const noexcept;
+    void go_live(const ScreenOptions& options);
+    void stop_screen();
+
     // The cameras and screens the others in the call publish.
     [[nodiscard]] const QList<VideoTrackInfo>& video_tracks() const noexcept;
     [[nodiscard]] const VideoTrackInfo* video_track(const QString& member_id, core::VideoSource source) const;
@@ -81,6 +96,7 @@ signals:
     void speakers_changed();
     void level_changed(float level);
     void camera_changed();
+    void screen_changed();
     void video_tracks_changed();
 
     // Ready to show in the status bar.
@@ -103,6 +119,10 @@ private:
     bool camera_wanted_ = false;
     quint64 camera_request_ = 0;
     CameraCapture* capture_ = nullptr;
+    core::LocalVideoState screen_ = core::LocalVideoState::OFF;
+    bool screen_wanted_ = false;
+    quint64 screen_request_ = 0;
+    ScreenCapture* screen_capture_ = nullptr;
     VideoFeeds* feeds_ = nullptr;
     QList<VideoTrackInfo> video_tracks_;
     QHash<QString, QList<VoiceMemberState>> states_;

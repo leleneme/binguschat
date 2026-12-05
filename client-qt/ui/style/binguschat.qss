@@ -306,15 +306,16 @@ QToolButton:hover {
 
 QToolButton#open_settings, QToolButton#mute, QToolButton#deafen, QToolButton#call_disconnect, QToolButton#toggle_members,
 QToolButton#attach, QToolButton#emoji_button, QToolButton#back, QToolButton#forward,
-QToolButton#pins, QToolButton#call_camera, QToolButton#call_view_mute, QToolButton#call_view_camera, QToolButton#call_view_leave {
+QToolButton#pins, QToolButton#call_camera, QToolButton#call_screen, QToolButton#call_view_mute, QToolButton#call_view_camera,
+QToolButton#call_view_screen, QToolButton#call_view_leave {
     border: 1px solid @control-line;
     background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @control-top, stop: 1 @control-bottom);
 }
 
 QToolButton#open_settings:hover, QToolButton#mute:hover, QToolButton#deafen:hover, QToolButton#call_disconnect:hover,
 QToolButton#toggle_members:hover, QToolButton#attach:hover, QToolButton#emoji_button:hover, QToolButton#back:hover,
-QToolButton#forward:hover, QToolButton#pins:hover, QToolButton#call_camera:hover, QToolButton#call_view_mute:hover,
-QToolButton#call_view_camera:hover, QToolButton#call_view_leave:hover {
+QToolButton#forward:hover, QToolButton#pins:hover, QToolButton#call_camera:hover, QToolButton#call_screen:hover,
+QToolButton#call_view_mute:hover, QToolButton#call_view_camera:hover, QToolButton#call_view_screen:hover, QToolButton#call_view_leave:hover {
     border-color: @line;
 }
 
@@ -334,7 +335,7 @@ QToolButton#toggle_members:checked {
     border-color: rgba(0, 0, 0, 77);
 }
 
-QToolButton#call_view_mute, QToolButton#call_view_camera, QToolButton#call_view_leave {
+QToolButton#call_view_mute, QToolButton#call_view_camera, QToolButton#call_view_screen, QToolButton#call_view_leave {
     border-radius: 8px;
 }
 
