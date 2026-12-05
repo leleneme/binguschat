@@ -10,7 +10,7 @@
 # making a merged definition local leaves the copies it dropped referenced.
 
 file(READ "${HEADER}" header)
-string(REGEX MATCHALL "bv_[a-z_]+\\(" calls "${header}")
+string(REGEX MATCHALL "bv_[a-z0-9_]+\\(" calls "${header}")
 list(TRANSFORM calls REPLACE "\\($" "")
 list(REMOVE_DUPLICATES calls)
 
