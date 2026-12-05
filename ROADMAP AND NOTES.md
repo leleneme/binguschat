@@ -7,8 +7,8 @@ ROADMAP AND NOTES
 - [X] Message reactions
 - [X] Pinned messages
 - [X] Attachment preview on message composer
+- [X] Investigate latency issues
 - [ ] Screen sharing and webcam
-- [ ] Investigate latency issues
 - [ ] Integrate RRNoise for noise cancelation.
 - [ ] Flatpak releases and Windows releases (+ installer)
 - [ ] Custom emojis
