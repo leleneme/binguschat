@@ -219,8 +219,8 @@ typedef struct BvFrameInput {
 } BvFrameInput;
 
 typedef struct BvCameraOptions {
-    // The largest layer sent; smaller layers are derived from it. Frames of another size are
-    // scaled to fit, keeping their aspect. 0 means 1280x720.
+    // The largest layer sent; smaller layers are derived from it. Larger frames are
+    // scaled down to fit, keeping their aspect. 0 means 1280x720.
     uint32_t width;
     uint32_t height;
     // 0 means 30.
