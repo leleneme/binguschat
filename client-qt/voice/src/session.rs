@@ -474,8 +474,8 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
             let source = source_of(publication.source());
 
             match source {
-                Source::Microphone => forget_microphone(shared),
-                Source::Camera => forget_camera(shared),
+                Source::Microphone => forget_microphone(shared, Some(&publication.sid())),
+                Source::Camera => forget_camera(shared, Some(&publication.sid())),
                 _ => {}
             }
 
@@ -515,8 +515,13 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
     true
 }
 
-fn forget_microphone(shared: &Shared) {
+/// Only the track `sid` names, when given: an unpublish reported late must not end a newer track.
+fn forget_microphone(shared: &Shared, sid: Option<&TrackSid>) {
     if let Some(session) = shared.state().session.as_mut() {
+        if sid.is_some_and(|sid| session.microphone.as_ref().is_some_and(|microphone| microphone.publication.sid() != *sid)) {
+            return;
+        }
+
         if let Some(microphone) = session.microphone.take() {
             microphone.level_task.abort();
         }
@@ -625,8 +630,13 @@ fn failed_source(participant: &RemoteParticipant, sid: &TrackSid) -> Source {
     participant.get_track_publication(sid).map_or(Source::Unknown, |publication| source_of(publication.source()))
 }
 
-fn forget_camera(shared: &Shared) {
+/// Only the track `sid` names, when given: an unpublish reported late must not end a newer track.
+fn forget_camera(shared: &Shared, sid: Option<&TrackSid>) {
     if let Some(session) = shared.state().session.as_mut() {
+        if sid.is_some_and(|sid| session.camera.as_ref().is_some_and(|camera| camera.publication.sid() != *sid)) {
+            return;
+        }
+
         if let Some(camera) = session.camera.take() {
             camera.input.retire();
         }
@@ -715,7 +725,7 @@ async fn sync_camera(shared: Arc<Shared>, generation: u64, room: Arc<Room>) {
             (None, None) => break,
             (Some(wanted), Some((options, _))) if wanted == options => break,
             (_, Some((_, sid))) => {
-                forget_camera(&shared);
+                forget_camera(&shared, None);
                 let _ = room.local_participant().unpublish_track(&sid).await;
             }
             (Some(wanted), None) => {
