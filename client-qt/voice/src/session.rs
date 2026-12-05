@@ -8,7 +8,6 @@ use std::time::Duration;
 use livekit::options::{self, TrackPublishOptions, VideoCodec, VideoEncoding, VideoPreset};
 use livekit::prelude::*;
 use livekit::track::VideoQuality;
-use livekit::webrtc::stats::RtcStats;
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
 use livekit::DisconnectReason;
@@ -18,14 +17,13 @@ use tokio::time::{self, MissedTickBehavior};
 
 use crate::audio;
 use crate::engine::{Quality, Shared, WatchKey};
-use crate::event::{ErrorCode, Event, Source, TrackInfo, VideoCodecInfo};
+use crate::event::{ErrorCode, Event, Source, TrackInfo};
 use crate::video::{self, Camera, CameraOptions};
 
 // livekit.TrackSource values in the permission's list of publishable sources.
 const CAMERA_SOURCE: i32 = 1;
 const MICROPHONE_SOURCE: i32 = 2;
 const LEVEL_INTERVAL: Duration = Duration::from_millis(100);
-const CODEC_INTERVAL: Duration = Duration::from_secs(3);
 
 struct CameraTrack {
     publication: LocalTrackPublication,
@@ -334,7 +332,6 @@ async fn run(shared: Arc<Shared>, generation: u64, url: String, token: String) {
 
     tokio::spawn(publish_microphone(shared.clone(), generation, room.clone()));
     tokio::spawn(sync_camera(shared.clone(), generation, room.clone()));
-    tokio::spawn(poll_codecs(shared.clone(), generation));
 
     while let Some(event) = events.recv().await {
         if !is_current(&shared, generation) {
@@ -810,82 +807,6 @@ fn camera_publish_options(options: CameraOptions) -> TrackPublishOptions {
         simulcast_layers: Some(vec![layer(4), layer(2)]),
         ..Default::default()
     }
-}
-
-type CodecKey = (Option<String>, Source);
-type CodecFacts = (String, String, bool);
-
-/// While the camera is published, asks libwebrtc every few seconds which codec and implementation
-/// encode it, and says so when that changes. Received tracks are not asked: the SDK panics on stats
-/// of theirs it cannot parse (libwebrtc 0.4.2, `RtpReceiver::get_stats`), and a panic aborts.
-async fn poll_codecs(shared: Arc<Shared>, generation: u64) {
-    let mut interval = time::interval(CODEC_INTERVAL);
-    interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
-
-    let mut known: HashMap<CodecKey, CodecFacts> = HashMap::new();
-
-    loop {
-        interval.tick().await;
-
-        let camera = {
-            let state = shared.state();
-
-            let Some(session) = state.session.as_ref().filter(|session| session.generation == generation) else {
-                return;
-            };
-
-            session.camera.as_ref().and_then(|camera| camera.publication.track())
-        };
-
-        let mut current: Vec<CodecKey> = Vec::new();
-
-        if let Some(LocalTrack::Video(track)) = camera {
-            let key = (None, Source::Camera);
-            current.push(key.clone());
-
-            if let Ok(stats) = track.get_stats().await {
-                report_codec(&shared, &mut known, key, encoder_facts(&stats));
-            }
-        }
-
-        known.retain(|key, _| current.contains(key));
-    }
-}
-
-fn report_codec(shared: &Shared, known: &mut HashMap<CodecKey, CodecFacts>, key: CodecKey, facts: Option<CodecFacts>) {
-    let Some(facts) = facts else { return };
-
-    if known.get(&key) == Some(&facts) {
-        return;
-    }
-
-    let (codec, implementation, hardware) = facts.clone();
-    known.insert(key.clone(), facts);
-
-    shared.emitter.emit(Event::VideoCodec(VideoCodecInfo { identity: key.0, source: key.1, codec, implementation, hardware }));
-}
-
-fn codec_name(stats: &[RtcStats], codec_id: &str) -> Option<String> {
-    stats.iter().find_map(|stat| match stat {
-        RtcStats::Codec(codec) if codec.rtc.id == codec_id => {
-            Some(codec.codec.mime_type.rsplit('/').next().unwrap_or_default().to_ascii_lowercase())
-        }
-        _ => None,
-    })
-}
-
-/// The largest layer being encoded.
-fn encoder_facts(stats: &[RtcStats]) -> Option<CodecFacts> {
-    let outbound = stats
-        .iter()
-        .filter_map(|stat| match stat {
-            RtcStats::OutboundRtp(outbound) if !outbound.outbound.encoder_implementation.is_empty() => Some(outbound),
-            _ => None,
-        })
-        .max_by_key(|outbound| outbound.outbound.frame_width)?;
-
-    let codec = codec_name(stats, &outbound.stream.codec_id)?;
-    Some((codec, outbound.outbound.encoder_implementation.clone(), outbound.outbound.power_efficient_encoder))
 }
 
 fn source_of(source: TrackSource) -> Source {

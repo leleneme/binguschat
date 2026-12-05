@@ -1156,16 +1156,6 @@ struct VideoTracksChanged {
     std::vector<VideoTrack> tracks;
 };
 
-// Which codec encodes the local camera (no member_id), and whether it runs on the GPU. Decoders of
-// watched tracks are not reported for now.
-struct VideoCodecChanged {
-    std::optional<std::string> member_id;
-    VideoSource source = VideoSource::CAMERA;
-    std::string codec;
-    std::string implementation;
-    bool hardware = false;
-};
-
 // A voice command or the call failed. `code` is the server's code (voice_unavailable,
 // missing_permission, channel_not_found, voice_channel_full, ...) or a fixed word (voice_unsupported,
 // cancelled, connect_failed, audio_unavailable, device_not_found, ...). `request` is zero for
@@ -1180,8 +1170,7 @@ using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEven
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged,
-    VideoCodecChanged>;
+    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

@@ -515,7 +515,6 @@ void Coordinator::handle_voice_event(VoiceEngineEvent&& event)
                    [this](voice::TrackUnpublished& track) { video_track_unpublished(track); },
                    [this](voice::TrackMuted& track) { video_track_muted(track); },
                    [this](voice::TrackResized& track) { video_track_resized(track); },
-                   [this](voice::VideoCodec& codec) { video_codec(std::move(codec)); },
                },
         event);
 }

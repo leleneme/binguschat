@@ -282,21 +282,6 @@ void Coordinator::video_track_resized(const voice::TrackResized& track)
     }
 }
 
-void Coordinator::video_codec(voice::VideoCodec&& codec)
-{
-    if (!voice_) {
-        return;
-    }
-
-    std::optional<std::string> member;
-
-    if (!codec.identity.empty()) {
-        member = std::move(codec.identity);
-    }
-
-    outbox_->push(VideoCodecChanged { std::move(member), codec.source, std::move(codec.codec), std::move(codec.implementation), codec.hardware });
-}
-
 void Coordinator::video_error(const voice::Error& error)
 {
     // The camera failed to publish: it stays off until the user asks again.

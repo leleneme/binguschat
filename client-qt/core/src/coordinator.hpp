@@ -629,7 +629,6 @@ private:
     void video_track_unpublished(const voice::TrackUnpublished& track);
     void video_track_muted(const voice::TrackMuted& track);
     void video_track_resized(const voice::TrackResized& track);
-    void video_codec(voice::VideoCodec&& codec);
     void video_error(const voice::Error& error);
 
     // Tells the engine what the call wants after it connects, and forgets the tracks of the old session.

@@ -5,7 +5,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 
 use crate::engine::{Engine, Quality};
-use crate::event::{AudioDevice, AudioKind, ErrorCode, Event, Source, TrackInfo, VideoCodecInfo};
+use crate::event::{AudioDevice, AudioKind, ErrorCode, Event, Source, TrackInfo};
 use crate::video::{CameraOptions, FrameInput, I420View, PixelFormat, ReceivedFrame, VideoCallback, VideoSink};
 
 pub struct BvEngine(Engine);
@@ -24,7 +24,6 @@ const EVENT_AUDIO_DEVICES: c_int = 11;
 const EVENT_ERROR: c_int = 12;
 const EVENT_TRACK_MUTED: c_int = 13;
 const EVENT_TRACK_RESIZED: c_int = 14;
-const EVENT_VIDEO_CODEC: c_int = 15;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -46,16 +45,6 @@ struct TrackData {
     muted: bool,
     width: u32,
     height: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct VideoCodecData {
-    identity: *const c_char,
-    source: c_int,
-    codec: *const c_char,
-    implementation: *const c_char,
-    hardware: bool,
 }
 
 #[repr(C)]
@@ -107,7 +96,6 @@ union EventData {
     local_audio_level: LocalAudioLevelData,
     audio_devices: AudioDevicesData,
     error: ErrorData,
-    video_codec: VideoCodecData,
 }
 
 #[repr(C)]
@@ -155,20 +143,6 @@ fn deliver(callback: &Callback, event: &Event) {
         Event::TrackUnpublished(track) => send_track(&send, EVENT_TRACK_UNPUBLISHED, track),
         Event::TrackMuted(track) => send_track(&send, EVENT_TRACK_MUTED, track),
         Event::TrackResized(track) => send_track(&send, EVENT_TRACK_RESIZED, track),
-        Event::VideoCodec(VideoCodecInfo { identity, source, codec, implementation, hardware }) => {
-            let identity = identity.as_deref().map(text);
-            let codec = text(codec);
-            let implementation = text(implementation);
-
-            let data = VideoCodecData {
-                identity: identity.as_ref().map_or(ptr::null(), |identity| identity.as_ptr()),
-                source: source.to_c(),
-                codec: codec.as_ptr(),
-                implementation: implementation.as_ptr(),
-                hardware: *hardware,
-            };
-            send(EVENT_VIDEO_CODEC, EventData { video_codec: data });
-        }
         Event::ActiveSpeakers { identities } => {
             let owned: Vec<CString> = identities.iter().map(|identity| text(identity)).collect();
             let pointers: Vec<*const c_char> = owned.iter().map(|identity| identity.as_ptr()).collect();

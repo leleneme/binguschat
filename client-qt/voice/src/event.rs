@@ -103,15 +103,6 @@ pub struct TrackInfo {
     pub height: u32,
 }
 
-pub struct VideoCodecInfo {
-    /// None for the local camera.
-    pub identity: Option<String>,
-    pub source: Source,
-    pub codec: String,
-    pub implementation: String,
-    pub hardware: bool,
-}
-
 pub enum Event {
     Connected,
     Disconnected { reason: String },
@@ -123,7 +114,6 @@ pub enum Event {
     TrackUnpublished(TrackInfo),
     TrackMuted(TrackInfo),
     TrackResized(TrackInfo),
-    VideoCodec(VideoCodecInfo),
     ActiveSpeakers { identities: Vec<String> },
     LocalAudioLevel { level: f32 },
     /// `request` is the device command this answers, 0 for none.

@@ -79,9 +79,6 @@ typedef enum BvEventKind {
     BV_EVENT_TRACK_MUTED = 13,
     // The size a video track is sent at changed. Uses data.track.
     BV_EVENT_TRACK_RESIZED = 14,
-    // Which codec and implementation encodes the local camera, sent when first known and when it
-    // changes. Decoders are not reported for now. Uses data.video_codec.
-    BV_EVENT_VIDEO_CODEC = 15,
 } BvEventKind;
 
 typedef struct BvAudioDevice {
@@ -132,16 +129,6 @@ typedef struct BvEvent {
             // BV_SOURCE_UNKNOWN.
             BvTrackSource source;
         } error;
-        struct {
-            // NULL for the local camera.
-            const char* identity;
-            BvTrackSource source;
-            // "h264", "vp8", "vp9" or "av1".
-            const char* codec;
-            // libwebrtc's implementation name, such as "OpenH264", "libvpx" or "NVENC".
-            const char* implementation;
-            bool hardware;
-        } video_codec;
     } data;
 } BvEvent;
 

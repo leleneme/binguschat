@@ -177,16 +177,6 @@ namespace {
         case BV_EVENT_TRACK_MUTED:
         case BV_EVENT_TRACK_RESIZED:
             return translate_track(event);
-        case BV_EVENT_VIDEO_CODEC: {
-            const auto& codec = event.data.video_codec;
-            auto source = video_source(codec.source);
-
-            if (!source) {
-                return std::nullopt;
-            }
-
-            return voice::VideoCodec { text(codec.identity), *source, text(codec.codec), text(codec.implementation), codec.hardware };
-        }
         default:
             return std::nullopt;
         }

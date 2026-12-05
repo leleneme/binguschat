@@ -73,15 +73,6 @@ struct TrackResized {
     std::uint32_t height = 0;
 };
 
-// `identity` is empty for the local camera.
-struct VideoCodec {
-    std::string identity;
-    VideoSource source = VideoSource::CAMERA;
-    std::string codec;
-    std::string implementation;
-    bool hardware = false;
-};
-
 // `source` is the track the error is about, if any.
 struct Error {
     std::uint64_t request = 0;
@@ -96,7 +87,7 @@ namespace binguschat::core::detail {
 
 using VoiceEngineEvent
     = std::variant<voice::Connected, voice::Reconnecting, voice::Reconnected, voice::Disconnected, voice::Speakers, voice::Level, voice::Devices, voice::Error,
-    voice::TrackPublished, voice::TrackUnpublished, voice::TrackMuted, voice::TrackResized, voice::VideoCodec>;
+    voice::TrackPublished, voice::TrackUnpublished, voice::TrackMuted, voice::TrackResized>;
 
 class VoiceEngine {
 public:
