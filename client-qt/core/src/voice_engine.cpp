@@ -171,7 +171,17 @@ namespace {
             return to_devices(event);
         case BV_EVENT_ERROR:
             return voice::Error { event.data.error.request, error_code(event.data.error.code), text(event.data.error.message),
-                video_source(event.data.error.source) };
+                video_source(event.data.error.source), event.data.error.source == BV_SOURCE_SCREEN_AUDIO };
+        case BV_EVENT_SHAREABLE_APPS: {
+            voice::ShareableApps apps;
+            const auto& list = event.data.shareable_apps;
+
+            for (const BvApp& app : std::span { list.apps, list.count }) {
+                apps.apps.push_back(ShareableApp { text(app.key), text(app.name), text(app.icon) });
+            }
+
+            return apps;
+        }
         case BV_EVENT_TRACK_PUBLISHED:
         case BV_EVENT_TRACK_UNPUBLISHED:
         case BV_EVENT_TRACK_MUTED:
@@ -299,6 +309,23 @@ void VoiceEngine::set_screen(bool enabled, std::uint32_t max_height, std::uint32
 {
     BvScreenOptions options { .max_height = max_height, .fps = fps, .kbps = kbps, .motion = motion };
     bv_set_screen(impl_->engine, enabled, &options);
+}
+
+void VoiceEngine::set_screen_audio(bool enabled, bool all_apps, const std::vector<std::string>& apps, std::uint32_t kbps)
+{
+    std::vector<const char*> keys;
+
+    for (const std::string& app : apps) {
+        keys.push_back(app.c_str());
+    }
+
+    BvScreenAudioOptions options { .all = all_apps, .apps = keys.data(), .count = keys.size(), .kbps = kbps };
+    bv_set_screen_audio(impl_->engine, enabled, &options);
+}
+
+void VoiceEngine::watch_shareable_apps(bool watching)
+{
+    bv_watch_shareable_apps(impl_->engine, watching);
 }
 
 void VoiceEngine::watch(const std::string& identity, VideoSource source, VideoQuality quality)

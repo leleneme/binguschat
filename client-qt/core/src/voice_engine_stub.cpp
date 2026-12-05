@@ -43,6 +43,10 @@ void VoiceEngine::set_camera(bool, std::uint32_t, std::uint32_t, std::uint32_t) 
 
 void VoiceEngine::set_screen(bool, std::uint32_t, std::uint32_t, std::uint32_t, bool) { }
 
+void VoiceEngine::set_screen_audio(bool, bool, const std::vector<std::string>&, std::uint32_t) { }
+
+void VoiceEngine::watch_shareable_apps(bool) { }
+
 void VoiceEngine::watch(const std::string&, VideoSource, VideoQuality) { }
 
 void VoiceEngine::unwatch(const std::string&, VideoSource) { }

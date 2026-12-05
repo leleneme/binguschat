@@ -8,6 +8,8 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use crate::app_audio::App;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AudioKind {
     Input,
@@ -119,6 +121,7 @@ pub enum Event {
     /// `request` is the device command this answers, 0 for none.
     AudioDevices { request: u64, kind: AudioKind, devices: Vec<AudioDevice>, current: Option<usize> },
     Error { request: u64, code: ErrorCode, message: String, source: Source },
+    ShareableApps { apps: Vec<App> },
 }
 
 #[derive(Clone)]

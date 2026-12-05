@@ -4,7 +4,8 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 
-use crate::engine::{Engine, Quality};
+use crate::app_audio::{App, Selection};
+use crate::engine::{Engine, Quality, ScreenAudioOptions};
 use crate::event::{AudioDevice, AudioKind, ErrorCode, Event, Source, TrackInfo};
 use crate::video::{CameraOptions, FrameInput, I420View, PixelFormat, ReceivedFrame, ScreenOptions, VideoCallback, VideoSink};
 
@@ -24,6 +25,7 @@ const EVENT_AUDIO_DEVICES: c_int = 11;
 const EVENT_ERROR: c_int = 12;
 const EVENT_TRACK_MUTED: c_int = 13;
 const EVENT_TRACK_RESIZED: c_int = 14;
+const EVENT_SHAREABLE_APPS: c_int = 15;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -87,6 +89,21 @@ struct ErrorData {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
+struct BvApp {
+    key: *const c_char,
+    name: *const c_char,
+    icon: *const c_char,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ShareableAppsData {
+    apps: *const BvApp,
+    count: usize,
+}
+
+#[repr(C)]
 union EventData {
     none: (),
     disconnected: DisconnectedData,
@@ -96,6 +113,7 @@ union EventData {
     local_audio_level: LocalAudioLevelData,
     audio_devices: AudioDevicesData,
     error: ErrorData,
+    shareable_apps: ShareableAppsData,
 }
 
 #[repr(C)]
@@ -176,6 +194,16 @@ fn deliver(callback: &Callback, event: &Event) {
             let data =
                 ErrorData { request: *request, code: code.to_c(), message: message.as_ptr(), source: source.to_c() };
             send(EVENT_ERROR, EventData { error: data });
+        }
+        Event::ShareableApps { apps } => {
+            let texts: Vec<[CString; 3]> = apps.iter().map(|app: &App| [text(&app.key), text(&app.name), text(&app.icon)]).collect();
+            let entries: Vec<BvApp> = texts
+                .iter()
+                .map(|[key, name, icon]| BvApp { key: key.as_ptr(), name: name.as_ptr(), icon: icon.as_ptr() })
+                .collect();
+
+            let data = ShareableAppsData { apps: entries.as_ptr(), count: entries.len() };
+            send(EVENT_SHAREABLE_APPS, EventData { shareable_apps: data });
         }
     }
 }
@@ -394,6 +422,57 @@ fn push_frame(engine_ptr: *mut BvEngine, source: Source, frame: *const BvFrameIn
         rotation: frame.rotation,
         timestamp_us: frame.timestamp_us,
     })
+}
+
+#[repr(C)]
+pub struct BvScreenAudioOptions {
+    all: bool,
+    apps: *const *const c_char,
+    count: usize,
+    kbps: u32,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_watch_shareable_apps(engine_ptr: *mut BvEngine, watching: bool) {
+    if let Some(engine) = engine(engine_ptr) {
+        engine.watch_shareable_apps(watching);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_set_screen_audio(engine_ptr: *mut BvEngine, enabled: bool, options: *const BvScreenAudioOptions) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    // SAFETY: the caller passes NULL or a valid options struct, read only during the call.
+    let options = match (enabled, unsafe { options.as_ref() }) {
+        (false, _) => {
+            engine.set_screen_audio(None);
+            return;
+        }
+        (true, None) => None,
+        (true, Some(options)) => screen_audio_options(options),
+    };
+
+    match options {
+        Some(options) => engine.set_screen_audio(Some(options)),
+        None => report_invalid(engine, 0, "screen audio options"),
+    }
+}
+
+fn screen_audio_options(options: &BvScreenAudioOptions) -> Option<ScreenAudioOptions> {
+    let selection = if options.all {
+        Selection::All
+    } else if options.count == 0 {
+        Selection::Apps(Vec::new())
+    } else if options.apps.is_null() {
+        return None;
+    } else {
+        // SAFETY: the caller passes `count` valid strings, read only during the call.
+        let keys = unsafe { std::slice::from_raw_parts(options.apps, options.count) };
+        Selection::Apps(keys.iter().map(|key| string(*key)).collect::<Option<Vec<_>>>()?)
+    };
+
+    ScreenAudioOptions::new(selection, options.kbps)
 }
 
 fn video_source(value: c_int) -> Option<Source> {

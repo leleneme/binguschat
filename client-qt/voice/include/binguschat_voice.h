@@ -79,12 +79,22 @@ typedef enum BvEventKind {
     BV_EVENT_TRACK_MUTED = 13,
     // The size a video track is sent at changed. Uses data.track.
     BV_EVENT_TRACK_RESIZED = 14,
+    // The applications playing sound, while bv_watch_shareable_apps is on. Uses data.shareable_apps.
+    BV_EVENT_SHAREABLE_APPS = 15,
 } BvEventKind;
 
 typedef struct BvAudioDevice {
     const char* name;
     int32_t index;
 } BvAudioDevice;
+
+// An application playing sound. The key identifies it across its streams and processes; the icon is
+// a freedesktop icon name, or empty.
+typedef struct BvApp {
+    const char* key;
+    const char* name;
+    const char* icon;
+} BvApp;
 
 // Strings and arrays inside an event are valid only during the callback.
 typedef struct BvEvent {
@@ -129,6 +139,11 @@ typedef struct BvEvent {
             // BV_SOURCE_UNKNOWN.
             BvTrackSource source;
         } error;
+        struct {
+            // Sorted by name; never this process.
+            const BvApp* apps;
+            size_t count;
+        } shareable_apps;
     } data;
 } BvEvent;
 
@@ -250,6 +265,27 @@ void bv_set_screen(BvEngine* engine, bool enabled, const BvScreenOptions* option
 
 // Hands a captured frame to the screen track, like bv_push_camera_frame.
 bool bv_push_screen_frame(BvEngine* engine, const BvFrameInput* frame);
+
+// While watching, the applications playing sound are sent as a shareable apps event at once and on
+// every change. An empty list when they cannot be known (Linux with PipeWire only, so far).
+void bv_watch_shareable_apps(BvEngine* engine, bool watching);
+
+typedef struct BvScreenAudioOptions {
+    // Every application but this one, also those that start playing later; `apps` is ignored.
+    bool all;
+    // Keys from the shareable apps event.
+    const char* const* apps;
+    size_t count;
+    // Stereo Opus. 0 means 128.
+    uint32_t kbps;
+} BvScreenAudioOptions;
+
+// Publishes what the chosen applications play, mixed, or stops publishing it, like bv_set_screen:
+// kept across reconnects, answered by a track published event with BV_SOURCE_SCREEN_AUDIO or an
+// error (also BV_ERROR_DEVICE_FAILED when the applications cannot be captured). Choosing other
+// applications while published changes what is heard without publishing again. `options` may be NULL
+// for every application at the default bitrate; it is read during the call.
+void bv_set_screen_audio(BvEngine* engine, bool enabled, const BvScreenAudioOptions* options);
 
 // Subscribes to a participant's camera or screen at a quality, now or as soon as it is published,
 // and delivers its frames to the video callback. Watching again changes the quality. Kept across

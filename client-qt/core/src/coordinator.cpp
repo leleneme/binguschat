@@ -193,6 +193,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SelectAudioDevice& select) { handle_select_device(std::move(select)); },
                                       [this](SetCamera& camera) { handle_set_camera(std::move(camera)); },
                                       [this](SetScreen& screen) { handle_set_screen(std::move(screen)); },
+                                      [this](WatchShareableApps& watch) { handle_watch_shareable_apps(std::move(watch)); },
                                       [this](WatchVideo& watch) { handle_watch_video(std::move(watch)); },
                                       [this](UnwatchVideo& unwatch) { handle_unwatch_video(std::move(unwatch)); },
                                       [this](UpdateProfile& update) {

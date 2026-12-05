@@ -632,6 +632,9 @@ struct SetCamera {
 // Core::screen_input(). Needs the channel's stream permission. `max_height` scales larger frames
 // down (0 keeps the screen's size); `kbps` is the bitrate (automatic_screen_kbps for the usual one);
 // `motion` keeps the frame rate rather than the sharpness when the encoder or network cannot keep up.
+// With `audio`, what other applications play goes too: those in `apps` (keys from
+// ShareableAppsChanged), or every one but this app with `all_apps`. When it cannot be sent the screen
+// goes on without it, and VoiceFailed "screen_audio_failed" carries this request. Linux only so far.
 struct SetScreen {
     RequestId request;
     bool enabled = false;
@@ -639,6 +642,17 @@ struct SetScreen {
     std::uint32_t fps = 30;
     std::uint32_t kbps = 5000;
     bool motion = false;
+    bool audio = false;
+    bool all_apps = false;
+    std::vector<std::string> apps;
+    std::uint32_t audio_kbps = 128;
+};
+
+// While watching, ShareableAppsChanged lists the applications playing sound, at once and on every
+// change. Ends with the call.
+struct WatchShareableApps {
+    RequestId request;
+    bool watching = false;
 };
 
 // Receives a member's camera or screen in the current call for one view (a tile), now or once it
@@ -682,7 +696,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchVideo, UnwatchVideo>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -1137,6 +1151,19 @@ struct AudioDevicesListed {
     std::optional<std::string> current;
 };
 
+// An application playing sound. `key` names it across its streams and processes; `icon` is a
+// freedesktop icon name, or empty.
+struct ShareableApp {
+    std::string key;
+    std::string name;
+    std::string icon;
+};
+
+// Sorted by name, never this app; empty when they cannot be known.
+struct ShareableAppsChanged {
+    std::vector<ShareableApp> apps;
+};
+
 enum class LocalVideoState {
     OFF,
 
@@ -1183,7 +1210,7 @@ using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEven
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged>;
+    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

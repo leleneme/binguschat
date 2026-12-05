@@ -5,9 +5,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use livekit::options::{self, DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoding, VideoPreset};
+use livekit::options::{self, AudioEncoding, DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoding, VideoPreset};
 use livekit::prelude::*;
 use livekit::track::VideoQuality;
+use livekit::webrtc::audio_source::native::NativeAudioSource;
+use livekit::webrtc::audio_source::{AudioSourceOptions, RtcAudioSource};
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
 use livekit::DisconnectReason;
@@ -15,8 +17,9 @@ use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
 use tokio::time::{self, MissedTickBehavior};
 
+use crate::app_audio;
 use crate::audio;
-use crate::engine::{Quality, Shared, State, WatchKey};
+use crate::engine::{Quality, ScreenAudioOptions, Shared, State, WatchKey};
 use crate::event::{ErrorCode, Event, Source, TrackInfo};
 use crate::video::{self, CameraOptions, LocalOptions, LocalVideo, ScreenOptions};
 
@@ -24,12 +27,18 @@ use crate::video::{self, CameraOptions, LocalOptions, LocalVideo, ScreenOptions}
 const CAMERA_SOURCE: i32 = 1;
 const MICROPHONE_SOURCE: i32 = 2;
 const SCREEN_SOURCE: i32 = 3;
+const SCREEN_AUDIO_SOURCE: i32 = 4;
 const LEVEL_INTERVAL: Duration = Duration::from_millis(100);
 
 struct PublishedVideo {
     publication: LocalTrackPublication,
     options: LocalOptions,
     input: Arc<LocalVideo>,
+}
+
+struct ScreenAudio {
+    publication: LocalTrackPublication,
+    kbps: u32,
 }
 
 struct WatchedVideo {
@@ -53,6 +62,8 @@ pub struct Session {
     camera_busy: bool,
     screen: Option<PublishedVideo>,
     screen_busy: bool,
+    screen_audio: Option<ScreenAudio>,
+    screen_audio_busy: bool,
     remote_video: HashMap<WatchKey, WatchedVideo>,
 }
 
@@ -69,6 +80,8 @@ impl Session {
             camera_busy: false,
             screen: None,
             screen_busy: false,
+            screen_audio: None,
+            screen_audio_busy: false,
             remote_video: HashMap::new(),
         }
     }
@@ -197,9 +210,23 @@ pub fn set_screen(runtime: &Handle, shared: &Arc<Shared>, options: Option<Screen
     }
 }
 
-fn sync_videos(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>) {
+pub fn set_screen_audio(runtime: &Handle, shared: &Arc<Shared>, options: Option<ScreenAudioOptions>) {
+    let target = {
+        let mut state = shared.state();
+        state.screen_audio = options;
+
+        state.session.as_ref().and_then(|session| session.room.clone().map(|room| (session.generation, room)))
+    };
+
+    if let Some((generation, room)) = target {
+        runtime.spawn(sync_screen_audio(shared.clone(), generation, room));
+    }
+}
+
+fn sync_published(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>) {
     tokio::spawn(sync_video(shared.clone(), generation, room.clone(), Source::Camera));
     tokio::spawn(sync_video(shared.clone(), generation, room.clone(), Source::Screen));
+    tokio::spawn(sync_screen_audio(shared.clone(), generation, room.clone()));
 }
 
 /// Keeps a wish to see a track, or None to drop it; the subscription follows once the track exists.
@@ -362,7 +389,7 @@ async fn run(shared: Arc<Shared>, generation: u64, url: String, token: String) {
     }
 
     tokio::spawn(publish_microphone(shared.clone(), generation, room.clone()));
-    sync_videos(&shared, generation, &room);
+    sync_published(&shared, generation, &room);
 
     while let Some(event) = events.recv().await {
         if !is_current(&shared, generation) {
@@ -507,6 +534,7 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
             match source {
                 Source::Microphone => forget_microphone(shared, Some(&publication.sid())),
                 Source::Camera | Source::Screen => forget_video(shared, source, Some(&publication.sid())),
+                Source::ScreenAudio => forget_screen_audio(shared, Some(&publication.sid())),
                 _ => {}
             }
 
@@ -523,7 +551,7 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
         }
         RoomEvent::ParticipantPermissionChanged { participant: Participant::Local(_), .. } => {
             tokio::spawn(publish_microphone(shared.clone(), generation, room.clone()));
-            sync_videos(shared, generation, room);
+            sync_published(shared, generation, room);
         }
         RoomEvent::Reconnecting => emitter.emit(Event::Reconnecting),
         RoomEvent::Reconnected => {
@@ -533,7 +561,7 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
                 reconcile_participant(shared, &participant);
             }
 
-            sync_videos(shared, generation, room);
+            sync_published(shared, generation, room);
         }
         RoomEvent::Disconnected { reason } => {
             end_session(shared, generation);
@@ -842,6 +870,122 @@ async fn publish_video(shared: &Arc<Shared>, generation: u64, room: &Room, optio
         Err(error) => {
             input.retire();
             shared.emitter.track_error(ErrorCode::PublishFailed, source, format!("publishing the {}: {error}", name_of(source)));
+            false
+        }
+    }
+}
+
+/// Only the track `sid` names, when given: an unpublish reported late must not end a newer track.
+fn forget_screen_audio(shared: &Shared, sid: Option<&TrackSid>) {
+    if let Some(session) = shared.state().session.as_mut() {
+        if sid.is_some_and(|sid| session.screen_audio.as_ref().is_some_and(|audio| audio.publication.sid() != *sid)) {
+            return;
+        }
+
+        if session.screen_audio.take().is_some() {
+            shared.set_screen_audio_input(None);
+        }
+    }
+}
+
+/// Brings the published screen audio in line with the wish. Which applications are heard is up to the
+/// capture, and changes without publishing again.
+async fn sync_screen_audio(shared: Arc<Shared>, generation: u64, room: Arc<Room>) {
+    {
+        let mut state = shared.state();
+
+        let Some(session) = state.session.as_mut().filter(|session| session.generation == generation) else {
+            return;
+        };
+
+        if session.screen_audio_busy {
+            return;
+        }
+
+        session.screen_audio_busy = true;
+    }
+
+    loop {
+        let (wish, current) = {
+            let mut state = shared.state();
+            let wish = state.screen_audio.as_ref().map(|options| options.kbps);
+
+            let Some(session) = state.session.as_mut().filter(|session| session.generation == generation) else {
+                return;
+            };
+
+            (wish, session.screen_audio.as_ref().map(|audio| (audio.kbps, audio.publication.sid())))
+        };
+
+        match (wish, current) {
+            (None, None) => break,
+            (Some(wanted), Some((kbps, _))) if wanted == kbps => break,
+            (_, Some((_, sid))) => {
+                forget_screen_audio(&shared, None);
+                let _ = room.local_participant().unpublish_track(&sid).await;
+            }
+            (Some(kbps), None) => {
+                if !may_publish(&room, SCREEN_AUDIO_SOURCE) {
+                    shared.emitter.track_error(
+                        ErrorCode::PermissionDenied,
+                        Source::ScreenAudio,
+                        "the token does not allow publishing the screen audio",
+                    );
+                    break;
+                }
+
+                if !publish_screen_audio(&shared, generation, &room, kbps).await {
+                    break;
+                }
+            }
+        }
+    }
+
+    if let Some(session) = shared.state().session.as_mut().filter(|session| session.generation == generation) {
+        session.screen_audio_busy = false;
+    }
+}
+
+/// Stereo, without the processing meant for voices, and never stopped for silence.
+async fn publish_screen_audio(shared: &Arc<Shared>, generation: u64, room: &Room, kbps: u32) -> bool {
+    let processing = AudioSourceOptions { echo_cancellation: false, noise_suppression: false, auto_gain_control: false };
+    let source = NativeAudioSource::new(processing, app_audio::RATE, app_audio::CHANNELS, 0);
+
+    shared.set_screen_audio_input(Some(source.clone()));
+
+    let track = LocalAudioTrack::create_audio_track("screen_audio", RtcAudioSource::Native(source));
+
+    let options = TrackPublishOptions {
+        source: TrackSource::ScreenshareAudio,
+        audio_encoding: Some(AudioEncoding { max_bitrate: u64::from(kbps) * 1000 }),
+        dtx: false,
+        ..Default::default()
+    };
+
+    let result = room.local_participant().publish_track(LocalTrack::Audio(track), options).await;
+
+    let stale = {
+        let mut state = shared.state();
+        let current = state.session.as_mut().filter(|session| session.generation == generation);
+
+        match (&result, current) {
+            (Ok(publication), Some(session)) => {
+                session.screen_audio = Some(ScreenAudio { publication: publication.clone(), kbps });
+                false
+            }
+            _ => true,
+        }
+    };
+
+    match result {
+        Ok(_) if !stale => true,
+        Ok(publication) => {
+            let _ = room.local_participant().unpublish_track(&publication.sid()).await;
+            false
+        }
+        Err(error) => {
+            shared.set_screen_audio_input(None);
+            shared.emitter.track_error(ErrorCode::PublishFailed, Source::ScreenAudio, format!("publishing the screen audio: {error}"));
             false
         }
     }

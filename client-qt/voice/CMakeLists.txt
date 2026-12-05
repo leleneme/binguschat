@@ -123,7 +123,7 @@ else()
 
     # Corrosion misses the system libraries the dependency graph needs; check again after bumps.
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(BINGUSCHAT_VOICE_SYSTEM REQUIRED IMPORTED_TARGET glib-2.0 gobject-2.0 gio-2.0 xtst)
+    pkg_check_modules(BINGUSCHAT_VOICE_SYSTEM REQUIRED IMPORTED_TARGET glib-2.0 gobject-2.0 gio-2.0 xtst libpipewire-0.3)
     target_link_libraries(binguschat_voice_engine INTERFACE PkgConfig::BINGUSCHAT_VOICE_SYSTEM)
 endif()
 

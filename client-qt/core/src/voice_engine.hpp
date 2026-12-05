@@ -73,12 +73,17 @@ struct TrackResized {
     std::uint32_t height = 0;
 };
 
-// `source` is the track the error is about, if any.
+// `source` is the video track the error is about, if any; `screen_audio` when it is about that.
 struct Error {
     std::uint64_t request = 0;
     std::string code;
     std::string message;
     std::optional<VideoSource> source;
+    bool screen_audio = false;
+};
+
+struct ShareableApps {
+    std::vector<ShareableApp> apps;
 };
 
 } // namespace binguschat::core::detail::voice
@@ -87,7 +92,7 @@ namespace binguschat::core::detail {
 
 using VoiceEngineEvent
     = std::variant<voice::Connected, voice::Reconnecting, voice::Reconnected, voice::Disconnected, voice::Speakers, voice::Level, voice::Devices, voice::Error,
-    voice::TrackPublished, voice::TrackUnpublished, voice::TrackMuted, voice::TrackResized>;
+    voice::TrackPublished, voice::TrackUnpublished, voice::TrackMuted, voice::TrackResized, voice::ShareableApps>;
 
 class VoiceEngine {
 public:
@@ -121,6 +126,8 @@ public:
     void select_device(AudioKind kind, const std::string& name, std::uint64_t request);
     void set_camera(bool enabled, std::uint32_t width, std::uint32_t height, std::uint32_t fps);
     void set_screen(bool enabled, std::uint32_t max_height, std::uint32_t fps, std::uint32_t kbps, bool motion);
+    void set_screen_audio(bool enabled, bool all_apps, const std::vector<std::string>& apps, std::uint32_t kbps);
+    void watch_shareable_apps(bool watching);
     void watch(const std::string& identity, VideoSource source, VideoQuality quality);
     void unwatch(const std::string& identity, VideoSource source);
 

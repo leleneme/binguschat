@@ -496,6 +496,9 @@ private:
         std::optional<SetScreen> screen;
         LocalVideoState local_screen = LocalVideoState::OFF;
 
+        // The UI is choosing which applications to share the sound of.
+        bool watching_apps = false;
+
         // The video of the others, in the order it was published.
         std::vector<VideoTrack> video_tracks;
         std::map<VideoKey, VideoWatch> watches;
@@ -628,6 +631,7 @@ private:
     // Video, in coordinator_video.cpp.
     void handle_set_camera(SetCamera&& command);
     void handle_set_screen(SetScreen&& command);
+    void handle_watch_shareable_apps(WatchShareableApps&& command);
     void handle_watch_video(WatchVideo&& command);
     void handle_unwatch_video(UnwatchVideo&& command);
     void video_track_published(voice::TrackPublished&& track);
@@ -636,6 +640,8 @@ private:
     void video_track_resized(const voice::TrackResized& track);
     // The request that turned on a camera or screen that failed to publish, which then stays off.
     std::optional<RequestId> video_error(const voice::Error& error);
+    // Screen audio that could not be sent; the screen goes on without it. False when it is not about that.
+    bool screen_audio_error(voice::Error& error);
 
     // Tells the engine what the call wants after it connects, and forgets the tracks of the old session.
     void start_video();
@@ -645,6 +651,7 @@ private:
     void send_watch(const VideoKey& key, VideoWatch& watch);
     void set_local_video(VideoSource source, LocalVideoState state);
     void send_screen();
+    void stop_screen();
     void publish_video_tracks();
     [[nodiscard]] std::string voice_self_id() const;
     void load_voice_states(const std::string& origin);

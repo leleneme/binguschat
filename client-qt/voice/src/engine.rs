@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
+use std::borrow::Cow;
 use std::sync::mpsc::{self, Sender};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use futures_util::FutureExt;
 use livekit::PlatformAudio;
+use livekit::webrtc::audio_frame::AudioFrame;
+use livekit::webrtc::audio_source::native::NativeAudioSource;
 use tokio::runtime::{Builder, Runtime};
 
+use crate::app_audio::{self, AppAudio, Selection};
 use crate::audio::{self, AudioCommand};
-use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode, Source};
+use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode, Event, Source};
 use crate::session::{self, Session};
 use crate::video::{CameraOptions, FrameInput, LocalVideo, ScreenOptions, VideoSink};
 
@@ -35,11 +40,31 @@ impl Quality {
 
 pub type WatchKey = (String, Source);
 
+pub const DEFAULT_SCREEN_AUDIO_KBPS: u32 = 128;
+const MAX_SCREEN_AUDIO_KBPS: u32 = 510;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScreenAudioOptions {
+    pub selection: Selection,
+    pub kbps: u32,
+}
+
+impl ScreenAudioOptions {
+    /// 0 kbps means the default.
+    pub fn new(selection: Selection, kbps: u32) -> Option<Self> {
+        let kbps = if kbps == 0 { DEFAULT_SCREEN_AUDIO_KBPS } else { kbps };
+        (6..=MAX_SCREEN_AUDIO_KBPS).contains(&kbps).then_some(Self { selection, kbps })
+    }
+}
+
+pub type AudioInput = Arc<RwLock<Option<NativeAudioSource>>>;
+
 pub struct Shared {
     pub emitter: Emitter,
     pub video: VideoSink,
     camera_input: RwLock<Option<Arc<LocalVideo>>>,
     screen_input: RwLock<Option<Arc<LocalVideo>>>,
+    screen_audio_input: AudioInput,
     state: Mutex<State>,
     audio_creation: Mutex<()>,
 }
@@ -62,6 +87,10 @@ impl Shared {
         *self.input_slot(source).write().unwrap_or_else(PoisonError::into_inner) = input;
     }
 
+    pub fn set_screen_audio_input(&self, source: Option<NativeAudioSource>) {
+        *self.screen_audio_input.write().unwrap_or_else(PoisonError::into_inner) = source;
+    }
+
     pub fn creating_audio(&self) -> MutexGuard<'_, ()> {
         self.audio_creation.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -76,6 +105,7 @@ pub struct State {
     pub deafened: bool,
     pub camera: Option<CameraOptions>,
     pub screen: Option<ScreenOptions>,
+    pub screen_audio: Option<ScreenAudioOptions>,
     pub watches: HashMap<WatchKey, Quality>,
     selected_input: Option<String>,
     selected_output: Option<String>,
@@ -102,6 +132,7 @@ pub struct Engine {
     shared: Arc<Shared>,
     audio_commands: Sender<AudioCommand>,
     audio_worker: JoinHandle<()>,
+    app_audio: Mutex<Option<AppAudio>>,
     dispatcher: Dispatcher,
 }
 
@@ -121,6 +152,7 @@ impl Engine {
             video,
             camera_input: RwLock::new(None),
             screen_input: RwLock::new(None),
+            screen_audio_input: Arc::new(RwLock::new(None)),
             state: Mutex::new(State::default()),
             audio_creation: Mutex::new(()),
         });
@@ -135,7 +167,7 @@ impl Engine {
         // The audio starts with the engine, off the caller's thread; a failure is reported by what needs it.
         let _ = audio_commands.send(AudioCommand::Prepare);
 
-        Some(Engine { runtime, shared, audio_commands, audio_worker, dispatcher })
+        Some(Engine { runtime, shared, audio_commands, audio_worker, app_audio: Mutex::new(None), dispatcher })
     }
 
     pub fn report(&self, request: u64, code: ErrorCode, message: String) {
@@ -174,6 +206,49 @@ impl Engine {
         }
     }
 
+    /// While watching, the applications playing sound are sent at once and on every change; an empty
+    /// list when they cannot be known.
+    pub fn watch_shareable_apps(&self, watching: bool) {
+        let mut app_audio = self.app_audio.lock().unwrap_or_else(PoisonError::into_inner);
+
+        if !watching {
+            if let Some(app_audio) = app_audio.as_ref() {
+                app_audio.watch(false);
+            }
+
+            return;
+        }
+
+        match start_app_audio(&self.shared, &mut app_audio) {
+            Ok(app_audio) => app_audio.watch(true),
+            Err(_) => self.shared.emitter.emit(Event::ShareableApps { apps: Vec::new() }),
+        }
+    }
+
+    pub fn set_screen_audio(&self, options: Option<ScreenAudioOptions>) {
+        let mut app_audio = self.app_audio.lock().unwrap_or_else(PoisonError::into_inner);
+
+        match &options {
+            Some(options) => match start_app_audio(&self.shared, &mut app_audio) {
+                Ok(app_audio) => app_audio.capture(Some(options.selection.clone())),
+                Err(message) => {
+                    drop(app_audio);
+                    self.shared.emitter.track_error(ErrorCode::DeviceFailed, Source::ScreenAudio, message);
+                    session::set_screen_audio(self.runtime.handle(), &self.shared, None);
+                    return;
+                }
+            },
+            None => {
+                if let Some(app_audio) = app_audio.as_ref() {
+                    app_audio.capture(None);
+                }
+            }
+        }
+
+        drop(app_audio);
+        session::set_screen_audio(self.runtime.handle(), &self.shared, options);
+    }
+
     pub fn watch_video(&self, identity: String, source: Source, quality: Quality) {
         session::watch(self.runtime.handle(), &self.shared, (identity, source), Some(quality));
     }
@@ -193,6 +268,7 @@ impl Engine {
     /// Leaves the room and stops every thread; no callback runs after it returns.
     pub fn shutdown(self) {
         self.dispatcher.stop();
+        drop(self.app_audio.lock().unwrap_or_else(PoisonError::into_inner).take());
         self.shared.video.close();
 
         let session = self.shared.state().session.take();
@@ -213,6 +289,36 @@ impl Engine {
             std::mem::forget(audio);
         }
     }
+}
+
+/// Starts PipeWire for the applications' audio on first use; mixed frames go to the screen audio track.
+fn start_app_audio<'a>(shared: &Shared, slot: &'a mut Option<AppAudio>) -> Result<&'a AppAudio, String> {
+    if slot.is_none() {
+        let emitter = shared.emitter.clone();
+        let input = shared.screen_audio_input.clone();
+
+        let apps = Box::new(move |apps| emitter.emit(Event::ShareableApps { apps }));
+
+        let frames = Box::new(move |samples: &[i16]| {
+            let source = input.read().unwrap_or_else(PoisonError::into_inner);
+
+            if let Some(source) = source.as_ref() {
+                let frame = AudioFrame {
+                    data: Cow::Borrowed(samples),
+                    sample_rate: app_audio::RATE,
+                    num_channels: app_audio::CHANNELS,
+                    samples_per_channel: (samples.len() / app_audio::CHANNELS as usize) as u32,
+                };
+
+                // Without a queue the source takes the frame during the call.
+                let _ = source.capture_frame(&frame).now_or_never();
+            }
+        });
+
+        *slot = Some(AppAudio::start(apps, frames)?);
+    }
+
+    Ok(slot.as_ref().expect("started above"))
 }
 
 /// False when the thread is still running after the timeout; it is left behind.

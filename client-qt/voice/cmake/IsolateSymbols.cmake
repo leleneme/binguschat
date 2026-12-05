@@ -28,6 +28,67 @@ set(localized "${work}/voice_localized.txt")
 list(JOIN calls "\n" exported_text)
 file(WRITE "${exported}" "${exported_text}\n")
 
+# libwebrtc carries weak stand-ins for PipeWire's functions, which call through pointers it fills only
+# once it loads PipeWire for its own screen capture. The engine links PipeWire itself: hiding them
+# sends every call, the engine's and libwebrtc's, to PipeWire.
+set(input "${work}/voice_input.a")
+set(stubs_member "pipewire_stubs.o")
+set(stubs "${work}/${stubs_member}")
+set(stub_symbols "${work}/voice_stub_symbols.txt")
+
+file(COPY_FILE "${ARCHIVE}" "${input}")
+
+execute_process(
+    COMMAND "${AR}" t "${input}"
+    OUTPUT_VARIABLE members
+    RESULT_VARIABLE status)
+
+if(NOT status EQUAL 0)
+    message(FATAL_ERROR "Listing the members of ${ARCHIVE} failed")
+endif()
+
+string(REPLACE "\n" ";" members "${members}")
+
+if(stubs_member IN_LIST members)
+    execute_process(
+        COMMAND "${AR}" x "${input}" "${stubs_member}"
+        WORKING_DIRECTORY "${work}"
+        RESULT_VARIABLE status)
+
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR "Extracting ${stubs_member} failed")
+    endif()
+
+    execute_process(
+        COMMAND "${NM}" --defined-only "${stubs}"
+        COMMAND "${AWK}" "NF == 3 && $2 == \"W\" && $3 ~ /^pw_/ { print $3 }"
+        OUTPUT_FILE "${stub_symbols}"
+        RESULT_VARIABLE status)
+
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR "Listing the PipeWire stand-ins failed")
+    endif()
+
+    execute_process(
+        COMMAND "${OBJCOPY}" "--localize-symbols=${stub_symbols}" "${stubs}"
+        RESULT_VARIABLE status
+        ERROR_VARIABLE message)
+
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR "Hiding the PipeWire stand-ins failed:\n${message}")
+    endif()
+
+    execute_process(
+        COMMAND "${AR}" r "${input}" "${stubs}"
+        RESULT_VARIABLE status)
+
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR "Replacing ${stubs_member} failed")
+    endif()
+
+    file(REMOVE "${stubs}" "${stub_symbols}")
+endif()
+
 set(undefine_flags "")
 
 foreach(call IN LISTS calls)
@@ -36,7 +97,7 @@ endforeach()
 
 # Only what the C API reaches is taken from the archive, as in a normal link.
 execute_process(
-    COMMAND "${LINKER}" -r ${undefine_flags} "${ARCHIVE}" -o "${combined}"
+    COMMAND "${LINKER}" -r ${undefine_flags} "${input}" -o "${combined}"
     RESULT_VARIABLE status
     ERROR_VARIABLE message)
 
@@ -73,7 +134,7 @@ if(NOT status EQUAL 0)
     message(FATAL_ERROR "Hiding symbols failed:\n${message}")
 endif()
 
-file(REMOVE "${OUTPUT}" "${combined}" "${defined}" "${localized}")
+file(REMOVE "${OUTPUT}" "${input}" "${combined}" "${defined}" "${localized}")
 
 execute_process(
     COMMAND "${AR}" qc "${OUTPUT}" "${isolated}"

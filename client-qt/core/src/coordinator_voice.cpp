@@ -515,6 +515,11 @@ void Coordinator::handle_voice_event(VoiceEngineEvent&& event)
                    [this](voice::TrackUnpublished& track) { video_track_unpublished(track); },
                    [this](voice::TrackMuted& track) { video_track_muted(track); },
                    [this](voice::TrackResized& track) { video_track_resized(track); },
+                   [this](voice::ShareableApps& apps) {
+                       if (voice_ && voice_->watching_apps) {
+                           outbox_->push(ShareableAppsChanged { std::move(apps.apps) });
+                       }
+                   },
                },
         event);
 }
@@ -563,6 +568,10 @@ void Coordinator::voice_disconnected(const std::string& reason)
 void Coordinator::voice_error(voice::Error&& error)
 {
     RequestId request;
+
+    if (screen_audio_error(error)) {
+        return;
+    }
 
     if (auto video = video_error(error)) {
         outbox_->push(VoiceFailed { *video, std::move(error.code), std::move(error.message) });

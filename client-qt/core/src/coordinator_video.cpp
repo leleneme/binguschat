@@ -48,6 +48,13 @@ void Coordinator::send_screen()
 {
     const SetScreen& screen = *voice_->screen;
     engine_->set_screen(true, screen.max_height, screen.fps, screen.kbps, screen.motion);
+    engine_->set_screen_audio(screen.audio, screen.all_apps, screen.apps, screen.audio_kbps);
+}
+
+void Coordinator::stop_screen()
+{
+    engine_->set_screen(false, 0, 0, 0, false);
+    engine_->set_screen_audio(false, false, { }, 0);
 }
 
 void Coordinator::publish_video_tracks()
@@ -104,7 +111,7 @@ void Coordinator::handle_set_screen(SetScreen&& command)
     if (!command.enabled) {
         voice_->screen.reset();
         set_local_video(VideoSource::SCREEN, LocalVideoState::OFF);
-        engine_->set_screen(false, 0, 0, 0, false);
+        stop_screen();
         return;
     }
 
@@ -243,7 +250,11 @@ void Coordinator::finish_video(VoiceCall& call)
     }
 
     if (call.screen && engine_) {
-        engine_->set_screen(false, 0, 0, 0, false);
+        stop_screen();
+    }
+
+    if (call.watching_apps && engine_) {
+        engine_->watch_shareable_apps(false);
     }
 
     if (call.local_video != LocalVideoState::OFF) {
@@ -366,12 +377,41 @@ std::optional<RequestId> Coordinator::video_error(const voice::Error& error)
     if (error.source == VideoSource::SCREEN && voice_->screen) {
         RequestId request = voice_->screen->request;
         voice_->screen.reset();
-        engine_->set_screen(false, 0, 0, 0, false);
+        stop_screen();
         set_local_video(VideoSource::SCREEN, LocalVideoState::OFF);
         return request;
     }
 
     return std::nullopt;
+}
+
+bool Coordinator::screen_audio_error(voice::Error& error)
+{
+    if (!error.screen_audio) {
+        return false;
+    }
+
+    if (voice_ && voice_->screen && voice_->screen->audio) {
+        voice_->screen->audio = false;
+        engine_->set_screen_audio(false, false, { }, 0);
+        outbox_->push(VoiceFailed { voice_->screen->request, "screen_audio_failed", std::move(error.message) });
+    }
+
+    return true;
+}
+
+void Coordinator::handle_watch_shareable_apps(WatchShareableApps&& command)
+{
+    if (!voice_ || !engine_) {
+        if (command.watching) {
+            outbox_->push(ShareableAppsChanged { });
+        }
+
+        return;
+    }
+
+    voice_->watching_apps = command.watching;
+    engine_->watch_shareable_apps(command.watching);
 }
 
 } // namespace binguschat::core::detail
