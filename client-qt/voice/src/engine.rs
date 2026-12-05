@@ -2,7 +2,8 @@
 // Copyright (c) 2026 leleneme
 
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -10,11 +11,34 @@ use livekit::PlatformAudio;
 use tokio::runtime::{Builder, Runtime};
 
 use crate::audio::{self, AudioCommand};
-use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode};
+use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode, Source};
 use crate::session::{self, Session};
+use crate::video::{Camera, CameraOptions, FrameInput, VideoSink};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quality {
+    Low,
+    Medium,
+    High,
+}
+
+impl Quality {
+    pub fn from_c(value: i32) -> Option<Self> {
+        match value {
+            0 => Some(Self::Low),
+            1 => Some(Self::Medium),
+            2 => Some(Self::High),
+            _ => None,
+        }
+    }
+}
+
+pub type WatchKey = (String, Source);
 
 pub struct Shared {
     pub emitter: Emitter,
+    pub video: VideoSink,
+    camera_input: RwLock<Option<Arc<Camera>>>,
     state: Mutex<State>,
     audio_creation: Mutex<()>,
 }
@@ -25,6 +49,14 @@ impl Shared {
     }
 
     /// Held while the audio is being created, which can take a while: the state stays usable meanwhile.
+    pub fn camera_input(&self) -> Option<Arc<Camera>> {
+        self.camera_input.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn set_camera_input(&self, camera: Option<Arc<Camera>>) {
+        *self.camera_input.write().unwrap_or_else(PoisonError::into_inner) = camera;
+    }
+
     pub fn creating_audio(&self) -> MutexGuard<'_, ()> {
         self.audio_creation.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -37,6 +69,8 @@ pub struct State {
     pub generation: u64,
     pub microphone_muted: bool,
     pub deafened: bool,
+    pub camera: Option<CameraOptions>,
+    pub watches: HashMap<WatchKey, Quality>,
     selected_input: Option<String>,
     selected_output: Option<String>,
 }
@@ -66,7 +100,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(deliver: impl Fn(&crate::event::Event) + Send + 'static) -> Option<Engine> {
+    pub fn new(deliver: impl Fn(&crate::event::Event) + Send + 'static, video: VideoSink) -> Option<Engine> {
         let runtime = Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -76,7 +110,13 @@ impl Engine {
 
         let (emitter, dispatcher) = Dispatcher::start(deliver);
 
-        let shared = Arc::new(Shared { emitter, state: Mutex::new(State::default()), audio_creation: Mutex::new(()) });
+        let shared = Arc::new(Shared {
+            emitter,
+            video,
+            camera_input: RwLock::new(None),
+            state: Mutex::new(State::default()),
+            audio_creation: Mutex::new(()),
+        });
 
         let (audio_commands, audio_receiver) = mpsc::channel();
         let worker_shared = shared.clone();
@@ -112,6 +152,25 @@ impl Engine {
         session::set_deafened(&self.shared, deafened);
     }
 
+    pub fn set_camera(&self, options: Option<CameraOptions>) {
+        session::set_camera(self.runtime.handle(), &self.shared, options);
+    }
+
+    pub fn push_camera_frame(&self, frame: &FrameInput) -> bool {
+        match self.shared.camera_input() {
+            Some(camera) => camera.push(frame),
+            None => false,
+        }
+    }
+
+    pub fn watch_video(&self, identity: String, source: Source, quality: Quality) {
+        session::watch(self.runtime.handle(), &self.shared, (identity, source), Some(quality));
+    }
+
+    pub fn unwatch_video(&self, identity: String, source: Source) {
+        session::watch(self.runtime.handle(), &self.shared, (identity, source), None);
+    }
+
     pub fn list_audio_devices(&self, kind: AudioKind, request: u64) {
         let _ = self.audio_commands.send(AudioCommand::ListDevices(kind, request));
     }
@@ -123,6 +182,7 @@ impl Engine {
     /// Leaves the room and stops every thread; no callback runs after it returns.
     pub fn shutdown(self) {
         self.dispatcher.stop();
+        self.shared.video.close();
 
         let session = self.shared.state().session.take();
         if let Some(room) = session.and_then(Session::into_room) {

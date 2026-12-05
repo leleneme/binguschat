@@ -6,3 +6,4 @@ mod engine;
 mod event;
 mod ffi;
 mod session;
+mod video;

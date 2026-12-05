@@ -41,6 +41,8 @@ typedef enum BvErrorCode {
     BV_ERROR_DEVICE_NOT_FOUND = 4,
     BV_ERROR_DEVICE_FAILED = 5,
     BV_ERROR_INVALID_ARGUMENT = 6,
+    BV_ERROR_SUBSCRIBE_FAILED = 7,
+    BV_ERROR_PERMISSION_DENIED = 8,
 } BvErrorCode;
 
 typedef enum BvEventKind {
@@ -73,6 +75,13 @@ typedef enum BvEventKind {
     BV_EVENT_AUDIO_DEVICES = 11,
     // A command or the connection failed. Uses data.error.
     BV_EVENT_ERROR = 12,
+    // A published track was muted or unmuted by its sender. Uses data.track.
+    BV_EVENT_TRACK_MUTED = 13,
+    // The size a video track is sent at changed. Uses data.track.
+    BV_EVENT_TRACK_RESIZED = 14,
+    // Which codec and implementation encodes the local camera or decodes a watched track, sent when
+    // first known and when it changes. Uses data.video_codec.
+    BV_EVENT_VIDEO_CODEC = 15,
 } BvEventKind;
 
 typedef struct BvAudioDevice {
@@ -93,6 +102,10 @@ typedef struct BvEvent {
         struct {
             const char* identity;
             BvTrackSource source;
+            bool muted;
+            // The size the sender publishes video at, 0 when unknown or not video.
+            uint32_t width;
+            uint32_t height;
         } track;
         struct {
             const char* const* identities;
@@ -115,18 +128,42 @@ typedef struct BvEvent {
             uint64_t request;
             BvErrorCode code;
             const char* message;
+            // The track the error is about (publish, permission and subscribe errors), or
+            // BV_SOURCE_UNKNOWN.
+            BvTrackSource source;
         } error;
+        struct {
+            // NULL for the local camera.
+            const char* identity;
+            BvTrackSource source;
+            // "h264", "vp8", "vp9" or "av1".
+            const char* codec;
+            // libwebrtc's implementation name, such as "OpenH264", "libvpx" or "NVENC".
+            const char* implementation;
+            bool hardware;
+        } video_codec;
     } data;
 } BvEvent;
 
 typedef void (*BvEventCallback)(void* user, const BvEvent* event);
 
-// Creates an engine. Returns NULL on failure or when callback is NULL. `user` is passed back
-// to every callback and is used from engine threads.
-BvEngine* bv_engine_new(BvEventCallback callback, void* user);
+// A decoded frame of a watched video track, owned by whoever received it until
+// bv_video_frame_free. Frames come from a small pool inside the decoder: keep only the newest.
+typedef struct BvVideoFrame BvVideoFrame;
+
+// Called for every frame of a watched track, from engine threads, possibly several at once (one
+// per track). It owns `frame`. Same rules as the event callback: return quickly, call no bv_
+// function other than the frame ones.
+typedef void (*BvVideoCallback)(void* user, const char* identity, BvTrackSource source, BvVideoFrame* frame);
+
+// Creates an engine. Returns NULL on failure or when callback is NULL; `video` may be NULL, and
+// then no track is ever watched. `user` is passed back to every callback and is used from engine
+// threads.
+BvEngine* bv_engine_new(BvEventCallback callback, BvVideoCallback video, void* user);
 
 // Leaves the room and stops every engine thread. No callback runs after it returns, and events
-// still queued are dropped. Not callable from the callback.
+// still queued are dropped. Frames already handed over stay valid until freed. Not callable from
+// a callback.
 void bv_engine_free(BvEngine* engine);
 
 // Joins the room with a token from the guild. Connecting again replaces the current session
@@ -150,6 +187,92 @@ void bv_audio_devices(BvEngine* engine, BvAudioKind kind, uint64_t request);
 // like bv_audio_devices, by the list once the device is in use. Device names, not indexes,
 // identify devices across runs.
 void bv_select_audio_device(BvEngine* engine, BvAudioKind kind, const char* name, uint64_t request);
+
+// Video (voice client spec §5).
+
+typedef enum BvPixelFormat {
+    // Planes Y, U and V.
+    BV_PIXEL_I420 = 1,
+    // Planes Y and interleaved UV.
+    BV_PIXEL_NV12 = 2,
+    // One plane, bytes Y0 U Y1 V.
+    BV_PIXEL_YUY2 = 3,
+    // One plane, bytes U Y0 V Y1.
+    BV_PIXEL_UYVY = 4,
+    // One plane, bytes B G R A in memory; A is ignored.
+    BV_PIXEL_BGRA = 5,
+    // One plane, bytes R G B A in memory; A is ignored.
+    BV_PIXEL_RGBA = 6,
+} BvPixelFormat;
+
+// A captured frame, read only during bv_push_camera_frame. Unused planes are NULL.
+typedef struct BvFrameInput {
+    BvPixelFormat format;
+    uint32_t width;
+    uint32_t height;
+    const uint8_t* planes[3];
+    int32_t strides[3];
+    // Clockwise degrees the frame must be turned to show upright: 0, 90, 180 or 270.
+    int32_t rotation;
+    // Capture time in microseconds on a monotonic clock, or 0 for now.
+    int64_t timestamp_us;
+} BvFrameInput;
+
+typedef struct BvCameraOptions {
+    // The largest layer sent; smaller layers are derived from it. Frames of another size are
+    // scaled to fit, keeping their aspect. 0 means 1280x720.
+    uint32_t width;
+    uint32_t height;
+    // 0 means 30.
+    uint32_t fps;
+} BvCameraOptions;
+
+typedef enum BvVideoQuality {
+    BV_VIDEO_LOW = 0,
+    BV_VIDEO_MEDIUM = 1,
+    BV_VIDEO_HIGH = 2,
+} BvVideoQuality;
+
+// Publishes the camera, or stops publishing it. The choice is kept, like mute: set before joining,
+// the camera is published once connected, and it is published again after a reconnect. Publishing
+// is answered by a track published event for the local identity with BV_SOURCE_CAMERA, or an
+// error (BV_ERROR_PERMISSION_DENIED without the token's camera grant, BV_ERROR_PUBLISH_FAILED).
+// `options` may be NULL for the defaults; it is read during the call.
+void bv_set_camera(BvEngine* engine, bool enabled, const BvCameraOptions* options);
+
+// Hands a captured frame to the camera track, converting it to I420 during the call. Never blocks
+// on the network or the encoder, and is callable from any thread except the callbacks. Returns
+// false when the frame was not taken (the camera is not published, or the frame is invalid).
+bool bv_push_camera_frame(BvEngine* engine, const BvFrameInput* frame);
+
+// Subscribes to a participant's camera or screen at a quality, now or as soon as it is published,
+// and delivers its frames to the video callback. Watching again changes the quality. Kept across
+// reconnects until bv_unwatch_video or the end of the session. A failed subscription is reported
+// as BV_ERROR_SUBSCRIBE_FAILED.
+void bv_watch_video(BvEngine* engine, const char* identity, BvTrackSource source, BvVideoQuality quality);
+
+// Unsubscribes. Frames already decoded may still arrive briefly.
+void bv_unwatch_video(BvEngine* engine, const char* identity, BvTrackSource source);
+
+typedef struct BvI420 {
+    const uint8_t* y;
+    const uint8_t* u;
+    const uint8_t* v;
+    int32_t stride_y;
+    int32_t stride_u;
+    int32_t stride_v;
+    uint32_t width;
+    uint32_t height;
+    // Clockwise degrees the frame must be turned to show upright.
+    int32_t rotation;
+    int64_t timestamp_us;
+} BvI420;
+
+// The frame's planes, valid until bv_video_frame_free. Callable from any thread.
+BvI420 bv_video_frame_i420(const BvVideoFrame* frame);
+
+// Callable from any thread, also after bv_engine_free.
+void bv_video_frame_free(BvVideoFrame* frame);
 
 #ifdef __cplusplus
 }

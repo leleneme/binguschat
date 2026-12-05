@@ -31,7 +31,7 @@ impl AudioKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
     Unknown,
     Microphone,
@@ -41,6 +41,17 @@ pub enum Source {
 }
 
 impl Source {
+    pub fn from_c(value: c_int) -> Option<Self> {
+        match value {
+            0 => Some(Self::Unknown),
+            1 => Some(Self::Microphone),
+            2 => Some(Self::Camera),
+            3 => Some(Self::Screen),
+            4 => Some(Self::ScreenAudio),
+            _ => None,
+        }
+    }
+
     pub fn to_c(self) -> c_int {
         match self {
             Self::Unknown => 0,
@@ -60,6 +71,8 @@ pub enum ErrorCode {
     DeviceNotFound,
     DeviceFailed,
     InvalidArgument,
+    SubscribeFailed,
+    PermissionDenied,
 }
 
 impl ErrorCode {
@@ -71,6 +84,8 @@ impl ErrorCode {
             Self::DeviceNotFound => 4,
             Self::DeviceFailed => 5,
             Self::InvalidArgument => 6,
+            Self::SubscribeFailed => 7,
+            Self::PermissionDenied => 8,
         }
     }
 }
@@ -80,6 +95,23 @@ pub struct AudioDevice {
     pub index: usize,
 }
 
+pub struct TrackInfo {
+    pub identity: String,
+    pub source: Source,
+    pub muted: bool,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub struct VideoCodecInfo {
+    /// None for the local camera.
+    pub identity: Option<String>,
+    pub source: Source,
+    pub codec: String,
+    pub implementation: String,
+    pub hardware: bool,
+}
+
 pub enum Event {
     Connected,
     Disconnected { reason: String },
@@ -87,13 +119,16 @@ pub enum Event {
     Reconnected,
     ParticipantJoined { identity: String },
     ParticipantLeft { identity: String },
-    TrackPublished { identity: String, source: Source },
-    TrackUnpublished { identity: String, source: Source },
+    TrackPublished(TrackInfo),
+    TrackUnpublished(TrackInfo),
+    TrackMuted(TrackInfo),
+    TrackResized(TrackInfo),
+    VideoCodec(VideoCodecInfo),
     ActiveSpeakers { identities: Vec<String> },
     LocalAudioLevel { level: f32 },
     /// `request` is the device command this answers, 0 for none.
     AudioDevices { request: u64, kind: AudioKind, devices: Vec<AudioDevice>, current: Option<usize> },
-    Error { request: u64, code: ErrorCode, message: String },
+    Error { request: u64, code: ErrorCode, message: String, source: Source },
 }
 
 #[derive(Clone)]
@@ -112,7 +147,12 @@ impl Emitter {
 
     /// An error answering the device command `request`.
     pub fn answer_error(&self, request: u64, code: ErrorCode, message: impl Into<String>) {
-        self.emit(Event::Error { request, code, message: message.into() });
+        self.emit(Event::Error { request, code, message: message.into(), source: Source::Unknown });
+    }
+
+    /// An error about publishing or subscribing to a track of `source`.
+    pub fn track_error(&self, code: ErrorCode, source: Source, message: impl Into<String>) {
+        self.emit(Event::Error { request: 0, code, message: message.into(), source });
     }
 }
 

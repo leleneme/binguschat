@@ -11,6 +11,7 @@ crate-type = ["staticlib"]
 [dependencies]
 livekit = { version = "=0.12.1", default-features = false, features = ["native", "rustls-tls-native-roots"] }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "sync", "time"] }
+futures-util = { version = "=0.3.34", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 livekit = { version = "=0.12.1", default-features = false, features = ["glib-main-loop"] }

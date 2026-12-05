@@ -4,8 +4,9 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 
-use crate::engine::Engine;
-use crate::event::{AudioDevice, AudioKind, ErrorCode, Event};
+use crate::engine::{Engine, Quality};
+use crate::event::{AudioDevice, AudioKind, ErrorCode, Event, Source, TrackInfo, VideoCodecInfo};
+use crate::video::{CameraOptions, FrameInput, I420View, PixelFormat, ReceivedFrame, VideoCallback, VideoSink};
 
 pub struct BvEngine(Engine);
 
@@ -21,6 +22,9 @@ const EVENT_ACTIVE_SPEAKERS: c_int = 9;
 const EVENT_LOCAL_AUDIO_LEVEL: c_int = 10;
 const EVENT_AUDIO_DEVICES: c_int = 11;
 const EVENT_ERROR: c_int = 12;
+const EVENT_TRACK_MUTED: c_int = 13;
+const EVENT_TRACK_RESIZED: c_int = 14;
+const EVENT_VIDEO_CODEC: c_int = 15;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -39,6 +43,19 @@ struct ParticipantData {
 struct TrackData {
     identity: *const c_char,
     source: c_int,
+    muted: bool,
+    width: u32,
+    height: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct VideoCodecData {
+    identity: *const c_char,
+    source: c_int,
+    codec: *const c_char,
+    implementation: *const c_char,
+    hardware: bool,
 }
 
 #[repr(C)]
@@ -77,6 +94,7 @@ struct ErrorData {
     request: u64,
     code: c_int,
     message: *const c_char,
+    source: c_int,
 }
 
 #[repr(C)]
@@ -89,6 +107,7 @@ union EventData {
     local_audio_level: LocalAudioLevelData,
     audio_devices: AudioDevicesData,
     error: ErrorData,
+    video_codec: VideoCodecData,
 }
 
 #[repr(C)]
@@ -132,11 +151,23 @@ fn deliver(callback: &Callback, event: &Event) {
         }
         Event::ParticipantJoined { identity } => send_participant(&send, EVENT_PARTICIPANT_JOINED, identity),
         Event::ParticipantLeft { identity } => send_participant(&send, EVENT_PARTICIPANT_LEFT, identity),
-        Event::TrackPublished { identity, source } => {
-            send_track(&send, EVENT_TRACK_PUBLISHED, identity, source.to_c());
-        }
-        Event::TrackUnpublished { identity, source } => {
-            send_track(&send, EVENT_TRACK_UNPUBLISHED, identity, source.to_c());
+        Event::TrackPublished(track) => send_track(&send, EVENT_TRACK_PUBLISHED, track),
+        Event::TrackUnpublished(track) => send_track(&send, EVENT_TRACK_UNPUBLISHED, track),
+        Event::TrackMuted(track) => send_track(&send, EVENT_TRACK_MUTED, track),
+        Event::TrackResized(track) => send_track(&send, EVENT_TRACK_RESIZED, track),
+        Event::VideoCodec(VideoCodecInfo { identity, source, codec, implementation, hardware }) => {
+            let identity = identity.as_deref().map(text);
+            let codec = text(codec);
+            let implementation = text(implementation);
+
+            let data = VideoCodecData {
+                identity: identity.as_ref().map_or(ptr::null(), |identity| identity.as_ptr()),
+                source: source.to_c(),
+                codec: codec.as_ptr(),
+                implementation: implementation.as_ptr(),
+                hardware: *hardware,
+            };
+            send(EVENT_VIDEO_CODEC, EventData { video_codec: data });
         }
         Event::ActiveSpeakers { identities } => {
             let owned: Vec<CString> = identities.iter().map(|identity| text(identity)).collect();
@@ -166,9 +197,10 @@ fn deliver(callback: &Callback, event: &Event) {
             };
             send(EVENT_AUDIO_DEVICES, EventData { audio_devices: data });
         }
-        Event::Error { request, code, message } => {
+        Event::Error { request, code, message, source } => {
             let message = text(message);
-            let data = ErrorData { request: *request, code: code.to_c(), message: message.as_ptr() };
+            let data =
+                ErrorData { request: *request, code: code.to_c(), message: message.as_ptr(), source: source.to_c() };
             send(EVENT_ERROR, EventData { error: data });
         }
     }
@@ -180,9 +212,16 @@ fn send_participant(send: &impl Fn(c_int, EventData), kind: c_int, identity: &st
     send(kind, EventData { participant: data });
 }
 
-fn send_track(send: &impl Fn(c_int, EventData), kind: c_int, identity: &str, source: c_int) {
-    let identity = text(identity);
-    let data = TrackData { identity: identity.as_ptr(), source };
+fn send_track(send: &impl Fn(c_int, EventData), kind: c_int, track: &TrackInfo) {
+    let identity = text(&track.identity);
+
+    let data = TrackData {
+        identity: identity.as_ptr(),
+        source: track.source.to_c(),
+        muted: track.muted,
+        width: track.width,
+        height: track.height,
+    };
     send(kind, EventData { track: data });
 }
 
@@ -206,11 +245,15 @@ fn report_invalid(engine: &Engine, request: u64, what: &str) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn bv_engine_new(callback: Option<EventCallback>, user: *mut c_void) -> *mut BvEngine {
+pub extern "C" fn bv_engine_new(
+    callback: Option<EventCallback>,
+    video: Option<VideoCallback>,
+    user: *mut c_void,
+) -> *mut BvEngine {
     let Some(function) = callback else { return ptr::null_mut() };
     let callback = Callback { function, user };
 
-    match Engine::new(move |event| deliver(&callback, event)) {
+    match Engine::new(move |event| deliver(&callback, event), VideoSink::new(video, user)) {
         Some(engine) => Box::into_raw(Box::new(BvEngine(engine))),
         None => ptr::null_mut(),
     }
@@ -280,5 +323,104 @@ pub extern "C" fn bv_select_audio_device(
     match (AudioKind::from_c(kind), string(name)) {
         (Some(kind), Some(name)) => engine.select_audio_device(kind, name, request),
         _ => report_invalid(engine, request, "audio device kind or name"),
+    }
+}
+
+#[repr(C)]
+pub struct BvCameraOptions {
+    width: u32,
+    height: u32,
+    fps: u32,
+}
+
+#[repr(C)]
+pub struct BvFrameInput {
+    format: c_int,
+    width: u32,
+    height: u32,
+    planes: [*const u8; 3],
+    strides: [i32; 3],
+    rotation: i32,
+    timestamp_us: i64,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_set_camera(engine_ptr: *mut BvEngine, enabled: bool, options: *const BvCameraOptions) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    if !enabled {
+        engine.set_camera(None);
+        return;
+    }
+
+    // SAFETY: the caller passes NULL or a valid options struct, read only during the call.
+    let wanted = match unsafe { options.as_ref() } {
+        Some(options) => CameraOptions::from_c(options.width, options.height, options.fps),
+        None => Some(CameraOptions::default()),
+    };
+
+    match wanted {
+        Some(options) => engine.set_camera(Some(options)),
+        None => report_invalid(engine, 0, "camera options"),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_push_camera_frame(engine_ptr: *mut BvEngine, frame: *const BvFrameInput) -> bool {
+    let Some(engine) = engine(engine_ptr) else { return false };
+
+    // SAFETY: the caller passes NULL or a valid frame, read only during the call.
+    let Some(frame) = (unsafe { frame.as_ref() }) else { return false };
+    let Some(format) = PixelFormat::from_c(frame.format) else { return false };
+
+    engine.push_camera_frame(&FrameInput {
+        format,
+        width: frame.width,
+        height: frame.height,
+        planes: frame.planes,
+        strides: frame.strides,
+        rotation: frame.rotation,
+        timestamp_us: frame.timestamp_us,
+    })
+}
+
+fn video_source(value: c_int) -> Option<Source> {
+    Source::from_c(value).filter(|source| matches!(source, Source::Camera | Source::Screen))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_watch_video(engine_ptr: *mut BvEngine, identity: *const c_char, source: c_int, quality: c_int) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    match (string(identity), video_source(source), Quality::from_c(quality)) {
+        (Some(identity), Some(source), Some(quality)) => engine.watch_video(identity, source, quality),
+        _ => report_invalid(engine, 0, "video track or quality"),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_unwatch_video(engine_ptr: *mut BvEngine, identity: *const c_char, source: c_int) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    match (string(identity), video_source(source)) {
+        (Some(identity), Some(source)) => engine.unwatch_video(identity, source),
+        _ => report_invalid(engine, 0, "video track"),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_video_frame_i420(frame: *const ReceivedFrame) -> I420View {
+    // SAFETY: the caller passes a frame it owns that has not been freed.
+    match unsafe { frame.as_ref() } {
+        Some(frame) => frame.view(),
+        None => ReceivedFrame::empty_view(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_video_frame_free(frame: *mut ReceivedFrame) {
+    if !frame.is_null() {
+        // SAFETY: the pointer came from the video callback and is freed once.
+        drop(unsafe { Box::from_raw(frame) });
     }
 }

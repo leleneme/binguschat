@@ -66,7 +66,7 @@ int main()
 {
     Recorder recorder;
 
-    BvEngine* engine = bv_engine_new(&on_event, &recorder);
+    BvEngine* engine = bv_engine_new(&on_event, nullptr, &recorder);
 
     if (!check(engine != nullptr, "engine created")) {
         return EXIT_FAILURE;
