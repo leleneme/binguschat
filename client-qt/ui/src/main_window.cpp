@@ -25,6 +25,7 @@
 #include <QTimer>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QRhiWidget>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QWindow>
@@ -69,6 +70,11 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     pages_->addWidget(client_);
     setCentralWidget(pages_);
     resize(1100, 700);
+
+    // Qt composes a window through QRhi when it holds such a widget, even a hidden one. Having it from
+    // the start keeps the window from being recreated when the first video tile appears.
+    auto* composition = new QRhiWidget { this };
+    composition->hide();
 
     // A separate top-level window, deleted with this one.
     debug_ = new DebugWindow { bridge_, this };
