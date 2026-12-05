@@ -10,6 +10,11 @@ rtc:
 keys:
   devkey: binguschat-local-development-secret-0001
 
+# Speakers are judged in 100 ms windows instead of 400, so a speaking ring lights up without a noticeable lag.
+audio:
+  update_interval: 100
+  smooth_intervals: 1
+
 webhook:
   api_key: devkey
   urls:
