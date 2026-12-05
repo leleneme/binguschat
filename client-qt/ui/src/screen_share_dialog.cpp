@@ -14,7 +14,9 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QLabel>
+#include <QListWidget>
 #include <QPointer>
 #include <QPushButton>
 #include <QRadioButton>
@@ -39,6 +41,20 @@ namespace {
     constexpr int DEFAULT_RATE = 1;
     constexpr int CLEARER = 0;
     constexpr int SMOOTHER = 1;
+
+    constexpr std::array<std::uint32_t, 5> AUDIO_RATES { 64, 96, 128, 192, 256 };
+    constexpr int DEFAULT_AUDIO_RATE = 2;
+    constexpr int APPS_HEIGHT = 120;
+
+    // Which entry of the application list an item is.
+    constexpr int KEY_ROLE = Qt::UserRole;
+    const QString ALL_KEY = QStringLiteral("*");
+
+    QIcon app_icon(const QString& name)
+    {
+        QIcon icon = name.isEmpty() ? QIcon { } : QIcon::fromTheme(name.toLower());
+        return icon.isNull() ? QIcon::fromTheme(QStringLiteral("application-x-executable")) : icon;
+    }
 
     QPointer<ScreenShareDialog> open_dialog;
 
@@ -112,9 +128,22 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWidget* parent)
     qualities->addWidget(smoother);
     qualities->addStretch();
 
-    auto* audio = new QCheckBox { tr("Share application audio"), this };
-    audio->setEnabled(false);
-    audio->setToolTip(tr("Coming later."));
+    audio_ = new QCheckBox { tr("Share application audio"), this };
+    audio_->setObjectName("screen_audio");
+
+    apps_ = new QListWidget { this };
+    apps_->setObjectName("screen_audio_apps");
+    apps_->setFixedHeight(APPS_HEIGHT);
+    apps_->setSelectionMode(QAbstractItemView::NoSelection);
+    apps_->setToolTip(tr("Never the sound of this app, so the call is not heard twice."));
+
+#ifdef Q_OS_LINUX
+    audio_->setChecked(true);
+#else
+    audio_->setEnabled(false);
+    audio_->setToolTip(tr("Not available on this system yet."));
+    apps_->hide();
+#endif
 
     auto* fields = new QFormLayout;
 
@@ -125,7 +154,8 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWidget* parent)
     fields->addRow(tr("&Resolution:"), resolution_);
     fields->addRow(tr("&Frame rate:"), fps_);
     fields->addRow(tr("Quality:"), qualities);
-    fields->addRow(QString { }, audio);
+    fields->addRow(QString { }, audio_);
+    fields->addRow(QString { }, apps_);
 
     // The bitrate, which follows the resolution and frame rate unless the user sets one.
     auto* advanced_toggle = new QToolButton { this };
@@ -152,9 +182,19 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWidget* parent)
     bitrate->addWidget(automatic_);
     bitrate->addStretch();
 
+    audio_kbps_ = new QComboBox { advanced };
+    audio_kbps_->setObjectName("screen_audio_kbps");
+
+    for (std::uint32_t rate : AUDIO_RATES) {
+        audio_kbps_->addItem(tr("%1 kbps").arg(rate));
+    }
+
+    audio_kbps_->setCurrentIndex(DEFAULT_AUDIO_RATE);
+
     auto* advanced_fields = new QFormLayout { advanced };
     advanced_fields->setContentsMargins(0, 0, 0, 0);
     advanced_fields->addRow(tr("&Bitrate:"), bitrate);
+    advanced_fields->addRow(tr("&Audio bitrate:"), audio_kbps_);
 
     buttons_ = new QDialogButtonBox { QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this };
     buttons_->button(QDialogButtonBox::Ok)->setText(tr("Go Live"));
@@ -175,6 +215,9 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWidget* parent)
     });
 
     connect(automatic_, &QCheckBox::toggled, this, &ScreenShareDialog::update_choices);
+    connect(audio_, &QCheckBox::toggled, this, &ScreenShareDialog::update_choices);
+    connect(apps_, &QListWidget::itemChanged, this, &ScreenShareDialog::app_toggled);
+    connect(&voice_, &VoiceStore::shareable_apps_changed, this, &ScreenShareDialog::show_apps);
     connect(resolution_, &QComboBox::currentIndexChanged, this, &ScreenShareDialog::update_choices);
     connect(fps_, &QComboBox::currentIndexChanged, this, &ScreenShareDialog::update_choices);
     connect(buttons_, &QDialogButtonBox::accepted, this, &ScreenShareDialog::go_live);
@@ -217,15 +260,25 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWidget* parent)
         }
     });
 
+    show_apps({ });
     update_choices();
     start_source();
+
+#ifdef Q_OS_LINUX
+    voice_.watch_shareable_apps(true);
+#endif
 
     if (source_ != nullptr) {
         show();
     }
 }
 
-ScreenShareDialog::~ScreenShareDialog() = default;
+ScreenShareDialog::~ScreenShareDialog()
+{
+#ifdef Q_OS_LINUX
+    voice_.watch_shareable_apps(false);
+#endif
+}
 
 void ScreenShareDialog::done(int result)
 {
@@ -255,10 +308,77 @@ void ScreenShareDialog::update_choices()
     }
 
     kbps_->setEnabled(!automatic_->isChecked());
+    apps_->setEnabled(audio_->isChecked());
+    audio_kbps_->setEnabled(audio_->isChecked());
 
     if (automatic_->isChecked()) {
         kbps_->setValue(static_cast<int>(automatic_kbps()));
     }
+}
+
+// Every application at the top, then those playing and those chosen, by name. With every application
+// chosen, the others are greyed out.
+void ScreenShareDialog::show_apps(const QList<ShareableAppInfo>& apps)
+{
+    playing_ = apps;
+
+    QList<ShareableAppInfo> listed = apps;
+
+    for (const ShareableAppInfo& app : std::as_const(chosen_info_)) {
+        if (std::ranges::none_of(listed, [&](const ShareableAppInfo& other) { return other.key == app.key; })) {
+            listed.push_back(app);
+        }
+    }
+
+    std::ranges::sort(listed, [](const ShareableAppInfo& a, const ShareableAppInfo& b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
+
+    QSignalBlocker blocker { apps_ };
+    apps_->clear();
+
+    auto* all = new QListWidgetItem { QIcon::fromTheme(QStringLiteral("audio-volume-high")), tr("All applications"), apps_ };
+    all->setData(KEY_ROLE, ALL_KEY);
+    all->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+    all->setCheckState(all_apps_ ? Qt::Checked : Qt::Unchecked);
+
+    for (const ShareableAppInfo& app : listed) {
+        auto* item = new QListWidgetItem { app_icon(app.icon), app.name, apps_ };
+        item->setData(KEY_ROLE, app.key);
+        item->setFlags(all_apps_ ? Qt::ItemIsUserCheckable : Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+        item->setCheckState(all_apps_ || chosen_.contains(app.key) ? Qt::Checked : Qt::Unchecked);
+
+        if (std::ranges::none_of(playing_, [&](const ShareableAppInfo& other) { return other.key == app.key; })) {
+            item->setToolTip(tr("Not playing anything right now."));
+        }
+    }
+
+    if (listed.isEmpty()) {
+        auto* hint = new QListWidgetItem { tr("No other application is playing sound."), apps_ };
+        hint->setFlags(Qt::NoItemFlags);
+    }
+}
+
+void ScreenShareDialog::app_toggled(QListWidgetItem* item)
+{
+    QString key = item->data(KEY_ROLE).toString();
+    bool checked = item->checkState() == Qt::Checked;
+
+    if (key == ALL_KEY) {
+        all_apps_ = checked;
+    } else if (checked) {
+        chosen_.insert(key);
+
+        auto playing = std::ranges::find(playing_, key, &ShareableAppInfo::key);
+
+        if (playing != playing_.end()) {
+            chosen_info_.insert(key, *playing);
+        }
+    } else {
+        chosen_.remove(key);
+        chosen_info_.remove(key);
+    }
+
+    // Rebuilt later: the list is in the middle of telling about this item.
+    QMetaObject::invokeMethod(this, [this] { show_apps(playing_); }, Qt::QueuedConnection);
 }
 
 void ScreenShareDialog::go_live()
@@ -268,6 +388,10 @@ void ScreenShareDialog::go_live()
         .fps = fps(),
         .kbps = automatic_->isChecked() ? automatic_kbps() : static_cast<std::uint32_t>(kbps_->value()),
         .motion = quality_->checkedId() == SMOOTHER,
+        .audio = audio_->isChecked() && (all_apps_ || !chosen_.isEmpty()),
+        .all_apps = all_apps_,
+        .apps = QStringList { chosen_.begin(), chosen_.end() },
+        .audio_kbps = AUDIO_RATES.at(static_cast<std::size_t>(std::max(0, audio_kbps_->currentIndex()))),
     };
 
     live_ = true;

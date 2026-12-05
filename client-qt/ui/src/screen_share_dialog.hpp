@@ -3,9 +3,12 @@
 
 #pragma once
 
+#include "bridge.hpp"
 #include "screen_capture.hpp"
 
 #include <QDialog>
+#include <QHash>
+#include <QSet>
 #include <QSize>
 
 #include <vector>
@@ -14,6 +17,8 @@ class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QDialogButtonBox;
+class QListWidget;
+class QListWidgetItem;
 class QSpinBox;
 class QWidget;
 
@@ -45,6 +50,8 @@ public:
 private:
     void start_source();
     void update_choices();
+    void show_apps(const QList<ShareableAppInfo>& apps);
+    void app_toggled(QListWidgetItem* item);
     void go_live();
 
     [[nodiscard]] std::uint32_t max_height() const;
@@ -61,6 +68,14 @@ private:
     QButtonGroup* quality_ = nullptr;
     QCheckBox* automatic_ = nullptr;
     QSpinBox* kbps_ = nullptr;
+    QCheckBox* audio_ = nullptr;
+    QListWidget* apps_ = nullptr;
+    QComboBox* audio_kbps_ = nullptr;
+    bool all_apps_ = true;
+    QSet<QString> chosen_;
+    // The chosen applications, also once they stop playing, so they stay listed.
+    QHash<QString, ShareableAppInfo> chosen_info_;
+    QList<ShareableAppInfo> playing_;
     QDialogButtonBox* buttons_ = nullptr;
     QSize frame_size_;
     bool live_ = false;

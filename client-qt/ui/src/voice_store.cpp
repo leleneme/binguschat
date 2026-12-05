@@ -20,6 +20,7 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
 {
     connect(&bridge_, &Bridge::voice_connection_changed, this, &VoiceStore::connection_changed);
     connect(&bridge_, &Bridge::voice_failed, this, &VoiceStore::failed);
+    connect(&bridge_, &Bridge::shareable_apps_changed, this, &VoiceStore::shareable_apps_changed);
 
     connect(&bridge_, &Bridge::local_video_changed, this, [this](core::VideoSource source, core::LocalVideoState state) {
         if (source == core::VideoSource::SCREEN) {
@@ -258,7 +259,24 @@ void VoiceStore::go_live(const ScreenOptions& options)
     }
 
     screen_wanted_ = true;
-    screen_request_ = bridge_.set_screen(true, options.max_height, options.fps, options.kbps, options.motion);
+    core::SetScreen screen {
+        .request = { },
+        .enabled = true,
+        .max_height = options.max_height,
+        .fps = options.fps,
+        .kbps = options.kbps,
+        .motion = options.motion,
+        .audio = options.audio,
+        .all_apps = options.all_apps,
+        .apps = { },
+        .audio_kbps = options.audio_kbps,
+    };
+
+    for (const QString& app : options.apps) {
+        screen.apps.push_back(app.toStdString());
+    }
+
+    screen_request_ = bridge_.set_screen(std::move(screen));
     screen_capture_->set_live(true);
     emit screen_changed();
 }
@@ -272,8 +290,13 @@ void VoiceStore::stop_screen()
     }
 
     screen_wanted_ = false;
-    bridge_.set_screen(false);
+    bridge_.set_screen();
     emit screen_changed();
+}
+
+void VoiceStore::watch_shareable_apps(bool watching)
+{
+    bridge_.watch_shareable_apps(watching);
 }
 
 const QList<VideoTrackInfo>& VoiceStore::video_tracks() const noexcept
@@ -352,6 +375,11 @@ void VoiceStore::failed(quint64 request, const QString& code, const QString& mes
     if (request != 0 && request == camera_request_) {
         stop_camera();
         emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot use your camera in this channel.") : tr("Your camera could not be shared."));
+        return;
+    }
+
+    if (request != 0 && request == screen_request_ && code == QStringLiteral("screen_audio_failed")) {
+        emit notice(tr("Your screen is shared without sound: the applications could not be heard."));
         return;
     }
 

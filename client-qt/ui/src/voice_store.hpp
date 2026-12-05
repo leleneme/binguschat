@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 namespace binguschat::ui {
 
@@ -77,6 +78,10 @@ public:
         std::uint32_t fps = 30;
         std::uint32_t kbps = 5000;
         bool motion = false;
+        bool audio = false;
+        bool all_apps = false;
+        QStringList apps;
+        std::uint32_t audio_kbps = 128;
     };
 
     // The user's screen in the call. The capture runs first for the preview; going live sends it.
@@ -84,6 +89,9 @@ public:
     [[nodiscard]] ScreenCapture& screen_capture() const noexcept;
     void go_live(const ScreenOptions& options);
     void stop_screen();
+
+    // While watching, shareable_apps_changed lists the applications whose sound can go with the screen.
+    void watch_shareable_apps(bool watching);
 
     // The cameras and screens the others in the call publish.
     [[nodiscard]] const QList<VideoTrackInfo>& video_tracks() const noexcept;
@@ -98,6 +106,7 @@ signals:
     void camera_changed();
     void screen_changed();
     void video_tracks_changed();
+    void shareable_apps_changed(const QList<binguschat::ui::ShareableAppInfo>& apps);
 
     // Ready to show in the status bar.
     void notice(const QString& message);

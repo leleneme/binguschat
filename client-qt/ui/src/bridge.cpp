@@ -652,10 +652,15 @@ std::shared_ptr<core::VideoInput> Bridge::camera_input() const
     return core_->camera_input();
 }
 
-quint64 Bridge::set_screen(bool enabled, std::uint32_t max_height, std::uint32_t fps, std::uint32_t kbps, bool motion)
+quint64 Bridge::set_screen(core::SetScreen screen)
 {
-    return submit(core::SetScreen {
-        .request = core_->next_request_id(), .enabled = enabled, .max_height = max_height, .fps = fps, .kbps = kbps, .motion = motion });
+    screen.request = core_->next_request_id();
+    return submit(std::move(screen));
+}
+
+void Bridge::watch_shareable_apps(bool watching)
+{
+    submit(core::WatchShareableApps { core_->next_request_id(), watching });
 }
 
 std::shared_ptr<core::VideoInput> Bridge::screen_input() const
@@ -1070,6 +1075,15 @@ void Bridge::deliver(core::Event& event)
                        }
 
                        emit video_tracks_changed(QString::fromStdString(changed.origin), QString::fromStdString(changed.channel_id), tracks);
+                   },
+                   [this](core::ShareableAppsChanged& changed) {
+                       QList<ShareableAppInfo> apps;
+
+                       for (const auto& app : changed.apps) {
+                           apps.push_back({ QString::fromStdString(app.key), QString::fromStdString(app.name), QString::fromStdString(app.icon) });
+                       }
+
+                       emit shareable_apps_changed(apps);
                    },
                    [this](core::VoiceFailed& failed) {
                        emit voice_failed(failed.request.value, QString::fromStdString(failed.code), QString::fromStdString(failed.message));

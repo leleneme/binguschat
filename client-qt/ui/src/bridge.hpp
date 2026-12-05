@@ -130,6 +130,13 @@ struct VideoTrackInfo {
     bool muted = false;
 };
 
+// An application playing sound, whose sound can go with the screen.
+struct ShareableAppInfo {
+    QString key;
+    QString name;
+    QString icon;
+};
+
 // The only place the UI touches the core (client spec §5). It submits commands, and when the core
 // wakes it, drains events on the UI thread and turns them into Qt signals. Core commands and events
 // stay on this side of the bridge; widgets see Qt types, plus the core's immutable guild states.
@@ -259,9 +266,13 @@ public:
     quint64 set_camera(bool enabled);
     [[nodiscard]] std::shared_ptr<core::VideoInput> camera_input() const;
 
-    // The screen in the current call, like the camera; frames go to screen_input().
-    quint64 set_screen(bool enabled, std::uint32_t max_height = 0, std::uint32_t fps = 0, std::uint32_t kbps = 0, bool motion = false);
+    // The screen in the current call, like the camera; frames go to screen_input(). The request is
+    // filled in; the default stops sharing.
+    quint64 set_screen(core::SetScreen screen = { });
     [[nodiscard]] std::shared_ptr<core::VideoInput> screen_input() const;
+
+    // While watching, shareable_apps_changed lists the applications playing sound.
+    void watch_shareable_apps(bool watching);
 
     // A view (a tile) receives a member's video, at the quality its size needs; watching again changes
     // the quality. Frames go to video_feed().
@@ -416,6 +427,7 @@ signals:
 
     // Every video track of the others in the call; empty once it ends.
     void video_tracks_changed(const QString& origin, const QString& channel_id, const QList<binguschat::ui::VideoTrackInfo>& tracks);
+    void shareable_apps_changed(const QList<binguschat::ui::ShareableAppInfo>& apps);
 
     void audio_devices_listed(quint64 request, binguschat::core::AudioKind kind, const QStringList& devices, const QString& current);
 
