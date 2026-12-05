@@ -19,6 +19,14 @@ pipewire = { version = "=0.10.1", features = ["v0_3_44"] }
 
 [profile.dev]
 panic = "abort"
+incremental = false
+
+# Full debug info only for this crate: the dependencies' made each build of the engine about 4 GB.
+[profile.dev.package."*"]
+debug = "line-tables-only"
+
+[profile.dev.build-override]
+debug = false
 
 [profile.release]
 panic = "abort"
