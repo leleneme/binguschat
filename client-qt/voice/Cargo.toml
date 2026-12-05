@@ -17,6 +17,10 @@ futures-util = { version = "=0.3.34", default-features = false }
 livekit = { version = "=0.12.1", default-features = false, features = ["glib-main-loop"] }
 pipewire = { version = "=0.10.1", features = ["v0_3_44"] }
 
+# The SDK with every audio track published as stereo; see vendor/livekit/BINGUSCHAT.md.
+[patch.crates-io]
+livekit = { path = "vendor/livekit" }
+
 [profile.dev]
 panic = "abort"
 incremental = false
