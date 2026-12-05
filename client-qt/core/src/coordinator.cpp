@@ -83,7 +83,7 @@ Failure failure_from(const net::ApiFailure& api_failure)
 
 Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
     Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
-    std::optional<std::filesystem::path> cache_directory, std::shared_ptr<DebugLog> debug, bool preload_audio)
+    std::shared_ptr<VideoHub> video, std::optional<std::filesystem::path> cache_directory, std::shared_ptr<DebugLog> debug, bool preload_audio)
     : outbox_ { std::move(outbox) }
     , http_ { &http }
     , policy_ { policy }
@@ -92,6 +92,7 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     , owner_ { std::move(restored.owner) }
     , wall_clock_ { std::move(wall_clock) }
     , random_ { std::random_device { }() }
+    , video_ { std::move(video) }
     , preload_audio_ { preload_audio }
 {
     cache_directory_ = std::move(cache_directory);
@@ -190,6 +191,9 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SetVoiceDeafened& deafened) { handle_voice_deafened(std::move(deafened)); },
                                       [this](ListAudioDevices& list) { handle_list_devices(std::move(list)); },
                                       [this](SelectAudioDevice& select) { handle_select_device(std::move(select)); },
+                                      [this](SetCamera& camera) { handle_set_camera(std::move(camera)); },
+                                      [this](WatchVideo& watch) { handle_watch_video(std::move(watch)); },
+                                      [this](UnwatchVideo& unwatch) { handle_unwatch_video(std::move(unwatch)); },
                                       [this](UpdateProfile& update) {
                                           net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };
                                           start_account(update.request, { .kind = AccountFlow::Kind::PROFILE }, [&](const auto& issuer, const auto& token) {

@@ -17,6 +17,7 @@
 #include "outgoing_queue.hpp"
 #include "poll_ranking.hpp"
 #include "storage/storage.hpp"
+#include "video_hub.hpp"
 #include "voice_engine.hpp"
 
 #include <algorithm>
@@ -125,8 +126,8 @@ public:
     // means the system clock.
     Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
         Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
-        std::optional<std::filesystem::path> cache_directory = std::nullopt, std::shared_ptr<DebugLog> debug = nullptr,
-        bool preload_audio = false);
+        std::shared_ptr<VideoHub> video, std::optional<std::filesystem::path> cache_directory = std::nullopt,
+        std::shared_ptr<DebugLog> debug = nullptr, bool preload_audio = false);
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
@@ -447,6 +448,19 @@ private:
         std::uint64_t generation = 0;
     };
 
+    struct VideoKey {
+        std::string member_id;
+        VideoSource source = VideoSource::CAMERA;
+
+        auto operator<=>(const VideoKey&) const = default;
+    };
+
+    // The quality each view of a track asks for, and what the engine was last told.
+    struct VideoWatch {
+        std::map<std::uint64_t, VideoQuality> views;
+        std::optional<VideoQuality> sent;
+    };
+
     // The call: at most one, in any guild.
     struct VoiceCall {
         enum class Phase {
@@ -473,6 +487,14 @@ private:
         // A fresh token was asked for after the connection was lost; once per connected call.
         bool renewing = false;
         bool renewed = false;
+
+        // The camera the user wants for the call, published after every connect.
+        std::optional<SetCamera> camera;
+        LocalVideoState local_video = LocalVideoState::OFF;
+
+        // The video of the others, in the order it was published.
+        std::vector<VideoTrack> video_tracks;
+        std::map<VideoKey, VideoWatch> watches;
     };
 
     // Device choices, kept in the settings store.
@@ -598,6 +620,27 @@ private:
     void save_voice_setting(const std::string& key, const std::string& value);
     void report_voice_self();
     void run_voice();
+
+    // Video, in coordinator_video.cpp.
+    void handle_set_camera(SetCamera&& command);
+    void handle_watch_video(WatchVideo&& command);
+    void handle_unwatch_video(UnwatchVideo&& command);
+    void video_track_published(voice::TrackPublished&& track);
+    void video_track_unpublished(const voice::TrackUnpublished& track);
+    void video_track_muted(const voice::TrackMuted& track);
+    void video_track_resized(const voice::TrackResized& track);
+    void video_codec(voice::VideoCodec&& codec);
+    void video_error(const voice::Error& error);
+
+    // Tells the engine what the call wants after it connects, and forgets the tracks of the old session.
+    void start_video();
+
+    // Forgets the call's video and tells the UI.
+    void finish_video(VoiceCall& call);
+    void send_watch(const VideoKey& key, VideoWatch& watch);
+    void set_local_video(LocalVideoState state);
+    void publish_video_tracks();
+    [[nodiscard]] std::string voice_self_id() const;
     void load_voice_states(const std::string& origin);
 
     // Applies a voice frame from the socket; false if it is malformed.
@@ -862,6 +905,7 @@ private:
     std::mt19937_64 random_;
 
     // Voice. The engine starts with the first voice command, and applies the settings then.
+    std::shared_ptr<VideoHub> video_;
     std::unique_ptr<VoiceEngine> engine_;
     std::optional<VoiceCall> voice_;
     VoiceSettings voice_settings_;

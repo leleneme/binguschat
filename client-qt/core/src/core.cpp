@@ -11,6 +11,7 @@
 #include "path_text.hpp"
 #include "storage/storage.hpp"
 #include "storage/store.hpp"
+#include "video_hub.hpp"
 
 #include "binguschat/core/fatal.hpp"
 
@@ -177,11 +178,12 @@ struct Core::Impl {
         : cache_directory { config.cache_directory }
         , debug { config.debug_capture ? std::make_shared<detail::DebugLog>() : nullptr }
         , outbox { std::make_shared<detail::Outbox>(config.outbox_capacity, std::move(wake), event_observer(debug)) }
+        , video { std::make_shared<detail::VideoHub>() }
         , http { net::HttpClientConfig { .debug = debug } }
         , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox, config.cache_directory, debug } }
         , coordinator { "coordinator", config.inbox_capacity,
             detail::Coordinator { outbox, http, net::OriginPolicy { .allow_loopback_http = config.allow_loopback_http },
-                storage.address(), std::move(opened.state), config.wall_clock, config.cache_directory, debug, config.preload_audio } }
+                storage.address(), std::move(opened.state), config.wall_clock, video, config.cache_directory, debug, config.preload_audio } }
     {
         // No command can arrive before the constructor returns, so Restored is always first.
         outbox->push(std::move(opened.restored));
@@ -199,6 +201,9 @@ struct Core::Impl {
 
     std::shared_ptr<detail::Outbox> outbox;
     std::atomic<std::uint64_t> next_request { 1 };
+
+    // Before the coordinator: the engine it holds hands frames to it until the engine stops.
+    std::shared_ptr<detail::VideoHub> video;
 
     // Before the coordinator, so it outlives the coordinator that starts requests on it.
     net::HttpClient http;
@@ -282,6 +287,16 @@ std::optional<std::filesystem::path> Core::cached_avatar(const std::string& issu
 
     detail::touch_cached_file(*path);
     return path;
+}
+
+std::shared_ptr<VideoInput> Core::camera_input() const
+{
+    return impl_->video->camera_input();
+}
+
+std::shared_ptr<VideoFeed> Core::video_feed(const std::string& member_id, VideoSource source) const
+{
+    return impl_->video->feed(member_id, source);
 }
 
 RequestId Core::next_request_id() noexcept

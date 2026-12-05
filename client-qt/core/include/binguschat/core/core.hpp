@@ -9,6 +9,7 @@
 #include "binguschat/core/messages.hpp"
 #include "binguschat/core/queue.hpp"
 #include "binguschat/core/time.hpp"
+#include "binguschat/core/video.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -614,6 +615,41 @@ enum class AudioKind {
     OUTPUT,
 };
 
+// Turns the camera on or off in the current call. The choice lasts for the call: it is published
+// again after reconnects, and ends when the call does. The UI then pushes frames into
+// Core::camera_input(). Progress comes as LocalVideoChanged; VoiceFailed says why it stopped
+// (not_in_call, missing_permission, publish_failed). `width`, `height` and `fps` are the largest
+// layer sent.
+struct SetCamera {
+    RequestId request;
+    bool enabled = false;
+    std::uint32_t width = 1280;
+    std::uint32_t height = 720;
+    std::uint32_t fps = 30;
+};
+
+// Receives a member's camera or screen in the current call for one view (a tile), now or once it
+// is published. Views of the same track share one subscription at the highest quality any of them
+// asks for; watching again changes the view's quality. Frames go to Core::video_feed. At most
+// MAX_WATCHED_VIDEOS tracks are received at once; beyond that VoiceFailed "too_many_videos". Ends
+// with the call.
+struct WatchVideo {
+    RequestId request;
+    std::uint64_t view = 0;
+    std::string member_id;
+    VideoSource source = VideoSource::CAMERA;
+    VideoQuality quality = VideoQuality::LOW;
+};
+
+inline constexpr std::size_t MAX_WATCHED_VIDEOS = 10;
+
+struct UnwatchVideo {
+    RequestId request;
+    std::uint64_t view = 0;
+    std::string member_id;
+    VideoSource source = VideoSource::CAMERA;
+};
+
 // Asks for the audio devices of a kind. Answered by AudioDevicesListed or VoiceFailed.
 struct ListAudioDevices {
     RequestId request;
@@ -633,7 +669,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, WatchVideo, UnwatchVideo>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -1088,6 +1124,48 @@ struct AudioDevicesListed {
     std::optional<std::string> current;
 };
 
+enum class LocalVideoState {
+    OFF,
+
+    // Wanted, and waiting for the call or the publish.
+    STARTING,
+    LIVE,
+};
+
+struct LocalVideoChanged {
+    VideoSource source = VideoSource::CAMERA;
+    LocalVideoState state = LocalVideoState::OFF;
+};
+
+// A camera or screen another member publishes in the call. `width` and `height` are what the
+// sender publishes, 0 when unknown.
+struct VideoTrack {
+    std::string member_id;
+    VideoSource source = VideoSource::CAMERA;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    bool muted = false;
+    bool watched = false;
+};
+
+// Every video track of the others in the call, in the order they were published; empty when the
+// call ends.
+struct VideoTracksChanged {
+    std::string origin;
+    std::string channel_id;
+    std::vector<VideoTrack> tracks;
+};
+
+// Which codec encodes the local camera (no member_id) or decodes a watched track, and whether it
+// runs on the GPU.
+struct VideoCodecChanged {
+    std::optional<std::string> member_id;
+    VideoSource source = VideoSource::CAMERA;
+    std::string codec;
+    std::string implementation;
+    bool hardware = false;
+};
+
 // A voice command or the call failed. `code` is the server's code (voice_unavailable,
 // missing_permission, channel_not_found, voice_channel_full, ...) or a fixed word (voice_unsupported,
 // cancelled, connect_failed, audio_unavailable, device_not_found, ...). `request` is zero for
@@ -1102,7 +1180,8 @@ using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEven
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged>;
+    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged,
+    VideoCodecChanged>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;
@@ -1159,6 +1238,14 @@ public:
     // Where an avatar from `issuer` lives in the cache directory, if an earlier FetchAvatar (or
     // run) put it there. For the UI thread: it only looks at the disk.
     [[nodiscard]] std::optional<std::filesystem::path> cached_avatar(const std::string& issuer, const std::string& url) const;
+
+    // Where the UI pushes camera frames while SetCamera is on. The same input for the core's
+    // lifetime; thread-safe.
+    [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;
+
+    // The newest frames of a member's camera or screen while it is watched. Asking again for a track
+    // whose feed is still held returns that same feed. Thread-safe.
+    [[nodiscard]] std::shared_ptr<VideoFeed> video_feed(const std::string& member_id, VideoSource source) const;
 
     // With Config::debug_capture: whether the log records. A console records only while it is open,
     // since the log holds copies of what passes (whole message lists among them); stopping forgets

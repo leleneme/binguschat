@@ -15,7 +15,7 @@ bool VoiceEngine::supported() noexcept
     return false;
 }
 
-std::unique_ptr<VoiceEngine> VoiceEngine::create(Sink)
+std::unique_ptr<VoiceEngine> VoiceEngine::create(Sink, VideoSink)
 {
     return nullptr;
 }
@@ -38,5 +38,16 @@ void VoiceEngine::set_deafened(bool) { }
 void VoiceEngine::list_devices(AudioKind, std::uint64_t) { }
 
 void VoiceEngine::select_device(AudioKind, const std::string&, std::uint64_t) { }
+
+void VoiceEngine::set_camera(bool, std::uint32_t, std::uint32_t, std::uint32_t) { }
+
+void VoiceEngine::watch(const std::string&, VideoSource, VideoQuality) { }
+
+void VoiceEngine::unwatch(const std::string&, VideoSource) { }
+
+bool VoiceEngine::push_camera_frame(const VideoFrameView&)
+{
+    return false;
+}
 
 } // namespace binguschat::core::detail

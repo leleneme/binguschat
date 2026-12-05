@@ -106,11 +106,15 @@ bool Coordinator::ensure_engine()
     auto self = *self_;
 
     // Runs on an engine thread: hands the event over, never waits for room.
-    engine_ = VoiceEngine::create([self](VoiceEngineEvent&& event) { static_cast<void>(self.reply(CoordinatorMessage { std::move(event) })); });
+    // The video sink never goes through the coordinator.
+    engine_ = VoiceEngine::create([self](VoiceEngineEvent&& event) { static_cast<void>(self.reply(CoordinatorMessage { std::move(event) })); },
+        [hub = video_](std::string_view identity, VideoSource source, std::unique_ptr<VideoFrame> frame) { hub->deliver(identity, source, std::move(frame)); });
 
     if (!engine_) {
         return false;
     }
+
+    video_->attach(*engine_);
 
     // Lists both kinds once, which calls wait for.
     for (AudioKind kind : { AudioKind::INPUT, AudioKind::OUTPUT }) {
@@ -314,6 +318,8 @@ void Coordinator::finish_voice(const std::string& reason)
     VoiceCall call = std::move(*voice_);
     voice_.reset();
 
+    finish_video(call);
+
     if (call.token_request) {
         cancel_transfer(call.token_request->value);
         flows_.erase(call.token_request->value);
@@ -505,6 +511,11 @@ void Coordinator::handle_voice_event(VoiceEngineEvent&& event)
                    },
                    [this](voice::Devices& devices) { voice_devices(std::move(devices)); },
                    [this](voice::Error& error) { voice_error(std::move(error)); },
+                   [this](voice::TrackPublished& track) { video_track_published(std::move(track)); },
+                   [this](voice::TrackUnpublished& track) { video_track_unpublished(track); },
+                   [this](voice::TrackMuted& track) { video_track_muted(track); },
+                   [this](voice::TrackResized& track) { video_track_resized(track); },
+                   [this](voice::VideoCodec& codec) { video_codec(std::move(codec)); },
                },
         event);
 }
@@ -520,6 +531,7 @@ void Coordinator::voice_connected()
     voice_self_attempts_ = 0;
 
     apply_voice_audio();
+    start_video();
     publish_voice(*voice_, VoiceConnection::CONNECTED, "");
     report_voice_self();
 }
@@ -552,6 +564,8 @@ void Coordinator::voice_disconnected(const std::string& reason)
 void Coordinator::voice_error(voice::Error&& error)
 {
     RequestId request;
+
+    video_error(error);
 
     if (error.request != 0) {
         auto pending = device_requests_.find(error.request);

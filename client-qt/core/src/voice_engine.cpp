@@ -5,7 +5,9 @@
 
 #include "binguschat_voice.h"
 
+#include <array>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace binguschat::core::detail {
@@ -37,6 +39,10 @@ namespace {
             return "device_failed";
         case BV_ERROR_INVALID_ARGUMENT:
             return "invalid_argument";
+        case BV_ERROR_SUBSCRIBE_FAILED:
+            return "subscribe_failed";
+        case BV_ERROR_PERMISSION_DENIED:
+            return "missing_permission";
         }
 
         return "voice_error";
@@ -63,7 +69,81 @@ namespace {
         return devices;
     }
 
-    // Participants and tracks are not used yet.
+    std::optional<VideoSource> video_source(BvTrackSource source)
+    {
+        switch (source) {
+        case BV_SOURCE_CAMERA:
+            return VideoSource::CAMERA;
+        case BV_SOURCE_SCREEN:
+            return VideoSource::SCREEN;
+        default:
+            return std::nullopt;
+        }
+    }
+
+    BvTrackSource to_engine(VideoSource source)
+    {
+        return source == VideoSource::CAMERA ? BV_SOURCE_CAMERA : BV_SOURCE_SCREEN;
+    }
+
+    BvVideoQuality to_engine(VideoQuality quality)
+    {
+        switch (quality) {
+        case VideoQuality::LOW:
+            return BV_VIDEO_LOW;
+        case VideoQuality::MEDIUM:
+            return BV_VIDEO_MEDIUM;
+        case VideoQuality::HIGH:
+            return BV_VIDEO_HIGH;
+        }
+
+        return BV_VIDEO_LOW;
+    }
+
+    BvPixelFormat to_engine(PixelFormat format)
+    {
+        switch (format) {
+        case PixelFormat::I420:
+            return BV_PIXEL_I420;
+        case PixelFormat::NV12:
+            return BV_PIXEL_NV12;
+        case PixelFormat::YUY2:
+            return BV_PIXEL_YUY2;
+        case PixelFormat::UYVY:
+            return BV_PIXEL_UYVY;
+        case PixelFormat::BGRA:
+            return BV_PIXEL_BGRA;
+        case PixelFormat::RGBA:
+            return BV_PIXEL_RGBA;
+        }
+
+        return BV_PIXEL_I420;
+    }
+
+    // Participants are not used. Only video tracks are.
+    std::optional<VoiceEngineEvent> translate_track(const BvEvent& event)
+    {
+        const auto& track = event.data.track;
+        auto source = video_source(track.source);
+
+        if (!source) {
+            return std::nullopt;
+        }
+
+        std::string identity = text(track.identity);
+
+        switch (event.kind) {
+        case BV_EVENT_TRACK_PUBLISHED:
+            return voice::TrackPublished { std::move(identity), *source, track.muted, track.width, track.height };
+        case BV_EVENT_TRACK_UNPUBLISHED:
+            return voice::TrackUnpublished { std::move(identity), *source };
+        case BV_EVENT_TRACK_MUTED:
+            return voice::TrackMuted { std::move(identity), *source, track.muted };
+        default:
+            return voice::TrackResized { std::move(identity), *source, track.width, track.height };
+        }
+    }
+
     std::optional<VoiceEngineEvent> translate(const BvEvent& event)
     {
         switch (event.kind) {
@@ -91,25 +171,71 @@ namespace {
             return to_devices(event);
         case BV_EVENT_ERROR:
             return voice::Error { event.data.error.request, error_code(event.data.error.code), text(event.data.error.message) };
+        case BV_EVENT_TRACK_PUBLISHED:
+        case BV_EVENT_TRACK_UNPUBLISHED:
+        case BV_EVENT_TRACK_MUTED:
+        case BV_EVENT_TRACK_RESIZED:
+            return translate_track(event);
+        case BV_EVENT_VIDEO_CODEC: {
+            const auto& codec = event.data.video_codec;
+            auto source = video_source(codec.source);
+
+            if (!source) {
+                return std::nullopt;
+            }
+
+            return voice::VideoCodec { text(codec.identity), *source, text(codec.codec), text(codec.implementation), codec.hardware };
+        }
         default:
             return std::nullopt;
         }
     }
 
+    struct Sinks {
+        VoiceEngine::Sink events;
+        VoiceEngine::VideoSink video;
+    };
+
     // On an engine thread, which cannot be unwound through: an exception here ends the process.
     void on_event(void* user, const BvEvent* event) noexcept
     {
-        auto& sink = *static_cast<VoiceEngine::Sink*>(user);
+        auto& sinks = *static_cast<Sinks*>(user);
 
         if (auto translated = translate(*event)) {
-            sink(std::move(*translated));
+            sinks.events(std::move(*translated));
         }
+    }
+
+    void release_frame(void* handle)
+    {
+        bv_video_frame_free(static_cast<BvVideoFrame*>(handle));
+    }
+
+    void on_video(void* user, const char* identity, BvTrackSource source, BvVideoFrame* frame) noexcept
+    {
+        auto& sinks = *static_cast<Sinks*>(user);
+        auto video = video_source(source);
+
+        if (!video) {
+            bv_video_frame_free(frame);
+            return;
+        }
+
+        BvI420 i420 = bv_video_frame_i420(frame);
+        std::array<VideoFrame::Plane, 3> planes { {
+            { i420.y, i420.stride_y },
+            { i420.u, i420.stride_u },
+            { i420.v, i420.stride_v },
+        } };
+
+        sinks.video(identity == nullptr ? std::string_view { } : std::string_view { identity }, *video,
+            std::make_unique<VideoFrame>(frame, &release_frame, planes, i420.width, i420.height, i420.rotation, i420.timestamp_us));
     }
 
 } // namespace
 
 struct VoiceEngine::Impl {
-    Sink sink;
+    Sinks sinks;
     BvEngine* engine = nullptr;
 };
 
@@ -118,11 +244,11 @@ bool VoiceEngine::supported() noexcept
     return true;
 }
 
-std::unique_ptr<VoiceEngine> VoiceEngine::create(Sink sink)
+std::unique_ptr<VoiceEngine> VoiceEngine::create(Sink sink, VideoSink video)
 {
     auto impl = std::make_unique<Impl>();
-    impl->sink = std::move(sink);
-    impl->engine = bv_engine_new(&on_event, &impl->sink);
+    impl->sinks = Sinks { std::move(sink), std::move(video) };
+    impl->engine = bv_engine_new(&on_event, &on_video, &impl->sinks);
 
     if (impl->engine == nullptr) {
         return nullptr;
@@ -138,7 +264,7 @@ VoiceEngine::VoiceEngine(std::unique_ptr<Impl> impl)
 
 VoiceEngine::~VoiceEngine()
 {
-    // Joins the engine's threads: no callback runs after it returns, so the sink may go.
+    // Joins the engine's threads: no callback runs after it returns, so the sinks may go.
     bv_engine_free(impl_->engine);
 }
 
@@ -170,6 +296,37 @@ void VoiceEngine::list_devices(AudioKind kind, std::uint64_t request)
 void VoiceEngine::select_device(AudioKind kind, const std::string& name, std::uint64_t request)
 {
     bv_select_audio_device(impl_->engine, to_engine(kind), name.c_str(), request);
+}
+
+void VoiceEngine::set_camera(bool enabled, std::uint32_t width, std::uint32_t height, std::uint32_t fps)
+{
+    BvCameraOptions options { .width = width, .height = height, .fps = fps };
+    bv_set_camera(impl_->engine, enabled, &options);
+}
+
+void VoiceEngine::watch(const std::string& identity, VideoSource source, VideoQuality quality)
+{
+    bv_watch_video(impl_->engine, identity.c_str(), to_engine(source), to_engine(quality));
+}
+
+void VoiceEngine::unwatch(const std::string& identity, VideoSource source)
+{
+    bv_unwatch_video(impl_->engine, identity.c_str(), to_engine(source));
+}
+
+bool VoiceEngine::push_camera_frame(const VideoFrameView& frame)
+{
+    BvFrameInput input {
+        .format = to_engine(frame.format),
+        .width = frame.width,
+        .height = frame.height,
+        .planes = { frame.planes[0], frame.planes[1], frame.planes[2] },
+        .strides = { frame.strides[0], frame.strides[1], frame.strides[2] },
+        .rotation = frame.rotation,
+        .timestamp_us = frame.timestamp_us,
+    };
+
+    return bv_push_camera_frame(impl_->engine, &input);
 }
 
 } // namespace binguschat::core::detail

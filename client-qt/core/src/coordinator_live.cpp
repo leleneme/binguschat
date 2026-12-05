@@ -607,6 +607,7 @@ void Coordinator::on_stop()
 
     // Each socket's thread is joined here, while what its sink uses still exists.
     live_.clear();
+    video_->detach();
     engine_.reset();
 }
 

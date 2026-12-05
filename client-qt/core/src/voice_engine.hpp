@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -45,6 +46,42 @@ struct Devices {
     std::optional<std::string> current;
 };
 
+// A video track of the local or a remote participant, as published. Sizes are 0 when unknown.
+struct TrackPublished {
+    std::string identity;
+    VideoSource source = VideoSource::CAMERA;
+    bool muted = false;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
+struct TrackUnpublished {
+    std::string identity;
+    VideoSource source = VideoSource::CAMERA;
+};
+
+struct TrackMuted {
+    std::string identity;
+    VideoSource source = VideoSource::CAMERA;
+    bool muted = false;
+};
+
+struct TrackResized {
+    std::string identity;
+    VideoSource source = VideoSource::CAMERA;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
+// `identity` is empty for the local camera.
+struct VideoCodec {
+    std::string identity;
+    VideoSource source = VideoSource::CAMERA;
+    std::string codec;
+    std::string implementation;
+    bool hardware = false;
+};
+
 struct Error {
     std::uint64_t request = 0;
     std::string code;
@@ -56,7 +93,8 @@ struct Error {
 namespace binguschat::core::detail {
 
 using VoiceEngineEvent
-    = std::variant<voice::Connected, voice::Reconnecting, voice::Reconnected, voice::Disconnected, voice::Speakers, voice::Level, voice::Devices, voice::Error>;
+    = std::variant<voice::Connected, voice::Reconnecting, voice::Reconnected, voice::Disconnected, voice::Speakers, voice::Level, voice::Devices, voice::Error,
+    voice::TrackPublished, voice::TrackUnpublished, voice::TrackMuted, voice::TrackResized, voice::VideoCodec>;
 
 class VoiceEngine {
 public:
@@ -64,11 +102,14 @@ public:
     // back into the engine.
     using Sink = std::function<void(VoiceEngineEvent&&)>;
 
+    // Called on an engine thread for each frame of a watched track. The same rules as the sink.
+    using VideoSink = std::function<void(std::string_view identity, VideoSource source, std::unique_ptr<VideoFrame> frame)>;
+
     // Whether this build has a voice engine. Without one create() always fails.
     [[nodiscard]] static bool supported() noexcept;
 
     // Null when voice is not built in, or the engine could not start.
-    [[nodiscard]] static std::unique_ptr<VoiceEngine> create(Sink sink);
+    [[nodiscard]] static std::unique_ptr<VoiceEngine> create(Sink sink, VideoSink video);
 
     // Leaves the call and joins the engine's threads. Never from the sink.
     ~VoiceEngine();
@@ -85,6 +126,12 @@ public:
     // Answered by a device list or an error carrying `request`, which must not be 0.
     void list_devices(AudioKind kind, std::uint64_t request);
     void select_device(AudioKind kind, const std::string& name, std::uint64_t request);
+    void set_camera(bool enabled, std::uint32_t width, std::uint32_t height, std::uint32_t fps);
+    void watch(const std::string& identity, VideoSource source, VideoQuality quality);
+    void unwatch(const std::string& identity, VideoSource source);
+
+    // Thread-safe, never blocks. False when the frame was not taken.
+    bool push_camera_frame(const VideoFrameView& frame);
 
 private:
     struct Impl;
