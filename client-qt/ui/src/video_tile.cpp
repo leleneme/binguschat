@@ -38,8 +38,11 @@ namespace {
 } // namespace
 
 VideoTile::VideoTile(QWidget* parent)
-    : QRhiWidget { parent }
+    : QRhiWidget { nullptr }
 {
+    // QRhiWidget asks for composition through QRhi only once its constructor returns, so a tile
+    // parented while constructed would leave an already created window drawing without it.
+    setParent(parent);
 }
 
 VideoTile::~VideoTile() = default;
