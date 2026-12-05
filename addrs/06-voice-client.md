@@ -1,7 +1,7 @@
 # Voice Client
 
 **Project:** Binguschat
-**Status:** Voice engine crate built and used by the client core and the UI; camera being built (§5), screen sharing not started
+**Status:** Voice engine crate built and used by the client core and the UI; camera in the core and the UI (§5), screen sharing not started
 **Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera
 **Scope:** How the desktop client joins voice channels and sends and receives audio, camera and screen. The protocol is in [Voice and Video](05-voice.md).
 
@@ -172,6 +172,17 @@ Decided before building it (camera first; screen sharing follows the same path):
   that is kept between frames. Received I420 frames are handed over as decoded.
 - **Reported:** which codec and implementation encodes the camera and decodes
   each watched track, and whether it is hardware, for the UI and for debugging.
+- **In the UI:** a voice channel opens in a tab, like a text channel, as a grid of
+  16:9 tiles, one per member, sized to fill the tab. A tile shows the member's
+  camera or, while it is off, their avatar. Tiles draw with QRhi, uploading the
+  I420 planes and converting to RGB in a shader. A tab watches cameras only
+  while it is on screen, at the smallest layer that looks sharp at the tile's
+  size in device pixels (LOW up to 400 wide, MEDIUM up to 800, HIGH beyond). The
+  user's own tile shows the captured frame mirrored, without going through the
+  call. The camera is Qt's default one, in the fastest format up to 720p; formats
+  the call cannot take (most webcams send JPEG) are decoded once, for both the
+  call and the user's tile. A camera that fails or is unplugged turns the
+  camera off with a notice.
 - **Later:** an FFmpeg-backed encoder factory in a `webrtc-sys` fork (NVENC, AMF,
   QuickSync, Media Foundation on Windows, VA-API on Linux) keeps simulcast and
   gives Windows hardware encoding; screen sharing at 1080p, 15 fps by default,
