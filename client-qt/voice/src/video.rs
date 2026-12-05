@@ -627,6 +627,11 @@ pub fn spawn_stream(shared: Arc<Shared>, identity: String, source: Source, track
                 std::mem::swap(&mut width, &mut height);
             }
 
+            // A sender that stops its camera ends with a tiny black frame.
+            if width <= 2 || height <= 2 {
+                continue;
+            }
+
             let rotation = degrees_of(frame.rotation);
             let timestamp_us = frame.timestamp_us;
 
