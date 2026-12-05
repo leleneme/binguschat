@@ -62,18 +62,26 @@ QIcon feather_icon(const QString& name, int side, const QColor& color, qreal rat
 IconButton::IconButton(const QString& icon, QWidget* parent)
     : QToolButton { parent }
     , icon_ { icon }
+    , icon_side_ { ICON_SIDE }
 {
     setAutoRaise(true);
 }
 
 QSize IconButton::sizeHint() const
 {
-    return { 24, 22 };
+    return { icon_side_ + 10, icon_side_ + 8 };
 }
 
 void IconButton::set_icon(const QString& icon)
 {
     icon_ = icon;
+    update();
+}
+
+void IconButton::set_icon_side(int side)
+{
+    icon_side_ = side;
+    updateGeometry();
     update();
 }
 
@@ -91,7 +99,7 @@ void IconButton::paintEvent(QPaintEvent* event)
         color.setAlphaF(color.alphaF() * 0.45F);
     }
 
-    int side = std::min(ICON_SIDE, std::min(width(), height()) - 6);
+    int side = std::min(icon_side_, std::min(width(), height()) - 6);
     QPixmap pixmap = feather_pixmap(icon_, side, color, devicePixelRatioF());
 
     QRect area { 0, 0, side, side };

@@ -25,11 +25,15 @@ public:
     // Another icon, by its Feather name.
     void set_icon(const QString& icon);
 
+    // The icon's side in pixels; the button grows to fit it.
+    void set_icon_side(int side);
+
 protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
     QString icon_;
+    int icon_side_;
 };
 
 } // namespace binguschat::ui

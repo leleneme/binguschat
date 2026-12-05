@@ -34,6 +34,8 @@ namespace {
     constexpr int GRID_MARGIN = 16;
     constexpr int RING = 3;
     constexpr double TILE_RADIUS = 8;
+    constexpr int CONTROL_ICON_SIDE = 20;
+    constexpr QSize CONTROL_SIZE { 48, 40 };
 
     // The smallest layer that still looks sharp at the tile's width in device pixels.
     core::VideoQuality quality_for(const QWidget& tile)
@@ -216,6 +218,11 @@ CallView::CallView(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarS
     leave_button_ = new IconButton { QStringLiteral("phone-off"), this };
     leave_button_->setObjectName("call_view_leave");
     leave_button_->setToolTip(tr("Disconnect"));
+
+    for (IconButton* button : { mute_button_, camera_button_, leave_button_ }) {
+        button->set_icon_side(CONTROL_ICON_SIDE);
+        button->setFixedSize(CONTROL_SIZE);
+    }
 
     auto* controls = new QHBoxLayout;
     controls->setContentsMargins(0, 8, 0, 12);

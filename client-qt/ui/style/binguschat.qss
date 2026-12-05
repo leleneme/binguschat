@@ -334,7 +334,11 @@ QToolButton#toggle_members:checked {
     border-color: rgba(0, 0, 0, 77);
 }
 
-QToolButton#mute:checked, QToolButton#deafen:checked {
+QToolButton#call_view_mute, QToolButton#call_view_camera, QToolButton#call_view_leave {
+    border-radius: 8px;
+}
+
+QToolButton#mute:checked, QToolButton#deafen:checked, QToolButton#call_view_mute:checked {
     background: @offline;
     border-color: rgba(0, 0, 0, 77);
 }
