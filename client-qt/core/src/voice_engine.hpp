@@ -82,10 +82,12 @@ struct VideoCodec {
     bool hardware = false;
 };
 
+// `source` is the track the error is about, if any.
 struct Error {
     std::uint64_t request = 0;
     std::string code;
     std::string message;
+    std::optional<VideoSource> source;
 };
 
 } // namespace binguschat::core::detail::voice

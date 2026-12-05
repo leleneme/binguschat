@@ -170,7 +170,8 @@ namespace {
         case BV_EVENT_AUDIO_DEVICES:
             return to_devices(event);
         case BV_EVENT_ERROR:
-            return voice::Error { event.data.error.request, error_code(event.data.error.code), text(event.data.error.message) };
+            return voice::Error { event.data.error.request, error_code(event.data.error.code), text(event.data.error.message),
+                video_source(event.data.error.source) };
         case BV_EVENT_TRACK_PUBLISHED:
         case BV_EVENT_TRACK_UNPUBLISHED:
         case BV_EVENT_TRACK_MUTED:

@@ -302,7 +302,7 @@ void Coordinator::video_error(const voice::Error& error)
     // The camera failed to publish: it stays off until the user asks again.
     bool stopped = error.code == "missing_permission" || error.code == "publish_failed";
 
-    if (error.request == 0 && stopped && voice_ && voice_->camera) {
+    if (stopped && error.source == VideoSource::CAMERA && voice_ && voice_->camera) {
         voice_->camera.reset();
         engine_->set_camera(false, 0, 0, 0);
         set_local_video(LocalVideoState::OFF);
