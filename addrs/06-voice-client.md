@@ -1,7 +1,7 @@
 # Voice Client
 
 **Project:** Binguschat
-**Status:** Voice engine crate built (audio only), used by the client core and the UI; camera and screen are not
+**Status:** Voice engine crate built and used by the client core and the UI; camera being built (§5), screen sharing not started
 **Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera
 **Scope:** How the desktop client joins voice channels and sends and receives audio, camera and screen. The protocol is in [Voice and Video](05-voice.md).
 
@@ -50,8 +50,8 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 | Device lists and choice | `PlatformAudio` (enumerate, select, switch while live) | Linux device IDs are `index:N` and not stable: store the device name and match it again at startup. |
 | Level meter before joining | Qt (`QAudioSource`) | The device module has no level API outside a call. |
 | Camera | Qt (`QCamera` → `QVideoSink`), frames pushed through the C API | The SDK has no camera capture. Prefer a raw format (YUYV, NV12, I420) at 720p or less; MJPEG needs a decode. Conversion to I420 happens in Rust (libyuv). |
-| Screen | libwebrtc's `DesktopCapturer` (xdg-desktop-portal ScreenCast + PipeWire on Wayland, X11 otherwise), with Qt's `QScreenCapture` as a fallback | Verified on GNOME Wayland: the portal picker appears, then 1920×1080 frames flow. While the picker is open the capturer reports "temporary": show it as waiting, not as an error. No system audio from this path. |
-| Remote video | Rust delivers I420 planes; the UI copies them into a `QVideoFrame` | Subscribe only while a tile is visible (`set_subscribed`). Viewers start on a lower simulcast layer and step up. |
+| Screen | Qt (`QScreenCapture`, `QWindowCapture`), frames pushed like the camera's | Qt handles the system picker and permissions (the xdg-desktop-portal on Wayland). libwebrtc's `DesktopCapturer` was verified on GNOME Wayland but is not used. No system audio. |
+| Remote video | Rust hands over the decoded I420 frame itself; the UI uploads its planes | Subscribe only while a tile is visible. Viewers start on a lower simulcast layer and step up. |
 
 Mute is muting the published microphone track. Deafen disables the remote
 audio tracks (`RemoteAudioTrack::disable`) and disables each new one as it is
@@ -130,3 +130,38 @@ audio, camera and screen checks again.
    Portal callbacks may run on GLib's thread or Qt's: keep them short.
 6. Only Linux x64 was tried. Windows and macOS need other libwebrtc archives and
    toolchains.
+
+## 5. Video
+
+Decided before building it (camera first; screen sharing follows the same path):
+
+- **Frames never pass through the coordinator.** Commands (camera on, watch a
+  track) and events (tracks, state, codecs) take the actor path like audio;
+  frames go straight between the engine and the UI. Camera frames: the UI maps
+  Qt's frame and pushes its planes (`bv_push_camera_frame`); the only copy is
+  the conversion to I420 inside that call. Received frames: the engine hands
+  over the decoded frame itself (`BvVideoFrame`, freed by its receiver) to a
+  feed per track that keeps only the newest one and drops the rest.
+- **The core keeps what the user wants; the engine catches up.** The camera
+  choice and the watched tracks live in the core (and, for the session, in the
+  engine), so a reconnect or a new token publishes and subscribes again without
+  the UI replaying anything.
+- **Codec: H.264 first, VP8 as the fallback.** Every hardware encoder in the
+  pinned `webrtc-sys` 0.3.55 is H.264 (VA-API on Linux; NVIDIA H.264, H.265 and
+  AV1 when built with the CUDA headers). On Windows the crate has no hardware
+  path, so encoding is software there for now. Software H.264 is OpenH264.
+- **Camera: simulcast with dynacast.** Three layers derived from the largest
+  (720p by default: about 180p, 360p and 720p at 30 fps); the server pauses
+  layers nobody receives, so a camera shown only as small tiles encodes only the
+  small layer. 1080p is a setting, worth it with a hardware encoder.
+- **Watching:** tracks are keyed by (member, source), never by track ID. Each
+  view watches at a quality; the core subscribes once per track at the highest
+  quality asked for and unsubscribes when no view is left. Video is subscribed
+  only while watched (audio is still subscribed to automatically). At most 10
+  tracks are received at once.
+- **Reported:** which codec and implementation encodes the camera and decodes
+  each watched track, and whether it is hardware, for the UI and for debugging.
+- **Later:** an FFmpeg-backed encoder factory in a `webrtc-sys` fork (NVENC, AMF,
+  QuickSync, Media Foundation on Windows, VA-API on Linux) keeps simulcast and
+  gives Windows hardware encoding; screen sharing at 1080p, 15 fps by default,
+  one or two layers.
