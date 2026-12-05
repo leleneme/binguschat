@@ -60,6 +60,9 @@ private:
     bool wanted_ = false;
     std::atomic<bool> capturing_ = false;
 
+    // Held while a frame is handled, so stopping can wait for the one in flight.
+    std::mutex delivering_;
+
     std::mutex mutex_;
     QVideoFrame frame_;
     bool pending_ = false;

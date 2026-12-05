@@ -112,6 +112,7 @@ CameraCapture::CameraCapture(std::shared_ptr<core::VideoInput> input, QObject* p
 
 CameraCapture::~CameraCapture()
 {
+    disconnect(&sink_, nullptr, this, nullptr);
     stop();
 }
 
@@ -183,8 +184,11 @@ void CameraCapture::stop()
         delete camera_;
     }
 
+    // A frame handled meanwhile is done, and no other starts, once this lock is taken.
+    std::scoped_lock waiting { delivering_ };
     std::scoped_lock lock { mutex_ };
     frame_ = { };
+    pending_ = false;
 }
 
 QVideoFrame CameraCapture::frame()
@@ -206,6 +210,8 @@ void CameraCapture::fail(const QString& message)
 
 void CameraCapture::capture(const QVideoFrame& frame)
 {
+    std::scoped_lock delivering { delivering_ };
+
     if (!frame.isValid() || !capturing_) {
         return;
     }
