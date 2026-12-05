@@ -779,6 +779,39 @@ command is answered with `VoiceFailed` `voice_unsupported`.
   publishes `VoiceStatesChanged` with the guild's whole list. A guild that
   stops being active publishes an empty list: states are not tracked for
   polled guilds.
+- **Video** (camera; screen sharing follows the same path). Commands, all
+  needing a call (otherwise `VoiceFailed` `not_in_call`): `SetCamera` (on or
+  off, with the largest layer's size and fps), `WatchVideo` and `UnwatchVideo`
+  (a view ID, a member and a source). Events: `LocalVideoChanged` (`off`,
+  `starting`, `live`), `VideoTracksChanged` and `VideoCodecChanged`.
+  - The camera choice lasts for the call: it is sent to the engine after every
+    connect, the fresh-token reconnect included, and dropped when the call ends
+    (`LocalVideoChanged` `off`). It is refused with `missing_permission` when the
+    member's `video` permission for the channel is off (when the guild state
+    has the channel; the engine reports a refusal by the server the same way),
+    and a publish that fails (`publish_failed`) turns it off.
+  - Watching is per view and per (member, source). The engine subscribes once
+    per track, at the highest quality any view asks for, and unsubscribes when no
+    view is left. At most `MAX_WATCHED_VIDEOS` (10) tracks, then `VoiceFailed`
+    `too_many_videos`. Watches are sent again after a new connect and dropped
+    when the call ends.
+  - `VideoTracksChanged` holds every track of the others (the participant
+    identity is the member ID; the user's own are left out), in publish order,
+    each with size, `muted` and `watched`, and is empty once the call ends.
+    `VideoCodecChanged` says which codec and implementation encodes the local
+    camera (no member) or decodes a watched track, and whether it is hardware.
+  - Frames never pass through the coordinator. `Core::camera_input()` is one
+    thread-safe `VideoInput` for the core's lifetime; the UI pushes captured
+    frames into it and they go straight to the engine, converted to I420 there.
+    A push returns false when the camera is not published or the engine is
+    gone; the engine is detached from the input before it is destroyed, so a
+    push racing teardown is safe. `Core::video_feed(member, source)` returns
+    the feed of a track (the same one while it is held). The engine's video
+    callback finds the feed in a registry of weak references, replaces its
+    newest frame (the older one is released at once) and calls the feed's
+    notify only when none is pending; the UI takes the frame on its own thread.
+    Frames with no feed are released at once. The callback never waits on the
+    coordinator.
 - **Settings** (the settings store): `voice.input` and `voice.output` (device
   names; a choice is saved once the engine reports using it). They are applied
   when the engine starts.
