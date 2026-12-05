@@ -3,7 +3,8 @@
 
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock, TryLockError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock, TryLockError};
+use std::time::Instant;
 
 use futures_util::StreamExt;
 use livekit::prelude::RemoteVideoTrack;
@@ -442,7 +443,8 @@ impl Camera {
 
         self.report_size(target, input.rotation);
 
-        let frame = VideoFrame { rotation, timestamp_us: input.timestamp_us, frame_metadata: None, buffer };
+        let timestamp_us = if input.timestamp_us == 0 { now_us() } else { input.timestamp_us };
+        let frame = VideoFrame { rotation, timestamp_us, frame_metadata: None, buffer };
         self.source.capture_frame(&frame);
 
         true
@@ -648,4 +650,11 @@ pub fn spawn_stream(shared: Arc<Shared>, identity: String, source: Source, track
     });
 
     task.abort_handle()
+}
+
+/// Microseconds on a monotonic clock, for frames pushed without a capture time. libwebrtc aligns
+/// capture times to its own clock, so only the steps between frames matter.
+fn now_us() -> i64 {
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    i64::try_from(START.elapsed().as_micros()).unwrap_or(i64::MAX).max(1)
 }
