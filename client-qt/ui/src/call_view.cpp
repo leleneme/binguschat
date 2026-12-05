@@ -279,11 +279,13 @@ CallView::CallView(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarS
         }
     });
 
+    // Taking the newest frame asks for the next one, so it is taken even when not shown.
     connect(&voice_.capture(), &CameraCapture::frame_changed, this, [this] {
+        QVideoFrame frame = voice_.capture().frame();
         CallTile* tile = tiles_.value(self_id());
 
-        if (previewing_ && tile != nullptr) {
-            tile->video()->show_frame(voice_.capture().frame());
+        if (previewing_ && tile != nullptr && frame.isValid()) {
+            tile->video()->show_frame(frame);
             tile->show_video(true);
         }
     });
@@ -516,23 +518,27 @@ void CallView::update_videos()
         bridge_.watch_video(view_, id, core::VideoSource::CAMERA, quality);
     }
 
-    bool preview = active && voice_.camera() != core::LocalVideoState::OFF;
+    previewing_ = active && voice_.camera() != core::LocalVideoState::OFF;
     CallTile* own = tiles_.value(self);
 
-    if (preview != previewing_ || !preview) {
-        previewing_ = preview;
+    if (own == nullptr) {
+        return;
+    }
 
-        if (own != nullptr) {
-            own->video()->set_mirrored(true);
+    own->video()->set_mirrored(true);
 
-            // Taking the newest frame also asks for the next one.
-            QVideoFrame frame = voice_.capture().frame();
+    if (!previewing_) {
+        own->show_video(false);
+        return;
+    }
 
-            if (preview && frame.isValid()) {
-                own->video()->show_frame(frame);
-            }
+    // A tile that is new, or was hidden, shows the newest frame without waiting for the next.
+    if (!own->video()->isVisibleTo(own)) {
+        QVideoFrame frame = voice_.capture().frame();
 
-            own->show_video(preview && frame.isValid());
+        if (frame.isValid()) {
+            own->video()->show_frame(frame);
+            own->show_video(true);
         }
     }
 }
