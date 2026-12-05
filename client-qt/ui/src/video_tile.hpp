@@ -49,6 +49,8 @@ private:
         I420,
         NV12,
         RGBA,
+        YUYV,
+        UYVY,
     };
 
     struct Plane {

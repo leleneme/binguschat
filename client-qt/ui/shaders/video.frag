@@ -19,14 +19,30 @@ layout(binding = 3) uniform sampler2D plane_v;
 void main()
 {
     // Mode 2: RGBA in the first plane.
-    if (mode > 1.5) {
+    if (mode > 1.5 && mode < 2.5) {
         color = vec4(texture(plane_y, v_coord).rgb, 1.0);
         return;
     }
 
-    // Mode 1 is NV12, chroma interleaved in the second plane; mode 0 is I420.
-    float y = texture(plane_y, v_coord).r;
-    vec2 chroma = mode > 0.5 ? texture(plane_u, v_coord).rg : vec2(texture(plane_u, v_coord).r, texture(plane_v, v_coord).r);
+    float y;
+    vec2 chroma;
+
+    // Modes 3 and 4 are packed YUYV and UYVY, read twice: as two channels a pixel for the luma, and
+    // as four channels per two pixels for the chroma.
+    if (mode > 3.5) {
+        y = texture(plane_y, v_coord).g;
+        chroma = texture(plane_u, v_coord).rb;
+    } else if (mode > 2.5) {
+        y = texture(plane_y, v_coord).r;
+        chroma = texture(plane_u, v_coord).ga;
+    } else if (mode > 0.5) {
+        // NV12: chroma interleaved in the second plane.
+        y = texture(plane_y, v_coord).r;
+        chroma = texture(plane_u, v_coord).rg;
+    } else {
+        y = texture(plane_y, v_coord).r;
+        chroma = vec2(texture(plane_u, v_coord).r, texture(plane_v, v_coord).r);
+    }
 
     // BT.601, limited range.
     y = 1.164384 * (y - 0.0625);

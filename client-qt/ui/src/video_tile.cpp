@@ -249,6 +249,23 @@ void VideoTile::upload(QRhiResourceUpdateBatch& batch)
         return;
     }
 
+    bool packed = format == QVideoFrameFormat::Format_YUYV || format == QVideoFrameFormat::Format_UYVY;
+
+    if (packed && frame.map(QVideoFrame::ReadOnly)) {
+        Mode mode = format == QVideoFrameFormat::Format_YUYV ? Mode::YUYV : Mode::UYVY;
+
+        upload_planes(batch, mode,
+            {
+                Plane { frame.bits(0), frame.bytesPerLine(0), size, QRhiTexture::RG8 },
+                Plane { frame.bits(0), frame.bytesPerLine(0), QSize { (size.width() + 1) / 2, size.height() }, QRhiTexture::RGBA8 },
+                Plane { },
+            });
+
+        rotation_ = static_cast<int>(frame.rotation());
+        frame.unmap();
+        return;
+    }
+
     bool rgba = format == QVideoFrameFormat::Format_RGBA8888 || format == QVideoFrameFormat::Format_RGBX8888;
     bool bgra = format == QVideoFrameFormat::Format_BGRA8888 || format == QVideoFrameFormat::Format_BGRX8888;
 
