@@ -9,7 +9,10 @@ project(binguschat_ui
     LANGUAGES CXX)
 
 # Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Multimedia Svg Widgets)
+# Video tiles draw with QRhi, whose headers come with the private Gui module: the application is
+# then tied to the Qt version it was built with, which a shipped build bundles anyway.
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Gui GuiPrivate Multimedia ShaderTools Svg Widgets)
 
 # Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
 if(UNIX AND NOT APPLE)
@@ -56,6 +59,8 @@ add_library(binguschat_ui STATIC
     src/avatar_cropper.hpp
     src/bridge.cpp
     src/bridge.hpp
+    src/camera_capture.cpp
+    src/camera_capture.hpp
     src/channel_tab.cpp
     src/channel_tab.hpp
     src/client_page.cpp
@@ -151,6 +156,10 @@ add_library(binguschat_ui STATIC
     src/style.hpp
     src/tab_strip.cpp
     src/tab_strip.hpp
+    src/video_feeds.cpp
+    src/video_feeds.hpp
+    src/video_tile.cpp
+    src/video_tile.hpp
     src/voice_store.cpp
     src/voice_store.hpp)
 
@@ -192,6 +201,13 @@ qt_add_resources(binguschat_ui "style"
         style/check.svg
         style/tab-close.svg
         style/tab-close-hover.svg)
+
+qt_add_shaders(binguschat_ui "shaders"
+    PREFIX "/shaders"
+    BASE shaders
+    FILES
+        shaders/video.vert
+        shaders/video.frag)
 
 # Feather icons (MIT, icons/feather/LICENSE).
 qt_add_resources(binguschat_ui "icons"
@@ -243,7 +259,7 @@ target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/
 
 target_link_libraries(binguschat_ui
     PUBLIC binguschat::core Qt6::Multimedia Qt6::Svg Qt6::Widgets
-    PRIVATE binguschat::options)
+    PRIVATE binguschat::options Qt6::GuiPrivate)
 
 if(TARGET Qt6::DBus)
     target_link_libraries(binguschat_ui PRIVATE Qt6::DBus)

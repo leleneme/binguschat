@@ -642,6 +642,31 @@ void Bridge::set_voice_deafened(bool deafened)
     submit(core::SetVoiceDeafened { core_->next_request_id(), deafened });
 }
 
+quint64 Bridge::set_camera(bool enabled)
+{
+    return submit(core::SetCamera { .request = core_->next_request_id(), .enabled = enabled });
+}
+
+std::shared_ptr<core::VideoInput> Bridge::camera_input() const
+{
+    return core_->camera_input();
+}
+
+void Bridge::watch_video(quint64 view, const QString& member_id, core::VideoSource source, core::VideoQuality quality)
+{
+    submit(core::WatchVideo { core_->next_request_id(), view, member_id.toStdString(), source, quality });
+}
+
+void Bridge::unwatch_video(quint64 view, const QString& member_id, core::VideoSource source)
+{
+    submit(core::UnwatchVideo { core_->next_request_id(), view, member_id.toStdString(), source });
+}
+
+std::shared_ptr<core::VideoFeed> Bridge::video_feed(const QString& member_id, core::VideoSource source) const
+{
+    return core_->video_feed(member_id.toStdString(), source);
+}
+
 void Bridge::set_presence(core::PresenceStatus status)
 {
     submit(core::SetPresence { core_->next_request_id(), status });
@@ -1024,6 +1049,16 @@ void Bridge::deliver(core::Event& event)
 
                        emit audio_devices_listed(listed.request.value, listed.kind, devices,
                            listed.current ? QString::fromStdString(*listed.current) : QString { });
+                   },
+                   [this](core::LocalVideoChanged& changed) { emit local_video_changed(changed.source, changed.state); },
+                   [this](core::VideoTracksChanged& changed) {
+                       QList<VideoTrackInfo> tracks;
+
+                       for (const auto& track : changed.tracks) {
+                           tracks.push_back({ QString::fromStdString(track.member_id), track.source, track.width, track.height, track.muted });
+                       }
+
+                       emit video_tracks_changed(QString::fromStdString(changed.origin), QString::fromStdString(changed.channel_id), tracks);
                    },
                    [this](core::VoiceFailed& failed) {
                        emit voice_failed(failed.request.value, QString::fromStdString(failed.code), QString::fromStdString(failed.message));

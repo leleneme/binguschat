@@ -1,0 +1,37 @@
+#version 440
+
+layout(location = 0) in vec2 position;
+layout(location = 1) in vec2 coord;
+
+layout(location = 0) out vec2 v_coord;
+
+layout(std140, binding = 0) uniform Frame {
+    mat4 clip;
+    vec2 scale;
+    float mode;
+    float mirror;
+    float turns;
+};
+
+void main()
+{
+    // From the spot on screen to the spot in the frame: undo the mirror, then the turn.
+    vec2 spot = coord - 0.5;
+
+    if (mirror > 0.5) {
+        spot.x = -spot.x;
+    }
+
+    int turn = int(turns + 0.5);
+
+    if (turn == 1) {
+        spot = vec2(spot.y, -spot.x);
+    } else if (turn == 2) {
+        spot = -spot;
+    } else if (turn == 3) {
+        spot = vec2(-spot.y, spot.x);
+    }
+
+    v_coord = spot + 0.5;
+    gl_Position = clip * vec4(position * scale, 0.0, 1.0);
+}

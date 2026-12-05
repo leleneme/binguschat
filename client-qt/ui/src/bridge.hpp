@@ -121,6 +121,15 @@ struct VoiceMemberState {
     bool screen = false;
 };
 
+// A camera or screen another member publishes in the call. `width` and `height` are 0 when unknown.
+struct VideoTrackInfo {
+    QString member_id;
+    core::VideoSource source = core::VideoSource::CAMERA;
+    quint32 width = 0;
+    quint32 height = 0;
+    bool muted = false;
+};
+
 // The only place the UI touches the core (client spec §5). It submits commands, and when the core
 // wakes it, drains events on the UI thread and turns them into Qt signals. Core commands and events
 // stay on this side of the bridge; widgets see Qt types, plus the core's immutable guild states.
@@ -244,6 +253,17 @@ public:
     void leave_voice();
     void set_voice_muted(bool muted);
     void set_voice_deafened(bool deafened);
+
+    // The camera in the current call, answered by local_video_changed or voice_failed. While it is on,
+    // captured frames go to camera_input().
+    quint64 set_camera(bool enabled);
+    [[nodiscard]] std::shared_ptr<core::VideoInput> camera_input() const;
+
+    // A view (a tile) receives a member's video, at the quality its size needs; watching again changes
+    // the quality. Frames go to video_feed().
+    void watch_video(quint64 view, const QString& member_id, core::VideoSource source, core::VideoQuality quality);
+    void unwatch_video(quint64 view, const QString& member_id, core::VideoSource source);
+    [[nodiscard]] std::shared_ptr<core::VideoFeed> video_feed(const QString& member_id, core::VideoSource source) const;
 
     // The status every guild shows for the user; nothing is reported before the first call.
     void set_presence(core::PresenceStatus status);
@@ -387,6 +407,11 @@ signals:
 
     // The microphone's level in the call, 0 to 1.
     void voice_level_changed(float level);
+
+    void local_video_changed(binguschat::core::VideoSource source, binguschat::core::LocalVideoState state);
+
+    // Every video track of the others in the call; empty once it ends.
+    void video_tracks_changed(const QString& origin, const QString& channel_id, const QList<binguschat::ui::VideoTrackInfo>& tracks);
 
     void audio_devices_listed(quint64 request, binguschat::core::AudioKind kind, const QStringList& devices, const QString& current);
 

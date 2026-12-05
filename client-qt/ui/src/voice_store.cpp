@@ -3,14 +3,47 @@
 
 #include "voice_store.hpp"
 
+#include "camera_capture.hpp"
+#include "video_feeds.hpp"
+
+#include <algorithm>
+
 namespace binguschat::ui {
 
 VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
+    , capture_ { new CameraCapture { bridge.camera_input(), this } }
+    , feeds_ { new VideoFeeds { bridge, this } }
 {
     connect(&bridge_, &Bridge::voice_connection_changed, this, &VoiceStore::connection_changed);
-    connect(&bridge_, &Bridge::voice_failed, this, [this](quint64, const QString& code, const QString& message) { failed(code, message); });
+    connect(&bridge_, &Bridge::voice_failed, this, &VoiceStore::failed);
+
+    connect(&bridge_, &Bridge::local_video_changed, this, [this](core::VideoSource source, core::LocalVideoState state) {
+        if (source != core::VideoSource::CAMERA || state == camera_) {
+            return;
+        }
+
+        camera_ = state;
+
+        // The call ended, or the camera could not be published.
+        if (state == core::LocalVideoState::OFF && camera_wanted_) {
+            camera_wanted_ = false;
+            capture_->stop();
+        }
+
+        emit camera_changed();
+    });
+
+    connect(&bridge_, &Bridge::video_tracks_changed, this, [this](const QString&, const QString&, const QList<VideoTrackInfo>& tracks) {
+        video_tracks_ = tracks;
+        emit video_tracks_changed();
+    });
+
+    connect(capture_, &CameraCapture::failed, this, [this](const QString& message) {
+        stop_camera();
+        emit notice(message);
+    });
 
     connect(&bridge_, &Bridge::voice_states_changed, this, [this](const QString& origin, const QList<VoiceMemberState>& states) {
         if (states.isEmpty()) {
@@ -132,6 +165,63 @@ float VoiceStore::level() const noexcept
     return level_;
 }
 
+VoiceStore::~VoiceStore() = default;
+
+core::LocalVideoState VoiceStore::camera() const noexcept
+{
+    return camera_wanted_ && camera_ == core::LocalVideoState::OFF ? core::LocalVideoState::STARTING : camera_;
+}
+
+void VoiceStore::toggle_camera()
+{
+    if (camera_wanted_) {
+        stop_camera();
+        return;
+    }
+
+    if (!in_call()) {
+        return;
+    }
+
+    camera_wanted_ = true;
+    camera_request_ = bridge_.set_camera(true);
+    capture_->start();
+    emit camera_changed();
+}
+
+void VoiceStore::stop_camera()
+{
+    if (!camera_wanted_) {
+        return;
+    }
+
+    camera_wanted_ = false;
+    capture_->stop();
+    bridge_.set_camera(false);
+    emit camera_changed();
+}
+
+CameraCapture& VoiceStore::capture() const noexcept
+{
+    return *capture_;
+}
+
+const QList<VideoTrackInfo>& VoiceStore::video_tracks() const noexcept
+{
+    return video_tracks_;
+}
+
+const VideoTrackInfo* VoiceStore::video_track(const QString& member_id, core::VideoSource source) const
+{
+    auto found = std::ranges::find_if(video_tracks_, [&](const VideoTrackInfo& track) { return track.member_id == member_id && track.source == source; });
+    return found == video_tracks_.end() ? nullptr : &*found;
+}
+
+VideoFeeds& VoiceStore::feeds() const noexcept
+{
+    return *feeds_;
+}
+
 void VoiceStore::connection_changed(const QString& origin, const QString& channel_id, core::VoiceConnection state, const QString& reason)
 {
     switch (state) {
@@ -150,6 +240,11 @@ void VoiceStore::connection_changed(const QString& origin, const QString& channe
     }
 
     if (phase_ == Phase::IDLE) {
+        if (camera_wanted_) {
+            camera_wanted_ = false;
+            capture_->stop();
+        }
+
         call_origin_.clear();
         call_channel_.clear();
         level_ = 0;
@@ -174,10 +269,19 @@ void VoiceStore::connection_changed(const QString& origin, const QString& channe
     emit call_changed();
 }
 
-void VoiceStore::failed(const QString& code, const QString& message)
+void VoiceStore::failed(quint64 request, const QString& code, const QString& message)
 {
     // A join the user replaced or left says nothing.
     if (code == QStringLiteral("cancelled")) {
+        return;
+    }
+
+    // In a call, only the camera is refused for want of a permission.
+    bool camera = (request != 0 && request == camera_request_) || (phase_ == Phase::CONNECTED && code == QStringLiteral("missing_permission"));
+
+    if (camera) {
+        stop_camera();
+        emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot use your camera in this channel.") : tr("Your camera could not be shared."));
         return;
     }
 

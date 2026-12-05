@@ -13,6 +13,9 @@
 
 namespace binguschat::ui {
 
+class CameraCapture;
+class VideoFeeds;
+
 // The voice call and who is in the voice channels of the guilds, kept from the bridge's signals.
 // Views read it and listen for changes.
 class VoiceStore : public QObject {
@@ -27,6 +30,12 @@ public:
     };
 
     explicit VoiceStore(Bridge& bridge, QObject* parent = nullptr);
+    ~VoiceStore() override;
+
+    VoiceStore(const VoiceStore&) = delete;
+    VoiceStore& operator=(const VoiceStore&) = delete;
+    VoiceStore(VoiceStore&&) = delete;
+    VoiceStore& operator=(VoiceStore&&) = delete;
 
     [[nodiscard]] Phase phase() const noexcept;
     [[nodiscard]] bool in_call() const noexcept;
@@ -55,19 +64,32 @@ public:
 
     [[nodiscard]] float level() const noexcept;
 
+    // The user's camera in the call. Capture starts as soon as the user turns it on; the call sends it
+    // once the camera is LIVE.
+    [[nodiscard]] core::LocalVideoState camera() const noexcept;
+    void toggle_camera();
+    [[nodiscard]] CameraCapture& capture() const noexcept;
+
+    // The cameras and screens the others in the call publish.
+    [[nodiscard]] const QList<VideoTrackInfo>& video_tracks() const noexcept;
+    [[nodiscard]] const VideoTrackInfo* video_track(const QString& member_id, core::VideoSource source) const;
+    [[nodiscard]] VideoFeeds& feeds() const noexcept;
 
 signals:
     void call_changed();
     void states_changed(const QString& origin);
     void speakers_changed();
     void level_changed(float level);
+    void camera_changed();
+    void video_tracks_changed();
 
     // Ready to show in the status bar.
     void notice(const QString& message);
 
 private:
     void connection_changed(const QString& origin, const QString& channel_id, core::VoiceConnection state, const QString& reason);
-    void failed(const QString& code, const QString& message);
+    void failed(quint64 request, const QString& code, const QString& message);
+    void stop_camera();
 
     Bridge& bridge_;
     Phase phase_ = Phase::IDLE;
@@ -77,6 +99,12 @@ private:
     bool deafened_ = false;
     float level_ = 0;
     QSet<QString> speakers_;
+    core::LocalVideoState camera_ = core::LocalVideoState::OFF;
+    bool camera_wanted_ = false;
+    quint64 camera_request_ = 0;
+    CameraCapture* capture_ = nullptr;
+    VideoFeeds* feeds_ = nullptr;
+    QList<VideoTrackInfo> video_tracks_;
     QHash<QString, QList<VoiceMemberState>> states_;
 };
 
