@@ -154,11 +154,22 @@ Decided before building it (camera first; screen sharing follows the same path):
   (720p by default: about 180p, 360p and 720p at 30 fps); the server pauses
   layers nobody receives, so a camera shown only as small tiles encodes only the
   small layer. 1080p is a setting, worth it with a hardware encoder.
+  Verified against the dev LiveKit: the prebuilt libwebrtc encodes H.264 with
+  OpenH264 (software, reported as `SimulcastEncoderAdapter (OpenH264, ...)`) and
+  decodes it with FFmpeg; neither is hardware. The SDK publishes VP8 by itself
+  when H.264 cannot be encoded, so the crate always asks for H.264. Layers are
+  1280x720, 640x360 and 320x180; frames larger than the largest layer are scaled
+  down, never up.
 - **Watching:** tracks are keyed by (member, source), never by track ID. Each
   view watches at a quality; the core subscribes once per track at the highest
   quality asked for and unsubscribes when no view is left. Video is subscribed
   only while watched (audio is still subscribed to automatically). At most 10
   tracks are received at once.
+- **Frame buffers:** libwebrtc keeps a captured buffer after the call returns and
+  offers no pool, so each pushed frame is converted into one new I420 buffer (with
+  libyuv's own entry points, since the crate's helpers assert on plane sizes a
+  borrowed frame may not have); only scaling a non-I420 frame uses a scratch area
+  that is kept between frames. Received I420 frames are handed over as decoded.
 - **Reported:** which codec and implementation encodes the camera and decodes
   each watched track, and whether it is hardware, for the UI and for debugging.
 - **Later:** an FFmpeg-backed encoder factory in a `webrtc-sys` fork (NVENC, AMF,
