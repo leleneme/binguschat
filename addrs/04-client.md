@@ -799,7 +799,7 @@ command is answered with `VoiceFailed` `voice_unsupported`.
     identity is the member ID; the user's own are left out), in publish order,
     each with size, `muted` and `watched`, and is empty once the call ends.
     `VideoCodecChanged` says which codec and implementation encodes the local
-    camera (no member) or decodes a watched track, and whether it is hardware.
+    camera, and whether it is hardware. Decoders are not reported for now.
   - Frames never pass through the coordinator. `Core::camera_input()` is one
     thread-safe `VideoInput` for the core's lifetime; the UI pushes captured
     frames into it and they go straight to the engine, converted to I420 there.
