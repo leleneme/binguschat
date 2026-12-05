@@ -35,7 +35,6 @@ struct CameraTrack {
 
 struct WatchedVideo {
     sid: TrackSid,
-    track: RemoteVideoTrack,
     task: AbortHandle,
 }
 
@@ -653,8 +652,8 @@ fn watch_video_track(
 
         if wish.is_some() && shared.video.is_connected() {
             if let Some(session) = state.session.as_mut() {
-                let task = video::spawn_stream(shared.clone(), identity, source, track.clone());
-                let watched = WatchedVideo { sid: publication.sid(), track, task };
+                let task = video::spawn_stream(shared.clone(), identity, source, track);
+                let watched = WatchedVideo { sid: publication.sid(), task };
 
                 if let Some(previous) = session.remote_video.insert(key, watched) {
                     previous.task.abort();
@@ -816,8 +815,9 @@ fn camera_publish_options(options: CameraOptions) -> TrackPublishOptions {
 type CodecKey = (Option<String>, Source);
 type CodecFacts = (String, String, bool);
 
-/// While the camera is published or a track is watched, asks libwebrtc every few seconds which
-/// codec and implementation are in use, and says so when that changes.
+/// While the camera is published, asks libwebrtc every few seconds which codec and implementation
+/// encode it, and says so when that changes. Received tracks are not asked: the SDK panics on stats
+/// of theirs it cannot parse (libwebrtc 0.4.2, `RtpReceiver::get_stats`), and a panic aborts.
 async fn poll_codecs(shared: Arc<Shared>, generation: u64) {
     let mut interval = time::interval(CODEC_INTERVAL);
     interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -827,18 +827,14 @@ async fn poll_codecs(shared: Arc<Shared>, generation: u64) {
     loop {
         interval.tick().await;
 
-        let (camera, watched) = {
+        let camera = {
             let state = shared.state();
 
             let Some(session) = state.session.as_ref().filter(|session| session.generation == generation) else {
                 return;
             };
 
-            let camera = session.camera.as_ref().and_then(|camera| camera.publication.track());
-            let watched: Vec<(WatchKey, RemoteVideoTrack)> =
-                session.remote_video.iter().map(|(key, watched)| (key.clone(), watched.track.clone())).collect();
-
-            (camera, watched)
+            session.camera.as_ref().and_then(|camera| camera.publication.track())
         };
 
         let mut current: Vec<CodecKey> = Vec::new();
@@ -849,15 +845,6 @@ async fn poll_codecs(shared: Arc<Shared>, generation: u64) {
 
             if let Ok(stats) = track.get_stats().await {
                 report_codec(&shared, &mut known, key, encoder_facts(&stats));
-            }
-        }
-
-        for ((identity, source), track) in watched {
-            let key = (Some(identity), source);
-            current.push(key.clone());
-
-            if let Ok(stats) = track.get_stats().await {
-                report_codec(&shared, &mut known, key, decoder_facts(&stats));
             }
         }
 
@@ -899,16 +886,6 @@ fn encoder_facts(stats: &[RtcStats]) -> Option<CodecFacts> {
 
     let codec = codec_name(stats, &outbound.stream.codec_id)?;
     Some((codec, outbound.outbound.encoder_implementation.clone(), outbound.outbound.power_efficient_encoder))
-}
-
-fn decoder_facts(stats: &[RtcStats]) -> Option<CodecFacts> {
-    let inbound = stats.iter().find_map(|stat| match stat {
-        RtcStats::InboundRtp(inbound) if !inbound.inbound.decoder_implementation.is_empty() => Some(inbound),
-        _ => None,
-    })?;
-
-    let codec = codec_name(stats, &inbound.stream.codec_id)?;
-    Some((codec, inbound.inbound.decoder_implementation.clone(), inbound.inbound.power_efficient_decoder))
 }
 
 fn source_of(source: TrackSource) -> Source {

@@ -1156,8 +1156,8 @@ struct VideoTracksChanged {
     std::vector<VideoTrack> tracks;
 };
 
-// Which codec encodes the local camera (no member_id) or decodes a watched track, and whether it
-// runs on the GPU.
+// Which codec encodes the local camera (no member_id), and whether it runs on the GPU. Decoders of
+// watched tracks are not reported for now.
 struct VideoCodecChanged {
     std::optional<std::string> member_id;
     VideoSource source = VideoSource::CAMERA;
