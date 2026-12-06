@@ -739,12 +739,21 @@ command is answered with `VoiceFailed` `voice_unsupported`.
 - **Commands**: `JoinVoice` (origin, channel), `LeaveVoice`, `SetVoiceMuted`,
   `SetVoiceDeafened`, `ListAudioDevices` (input or output) and
   `SelectAudioDevice` (by name). Mute and deafen have no reply. Echo
-  cancellation, noise suppression (RNNoise) and gain control are always on:
-  the vendored webrtc-sys creates the device track with them.
+  cancellation and gain control are always on. `SetVoiceProcessing` sets noise
+  suppression (RNNoise: high, low or off) and the input sensitivity (automatic,
+  speech only, or a threshold from -100 to 0 dBFS); it has no reply, and the
+  core keeps it in memory only: the UI stores its choice and sends it again at
+  startup. `CheckMicrophone` (off, meter, listen) opens the microphone, in a
+  call or not, until it is turned off; listen also plays it back as a call
+  would send it, with echo cancellation off, and is refused during a call
+  (`in_call`).
 - **Events**: `VoiceConnectionChanged` (origin, channel, `connecting`,
   `connected`, `reconnecting` or `disconnected` with a reason), `VoiceStatesChanged`,
   `VoiceSpeakers` (member IDs), `VoiceLevel` (0 to 1 in steps of 0.02, only
-  when it changes), `AudioDevicesListed` and `VoiceFailed` (request, code, message).
+  when it changes), `MicrophoneLevel` (every 50 ms while the microphone is
+  checked: the loudest level in dBFS after noise suppression, and whether the
+  input sensitivity let it through), `AudioDevicesListed` and `VoiceFailed`
+  (request, code, message).
 - **Joining.** A call waits (`connecting`) until the engine has answered for
   both the input and the output devices, with a list or an error; the engine
   starts with the core and lists both at once, so this is normally done long
@@ -1456,9 +1465,16 @@ system or the Qt installer.
     selected member their roles as checkboxes that apply at once, and Kick…
     and Ban… (an optional reason) when you outrank them.
   - Voice & Audio: input and output device (by name; `ListAudioDevices`,
-    `SelectAudioDevice`), the input level (Qt Multimedia's `QAudioSource` on
-    the chosen input while the page is open outside a call, `VoiceLevel` in
-    one).
+    `SelectAudioDevice`); input sensitivity, with "Automatically determine
+    input sensitivity" (on by default) over a bar from -100 to 0 dB that shows
+    the live level (`MicrophoneLevel`, from a meter check while the page is
+    open), in the caution color below the threshold and green above it, with a
+    thumb to drag the threshold when automatic is off; noise suppression as
+    High, Low or Off; and Microphone Test ("Let's Check", "Stop Checking"),
+    which listens until stopped or the page is left, and is disabled during a
+    call. The choices are saved as the settings `voice.noise_suppression`,
+    `voice.automatic_sensitivity` and `voice.sensitivity_db`, half a second
+    after the last change.
   - Invites, Bans and Audit Log: tables loaded each time the page opens, with
     Refresh. Create Invite… picks uses and lifetime and shows the address and
     code once, with Copy; Revoke, Lift Ban and Load Older act on the list.

@@ -48,7 +48,7 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 | --- | --- | --- |
 | Microphone and speakers | libwebrtc's audio device module (`livekit::PlatformAudio`) | Capture and playout both run inside webrtc, so echo cancellation (AEC3) and gain control get the playout reference; noise suppression is RNNoise (§5). Pushing microphone frames ourselves (`NativeAudioSource`) bypasses that processing. |
 | Device lists and choice | `PlatformAudio` (enumerate, select, switch while live) | Linux device IDs are `index:N` and not stable: store the device name and match it again at startup. |
-| Level meter before joining | Qt (`QAudioSource`) | The device module has no level API outside a call. |
+| Microphone check (level and listening) | The crate: two connections in the process carry the microphone, and the capture step reports its level | webrtc processes the microphone only while something sends it, so the level the gate sees is measured there, in a call or not (§5). |
 | Camera | Qt (`QCamera` → `QVideoSink`), frames pushed through the C API | The SDK has no camera capture. Prefer a raw format (YUYV, NV12, I420) at 720p or less; MJPEG needs a decode. Conversion to I420 happens in Rust (libyuv). |
 | Screen | Qt (`QScreenCapture`, `QWindowCapture`), frames pushed like the camera's | Qt handles the system picker and permissions (the xdg-desktop-portal and PipeWire on Wayland, where Qt lists no windows). Verified on GNOME Wayland: 1920x1080 BGRX frames. libwebrtc's `DesktopCapturer` was verified there too but is not used. |
 | Application audio | The crate, through PipeWire (`pipewire` crate), mixed and pushed to a `NativeAudioSource` | Neither Qt nor the screen portal captures sound. Linux only so far. |
@@ -255,7 +255,35 @@ Decided before building it (camera first; screen sharing follows the same path):
   `NativeAudioSource`, which skips the processing. Verified against the dev
   LiveKit with speech over pink noise through a virtual source: the noise-only
   stretches arrive at about -97 dBFS (they leave at -36), the speech intact.
-  `BINGUSCHAT.md` there says how to update it.
+  `BINGUSCHAT.md` there says how to update it. RNNoise adds 10 ms: it works on
+  overlapping windows, so its output lags one frame behind.
+- **Noise suppression strength:** high (the default), low or off
+  (`bv_set_noise_suppression`). Low keeps noise 15 dB down instead of removing
+  it, through a lowest band gain added to RNNoise (`rnnoise_set_gain_floor`):
+  more natural on hard noise. Off leaves the audio untouched. Measured through a
+  virtual source with pink noise at -36 dBFS: high sends the noise-only parts at
+  -100, low at -45, off at -30 (gain control raises the level), and speech
+  around -10 in all three.
+- **Input sensitivity:** a gate after RNNoise (`bv_set_input_sensitivity`).
+  Automatic (the default) lets through what RNNoise's voice probability calls
+  speech (0.5 or more, run on a copy when suppression is off); otherwise frames
+  at or above a threshold in dBFS, from -100 (everything) to 0. It stays open
+  250 ms after the last loud or spoken frame, so word endings and short pauses
+  are kept, and opens and closes with a 10 ms fade. Keyboards and clicks are
+  what it leaves out; noise between words is RNNoise's job.
+- **Microphone check:** `bv_set_microphone_check` meter or listen, for the
+  settings. The microphone goes through a sending and a receiving connection in
+  this process, encoded with Opus like a call's; the meter mutes the received
+  track, listening plays it on the chosen output. The capture step reports the
+  loudest level before the gate and whether the gate opened, every 50 ms
+  (`BV_EVENT_MICROPHONE_LEVEL`). Listening turns echo cancellation off once the
+  audio flows, since it would take the played back microphone for echo (it
+  cut the input in bursts, and RNNoise took the result for speech); a call that
+  starts sending turns it on again, and the client refuses to listen during a
+  call. Recording and playout that webrtc starts for these connections open the
+  default devices, not the chosen ones (a selection made while nothing runs is
+  not applied), so the chosen ones are switched to again once the audio flows:
+  the default input is open for about the first 100 ms.
 - **Later:** application audio on Windows (process
   loopback) and macOS (ScreenCaptureKit); an FFmpeg-backed encoder factory in a
   `webrtc-sys` fork (NVENC, AMF, QuickSync, Media Foundation on Windows, VA-API
