@@ -7,9 +7,37 @@
 #include "screen_capture.hpp"
 #include "video_feeds.hpp"
 
+#include <QTimer>
+
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 
 namespace binguschat::ui {
+
+namespace {
+
+    const QString SUPPRESSION_SETTING = QStringLiteral("voice.noise_suppression");
+    const QString AUTOMATIC_SETTING = QStringLiteral("voice.automatic_sensitivity");
+    const QString SENSITIVITY_SETTING = QStringLiteral("voice.sensitivity_db");
+
+    constexpr std::chrono::milliseconds SAVE_DELAY { 500 };
+
+    QString suppression_name(core::NoiseSuppression suppression)
+    {
+        switch (suppression) {
+        case core::NoiseSuppression::OFF:
+            return QStringLiteral("off");
+        case core::NoiseSuppression::LOW:
+            return QStringLiteral("low");
+        case core::NoiseSuppression::HIGH:
+            break;
+        }
+
+        return QStringLiteral("high");
+    }
+
+} // namespace
 
 VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     : QObject { parent }
@@ -17,10 +45,17 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     , capture_ { new CameraCapture { bridge.camera_input(), this } }
     , screen_capture_ { new ScreenCapture { bridge.screen_input(), this } }
     , feeds_ { new VideoFeeds { bridge, this } }
+    , save_timer_ { new QTimer { this } }
 {
     connect(&bridge_, &Bridge::voice_connection_changed, this, &VoiceStore::connection_changed);
     connect(&bridge_, &Bridge::voice_failed, this, &VoiceStore::failed);
     connect(&bridge_, &Bridge::shareable_apps_changed, this, &VoiceStore::shareable_apps_changed);
+    connect(&bridge_, &Bridge::microphone_level, this, &VoiceStore::microphone_level);
+    connect(&bridge_, &Bridge::settings_restored, this, &VoiceStore::restore_processing);
+
+    save_timer_->setSingleShot(true);
+    save_timer_->setInterval(SAVE_DELAY);
+    connect(save_timer_, &QTimer::timeout, this, &VoiceStore::save_processing);
 
     connect(&bridge_, &Bridge::local_video_changed, this, [this](core::VideoSource source, core::LocalVideoState state) {
         if (source == core::VideoSource::SCREEN) {
@@ -179,6 +214,10 @@ void VoiceStore::join(const QString& origin, const QString& channel_id)
         return;
     }
 
+    if (check_ == core::MicrophoneCheck::LISTEN) {
+        check_microphone(core::MicrophoneCheck::METER);
+    }
+
     bridge_.join_voice(origin, channel_id);
 }
 
@@ -187,12 +226,88 @@ void VoiceStore::leave()
     bridge_.leave_voice();
 }
 
+const VoiceStore::Processing& VoiceStore::processing() const noexcept
+{
+    return processing_;
+}
+
+void VoiceStore::set_processing(const Processing& processing)
+{
+    processing_ = processing;
+    bridge_.set_voice_processing(processing.noise_suppression, processing.automatic_sensitivity, processing.sensitivity_db);
+
+    // Saved once a dragged slider rests.
+    save_timer_->start();
+
+    emit processing_changed();
+}
+
+void VoiceStore::save_processing()
+{
+    bridge_.save_setting(SUPPRESSION_SETTING, suppression_name(processing_.noise_suppression));
+    bridge_.save_setting(AUTOMATIC_SETTING, processing_.automatic_sensitivity ? QStringLiteral("on") : QStringLiteral("off"));
+    bridge_.save_setting(SENSITIVITY_SETTING, QString::number(processing_.sensitivity_db, 'f', 1));
+}
+
+// Sent even when nothing was saved, so the core has the defaults too.
+void VoiceStore::restore_processing(const QHash<QString, QString>& settings)
+{
+    QString suppression = settings.value(SUPPRESSION_SETTING);
+
+    if (suppression == QStringLiteral("off")) {
+        processing_.noise_suppression = core::NoiseSuppression::OFF;
+    } else if (suppression == QStringLiteral("low")) {
+        processing_.noise_suppression = core::NoiseSuppression::LOW;
+    } else {
+        processing_.noise_suppression = core::NoiseSuppression::HIGH;
+    }
+
+    processing_.automatic_sensitivity = settings.value(AUTOMATIC_SETTING) != QStringLiteral("off");
+
+    bool valid = false;
+    float sensitivity = settings.value(SENSITIVITY_SETTING).toFloat(&valid);
+
+    if (valid && std::isfinite(sensitivity)) {
+        processing_.sensitivity_db = std::clamp(sensitivity, -100.0F, 0.0F);
+    }
+
+    bridge_.set_voice_processing(processing_.noise_suppression, processing_.automatic_sensitivity, processing_.sensitivity_db);
+    emit processing_changed();
+}
+
+core::MicrophoneCheck VoiceStore::microphone_check() const noexcept
+{
+    return check_;
+}
+
+void VoiceStore::check_microphone(core::MicrophoneCheck mode)
+{
+    if (mode == check_) {
+        return;
+    }
+
+    check_ = mode;
+    check_request_ = bridge_.check_microphone(mode);
+
+    if (mode == core::MicrophoneCheck::OFF) {
+        check_request_ = 0;
+    }
+
+    emit microphone_check_changed();
+}
+
 float VoiceStore::level() const noexcept
 {
     return level_;
 }
 
-VoiceStore::~VoiceStore() = default;
+// A change still waiting to be saved is saved now.
+VoiceStore::~VoiceStore()
+{
+    if (save_timer_->isActive()) {
+        save_processing();
+    }
+}
 
 core::LocalVideoState VoiceStore::camera() const noexcept
 {
@@ -369,6 +484,14 @@ void VoiceStore::failed(quint64 request, const QString& code, const QString& mes
 {
     // A join the user replaced or left says nothing.
     if (code == QStringLiteral("cancelled")) {
+        return;
+    }
+
+    if (request != 0 && request == check_request_) {
+        check_ = core::MicrophoneCheck::OFF;
+        check_request_ = 0;
+        emit microphone_check_changed();
+        emit microphone_check_failed(code == QStringLiteral("in_call") ? tr("You cannot hear yourself during a call.") : tr("The microphone could not be checked."));
         return;
     }
 

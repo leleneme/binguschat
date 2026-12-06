@@ -87,6 +87,7 @@ namespace {
         QColor badge;
         QColor online;
         QColor offline;
+        QColor caution;
     };
 
     QColor rgba(int red, int green, int blue, double alpha)
@@ -131,6 +132,7 @@ namespace {
         .badge = QColor { 0xd9, 0x3b, 0x3b },
         .online = QColor { 0x2f, 0x9e, 0x44 },
         .offline = QColor { 0xd8, 0x3c, 0x3e },
+        .caution = QColor { 0xc2, 0x85, 0x0c },
     };
 
     const Tokens DARK {
@@ -158,6 +160,7 @@ namespace {
         .badge = QColor { 0xd9, 0x3b, 0x3b },
         .online = QColor { 0x3f, 0xb9, 0x50 },
         .offline = QColor { 0xf0, 0x52, 0x4f },
+        .caution = QColor { 0xf0, 0xb2, 0x32 },
     };
 
     QPalette palette_for(const Tokens& tokens)
@@ -351,6 +354,11 @@ QColor error_color()
 QColor online_color()
 {
     return (dark() ? DARK : LIGHT).online;
+}
+
+QColor caution_color()
+{
+    return (dark() ? DARK : LIGHT).caution;
 }
 
 QColor badge_color()

@@ -12,6 +12,8 @@
 #include <QString>
 #include <QStringList>
 
+class QTimer;
+
 namespace binguschat::ui {
 
 class CameraCapture;
@@ -93,6 +95,22 @@ public:
     // While watching, shareable_apps_changed lists the applications whose sound can go with the screen.
     void watch_shareable_apps(bool watching);
 
+    // How the microphone is cleaned up before it is sent, kept in the settings; see
+    // core::SetVoiceProcessing.
+    struct Processing {
+        core::NoiseSuppression noise_suppression = core::NoiseSuppression::HIGH;
+        bool automatic_sensitivity = true;
+        float sensitivity_db = -50;
+    };
+
+    [[nodiscard]] const Processing& processing() const noexcept;
+    void set_processing(const Processing& processing);
+
+    // Checking the microphone opens it, in a call or not, and sends microphone_level. Listening is not
+    // possible during a call, and turns into a meter when one starts.
+    [[nodiscard]] core::MicrophoneCheck microphone_check() const noexcept;
+    void check_microphone(core::MicrophoneCheck mode);
+
     // The cameras and screens the others in the call publish.
     [[nodiscard]] const QList<VideoTrackInfo>& video_tracks() const noexcept;
     [[nodiscard]] const VideoTrackInfo* video_track(const QString& member_id, core::VideoSource source) const;
@@ -107,6 +125,10 @@ signals:
     void screen_changed();
     void video_tracks_changed();
     void shareable_apps_changed(const QList<binguschat::ui::ShareableAppInfo>& apps);
+    void processing_changed();
+    void microphone_level(float level_db, bool open);
+    void microphone_check_changed();
+    void microphone_check_failed(const QString& message);
 
     // Ready to show in the status bar.
     void notice(const QString& message);
@@ -115,6 +137,8 @@ private:
     void connection_changed(const QString& origin, const QString& channel_id, core::VoiceConnection state, const QString& reason);
     void failed(quint64 request, const QString& code, const QString& message);
     void stop_camera();
+    void restore_processing(const QHash<QString, QString>& settings);
+    void save_processing();
 
     Bridge& bridge_;
     Phase phase_ = Phase::IDLE;
@@ -133,8 +157,12 @@ private:
     quint64 screen_request_ = 0;
     ScreenCapture* screen_capture_ = nullptr;
     VideoFeeds* feeds_ = nullptr;
+    QTimer* save_timer_ = nullptr;
     QList<VideoTrackInfo> video_tracks_;
     QHash<QString, QList<VoiceMemberState>> states_;
+    Processing processing_;
+    core::MicrophoneCheck check_ = core::MicrophoneCheck::OFF;
+    quint64 check_request_ = 0;
 };
 
 } // namespace binguschat::ui

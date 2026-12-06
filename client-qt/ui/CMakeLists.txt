@@ -123,8 +123,6 @@ add_library(binguschat_ui STATIC
     src/message_text.hpp
     src/message_view.cpp
     src/message_view.hpp
-    src/microphone_meter.cpp
-    src/microphone_meter.hpp
     src/notifications.cpp
     src/notifications.hpp
     src/pins_panel.cpp
@@ -145,6 +143,8 @@ add_library(binguschat_ui STATIC
     src/search_panel.hpp
     src/search_query.cpp
     src/search_query.hpp
+    src/sensitivity_slider.cpp
+    src/sensitivity_slider.hpp
     src/settings_account_page.cpp
     src/settings_app_pages.cpp
     src/settings_avatar.cpp

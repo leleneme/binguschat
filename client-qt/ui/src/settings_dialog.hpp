@@ -21,7 +21,6 @@ class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPlainTextEdit;
-class QProgressBar;
 class QPushButton;
 class QStackedWidget;
 class QTreeWidget;
@@ -29,7 +28,7 @@ class QTreeWidget;
 namespace binguschat::ui {
 
 class AvatarWidget;
-class MicrophoneMeter;
+class SensitivitySlider;
 class NotificationCenter;
 class VoiceStore;
 
@@ -139,6 +138,8 @@ private:
     void load_devices();
     void load_devices(core::AudioKind kind);
     void update_meter();
+    void show_processing();
+    void update_microphone_test();
 
     void edit_username();
     void edit_email();
@@ -204,8 +205,12 @@ private:
     // Voice & Audio.
     QComboBox* input_device_ = nullptr;
     QComboBox* output_device_ = nullptr;
-    QProgressBar* level_ = nullptr;
-    MicrophoneMeter* meter_ = nullptr;
+    QCheckBox* automatic_sensitivity_ = nullptr;
+    SensitivitySlider* sensitivity_ = nullptr;
+    QLabel* sensitivity_hint_ = nullptr;
+    QButtonGroup* noise_suppression_ = nullptr;
+    QPushButton* microphone_test_ = nullptr;
+    QLabel* microphone_test_status_ = nullptr;
 
     // Device requests not answered yet, for the answers that failed.
     QHash<quint64, core::AudioKind> device_lists_;

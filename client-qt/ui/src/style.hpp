@@ -28,6 +28,7 @@ ThemeMode theme_mode() noexcept;
 
 // Speaking, connected: green.
 [[nodiscard]] QColor online_color();
+[[nodiscard]] QColor caution_color();
 
 // The fill of unread and mention counts, which carry white text.
 [[nodiscard]] QColor badge_color();

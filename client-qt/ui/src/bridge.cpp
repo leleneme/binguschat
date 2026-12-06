@@ -663,6 +663,16 @@ void Bridge::watch_shareable_apps(bool watching)
     submit(core::WatchShareableApps { core_->next_request_id(), watching });
 }
 
+void Bridge::set_voice_processing(core::NoiseSuppression suppression, bool automatic_sensitivity, float sensitivity_db)
+{
+    submit(core::SetVoiceProcessing { core_->next_request_id(), suppression, automatic_sensitivity, sensitivity_db });
+}
+
+quint64 Bridge::check_microphone(core::MicrophoneCheck mode)
+{
+    return submit(core::CheckMicrophone { core_->next_request_id(), mode });
+}
+
 std::shared_ptr<core::VideoInput> Bridge::screen_input() const
 {
     return core_->screen_input();
@@ -1085,6 +1095,7 @@ void Bridge::deliver(core::Event& event)
 
                        emit shareable_apps_changed(apps);
                    },
+                   [this](core::MicrophoneLevel& level) { emit microphone_level(level.level_db, level.open); },
                    [this](core::VoiceFailed& failed) {
                        emit voice_failed(failed.request.value, QString::fromStdString(failed.code), QString::fromStdString(failed.message));
                    },
