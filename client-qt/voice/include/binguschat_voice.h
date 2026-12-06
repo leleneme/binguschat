@@ -26,6 +26,21 @@ typedef enum BvAudioKind {
     BV_AUDIO_OUTPUT = 1,
 } BvAudioKind;
 
+typedef enum BvNoiseSuppression {
+    BV_NOISE_SUPPRESSION_OFF = 0,
+    // Noise is kept 15 dB down instead of removed: more natural on hard noise.
+    BV_NOISE_SUPPRESSION_LOW = 1,
+    BV_NOISE_SUPPRESSION_HIGH = 2,
+} BvNoiseSuppression;
+
+typedef enum BvMicrophoneCheck {
+    BV_MICROPHONE_CHECK_OFF = 0,
+    // Microphone level events, with no call needed.
+    BV_MICROPHONE_CHECK_METER = 1,
+    // The same, and the microphone played back as a call would send it.
+    BV_MICROPHONE_CHECK_LISTEN = 2,
+} BvMicrophoneCheck;
+
 typedef enum BvTrackSource {
     BV_SOURCE_UNKNOWN = 0,
     BV_SOURCE_MICROPHONE = 1,
@@ -81,6 +96,8 @@ typedef enum BvEventKind {
     BV_EVENT_TRACK_RESIZED = 14,
     // The applications playing sound, while bv_watch_shareable_apps is on. Uses data.shareable_apps.
     BV_EVENT_SHAREABLE_APPS = 15,
+    // Every 50 ms while the microphone is checked. Uses data.microphone_level.
+    BV_EVENT_MICROPHONE_LEVEL = 16,
 } BvEventKind;
 
 typedef struct BvAudioDevice {
@@ -144,6 +161,13 @@ typedef struct BvEvent {
             const BvApp* apps;
             size_t count;
         } shareable_apps;
+        struct {
+            // The loudest level since the last event in dBFS, -100 to 0, after noise
+            // suppression and before the gate.
+            float level_db;
+            // Whether the gate let any of it through.
+            bool open;
+        } microphone_level;
     } data;
 } BvEvent;
 
@@ -180,6 +204,18 @@ void bv_set_microphone_muted(BvEngine* engine, bool muted);
 
 // Stops playing what the others say. The state is kept across sessions.
 void bv_set_deafened(BvEngine* engine, bool deafened);
+
+// Applies to the microphone at once, in a call or not. High by default.
+void bv_set_noise_suppression(BvEngine* engine, BvNoiseSuppression suppression);
+
+// Which microphone sound is sent: with `automatic`, only speech; otherwise only sound at or above
+// `threshold_db` (dBFS, -100 to 0; -100 sends everything). Automatic by default.
+void bv_set_input_sensitivity(BvEngine* engine, bool automatic, float threshold_db);
+
+// Starts or stops checking the microphone, which opens it even outside a call. A failure is an error
+// event carrying `request`. Listening turns echo cancellation off until the check stops, so it is
+// meant for headphones and outside calls.
+void bv_set_microphone_check(BvEngine* engine, BvMicrophoneCheck mode, uint64_t request);
 
 // Asks for the audio devices of a kind; answered by an audio devices event or an error carrying
 // `request`, which the caller picks and should not be 0.

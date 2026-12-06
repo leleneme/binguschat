@@ -84,7 +84,8 @@ struct DenoiseState {
   kiss_fft_cpx delayed_P[FREQ_SIZE];
   float delayed_Ex[NB_BANDS], delayed_Ep[NB_BANDS];
   float delayed_Exp[NB_BANDS];
-
+  /* Binguschat: the lowest band gain, which limits the reduction. */
+  float gain_floor;
 };
 
 static void compute_band_energy(float *bandE, const kiss_fft_cpx *X) {
@@ -454,6 +455,10 @@ void rnn_pitch_filter(kiss_fft_cpx *X, const kiss_fft_cpx *P, const float *Ex, c
   }
 }
 
+void rnnoise_set_gain_floor(DenoiseState *st, float floor) {
+  st->gain_floor = floor;
+}
+
 float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
   int i;
   kiss_fft_cpx X[FREQ_SIZE];
@@ -480,6 +485,7 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
       float alpha = .6f;
       g[i] = MAX16(g[i], alpha*st->lastg[i]);
       st->lastg[i] = g[i];
+      g[i] = MAX16(g[i], st->gain_floor);
     }
     interp_band_gain(gf, g);
 #if 1

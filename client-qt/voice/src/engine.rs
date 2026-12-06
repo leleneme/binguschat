@@ -17,6 +17,8 @@ use tokio::runtime::{Builder, Runtime};
 use crate::app_audio::{self, AppAudio, Selection};
 use crate::audio::{self, AudioCommand};
 use crate::event::{AudioKind, Dispatcher, Emitter, ErrorCode, Event, Source};
+use crate::microphone_check::{self, CheckMode, RunningCheck};
+use crate::processing::{self, Suppression};
 use crate::session::{self, Session};
 use crate::video::{CameraOptions, FrameInput, LocalVideo, ScreenOptions, VideoSink};
 
@@ -107,6 +109,8 @@ pub struct State {
     pub screen: Option<ScreenOptions>,
     pub screen_audio: Option<ScreenAudioOptions>,
     pub watches: HashMap<WatchKey, Quality>,
+    pub check: Option<RunningCheck>,
+    pub check_generation: u64,
     selected_input: Option<String>,
     selected_output: Option<String>,
 }
@@ -265,9 +269,23 @@ impl Engine {
         let _ = self.audio_commands.send(AudioCommand::SelectDevice(kind, name, request));
     }
 
+    pub fn set_noise_suppression(&self, suppression: Suppression) {
+        processing::set_suppression(suppression);
+    }
+
+    pub fn set_input_sensitivity(&self, automatic: bool, threshold_db: f32) {
+        processing::set_gate(automatic, threshold_db);
+    }
+
+    pub fn set_microphone_check(&self, mode: CheckMode, request: u64) {
+        microphone_check::set(self.runtime.handle(), &self.shared, mode, request);
+    }
+
     /// Leaves the room and stops every thread; no callback runs after it returns.
     pub fn shutdown(self) {
         self.dispatcher.stop();
+        let check = self.shared.state().check.take();
+        drop(check);
         drop(self.app_audio.lock().unwrap_or_else(PoisonError::into_inner).take());
         self.shared.video.close();
 

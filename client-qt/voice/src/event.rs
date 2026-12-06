@@ -122,6 +122,9 @@ pub enum Event {
     AudioDevices { request: u64, kind: AudioKind, devices: Vec<AudioDevice>, current: Option<usize> },
     Error { request: u64, code: ErrorCode, message: String, source: Source },
     ShareableApps { apps: Vec<App> },
+    /// While the microphone is checked: the loudest level since the last one in dBFS, after
+    /// processing, and whether the gate let it through.
+    MicrophoneLevel { level: f32, open: bool },
 }
 
 #[derive(Clone)]

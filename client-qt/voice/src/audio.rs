@@ -61,6 +61,26 @@ pub fn create_audio() -> Result<PlatformAudio, String> {
     PlatformAudio::new().map_err(|error| format!("audio devices: {error}"))
 }
 
+/// The microphone check's connections open the default devices, not the chosen ones; switching to
+/// the chosen ones again, once they run, fixes it.
+pub fn reapply_devices(shared: &Shared) {
+    for kind in [AudioKind::Input, AudioKind::Output] {
+        let (audio, name) = {
+            let state = shared.state();
+            (state.audio.clone(), state.selected_device(kind).map(str::to_owned))
+        };
+
+        let (Some(audio), Some(name)) = (audio, name) else { continue };
+
+        let Some(device) = devices(&audio, kind).into_iter().find(|device| device.name == name) else { continue };
+
+        let _ = match kind {
+            AudioKind::Input => audio.switch_recording_device_by_index(device.index),
+            AudioKind::Output => audio.switch_playout_device_by_index(device.index),
+        };
+    }
+}
+
 fn devices(audio: &PlatformAudio, kind: AudioKind) -> Vec<AudioDevice> {
     match kind {
         AudioKind::Input => audio

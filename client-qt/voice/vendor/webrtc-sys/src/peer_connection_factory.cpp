@@ -37,7 +37,7 @@
 #include "api/audio_options.h"
 #include "livekit/adm_proxy.h"
 #include "livekit/audio_track.h"
-#include "livekit/noise_suppressor.h"
+#include "livekit/capture_processor.h"
 #include "livekit/peer_connection.h"
 #include "livekit/rtc_error.h"
 #include "livekit/rtp_parameters.h"
@@ -195,13 +195,8 @@ PeerConnectionFactory::PeerConnectionFactory(
       std::move(std::make_unique<livekit_ffi::VideoDecoderFactory>());
   dependencies.audio_encoder_factory = webrtc::CreateBuiltinAudioEncoderFactory();
   dependencies.audio_decoder_factory = webrtc::CreateBuiltinAudioDecoderFactory();
-  // Binguschat: RNNoise replaces libwebrtc's noise suppression on the microphone. It needs the
-  // capture processed at 48 kHz rather than the default 32 kHz.
-  webrtc::AudioProcessing::Config apm_config;
-  apm_config.pipeline.maximum_internal_processing_rate = 48000;
-  auto audio_processing_builder = std::make_unique<webrtc::BuiltinAudioProcessingBuilder>(apm_config);
-  audio_processing_builder->SetCapturePostProcessing(std::make_unique<livekit_ffi::NoiseSuppressor>());
-  dependencies.audio_processing_builder = std::move(audio_processing_builder);
+  // Binguschat: RNNoise and a gate replace libwebrtc's noise suppression on the microphone.
+  dependencies.audio_processing_builder = livekit_ffi::create_audio_processing_builder();
 
   webrtc::EnableMedia(dependencies);
   peer_factory_ =

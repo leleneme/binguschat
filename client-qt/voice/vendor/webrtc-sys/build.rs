@@ -112,7 +112,7 @@ fn main() {
         "src/av1_bitstream.cpp",
         "src/packet_trailer.cpp",
         "src/packet_trailer_av1.cpp",
-        "src/noise_suppressor.cpp",
+        "src/capture_processor.cpp",
     ]);
 
     if is_desktop {

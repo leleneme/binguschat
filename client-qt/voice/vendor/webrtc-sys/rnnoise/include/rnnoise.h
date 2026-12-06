@@ -94,6 +94,12 @@ RNNOISE_EXPORT void rnnoise_destroy(DenoiseState *st);
 RNNOISE_EXPORT float rnnoise_process_frame(DenoiseState *st, float *out, const float *in);
 
 /**
+ * Binguschat: the lowest gain applied to any band, 0 (the default) to 1, which limits how much
+ * noise is removed.
+ */
+RNNOISE_EXPORT void rnnoise_set_gain_floor(DenoiseState *st, float floor);
+
+/**
  * Load a model from a memory buffer
  *
  * It must be deallocated with rnnoise_model_free() and the buffer must remain

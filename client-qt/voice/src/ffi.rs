@@ -7,6 +7,8 @@ use std::ptr;
 use crate::app_audio::{App, Selection};
 use crate::engine::{Engine, Quality, ScreenAudioOptions};
 use crate::event::{AudioDevice, AudioKind, ErrorCode, Event, Source, TrackInfo};
+use crate::microphone_check::CheckMode;
+use crate::processing::Suppression;
 use crate::video::{CameraOptions, FrameInput, I420View, PixelFormat, ReceivedFrame, ScreenOptions, VideoCallback, VideoSink};
 
 pub struct BvEngine(Engine);
@@ -26,6 +28,7 @@ const EVENT_ERROR: c_int = 12;
 const EVENT_TRACK_MUTED: c_int = 13;
 const EVENT_TRACK_RESIZED: c_int = 14;
 const EVENT_SHAREABLE_APPS: c_int = 15;
+const EVENT_MICROPHONE_LEVEL: c_int = 16;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -98,6 +101,13 @@ struct BvApp {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+struct MicrophoneLevelData {
+    level_db: f32,
+    open: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 struct ShareableAppsData {
     apps: *const BvApp,
     count: usize,
@@ -114,6 +124,7 @@ union EventData {
     audio_devices: AudioDevicesData,
     error: ErrorData,
     shareable_apps: ShareableAppsData,
+    microphone_level: MicrophoneLevelData,
 }
 
 #[repr(C)]
@@ -204,6 +215,10 @@ fn deliver(callback: &Callback, event: &Event) {
 
             let data = ShareableAppsData { apps: entries.as_ptr(), count: entries.len() };
             send(EVENT_SHAREABLE_APPS, EventData { shareable_apps: data });
+        }
+        Event::MicrophoneLevel { level, open } => {
+            let data = MicrophoneLevelData { level_db: *level, open: *open };
+            send(EVENT_MICROPHONE_LEVEL, EventData { microphone_level: data });
         }
     }
 }
@@ -300,6 +315,33 @@ pub extern "C" fn bv_set_microphone_muted(engine_ptr: *mut BvEngine, muted: bool
 pub extern "C" fn bv_set_deafened(engine_ptr: *mut BvEngine, deafened: bool) {
     if let Some(engine) = engine(engine_ptr) {
         engine.set_deafened(deafened);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_set_noise_suppression(engine_ptr: *mut BvEngine, suppression: c_int) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    match Suppression::from_c(suppression) {
+        Some(suppression) => engine.set_noise_suppression(suppression),
+        None => report_invalid(engine, 0, "noise suppression"),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_set_input_sensitivity(engine_ptr: *mut BvEngine, automatic: bool, threshold_db: f32) {
+    if let Some(engine) = engine(engine_ptr) {
+        engine.set_input_sensitivity(automatic, threshold_db);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_set_microphone_check(engine_ptr: *mut BvEngine, mode: c_int, request: u64) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    match CheckMode::from_c(mode) {
+        Some(mode) => engine.set_microphone_check(mode, request),
+        None => report_invalid(engine, request, "microphone check"),
     }
 }
 
