@@ -46,7 +46,7 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 
 | Part | Owner | Why |
 | --- | --- | --- |
-| Microphone and speakers | libwebrtc's audio device module (`livekit::PlatformAudio`) | Capture and playout both run inside webrtc, so echo cancellation (AEC3), noise suppression and gain control get the playout reference. Pushing microphone frames ourselves (`NativeAudioSource`) bypasses that processing. |
+| Microphone and speakers | libwebrtc's audio device module (`livekit::PlatformAudio`) | Capture and playout both run inside webrtc, so echo cancellation (AEC3) and gain control get the playout reference; noise suppression is RNNoise (§5). Pushing microphone frames ourselves (`NativeAudioSource`) bypasses that processing. |
 | Device lists and choice | `PlatformAudio` (enumerate, select, switch while live) | Linux device IDs are `index:N` and not stable: store the device name and match it again at startup. |
 | Level meter before joining | Qt (`QAudioSource`) | The device module has no level API outside a call. |
 | Camera | Qt (`QCamera` → `QVideoSink`), frames pushed through the C API | The SDK has no camera capture. Prefer a raw format (YUYV, NV12, I420) at 720p or less; MJPEG needs a decode. Conversion to I420 happens in Rust (libyuv). |
@@ -122,9 +122,9 @@ that is decided by the server.
   crate only, line tables for its dependencies, and build without incremental
   compilation: with full debug info everywhere the tree passed 12 GB.
 
-Bumping: change the `livekit` version, copy the new release over
-`voice/vendor/livekit` and apply the stereo change again (§5),
-`cargo update -p livekit --precise …`, check the libwebrtc tag, update the zip URL and hash, clean build, and run the
+Bumping: change the `livekit` version, copy the new releases over
+`voice/vendor/livekit` and `voice/vendor/webrtc-sys` and apply the stereo and
+RNNoise changes again (§5), `cargo update -p livekit --precise …`, check the libwebrtc tag, update the zip URL and hash, clean build, and run the
 audio, camera and screen checks again.
 
 ## 4. Risks
@@ -244,6 +244,18 @@ Decided before building it (camera first; screen sharing follows the same path):
   `prepare_publish` to mark audio tracks stereo; `BINGUSCHAT.md` there says
   how to update it. A mono microphone sent as stereo costs little: Opus codes
   matching channels together.
+- **Noise suppression: RNNoise.** libwebrtc's own suppressor leaves much of the
+  noise through, so the crate builds `webrtc-sys` 0.3.55 from
+  `voice/vendor/webrtc-sys`, with xiph's RNNoise 0.2 (BSD-3) as a capture step
+  after echo cancellation and gain control, and libwebrtc's suppression off.
+  Audio is processed at 48 kHz (libwebrtc defaults to 32 kHz) since RNNoise
+  takes 480-sample frames at that rate; other rates pass through untouched.
+  RNNoise is compiled optimized even in debug builds and costs under 1% of a
+  core. Only the microphone goes through it: screen audio is pushed through a
+  `NativeAudioSource`, which skips the processing. Verified against the dev
+  LiveKit with speech over pink noise through a virtual source: the noise-only
+  stretches arrive at about -97 dBFS (they leave at -36), the speech intact.
+  `BINGUSCHAT.md` there says how to update it.
 - **Later:** application audio on Windows (process
   loopback) and macOS (ScreenCaptureKit); an FFmpeg-backed encoder factory in a
   `webrtc-sys` fork (NVENC, AMF, QuickSync, Media Foundation on Windows, VA-API

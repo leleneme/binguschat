@@ -739,8 +739,8 @@ command is answered with `VoiceFailed` `voice_unsupported`.
 - **Commands**: `JoinVoice` (origin, channel), `LeaveVoice`, `SetVoiceMuted`,
   `SetVoiceDeafened`, `ListAudioDevices` (input or output) and
   `SelectAudioDevice` (by name). Mute and deafen have no reply. Echo
-  cancellation, noise suppression and gain control are always on: webrtc-sys
-  creates the device track with them, with no way to turn them off.
+  cancellation, noise suppression (RNNoise) and gain control are always on:
+  the vendored webrtc-sys creates the device track with them.
 - **Events**: `VoiceConnectionChanged` (origin, channel, `connecting`,
   `connected`, `reconnecting` or `disconnected` with a reason), `VoiceStatesChanged`,
   `VoiceSpeakers` (member IDs), `VoiceLevel` (0 to 1 in steps of 0.02, only
