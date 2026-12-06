@@ -28,6 +28,8 @@ namespace {
     constexpr std::string_view INPUT_KEY = "voice.input";
     constexpr std::string_view OUTPUT_KEY = "voice.output";
 
+    constexpr float MIN_SENSITIVITY_DB = -100.0F;
+
     // Levels are sent in steps of this size.
     constexpr float LEVEL_STEP = 0.02F;
 
@@ -131,6 +133,7 @@ bool Coordinator::ensure_engine()
     }
 
     apply_voice_audio();
+    apply_voice_processing();
     return true;
 }
 
@@ -163,6 +166,58 @@ void Coordinator::apply_voice_audio()
         engine_->set_muted(voice_muted_ || voice_deafened_);
         engine_->set_deafened(voice_deafened_);
     }
+}
+
+void Coordinator::apply_voice_processing()
+{
+    if (engine_) {
+        engine_->set_noise_suppression(voice_processing_.noise_suppression);
+        engine_->set_input_sensitivity(voice_processing_.automatic_sensitivity, voice_processing_.sensitivity_db);
+    }
+}
+
+void Coordinator::handle_voice_processing(SetVoiceProcessing&& command)
+{
+    float sensitivity = command.sensitivity_db;
+    command.sensitivity_db = std::isnan(sensitivity) ? MIN_SENSITIVITY_DB : std::clamp(sensitivity, MIN_SENSITIVITY_DB, 0.0F);
+
+    voice_processing_ = command;
+    apply_voice_processing();
+}
+
+void Coordinator::handle_check_microphone(CheckMicrophone&& command)
+{
+    auto refuse = [&](std::string code, std::string message) {
+        outbox_->push(VoiceFailed { command.request, std::move(code), std::move(message) });
+    };
+
+    if (command.mode == MicrophoneCheck::OFF) {
+        check_request_.reset();
+
+        if (engine_) {
+            engine_->set_microphone_check(MicrophoneCheck::OFF, command.request.value);
+        }
+
+        return;
+    }
+
+    if (!VoiceEngine::supported()) {
+        refuse("voice_unsupported", "this build has no voice support");
+        return;
+    }
+
+    if (command.mode == MicrophoneCheck::LISTEN && voice_) {
+        refuse("in_call", "the microphone cannot be played back during a call");
+        return;
+    }
+
+    if (!ensure_engine()) {
+        refuse("engine_failed", "the voice engine could not start");
+        return;
+    }
+
+    check_request_ = command.request;
+    engine_->set_microphone_check(command.mode, command.request.value);
 }
 
 void Coordinator::handle_join_voice(JoinVoice&& command)
@@ -515,6 +570,11 @@ void Coordinator::handle_voice_event(VoiceEngineEvent&& event)
                    [this](voice::TrackUnpublished& track) { video_track_unpublished(track); },
                    [this](voice::TrackMuted& track) { video_track_muted(track); },
                    [this](voice::TrackResized& track) { video_track_resized(track); },
+                   [this](voice::MicrophoneLevel& level) {
+                       if (check_request_) {
+                           outbox_->push(MicrophoneLevel { level.level_db, level.open });
+                       }
+                   },
                    [this](voice::ShareableApps& apps) {
                        if (voice_ && voice_->watching_apps) {
                            outbox_->push(ShareableAppsChanged { std::move(apps.apps) });
@@ -575,6 +635,12 @@ void Coordinator::voice_error(voice::Error&& error)
 
     if (auto video = video_error(error)) {
         outbox_->push(VoiceFailed { *video, std::move(error.code), std::move(error.message) });
+        return;
+    }
+
+    if (check_request_ && error.request == check_request_->value) {
+        check_request_.reset();
+        outbox_->push(VoiceFailed { RequestId { error.request }, std::move(error.code), std::move(error.message) });
         return;
     }
 

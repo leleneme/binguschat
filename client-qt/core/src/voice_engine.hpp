@@ -86,13 +86,18 @@ struct ShareableApps {
     std::vector<ShareableApp> apps;
 };
 
+struct MicrophoneLevel {
+    float level_db = -100;
+    bool open = false;
+};
+
 } // namespace binguschat::core::detail::voice
 
 namespace binguschat::core::detail {
 
 using VoiceEngineEvent
     = std::variant<voice::Connected, voice::Reconnecting, voice::Reconnected, voice::Disconnected, voice::Speakers, voice::Level, voice::Devices, voice::Error,
-    voice::TrackPublished, voice::TrackUnpublished, voice::TrackMuted, voice::TrackResized, voice::ShareableApps>;
+    voice::TrackPublished, voice::TrackUnpublished, voice::TrackMuted, voice::TrackResized, voice::ShareableApps, voice::MicrophoneLevel>;
 
 class VoiceEngine {
 public:
@@ -128,6 +133,9 @@ public:
     void set_screen(bool enabled, std::uint32_t max_height, std::uint32_t fps, std::uint32_t kbps, bool motion);
     void set_screen_audio(bool enabled, bool all_apps, const std::vector<std::string>& apps, std::uint32_t kbps);
     void watch_shareable_apps(bool watching);
+    void set_noise_suppression(NoiseSuppression suppression);
+    void set_input_sensitivity(bool automatic, float threshold_db);
+    void set_microphone_check(MicrophoneCheck mode, std::uint64_t request);
     void watch(const std::string& identity, VideoSource source, VideoQuality quality);
     void unwatch(const std::string& identity, VideoSource source);
 

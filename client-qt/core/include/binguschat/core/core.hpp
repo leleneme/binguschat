@@ -692,11 +692,44 @@ struct SelectAudioDevice {
     std::string name;
 };
 
+enum class NoiseSuppression {
+    OFF,
+    // Noise is kept 15 dB down instead of removed: more natural on hard noise.
+    LOW,
+    HIGH,
+};
+
+// How the microphone is cleaned up before it is sent, now and in later calls. The core keeps it in
+// memory only: the UI stores its choice and sends it again at startup. Noise suppression is RNNoise.
+// The input sensitivity sends only speech (`automatic_sensitivity`), or only sound at or above
+// `sensitivity_db` (dBFS, -100 to 0; -100 sends everything). No reply.
+struct SetVoiceProcessing {
+    RequestId request;
+    NoiseSuppression noise_suppression = NoiseSuppression::HIGH;
+    bool automatic_sensitivity = true;
+    float sensitivity_db = -50;
+};
+
+enum class MicrophoneCheck {
+    OFF,
+    METER,
+    // Also plays the microphone back as a call would send it, with echo cancellation off: meant for
+    // headphones.
+    LISTEN,
+};
+
+// Opens the microphone, even outside a call, and sends MicrophoneLevel every 50 ms until OFF.
+// LISTEN is refused during a call ("in_call"). Failures are VoiceFailed with this request.
+struct CheckMicrophone {
+    RequestId request;
+    MicrophoneCheck mode = MicrophoneCheck::OFF;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetVoiceProcessing, CheckMicrophone>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {
@@ -1142,6 +1175,13 @@ struct VoiceLevel {
     float level = 0;
 };
 
+// While the microphone is checked: the loudest level since the last one in dBFS (-100 to 0), after
+// noise suppression, and whether the input sensitivity let it through.
+struct MicrophoneLevel {
+    float level_db = -100;
+    bool open = false;
+};
+
 // The audio devices of a kind, by name, and the one in use if known. `request` is the one that asked
 // (ListAudioDevices or SelectAudioDevice).
 struct AudioDevicesListed {
@@ -1210,7 +1250,7 @@ using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEven
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged>;
+    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

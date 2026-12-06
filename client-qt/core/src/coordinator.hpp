@@ -596,6 +596,8 @@ private:
     void handle_voice_deafened(SetVoiceDeafened&& command);
     void handle_list_devices(ListAudioDevices&& command);
     void handle_select_device(SelectAudioDevice&& command);
+    void handle_voice_processing(SetVoiceProcessing&& command);
+    void handle_check_microphone(CheckMicrophone&& command);
     void handle_voice_event(VoiceEngineEvent&& event);
     void voice_connected();
     void voice_disconnected(const std::string& reason);
@@ -623,6 +625,7 @@ private:
     void preload_audio_devices();
     void ask_devices(RequestId request, DeviceRequest device_request);
     void apply_voice_audio();
+    void apply_voice_processing();
     void restore_voice_setting(const Setting& setting);
     void save_voice_setting(const std::string& key, const std::string& value);
     void report_voice_self();
@@ -922,6 +925,9 @@ private:
     std::unique_ptr<VoiceEngine> engine_;
     std::optional<VoiceCall> voice_;
     VoiceSettings voice_settings_;
+    SetVoiceProcessing voice_processing_;
+    // The request of the running microphone check, which its failures answer.
+    std::optional<RequestId> check_request_;
     bool voice_muted_ = false;
     bool voice_deafened_ = false;
 

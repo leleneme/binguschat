@@ -47,6 +47,12 @@ void VoiceEngine::set_screen_audio(bool, bool, const std::vector<std::string>&, 
 
 void VoiceEngine::watch_shareable_apps(bool) { }
 
+void VoiceEngine::set_noise_suppression(NoiseSuppression) { }
+
+void VoiceEngine::set_input_sensitivity(bool, float) { }
+
+void VoiceEngine::set_microphone_check(MicrophoneCheck, std::uint64_t) { }
+
 void VoiceEngine::watch(const std::string&, VideoSource, VideoQuality) { }
 
 void VoiceEngine::unwatch(const std::string&, VideoSource) { }

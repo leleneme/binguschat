@@ -196,6 +196,8 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](WatchShareableApps& watch) { handle_watch_shareable_apps(std::move(watch)); },
                                       [this](WatchVideo& watch) { handle_watch_video(std::move(watch)); },
                                       [this](UnwatchVideo& unwatch) { handle_unwatch_video(std::move(unwatch)); },
+                                      [this](SetVoiceProcessing& processing) { handle_voice_processing(std::move(processing)); },
+                                      [this](CheckMicrophone& check) { handle_check_microphone(std::move(check)); },
                                       [this](UpdateProfile& update) {
                                           net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };
                                           start_account(update.request, { .kind = AccountFlow::Kind::PROFILE }, [&](const auto& issuer, const auto& token) {

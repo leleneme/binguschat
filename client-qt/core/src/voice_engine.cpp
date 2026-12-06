@@ -182,6 +182,8 @@ namespace {
 
             return apps;
         }
+        case BV_EVENT_MICROPHONE_LEVEL:
+            return voice::MicrophoneLevel { event.data.microphone_level.level_db, event.data.microphone_level.open };
         case BV_EVENT_TRACK_PUBLISHED:
         case BV_EVENT_TRACK_UNPUBLISHED:
         case BV_EVENT_TRACK_MUTED:
@@ -326,6 +328,41 @@ void VoiceEngine::set_screen_audio(bool enabled, bool all_apps, const std::vecto
 void VoiceEngine::watch_shareable_apps(bool watching)
 {
     bv_watch_shareable_apps(impl_->engine, watching);
+}
+
+void VoiceEngine::set_noise_suppression(NoiseSuppression suppression)
+{
+    switch (suppression) {
+    case NoiseSuppression::OFF:
+        bv_set_noise_suppression(impl_->engine, BV_NOISE_SUPPRESSION_OFF);
+        return;
+    case NoiseSuppression::LOW:
+        bv_set_noise_suppression(impl_->engine, BV_NOISE_SUPPRESSION_LOW);
+        return;
+    case NoiseSuppression::HIGH:
+        bv_set_noise_suppression(impl_->engine, BV_NOISE_SUPPRESSION_HIGH);
+        return;
+    }
+}
+
+void VoiceEngine::set_input_sensitivity(bool automatic, float threshold_db)
+{
+    bv_set_input_sensitivity(impl_->engine, automatic, threshold_db);
+}
+
+void VoiceEngine::set_microphone_check(MicrophoneCheck mode, std::uint64_t request)
+{
+    switch (mode) {
+    case MicrophoneCheck::OFF:
+        bv_set_microphone_check(impl_->engine, BV_MICROPHONE_CHECK_OFF, request);
+        return;
+    case MicrophoneCheck::METER:
+        bv_set_microphone_check(impl_->engine, BV_MICROPHONE_CHECK_METER, request);
+        return;
+    case MicrophoneCheck::LISTEN:
+        bv_set_microphone_check(impl_->engine, BV_MICROPHONE_CHECK_LISTEN, request);
+        return;
+    }
 }
 
 void VoiceEngine::watch(const std::string& identity, VideoSource source, VideoQuality quality)
