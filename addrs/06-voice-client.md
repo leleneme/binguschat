@@ -280,10 +280,12 @@ Decided before building it (camera first; screen sharing follows the same path):
   audio flows, since it would take the played back microphone for echo (it
   cut the input in bursts, and RNNoise took the result for speech); a call that
   starts sending turns it on again, and the client refuses to listen during a
-  call. Recording and playout that webrtc starts for these connections open the
-  default devices, not the chosen ones (a selection made while nothing runs is
-  not applied), so the chosen ones are switched to again once the audio flows:
-  the default input is open for about the first 100 ms.
+  call.
+- **Audio device lifetime:** webrtc's voice engine starts with the first peer
+  connection and stops with the last, a call's or the check's. Each start
+  selects the default devices and each stop terminates the audio device, so
+  the patched `webrtc-sys` keeps the chosen devices across a start and ignores
+  the stop; the device lives as long as the engine.
 - **Later:** application audio on Windows (process
   loopback) and macOS (ScreenCaptureKit); an FFmpeg-backed encoder factory in a
   `webrtc-sys` fork (NVENC, AMF, QuickSync, Media Foundation on Windows, VA-API
