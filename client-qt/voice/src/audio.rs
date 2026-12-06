@@ -55,8 +55,8 @@ pub fn prepare(shared: &Shared) -> Result<PlatformAudio, String> {
     Ok(audio)
 }
 
-// Echo cancellation, noise suppression and gain control are always on: webrtc-sys creates the device
-// track with them.
+// Echo cancellation, gain control and noise suppression (RNNoise, in the vendored webrtc-sys) are
+// always on: webrtc-sys creates the device track with them.
 pub fn create_audio() -> Result<PlatformAudio, String> {
     PlatformAudio::new().map_err(|error| format!("audio devices: {error}"))
 }
