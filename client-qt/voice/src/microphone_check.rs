@@ -122,17 +122,9 @@ async fn poll_level(shared: Arc<Shared>, listen: bool) {
 
         // Once the audio flows: webrtc turns echo cancellation on when it starts sending, and it
         // would take the played back microphone for echo and cut it.
-        if level.is_some() && !recording {
+        if listen && level.is_some() && !recording {
             recording = true;
-            let started = shared.clone();
-
-            tokio::task::spawn_blocking(move || {
-                audio::reapply_devices(&started);
-
-                if listen {
-                    processing::set_echo_cancellation(false);
-                }
-            });
+            tokio::task::spawn_blocking(|| processing::set_echo_cancellation(false));
         }
 
         let (level, open) = level.unwrap_or((MIN_THRESHOLD_DB, false));

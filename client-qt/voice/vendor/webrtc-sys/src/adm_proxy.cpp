@@ -16,6 +16,8 @@
 
 #include "livekit/adm_proxy.h"
 
+#include <utility>
+
 #include "api/audio/audio_device.h"
 #include "api/audio/create_audio_device_module.h"
 #include "api/make_ref_counted.h"
@@ -350,9 +352,14 @@ int32_t AdmProxy::RegisterAudioCallback(webrtc::AudioTransport* transport) {
   });
 }
 
+// Binguschat: the sub ADMs are initialized at creation time; Init only keeps the chosen devices.
 int32_t AdmProxy::Init() {
-  // Init is a no-op - the sub ADMs are initialized at creation time
-  return 0;
+  return RunOnWorker([this] {
+    RTC_DCHECK_RUN_ON(worker_thread_);
+    keep_playout_device_ = selected_playout_device_.has_value();
+    keep_recording_device_ = selected_recording_device_.has_value();
+    return 0;
+  });
 }
 
 // Binguschat: a no-op like Init. The voice engine terminates the ADM when the last peer connection
@@ -405,6 +412,9 @@ int32_t AdmProxy::RecordingDeviceName(uint16_t index,
 int32_t AdmProxy::SetPlayoutDevice(uint16_t index) {
   return RunOnWorker([this, index] {
     RTC_DCHECK_RUN_ON(worker_thread_);
+    if (std::exchange(keep_playout_device_, false)) {
+      return 0;  // Binguschat: see Init.
+    }
     selected_playout_device_ = DeviceSelection(index);
     if (platform_adm_) {
       return platform_adm_->SetPlayoutDevice(index);
@@ -416,6 +426,9 @@ int32_t AdmProxy::SetPlayoutDevice(uint16_t index) {
 int32_t AdmProxy::SetPlayoutDevice(WindowsDeviceType device) {
   return RunOnWorker([this, device] {
     RTC_DCHECK_RUN_ON(worker_thread_);
+    if (std::exchange(keep_playout_device_, false)) {
+      return 0;  // Binguschat: see Init.
+    }
     selected_playout_device_ = DeviceSelection(device);
     if (platform_adm_) {
       return platform_adm_->SetPlayoutDevice(device);
@@ -427,6 +440,9 @@ int32_t AdmProxy::SetPlayoutDevice(WindowsDeviceType device) {
 int32_t AdmProxy::SetRecordingDevice(uint16_t index) {
   return RunOnWorker([this, index] {
     RTC_DCHECK_RUN_ON(worker_thread_);
+    if (std::exchange(keep_recording_device_, false)) {
+      return 0;  // Binguschat: see Init.
+    }
     selected_recording_device_ = DeviceSelection(index);
     if (platform_adm_) {
       return platform_adm_->SetRecordingDevice(index);
@@ -438,6 +454,9 @@ int32_t AdmProxy::SetRecordingDevice(uint16_t index) {
 int32_t AdmProxy::SetRecordingDevice(WindowsDeviceType device) {
   return RunOnWorker([this, device] {
     RTC_DCHECK_RUN_ON(worker_thread_);
+    if (std::exchange(keep_recording_device_, false)) {
+      return 0;  // Binguschat: see Init.
+    }
     selected_recording_device_ = DeviceSelection(device);
     if (platform_adm_) {
       return platform_adm_->SetRecordingDevice(device);

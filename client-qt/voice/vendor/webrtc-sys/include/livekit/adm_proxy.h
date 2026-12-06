@@ -320,6 +320,11 @@ class AdmProxy : public webrtc::AudioDeviceModule {
   std::optional<DeviceSelection> selected_recording_device_
       RTC_GUARDED_BY(worker_thread_);
 
+  // Binguschat: set by Init while a device is chosen. The voice engine selects the default devices
+  // right after each Init, which would replace the chosen ones; the next selection is skipped.
+  bool keep_playout_device_ RTC_GUARDED_BY(worker_thread_) = false;
+  bool keep_recording_device_ RTC_GUARDED_BY(worker_thread_) = false;
+
   // Observer registered before the Platform ADM exists, stored for the same
   // replay-on-creation reason as the device selection.
   webrtc::AudioDeviceObserver* audio_observer_ RTC_GUARDED_BY(worker_thread_) =
