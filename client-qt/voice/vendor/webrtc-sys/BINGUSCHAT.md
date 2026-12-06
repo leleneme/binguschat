@@ -14,9 +14,12 @@ microphone in place of libwebrtc's noise suppression:
   can be turned off while the microphone is played back locally.
 - `src/peer_connection_factory.cpp`: the factory uses that audio processing, and the device track
   turns libwebrtc's noise suppression off.
+- `src/adm_proxy.cpp`: `AdmProxy::Terminate` does nothing, like `Init`. Otherwise closing the last
+  peer connection terminates the platform audio device for good, and the next connection, a call
+  or the microphone check, has no microphone or speakers.
 
 Audio pushed through a `NativeAudioSource` (screen audio) never passes through this processing.
 
 To update: copy the new release over this directory, keep this file, `rnnoise/`,
 `include/livekit/capture_processor.h` and `src/capture_processor.cpp`, and apply the changes to
-`build.rs` and `src/peer_connection_factory.cpp` again (each is marked "Binguschat").
+`build.rs`, `src/peer_connection_factory.cpp` and `src/adm_proxy.cpp` again (each is marked "Binguschat").

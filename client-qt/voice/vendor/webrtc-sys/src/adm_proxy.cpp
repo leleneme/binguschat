@@ -355,19 +355,11 @@ int32_t AdmProxy::Init() {
   return 0;
 }
 
+// Binguschat: a no-op like Init. The voice engine terminates the ADM when the last peer connection
+// closes and only calls Init when the next one opens, which would leave the sub ADMs terminated and
+// the microphone dead. The destructor terminates them.
 int32_t AdmProxy::Terminate() {
-  return RunOnWorker([this] {
-    RTC_DCHECK_RUN_ON(worker_thread_);
-    int32_t result = 0;
-    if (synthetic_adm_) {
-      result = synthetic_adm_->Terminate();
-    }
-    if (platform_adm_) {
-      int32_t platform_result = platform_adm_->Terminate();
-      if (result == 0) result = platform_result;
-    }
-    return result;
-  });
+  return 0;
 }
 
 bool AdmProxy::Initialized() const {
