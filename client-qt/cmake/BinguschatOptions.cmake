@@ -23,7 +23,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Rust and libwebrtc use the release C runtime, and one executable cannot mix it with the debug one.
+# The release DLL runtime (/MD), as Qt's DLLs use; the debug one would need debug builds of them. The
+# voice engine's DLL keeps libwebrtc's static runtime to itself.
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 endif()

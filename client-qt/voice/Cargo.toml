@@ -5,8 +5,9 @@ edition = "2024"
 license = "MPL-2.0"
 publish = false
 
+# Corrosion builds one of them: the static library on Linux, the DLL on Windows (voice/CMakeLists.txt).
 [lib]
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
 livekit = { version = "=0.12.1", default-features = false, features = ["native", "rustls-tls-native-roots"] }

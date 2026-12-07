@@ -43,11 +43,30 @@ FetchContent_MakeAvailable(Corrosion)
 # Cargo.lock selects; it is checked below, and a bump changes both.
 set(BINGUSCHAT_WEBRTC_TAG webrtc-a545de4)
 
+# On Windows the engine is a DLL: libwebrtc is built with the static C runtime (/MT) and Qt with the
+# DLL one (/MD), which one executable cannot mix. The DLL keeps the static runtime inside; only the C
+# API crosses, and the engine frees what it allocates.
+if(WIN32)
+    set(binguschat_voice_crate_type cdylib)
+else()
+    set(binguschat_voice_crate_type staticlib)
+endif()
+
 corrosion_import_crate(
     MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
     CRATES binguschat_voice
-    CRATE_TYPES staticlib
+    CRATE_TYPES ${binguschat_voice_crate_type}
     LOCKED)
+
+# The DLL's link also leaves out timestamps and the build folder (/Brepro, /pdbaltpath), and does not
+# complain that Microsoft's static runtime comes without its PDBs (4099).
+if(WIN32)
+    corrosion_add_target_rustflags(binguschat_voice
+        -Ctarget-feature=+crt-static
+        -Clink-arg=/Brepro
+        -Clink-arg=/pdbaltpath:%_PDB%
+        -Clink-arg=/ignore:4099)
+endif()
 
 binguschat_voice_check_webrtc_pin(
     "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
@@ -79,16 +98,10 @@ if(BINGUSCHAT_SCCACHE)
     corrosion_set_env_vars(binguschat_voice RUSTC_WRAPPER=${BINGUSCHAT_SCCACHE})
 endif()
 
-# On Windows libcurl uses Schannel, so libwebrtc's BoringSSL has nothing to clash with and the
-# crate's library is linked as it is.
+# On Windows the DLL exports only the C API, so libwebrtc's BoringSSL has nothing to clash with.
 if(WIN32)
     add_library(binguschat_voice_engine INTERFACE)
     target_link_libraries(binguschat_voice_engine INTERFACE binguschat_voice)
-
-    # The libraries webrtc-sys asks rustc for, in case Corrosion does not pass them on.
-    target_link_libraries(binguschat_voice_engine INTERFACE
-        msdmo wmcodecdspuuid dmoguids crypt32 iphlpapi ole32 secur32 winmm ws2_32 strmiids d3d11 gdi32
-        dxgi dwmapi shcore user32)
 else()
     # libwebrtc brings its own BoringSSL (and more) under the names libssl, libcrypto and others use: in
     # one executable they would replace libcurl's OpenSSL. binguschat::voice is the crate's library
