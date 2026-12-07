@@ -25,6 +25,7 @@ namespace {
     // Lowercase on XDG systems, where directory names conventionally are.
     constexpr std::string_view XDG_APP_FOLDER = "binguschat";
 
+#if !defined(_WIN32)
     std::optional<std::string> read_environment(std::string_view name)
     {
         std::string key { name };
@@ -38,6 +39,7 @@ namespace {
 
         return std::string { value };
     }
+#endif
 
     // An absolute path from the variable, or nullopt if it is unset, empty or relative.
     std::optional<fs::path> absolute_from(const EnvironmentLookup& environment, std::string_view name)

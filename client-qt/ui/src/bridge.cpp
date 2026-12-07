@@ -19,7 +19,9 @@ namespace binguschat::ui {
 
 namespace {
 
+#ifndef NDEBUG
     constexpr qint64 SLOW_DELIVERY_MS = 100;
+#endif
 
     // What a failed sign-in tells the user. Servers' own messages are shown as plain text, and
     // only for errors we have no wording of our own for.

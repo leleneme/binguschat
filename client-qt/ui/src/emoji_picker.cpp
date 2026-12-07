@@ -53,7 +53,6 @@ namespace {
     constexpr int CATEGORY_HEIGHT = 30;
     constexpr int CATEGORY_ICON = 18;
     constexpr int HEADER_ICON = 14;
-    constexpr int TONE_BUTTON = 22;
     constexpr int TONE_PICTURE = 20;
 
     // The tab for frequently used emoji, then one for each group.

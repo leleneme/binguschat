@@ -74,6 +74,12 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         -Wuseless-cast)
 endif()
 
+# windows.h, which libcurl's headers bring in, defines min and max as macros unless told not to;
+# and the C runtime deprecates standard functions such as getenv in favour of its own.
+if(WIN32)
+    target_compile_definitions(binguschat_options INTERFACE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+endif()
+
 if(BINGUSCHAT_WARNINGS_AS_ERRORS)
     target_compile_options(binguschat_options INTERFACE $<IF:$<BOOL:${BINGUSCHAT_MSVC_FRONTEND}>,/WX,-Werror>)
 endif()

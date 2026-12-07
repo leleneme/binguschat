@@ -5,7 +5,6 @@
 
 pub const RATE: u32 = 48000;
 pub const CHANNELS: u32 = 2;
-pub const FRAME_SAMPLES: usize = (RATE / 100 * CHANNELS) as usize;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct App {

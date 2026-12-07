@@ -246,7 +246,7 @@ void VoiceStore::save_processing()
 {
     bridge_.save_setting(SUPPRESSION_SETTING, suppression_name(processing_.noise_suppression));
     bridge_.save_setting(AUTOMATIC_SETTING, processing_.automatic_sensitivity ? QStringLiteral("on") : QStringLiteral("off"));
-    bridge_.save_setting(SENSITIVITY_SETTING, QString::number(processing_.sensitivity_db, 'f', 1));
+    bridge_.save_setting(SENSITIVITY_SETTING, QString::number(static_cast<double>(processing_.sensitivity_db), 'f', 1));
 }
 
 // Sent even when nothing was saved, so the core has the defaults too.
