@@ -8,8 +8,11 @@ ROADMAP AND NOTES
 - [X] Pinned messages
 - [X] Attachment preview on message composer
 - [X] Investigate latency issues
-- [ ] Screen sharing and webcam
-- [ ] Integrate RRNoise for noise cancelation.
+- [~] Screen sharing and webcam
+- [X] Integrate RRNoise for noise cancelation.
+- [ ] Improve screen sharing UI and voice settings
+- [ ] Allow changing screen sharing settings without stoping
+- [ ] Enter/exit a stream
 - [ ] Flatpak releases and Windows releases (+ installer)
 - [ ] Custom emojis
 - [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
