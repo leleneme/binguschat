@@ -16,6 +16,7 @@ int main(int argc, char* argv[])
     QApplication application { argc, argv };
     QApplication::setApplicationName("Binguschat");
     QApplication::setOrganizationName("Binguschat");
+    QApplication::setApplicationVersion(BINGUSCHAT_VERSION);
 
     // Qt's 10 MB would hold barely one screen of picture previews, which then decode again on every paint.
     QPixmapCache::setCacheLimit(64 * 1024);
@@ -23,6 +24,7 @@ int main(int argc, char* argv[])
     QCommandLineParser parser;
     parser.setApplicationDescription(QApplication::translate("main", "Binguschat desktop client"));
     parser.addHelpOption();
+    parser.addVersionOption();
 
     QCommandLineOption data_dir { "data-dir",
         QApplication::translate("main", "Keep the account, guilds, settings and cache in <directory> instead of the user's "

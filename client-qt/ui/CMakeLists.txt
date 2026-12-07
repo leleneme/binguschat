@@ -277,6 +277,7 @@ endif()
 
 qt_add_executable(binguschat WIN32 src/main.cpp)
 target_link_libraries(binguschat PRIVATE binguschat_ui binguschat::options)
+target_compile_definitions(binguschat PRIVATE BINGUSCHAT_VERSION="${PROJECT_VERSION}")
 
 # The version information Explorer shows in the file's properties, and the program folder that
 # `cmake --install` lays out.
