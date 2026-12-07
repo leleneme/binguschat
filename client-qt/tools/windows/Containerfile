@@ -1,0 +1,65 @@
+# Cross-compiles the client for Windows x86-64 from Linux: clang-cl and lld-link, Microsoft's C
+# runtime and Windows SDK (from xwin), Rust's MSVC target, and Qt for MSVC with a Linux Qt of the
+# same version for the host tools. Every version is pinned. See WINDOWS.md.
+
+FROM docker.io/library/archlinux:base-20261129.0.632636@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7
+
+# The packages as they were on the base image's date.
+RUN echo 'Server = https://archive.archlinux.org/repos/2026/11/29/$repo/os/$arch' > /etc/pacman.d/mirrorlist \
+    && pacman -Syyuu --noconfirm --needed \
+        clang lld llvm cmake ninja git python rustup unzip \
+        libglvnd fontconfig freetype2 libxkbcommon glib2 dbus \
+    && pacman -Scc --noconfirm
+
+ENV RUSTUP_HOME=/opt/rustup \
+    PATH=/opt/cargo/bin:$PATH
+
+RUN CARGO_HOME=/opt/cargo rustup toolchain install 1.99.1 --profile minimal --target x86_64-pc-windows-msvc \
+    && CARGO_HOME=/opt/cargo rustup default 1.99.1
+
+# By accepting here, the image's user accepts Microsoft's license for the C runtime and the SDK.
+# Keep the image to yourself: it is not to be published.
+ARG XWIN_VERSION=0.10.0
+ARG XWIN_SHA256=d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88
+
+RUN curl -sSfL -o /tmp/xwin.tar.gz \
+        https://github.com/Jake-Shadle/xwin/releases/download/${XWIN_VERSION}/xwin-${XWIN_VERSION}-x86_64-unknown-linux-musl.tar.gz \
+    && echo "${XWIN_SHA256}  /tmp/xwin.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/xwin.tar.gz -C /tmp \
+    && /tmp/xwin-${XWIN_VERSION}-x86_64-unknown-linux-musl/xwin --accept-license --cache-dir /tmp/xwin-cache \
+        --manifest-version 17 --sdk-version 10.0.26100 --crt-version 14.44.17.14 \
+        splat --output /opt/xwin \
+    && rm -rf /tmp/xwin*
+
+# Microsoft's C++ runtime DLLs (Microsoft.VC143.CRT), the set Microsoft allows shipping next to a
+# program, from the same Visual Studio release as the libraries above.
+ARG VCREDIST_SHA256=4aaf54db0bfc9435f7c3660e1a00237a4b556042bfeea64bde44c2e0194e6ee5
+
+RUN curl -sSfL -o /tmp/vcredist.vsix \
+        https://download.visualstudio.microsoft.com/download/pr/45d3b8dd-bced-4b37-9974-142f748d710c/${VCREDIST_SHA256}/Microsoft.VC.14.44.17.14.CRT.Redist.X64.base.vsix \
+    && echo "${VCREDIST_SHA256}  /tmp/vcredist.vsix" | sha256sum -c - \
+    && unzip -j -d /opt/vcredist /tmp/vcredist.vsix 'Contents/VC/Redist/MSVC/*/x64/Microsoft.VC143.CRT/*.dll' \
+    && rm /tmp/vcredist.vsix
+
+# Qt for MSVC, and the Linux Qt of the same version for moc, rcc and qsb, pinned in qt.lock. Debug
+# libraries, their CMake targets and PDBs are dropped.
+COPY fetch_qt.py qt.lock /tmp/qt/
+
+RUN python -I /tmp/qt/fetch_qt.py install /tmp/qt/qt.lock /opt/qt \
+    && rm -rf /tmp/qt \
+    && find /opt/qt -name '*.pdb' -delete \
+    && find /opt/qt/6.12.1/msvc2022_64 \( -name '*d.dll' -o -name '*d.lib' \) | while read -r file; do \
+        release="${file%d.*}.${file##*.}"; if [ -e "$release" ]; then rm "$file"; fi; done \
+    && find /opt/qt/6.12.1/msvc2022_64/lib/cmake -name '*Targets-debug.cmake' -delete
+
+# For the C and C++ that Rust build scripts compile through the cc crate, and linking the voice
+# engine's DLL.
+ENV CC_x86_64_pc_windows_msvc=clang-cl \
+    CXX_x86_64_pc_windows_msvc=clang-cl \
+    AR_x86_64_pc_windows_msvc=llvm-lib \
+    CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link \
+    LIB="/opt/xwin/crt/lib/x86_64;/opt/xwin/sdk/lib/um/x86_64;/opt/xwin/sdk/lib/ucrt/x86_64" \
+    CL_FLAGS="/imsvc /opt/xwin/crt/include /imsvc /opt/xwin/sdk/include/ucrt /imsvc /opt/xwin/sdk/include/um /imsvc /opt/xwin/sdk/include/shared /imsvc /opt/xwin/sdk/include/winrt"
+
+ENV CFLAGS_x86_64_pc_windows_msvc="$CL_FLAGS" \
+    CXXFLAGS_x86_64_pc_windows_msvc="$CL_FLAGS"

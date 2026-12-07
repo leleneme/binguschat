@@ -4,8 +4,9 @@ Notes for bringing the client to Windows x86-64: what is missing for parity with
 install on the build machine, and how to make the build reproducible. Releases are a zip of the
 program for now; an installer and an updater come later.
 
-Nothing here has been built on Windows yet. Statements about Windows behavior that were not tried
-are marked "verify".
+The client cross-compiles from Linux into a release zip (see "Cross-compiling from Linux"), but it
+has not run on Windows yet. Statements about Windows behavior that were not tried are marked
+"verify".
 
 ## State of the code
 
@@ -14,12 +15,18 @@ Already in place:
 - `BINGUSCHAT_BUILD_VOICE` defaults to ON on Windows x86-64 with an MSVC-style compiler. The
   configure refuses MinGW, because LiveKit's prebuilt libwebrtc
   (`webrtc-win-x64-release.zip`, pinned by SHA-256 in `voice/CMakeLists.txt`) is built for the MSVC
-  ABI. Everything uses the release C runtime (`/MD`).
+  ABI. Everything uses the release C runtime as a DLL (`/MD`), except the voice engine (below).
 - `cmake/BinguschatOptions.cmake` knows clang-cl's MSVC-style options. Warnings become errors
   there too.
-- libcurl uses Schannel and the Windows certificate store. That is also why the Linux symbol
-  isolation step (`ld -r` and `objcopy`) is skipped on Windows, and the crate is linked as it is,
-  with the system libraries webrtc-sys asks for.
+- libcurl uses Schannel and the Windows certificate store.
+- **The voice engine is a DLL**, `binguschat_voice.dll`. LiveKit's libwebrtc is built with the
+  static C runtime (`/MT`) and Qt with the DLL one (`/MD`); the linker refuses to mix them in one
+  binary. So the crate is a `cdylib` that links the static runtime (`+crt-static`), and only the
+  `bv_*` C API crosses into the executable. The DLL imports only Windows' own DLLs. The Linux
+  symbol isolation step (`ld -r` and `objcopy`) is not needed: the DLL keeps libwebrtc's names to
+  itself.
+- `binguschat.exe` is a GUI program (no console window), with version information from
+  `ui/src/binguschat.rc.in`.
 - User folders (`core/src/paths.cpp`):
   - settings in `%APPDATA%\Binguschat`;
   - data in `%LOCALAPPDATA%\Binguschat`;
@@ -34,13 +41,11 @@ Already in place:
     default-device overloads);
   - `Terminate` doing nothing.
 
-Missing before a first Windows build runs well:
+Missing:
 
-- **No console window.** `binguschat` needs `WIN32_EXECUTABLE ON`; without it, every start opens a
-  console next to the window.
-- **Icon and version information.** The executable needs a resource file (`.rc`) with the icon and
-  `VERSIONINFO`, so Explorer, the taskbar and Alt-Tab show the app's icon.
-- **A configure preset** for clang-cl with lld-link (see "Making the build reproducible").
+- **An icon.** The repository has none yet. Once it does, add an `ICON` line to
+  `ui/src/binguschat.rc.in` (a `.ico` with 16 to 256 px sizes), so Explorer, the taskbar and Alt-Tab
+  show it.
 
 ## Feature parity
 
@@ -143,10 +148,65 @@ so Windows shows no notifications.
 - **Secrets.** No platform keychain is used yet on any platform. When it comes, Windows uses the
   Credential Manager (`addrs/04-client.md`, table of libraries).
 
-## What to install on the build machine
+## Cross-compiling from Linux
 
-These steps are for setting up a Windows machine (or VM) by hand. The tools below don't need the
-Microsoft Store or winget, so they work on Windows 10 Enterprise LTSC.
+Windows builds are made on Linux, in a Podman container:
+
+```bash
+tools/windows/build.sh            # build into build/windows-cross-release
+tools/windows/build.sh package    # also the release zip and, apart, the PDBs
+tools/windows/build.sh clean      # delete the build folder
+```
+
+`package` leaves `binguschat-<version>-windows-x64.zip` and `binguschat-<version>-windows-x64-symbols.zip`
+in `build/windows-cross-release` and prints their SHA-256. The build folder takes about 4 GB.
+
+### The image
+
+`tools/windows/Containerfile`, built on first use as
+`localhost/binguschat-windows-cross:<tag>`. The tag is a hash of the Containerfile, `fetch_qt.py`
+and `qt.lock`, so changing any of them builds a new image, which then replaces the old one. The
+image takes about 4 GB.
+
+Everything in it is pinned:
+
+- **Arch Linux** by image digest, with pacman reading the Arch archive of one day. That gives
+  clang-cl, lld-link and the LLVM tools (`llvm-rc`, `llvm-lib`, `llvm-objdump`), CMake and Ninja.
+- **Rust** at an exact version, with the `x86_64-pc-windows-msvc` target.
+- **The MSVC runtime and the Windows SDK** from `xwin` (a checked release binary) at fixed
+  manifest, CRT and SDK versions, in `/opt/xwin`.
+- **Microsoft's C++ runtime DLLs** (`Microsoft.VC143.CRT`, the same version as xwin's CRT) from
+  Visual Studio's package, checked by SHA-256, in `/opt/vcredist`.
+- **Qt 6.12.1**: the MSVC build (Qt Base, SVG, Multimedia, Shader Tools) and a Linux build for the
+  host tools (`moc`, `rcc`, `uic`, `qsb`), fetched by `tools/windows/fetch_qt.py` from Qt's
+  repository and checked against `tools/windows/qt.lock`. Debug files are deleted. (`aqtinstall`
+  can't read the new layout of Qt's repository.) After changing the Qt version, run
+  `fetch_qt.py lock qt.lock` to write the lock again.
+
+Microsoft's runtime and SDK are under Microsoft's license: fine for our own builds, but don't
+publish the image.
+
+### How the build works
+
+- `cmake/windows-cross.cmake` is the toolchain file, used by the `windows-cross-release` preset
+  (RelWithDebInfo, no tests).
+- The voice crate is built by Corrosion for `x86_64-pc-windows-msvc`. The `cc` crate uses
+  clang-cl through the `CC_x86_64_pc_windows_msvc` variables, and Rust links with lld-link. The
+  linker finds the system libraries through `LIB`, set in the image, since Corrosion replaces
+  `RUSTFLAGS`.
+- `cmake --install` lays out the program folder (`cmake/WindowsBundle.cmake`): the executable, the
+  Qt plugins the client loads (a fixed list), Microsoft's runtime DLLs, and every DLL the
+  executable and plugins import from Qt's folder or the voice engine's, found by reading the
+  imports with `llvm-objdump`. That brings Qt's own DLLs, FFmpeg's and `binguschat_voice.dll`.
+
+To add a Qt plugin, add it to the list in `cmake/WindowsBundle.cmake`; the DLLs it needs follow on
+their own.
+
+## The Windows machine
+
+A Windows machine or VM is needed to run and test the zip, and for a native build if the cross
+build ever gets something wrong. Nothing below needs the Microsoft Store or winget, so it works on
+Windows 10 Enterprise LTSC.
 
 Use **LTSC 2021**, which is build 19044: LTSC 2019 lacks process loopback (see above). Don't use
 an "N" edition; if you have one, install the Media Feature Pack.
@@ -164,6 +224,8 @@ Machine settings:
   one.
 - In a VM, pass a USB headset or webcam through to test voice and video.
 
+### Building natively (fallback)
+
 Tools, each from its own installer:
 
 | Tool | Where | Notes |
@@ -174,118 +236,57 @@ Tools, each from its own installer:
 | Ninja | github.com/ninja-build/ninja/releases, `ninja-win.zip` | A single `ninja.exe` on `PATH`. |
 | Git for Windows | git-scm.com | Run `git config --global core.autocrlf false` and `git config --global core.longpaths true` before cloning. |
 | Rust | rustup.rs, `rustup-init.exe` | Host `x86_64-pc-windows-msvc`, the stable channel. |
-| Qt 6.12.1, MSVC 64-bit | The Qt online installer (needs a Qt account), or `aqtinstall` (below) | Modules: Qt Multimedia, Qt Shader Tools; Qt SVG if offered separately. Debug symbols are optional. |
-| Python 3 | python.org | Only for `aqtinstall` and `tools/generate_emoji.py`; the build itself does not run Python. |
-
-`aqtinstall` fetches Qt from Qt's mirrors without an account, at an exact version, so it suits a
-reproducible setup:
-
-```
-py -m pip install aqtinstall
-py -m aqt install-qt windows desktop 6.12.1 win64_msvc2022_64 -m qtmultimedia qtshadertools -O C:\Qt
-```
-
-Check the architecture and module names with `py -m aqt list-qt windows desktop --arch 6.12.1` and
-`--modules 6.12.1 win64_msvc2022_64`.
+| Qt 6.12.1, MSVC 64-bit | The Qt online installer (needs a Qt account) | Modules: Qt Multimedia, Qt Shader Tools; Qt SVG if offered separately. Debug symbols are optional. |
+| Python 3 | python.org | Only for `tools/generate_emoji.py`; the build itself does not run Python. |
 
 Build from the "x64 Native Tools Command Prompt", so the linker and the SDK are found. Point CMake
-at Qt with `-DCMAKE_PREFIX_PATH=C:\Qt\6.12.1\msvc2022_64`.
+at Qt with `-DCMAKE_PREFIX_PATH=C:\Qt\6.12.1\msvc2022_64`. `cmake --install` copies the runtime
+DLLs from `VCToolsRedistDir`, which that prompt sets.
 
 ## Making the build reproducible
 
-Two separate goals:
+Two goals:
 
 1. **The same inputs every time**: exact versions of every tool and dependency, no download that
    isn't pinned.
-2. **The same output every time**: building one commit twice gives byte-identical files, so
-   anyone can check a release against the source.
+2. **The same output every time**: building one commit twice gives byte-identical zips, so anyone
+   can check a release against the source.
 
 ### Inputs
 
-- **Dependencies are already pinned.** Every `FetchContent_Declare` has a `URL_HASH`: curl, glaze,
-  SQLite, Adwaita fonts, Twemoji, Corrosion and libwebrtc. The crates come from `voice/Cargo.lock`
-  with `--locked`. libwebrtc reaches webrtc-sys through `LK_CUSTOM_WEBRTC`, so the crate downloads
-  nothing of its own.
-- **Prove nothing else is downloaded.** Fill the caches once, then build with the network off:
-  - set `FETCHCONTENT_BASE_DIR` to a cache folder and run a normal configure;
-  - run `cargo fetch --locked` with a fixed `CARGO_HOME`;
-  - build with `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` and `CARGO_NET_OFFLINE=true`.
-- **Pin the tools.**
-  - a `voice/rust-toolchain.toml` with an exact Rust version and the `x86_64-pc-windows-msvc`
-    target;
-  - exact LLVM, CMake and Ninja versions;
-  - Qt through `aqtinstall` at 6.12.1;
-  - Visual Studio from a saved offline layout, or the MSVC runtime and SDK from `xwin` (below) at
-    a pinned manifest version.
+- **Tools** are pinned by the image (see "The image").
+- **Dependencies.** Every `FetchContent_Declare` has a `URL_HASH`: curl, glaze, SQLite, Adwaita
+  fonts, Twemoji, Corrosion and libwebrtc. The crates come from `voice/Cargo.lock` with `--locked`.
+  libwebrtc reaches webrtc-sys through `LK_CUSTOM_WEBRTC`, so the crate downloads nothing of its
+  own.
+- **Not done yet: proving nothing else is downloaded.** Fill the caches once, then build with the
+  network off (`podman run --network=none`), `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` and
+  `CARGO_NET_OFFLINE=true`.
 
 ### Outputs
 
-- **Deterministic objects and links:**
-  - clang-cl `/Brepro`, and lld-link `/Brepro` (no timestamps; the PE timestamp becomes a hash);
-  - source paths mapped to a fixed prefix: `/clang:-ffile-prefix-map=<source>=.`;
-  - lld-link `/pdbaltpath:%_PDB%`, so the executable doesn't record the build folder's PDB path;
-  - for Rust: `--remap-path-prefix` for the source and `CARGO_HOME`, `-C link-arg=/Brepro`, and
-    `CARGO_INCREMENTAL=0`.
-- **Fixed build path.** Build in a fixed folder (for example `C:\b\binguschat`, or a fixed path in
-  a container). Mapping covers most paths, but not all third-party build scripts.
-- **No timestamps in code.** Nothing may use `__DATE__` or `__TIME__` (none does today);
-  clang's `-Wdate-time` makes that an error. Anything that needs a date takes `SOURCE_DATE_EPOCH`,
-  set from the commit time.
-- **The release zip:**
-  - `binguschat.exe`;
-  - the Qt DLLs and plugins it uses (`windeployqt --release --no-translations
-    --no-compiler-runtime`, or a fixed list kept in the repository);
-  - the MSVC runtime DLLs copied next to it (`vcruntime140.dll`, `vcruntime140_1.dll`,
-    `msvcp140.dll`, from the pinned Build Tools' `redist` folder; Microsoft allows this
-    app-local copy);
-  - files in sorted order with a fixed modification time (`SOURCE_DATE_EPOCH`).
-- **PDBs** go in a separate symbols archive, kept for crash reports, not shipped.
-- **Checking.** Build twice, in two folders and ideally on two machines, and compare SHA-256 sums.
-  `diffoscope` shows where two builds differ.
-
-### Where to build: cross-compiling from Linux (recommended)
-
-The whole Windows build can run on Linux, in a container:
-
-- clang-cl and lld-link (LLVM 21);
-- the MSVC runtime and the Windows SDK, fetched with `xwin` at a pinned version;
-- Rust's `x86_64-pc-windows-msvc` target, with `cargo-xwin`'s environment;
-- Qt 6.12.1 for MSVC from `aqtinstall`;
-- a Linux Qt 6.12.1 for the host tools (`moc`, `rcc`, `uic`, `qsb`), given with `QT_HOST_PATH`.
-
-Why this route:
-
-- A container image digest pins every tool at once, which is the easiest way to make builds
-  reproducible.
-- There's no slow VM to work in: the VM, or the mounted disk, is only needed to run and test the
-  zip.
-
-Known risks:
-
-- **Licensing.** `xwin` downloads Microsoft's runtime and SDK under Microsoft's license. That's
-  fine for our own builds, but don't publish an image that contains them.
-- **Rust build scripts.** `webrtc-sys/build.rs` and the `cc` crate have to detect the cross
-  clang-cl. `cargo-xwin` sets the variables for this, but our vendored build script adds
-  RNNoise and the capture step, so check those too.
-- **Case of include names.** Linux file names are case-sensitive. Our code writes `windows.h` and
-  `shlobj.h` in lowercase, and `xwin` adds links for the usual case variants, but third-party
-  headers may not match.
-- **No `windeployqt` on Linux.** Keep the list of Qt DLLs and plugins in the repository. Make it
-  once from a native build, or by reading the executable's imports (`llvm-readobj --coff-imports`)
-  and Qt's plugin folders.
-- **Resources.** The `.rc` file is compiled with `llvm-rc` (CMake picks it as the RC compiler with
-  clang-cl).
-
-A native build in the Windows VM with the tools above is the fallback, and a good first reference:
-its zip shows which DLLs and plugins are needed, and comparing it with the cross build catches
-anything the cross build gets wrong.
+- **No timestamps in binaries.** clang-cl and lld-link get `/Brepro` (the PE timestamp becomes a
+  hash), in the toolchain file for C++ and through Corrosion for the voice DLL.
+- **No build paths in binaries.** The source is always at `/src/client-qt` in the container, and
+  `CARGO_HOME` is inside the build folder, so the paths that end up in binaries are the same on
+  every machine. lld-link's `/pdbaltpath:%_PDB%` makes binaries name their PDB without a folder.
+  rustc links from a temporary folder with a random name, which would end up in the voice DLL's
+  PDB, so Rust links through `tools/windows/rust-link.sh`, which gives that folder a fixed name.
+- **Flags of a fresh configure.** The toolchain file's flags only reach a new CMake cache. After
+  changing them, run `clean` first.
+- **Times from the commit.** `SOURCE_DATE_EPOCH` and `QT_RCC_SOURCE_DATE_OVERRIDE` are the last
+  commit's time, for Qt's resources and the zip. Nothing may use `__DATE__` or `__TIME__` (none
+  does today).
+- **The zips** (`tools/windows/make_zip.py`) have their files in sorted order, with the commit's
+  time and fixed permissions.
+- **PDBs** go in the separate symbols zip, kept for crash reports, not shipped.
+- **Checking.** Build twice, `clean` in between, and compare the SHA-256 sums that `package`
+  prints.
 
 ## Order of work
 
-1. A clang-cl preset, `WIN32_EXECUTABLE`, the `.rc` file, and a first build (cross or native) that
-   starts and logs in.
-2. The release zip with the Qt files and the runtime, then making it reproducible: same hash from
-   two builds.
+1. Done: the cross build, the release zip, reproducible zips.
+2. A first run in the VM that starts and logs in; an icon.
 3. Testing in the VM: voice, devices, camera, screen sharing, high DPI.
 4. Application audio through process loopback.
 5. Notifications.

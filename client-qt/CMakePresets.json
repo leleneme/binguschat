@@ -45,6 +45,19 @@
             "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
         },
         {
+            "name": "windows-cross-release",
+            "displayName": "Windows x64 release, cross-compiled inside the tools/windows image",
+            "inherits": "base",
+            "toolchainFile": "${sourceDir}/cmake/windows-cross.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "BINGUSCHAT_BUILD_TESTS": "OFF",
+                "BINGUSCHAT_BUILD_STYLE_PREVIEW": "OFF",
+                "BINGUSCHAT_LINK_COMPILE_COMMANDS": "OFF",
+                "Rust_CARGO_TARGET": "x86_64-pc-windows-msvc"
+            }
+        },
+        {
             "name": "asan",
             "displayName": "Clang debug with AddressSanitizer and UndefinedBehaviorSanitizer",
             "inherits": "clang",
@@ -69,6 +82,7 @@
         { "name": "gcc-release", "configurePreset": "gcc-release" },
         { "name": "clang-debug", "configurePreset": "clang-debug" },
         { "name": "clang-release", "configurePreset": "clang-release" },
+        { "name": "windows-cross-release", "configurePreset": "windows-cross-release" },
         { "name": "asan", "configurePreset": "asan" },
         { "name": "tsan", "configurePreset": "tsan" }
     ],

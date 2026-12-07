@@ -275,8 +275,18 @@ if(TARGET Qt6::DBus)
     target_compile_definitions(binguschat_ui PRIVATE BINGUSCHAT_DBUS_NOTIFICATIONS)
 endif()
 
-qt_add_executable(binguschat src/main.cpp)
+qt_add_executable(binguschat WIN32 src/main.cpp)
 target_link_libraries(binguschat PRIVATE binguschat_ui binguschat::options)
+
+# The version information Explorer shows in the file's properties, and the program folder that
+# `cmake --install` lays out.
+if(WIN32)
+    configure_file(src/binguschat.rc.in generated/binguschat.rc @ONLY)
+    target_sources(binguschat PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/binguschat.rc")
+
+    include(WindowsBundle)
+    binguschat_windows_bundle(binguschat)
+endif()
 
 # Development aid: a gallery of widgets with a light/dark switcher, for checking the style.
 option(BINGUSCHAT_BUILD_STYLE_PREVIEW "Build the widget style preview tool" ON)
