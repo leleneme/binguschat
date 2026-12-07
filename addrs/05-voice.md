@@ -225,8 +225,10 @@ api_secret_file = "…"
   the voice activity sensitivity. Echo cancellation and noise suppression are
   always on.
 - Joining opens a call view with a tile per participant (avatar, or their
-  camera), a larger tile for screen shares, and the speaking participant
-  outlined. Video is only subscribed while visible.
+  camera), a tile beside it for their screen share, and the speaking participant
+  outlined. Clicking a tile pins it large above the others. Video is only
+  subscribed while visible; others' screens, and their sound, only once the user
+  chooses to watch them.
 - Sharing the screen picks a screen or window through the system's picker (the
   portal on Wayland), with optional audio.
 - Moderators get Mute and Disconnect on participants, following §5.

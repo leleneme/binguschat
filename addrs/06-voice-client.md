@@ -180,8 +180,13 @@ Decided before building it (camera first; screen sharing follows the same path):
 - **Watching:** tracks are keyed by (member, source), never by track ID. Each
   view watches at a quality; the core subscribes once per track at the highest
   quality asked for and unsubscribes when no view is left. Video is subscribed
-  only while watched (audio is still subscribed to automatically). At most 10
-  tracks are received at once.
+  only while watched, and a screen's sound only while the screen is; microphones
+  always. At most 10 tracks are received at once.
+- **Screen sound volume** (`bv_set_screen_volume`): per member, 0 to 2 (200%),
+  kept until the app quits; muting in the UI sets 0 and keeps the chosen volume.
+  It is the remote track's own volume in libwebrtc (`RemoteAudioSource`), which
+  the published `libwebrtc` crate does not expose: the crate is vendored with
+  `RtcAudioTrack::set_volume` added (`voice/vendor/libwebrtc/BINGUSCHAT.md`).
 - **Frame buffers:** libwebrtc keeps a captured buffer after the call returns and
   offers no pool, so each pushed frame is converted into one new I420 buffer (with
   libyuv's own entry points, since the crate's helpers assert on plane sizes a
@@ -221,9 +226,16 @@ Decided before building it (camera first; screen sharing follows the same path):
   Smoother motion), application audio and, under Advanced, the video and audio
   bitrates. Going live sends what is previewed;
   cancelling stops the capture, and so does the system's own control to stop
-  sharing. A shared screen is a larger tile above the people, received only
-  while the view is on screen; the sharer's own tile shows the capture without
-  going through the call.
+  sharing. A shared screen is a tile beside its member's, like any other; the
+  sharer's own tile shows the capture without going through the call. Others'
+  screens show a Watch Stream button until the user chooses to watch, and stay
+  watched until the user stops, the share ends or the call ends. Any tile can be
+  pinned by clicking it: it fills the room above, the others sit in a strip
+  below. Over a watched screen, while the mouse is on it: the sound's volume
+  (the speaker mutes it), Pop Out, Full Screen and Stop Watching. A popped-out
+  screen is a window of its own that stays on top, with the same controls
+  showing while the mouse moves; full screen is that window filling the screen,
+  and leaving it returns the screen to the call, or to its window if it had one.
 - **Application audio** (`bv_watch_shareable_apps`, `bv_set_screen_audio`): the
   crate watches PipeWire's playback streams on a thread of its own and lists the
   applications playing, merging each stream's properties with its client's

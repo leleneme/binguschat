@@ -813,7 +813,8 @@ command is answered with `VoiceFailed` `voice_unsupported`.
     `screen_audio_failed` carries the screen's request.
   - Watching is per view and per (member, source). The engine subscribes once
     per track, at the highest quality any view asks for, and unsubscribes when no
-    view is left. At most `MAX_WATCHED_VIDEOS` (10) tracks, then `VoiceFailed`
+    view is left. A screen's sound is received only while its screen is watched,
+    at the volume `SetScreenVolume` gives the member (kept for later calls). At most `MAX_WATCHED_VIDEOS` (10) tracks, then `VoiceFailed`
     `too_many_videos`. Watches are sent again after a new connect and dropped
     when the call ends.
   - `VideoTracksChanged` holds every track of the others (the participant
