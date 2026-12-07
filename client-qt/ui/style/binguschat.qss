@@ -539,3 +539,8 @@ QScrollBar::add-page, QScrollBar::sub-page {
 QLabel#call_tile_name {
     color: white;
 }
+
+#screen_controls {
+    background: rgba(0, 0, 0, 170);
+    border-radius: 6px;
+}

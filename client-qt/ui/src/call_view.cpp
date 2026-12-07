@@ -8,6 +8,7 @@
 #include "camera_capture.hpp"
 #include "screen_capture.hpp"
 #include "screen_share_dialog.hpp"
+#include "screen_view.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
 #include "message_model.hpp"
@@ -20,6 +21,7 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -27,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace binguschat::ui {
 
@@ -38,6 +41,7 @@ namespace {
     constexpr double TILE_RADIUS = 8;
     constexpr int CONTROL_ICON_SIDE = 20;
     constexpr QSize CONTROL_SIZE { 48, 40 };
+    const QString SCREEN_KEY = QStringLiteral("screen:");
 
     // The smallest layer that still looks sharp at the tile's width in device pixels.
     core::VideoQuality quality_for(const QWidget& tile)
@@ -53,9 +57,22 @@ namespace {
 
 } // namespace
 
-// One person in the call: their camera, or their avatar while it is off.
+// One person in the call: their camera, or their avatar while it is off. Or the screen they share,
+// which shows only once watched.
 class CallTile : public QWidget {
 public:
+    enum class Screen {
+        NONE,
+        // Shared, not watched: a button offers it.
+        OFFERED,
+        WATCHED,
+        // Watched in a window of its own.
+        ELSEWHERE,
+    };
+
+    std::function<void()> clicked;
+    std::function<void()> watch_clicked;
+
     explicit CallTile(QWidget* parent)
         : QWidget { parent }
         , video_ { new VideoTile { this } }
@@ -77,6 +94,39 @@ public:
     }
 
     [[nodiscard]] VideoTile* video() const noexcept { return video_; }
+
+    // Shown over a watched screen while the mouse is over it.
+    void set_controls(ScreenControls* controls)
+    {
+        controls_ = controls;
+        controls_->hide();
+    }
+
+    void set_screen(Screen screen)
+    {
+        if (screen_ == screen) {
+            return;
+        }
+
+        screen_ = screen;
+
+        if (screen != Screen::NONE && prompt_ == nullptr) {
+            build_prompt();
+        }
+
+        if (prompt_ != nullptr) {
+            prompt_->setVisible(screen == Screen::OFFERED || screen == Screen::ELSEWHERE);
+            watch_->setVisible(screen == Screen::OFFERED);
+            prompt_text_->setText(screen == Screen::OFFERED ? CallView::tr("Sharing their screen") : CallView::tr("Watching in another window"));
+        }
+
+        if (controls_ != nullptr) {
+            controls_->setVisible(screen == Screen::WATCHED && underMouse());
+        }
+
+        place_overlays();
+        update();
+    }
 
     void set_member(const QString& name, const QString& key, const QString& avatar, bool muted, bool speaking)
     {
@@ -124,6 +174,35 @@ protected:
     {
         video_->setGeometry(rect().adjusted(RING, RING, -RING, -RING));
         place_badge();
+        place_overlays();
+    }
+
+    void enterEvent(QEnterEvent*) override
+    {
+        if (controls_ != nullptr && screen_ == Screen::WATCHED) {
+            controls_->show();
+            controls_->raise();
+        }
+    }
+
+    void leaveEvent(QEvent*) override
+    {
+        if (controls_ != nullptr) {
+            controls_->hide();
+        }
+    }
+
+    // Taking the press, which the video passes on, makes the release come here.
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        event->setAccepted(event->button() == Qt::LeftButton);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()) && clicked) {
+            clicked();
+        }
     }
 
     void paintEvent(QPaintEvent*) override
@@ -137,8 +216,10 @@ protected:
         painter.drawRoundedRect(inner, TILE_RADIUS, TILE_RADIUS);
 
         if (!video_->isVisible()) {
-            int side = static_cast<int>(std::clamp(inner.height() * 0.4, 24.0, 112.0));
-            QRectF avatar { inner.center().x() - side / 2.0, inner.center().y() - side / 2.0, static_cast<double>(side), static_cast<double>(side) };
+            bool prompted = prompt_ != nullptr && prompt_->isVisible();
+            int side = static_cast<int>(std::clamp(inner.height() * (prompted ? 0.28 : 0.4), 24.0, 112.0));
+            double middle = prompted ? prompt_->y() - 8 - side / 2.0 : inner.center().y();
+            QRectF avatar { inner.center().x() - side / 2.0, middle - side / 2.0, static_cast<double>(side), static_cast<double>(side) };
             paint_avatar(painter, avatar, avatar_pixmap(avatar_, side, devicePixelRatioF()), name_text_, key_);
         }
 
@@ -150,6 +231,49 @@ protected:
     }
 
 private:
+    void build_prompt()
+    {
+        prompt_ = new QWidget { this };
+        prompt_text_ = new QLabel { prompt_ };
+        prompt_text_->setObjectName("call_tile_name");
+        prompt_text_->setAlignment(Qt::AlignCenter);
+
+        watch_ = new QPushButton { CallView::tr("Watch Stream"), prompt_ };
+        watch_->setObjectName("call_watch");
+
+        auto* layout = new QVBoxLayout { prompt_ };
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(6);
+        layout->addWidget(prompt_text_);
+        layout->addWidget(watch_, 0, Qt::AlignHCenter);
+
+        QObject::connect(watch_, &QPushButton::clicked, prompt_, [this] {
+            if (watch_clicked) {
+                watch_clicked();
+            }
+        });
+    }
+
+    // The prompt sits below the middle, under the avatar; the controls at the bottom right.
+    void place_overlays()
+    {
+        QRect inner = rect().adjusted(RING, RING, -RING, -RING);
+
+        if (prompt_ != nullptr) {
+            // Small tiles, in the strip below a pinned one, keep only the button.
+            prompt_text_->setVisible(inner.height() >= 150);
+            prompt_->adjustSize();
+            prompt_->move(inner.center().x() - prompt_->width() / 2, inner.center().y() + 4);
+            prompt_->raise();
+        }
+
+        if (controls_ != nullptr) {
+            controls_->adjustSize();
+            controls_->move(inner.right() - controls_->width() - 6, inner.bottom() - controls_->height() - 5);
+            controls_->raise();
+        }
+    }
+
     void place_badge()
     {
         QRect inner = rect().adjusted(RING, RING, -RING, -RING);
@@ -165,6 +289,11 @@ private:
     QWidget* badge_;
     QLabel* muted_icon_;
     QLabel* name_;
+    QWidget* prompt_ = nullptr;
+    QLabel* prompt_text_ = nullptr;
+    QPushButton* watch_ = nullptr;
+    ScreenControls* controls_ = nullptr;
+    Screen screen_ = Screen::NONE;
 
     QString name_text_;
     QString key_;
@@ -282,6 +411,7 @@ CallView::CallView(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarS
 
     // Screens shared come and go with the tracks.
     connect(&voice_, &VoiceStore::video_tracks_changed, this, &CallView::update_tiles);
+    connect(&voice_, &VoiceStore::watched_screens_changed, this, &CallView::update_tiles);
     connect(&avatars_, &AvatarStore::changed, this, &CallView::update_tiles);
 
     connect(feeds_, &VideoFeeds::frame_arrived, this, [this](const QString& member_id, core::VideoSource source) {
@@ -337,6 +467,8 @@ void CallView::show_channel(const QString& origin, const QString& channel_id)
     qDeleteAll(screens_);
     screens_.clear();
     screen_order_.clear();
+    keys_.clear();
+    pinned_.clear();
 
     origin_ = origin;
     channel_id_ = channel_id;
@@ -450,6 +582,7 @@ void CallView::update_tiles()
 
         if (tile == nullptr) {
             tile = new CallTile { grid_ };
+            tile->clicked = [this, id] { clicked(id); };
             tile->show();
         }
 
@@ -495,16 +628,60 @@ void CallView::update_tiles()
 
         if (tile == nullptr) {
             tile = new CallTile { grid_ };
+            tile->clicked = [this, id] { clicked(SCREEN_KEY + id); };
+
+            if (id != self) {
+                auto* controls = new ScreenControls { voice_, id, tile };
+                controls->show_buttons(true, true);
+                tile->set_controls(controls);
+                tile->watch_clicked = [this, id] { voice_.set_watching_screen(id, true); };
+
+                connect(controls, &ScreenControls::pop_out_clicked, this, [this, id] {
+                    ScreenWindow::show_screen(bridge_, voice_, id, screen_titles_.value(id), false, this);
+                });
+
+                connect(controls, &ScreenControls::full_screen_clicked, this, [this, id] {
+                    ScreenWindow::show_screen(bridge_, voice_, id, screen_titles_.value(id), true, this);
+                });
+
+                connect(controls, &ScreenControls::stop_clicked, this, [this, id] { voice_.set_watching_screen(id, false); });
+            }
+
             tile->show();
         }
 
         auto [name, avatar] = looks.value(id);
-        tile->set_member(tr("%1's screen").arg(name), id, avatar, false, false);
+        screen_titles_.insert(id, tr("%1's screen").arg(name));
+        tile->set_member(screen_titles_.value(id), id, avatar, false, false);
+
+        if (id == self) {
+            tile->set_screen(CallTile::Screen::NONE);
+        } else if (!voice_.watching_screen(id)) {
+            tile->set_screen(CallTile::Screen::OFFERED);
+        } else {
+            tile->set_screen(voice_.screen_in_window(id) ? CallTile::Screen::ELSEWHERE : CallTile::Screen::WATCHED);
+        }
     }
 
-    bool reordered = members != order_ || screens != screen_order_;
+    // Each screen sits beside its member's tile.
+    QStringList keys;
+
+    for (const QString& id : std::as_const(members)) {
+        keys.push_back(id);
+
+        if (screens.contains(id)) {
+            keys.push_back(SCREEN_KEY + id);
+        }
+    }
+
+    if (!keys.contains(pinned_)) {
+        pinned_.clear();
+    }
+
+    bool reordered = keys != keys_;
     order_ = members;
     screen_order_ = screens;
+    keys_ = keys;
     empty_->setVisible(order_.isEmpty());
 
     if (reordered) {
@@ -554,12 +731,13 @@ void CallView::update_videos()
     QHash<QString, core::VideoQuality> wanted;
     QSet<QString> wanted_screens;
 
-    // Screens first: they are what the call is about while shared.
+    // Screens first: the user chose to watch them. Those in a window of their own are watched there.
     if (active) {
         for (const QString& id : std::as_const(screen_order_)) {
             const VideoTrackInfo* track = voice_.video_track(id, core::VideoSource::SCREEN);
+            bool chosen = voice_.watching_screen(id) && !voice_.screen_in_window(id);
 
-            if (id != self && track != nullptr && !track->muted && std::cmp_less(wanted_screens.size(), core::MAX_WATCHED_VIDEOS)) {
+            if (id != self && chosen && track != nullptr && !track->muted && std::cmp_less(wanted_screens.size(), core::MAX_WATCHED_VIDEOS)) {
                 wanted_screens.insert(id);
             }
         }
@@ -677,19 +855,47 @@ void CallView::layout_tiles()
     QRect area = grid_->rect().adjusted(GRID_MARGIN, GRID_MARGIN, -GRID_MARGIN, -GRID_MARGIN);
     empty_->setGeometry(area);
 
-    if (screen_order_.isEmpty()) {
-        place(area, order_, tiles_);
+    if (pinned_.isEmpty() || keys_.size() < 2) {
+        place(area, keys_);
     } else {
-        // Screens take the room; the people sit in a strip below.
+        // The pinned tile takes the room; the others sit in a strip below.
+        QStringList others = keys_;
+        others.removeOne(pinned_);
+
         int strip = std::clamp(area.height() / 4, 90, 220);
-        place(area.adjusted(0, 0, 0, -(strip + TILE_GAP)), screen_order_, screens_);
-        place(QRect { area.left(), area.bottom() + 1 - strip, area.width(), strip }, order_, tiles_);
+        place(area.adjusted(0, 0, 0, -(strip + TILE_GAP)), { pinned_ });
+        place(QRect { area.left(), area.bottom() + 1 - strip, area.width(), strip }, others);
     }
 
     update_videos();
 }
 
-void CallView::place(const QRect& area, const QStringList& keys, const QHash<QString, CallTile*>& tiles)
+void CallView::clicked(const QString& key)
+{
+    if (key.startsWith(SCREEN_KEY)) {
+        QString id = key.mid(SCREEN_KEY.size());
+
+        if (id != self_id() && !voice_.watching_screen(id)) {
+            voice_.set_watching_screen(id, true);
+            return;
+        }
+
+        if (voice_.screen_in_window(id)) {
+            ScreenWindow::raise_screen(id);
+            return;
+        }
+    }
+
+    pinned_ = pinned_ == key ? QString { } : key;
+    layout_tiles();
+}
+
+CallTile* CallView::tile_for(const QString& key) const
+{
+    return key.startsWith(SCREEN_KEY) ? screens_.value(key.mid(SCREEN_KEY.size())) : tiles_.value(key);
+}
+
+void CallView::place(const QRect& area, const QStringList& keys)
 {
     auto count = static_cast<int>(keys.size());
 
@@ -724,7 +930,7 @@ void CallView::place(const QRect& area, const QStringList& keys, const QHash<QSt
         int in_row = std::min(columns, count - row * columns);
         int left = area.left() + (area.width() - (in_row * tile_width + (in_row - 1) * TILE_GAP)) / 2;
 
-        tiles.value(keys[index])->setGeometry(left + column * (tile_width + TILE_GAP), top + row * (tile_height + TILE_GAP), tile_width, tile_height);
+        tile_for(keys[index])->setGeometry(left + column * (tile_width + TILE_GAP), top + row * (tile_height + TILE_GAP), tile_width, tile_height);
     }
 }
 

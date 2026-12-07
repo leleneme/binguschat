@@ -116,6 +116,24 @@ public:
     [[nodiscard]] const VideoTrackInfo* video_track(const QString& member_id, core::VideoSource source) const;
     [[nodiscard]] VideoFeeds& feeds() const noexcept;
 
+    // The others' screens the user chose to watch. A screen, and its sound, is received only once
+    // chosen, until the user stops, the screen stops being shared, or the call ends.
+    [[nodiscard]] bool watching_screen(const QString& member_id) const;
+    void set_watching_screen(const QString& member_id, bool watching);
+
+    // Watched screens shown in a window of their own, which the call view leaves them to.
+    [[nodiscard]] bool screen_in_window(const QString& member_id) const;
+    void set_screen_in_window(const QString& member_id, bool in_window);
+
+    // How a member's screen sound plays, kept until the app quits. Muting keeps the volume.
+    struct ScreenSound {
+        float volume = 1;
+        bool muted = false;
+    };
+
+    [[nodiscard]] ScreenSound screen_sound(const QString& member_id) const;
+    void set_screen_sound(const QString& member_id, ScreenSound sound);
+
 signals:
     void call_changed();
     void states_changed(const QString& origin);
@@ -124,6 +142,8 @@ signals:
     void camera_changed();
     void screen_changed();
     void video_tracks_changed();
+    void watched_screens_changed();
+    void screen_sound_changed(const QString& member_id);
     void shareable_apps_changed(const QList<binguschat::ui::ShareableAppInfo>& apps);
     void processing_changed();
     void microphone_level(float level_db, bool open);
@@ -159,6 +179,9 @@ private:
     VideoFeeds* feeds_ = nullptr;
     QTimer* save_timer_ = nullptr;
     QList<VideoTrackInfo> video_tracks_;
+    QSet<QString> watched_screens_;
+    QSet<QString> windowed_screens_;
+    QHash<QString, ScreenSound> screen_sounds_;
     QHash<QString, QList<VoiceMemberState>> states_;
     Processing processing_;
     core::MicrophoneCheck check_ = core::MicrophoneCheck::OFF;

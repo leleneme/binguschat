@@ -91,7 +91,20 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
 
     connect(&bridge_, &Bridge::video_tracks_changed, this, [this](const QString&, const QString&, const QList<VideoTrackInfo>& tracks) {
         video_tracks_ = tracks;
+
+        // A share that ended is not watched when the member shares again; a reconnect announces
+        // the tracks again, so it keeps them.
+        qsizetype watched = watched_screens_.size();
+
+        if (phase_ != Phase::RECONNECTING) {
+            watched_screens_.removeIf([this](const QString& id) { return video_track(id, core::VideoSource::SCREEN) == nullptr; });
+        }
+
         emit video_tracks_changed();
+
+        if (watched_screens_.size() != watched) {
+            emit watched_screens_changed();
+        }
     });
 
     connect(capture_, &CameraCapture::failed, this, [this](const QString& message) {
@@ -430,6 +443,65 @@ VideoFeeds& VoiceStore::feeds() const noexcept
     return *feeds_;
 }
 
+bool VoiceStore::watching_screen(const QString& member_id) const
+{
+    return watched_screens_.contains(member_id);
+}
+
+void VoiceStore::set_watching_screen(const QString& member_id, bool watching)
+{
+    if (watching == watched_screens_.contains(member_id)) {
+        return;
+    }
+
+    if (watching) {
+        watched_screens_.insert(member_id);
+    } else {
+        watched_screens_.remove(member_id);
+    }
+
+    emit watched_screens_changed();
+}
+
+bool VoiceStore::screen_in_window(const QString& member_id) const
+{
+    return windowed_screens_.contains(member_id);
+}
+
+void VoiceStore::set_screen_in_window(const QString& member_id, bool in_window)
+{
+    if (in_window == windowed_screens_.contains(member_id)) {
+        return;
+    }
+
+    if (in_window) {
+        windowed_screens_.insert(member_id);
+    } else {
+        windowed_screens_.remove(member_id);
+    }
+
+    emit watched_screens_changed();
+}
+
+VoiceStore::ScreenSound VoiceStore::screen_sound(const QString& member_id) const
+{
+    return screen_sounds_.value(member_id);
+}
+
+void VoiceStore::set_screen_sound(const QString& member_id, ScreenSound sound)
+{
+    sound.volume = std::clamp(sound.volume, 0.0F, core::MAX_SCREEN_VOLUME);
+    ScreenSound& current = screen_sounds_[member_id];
+
+    if (std::abs(current.volume - sound.volume) < 0.001F && current.muted == sound.muted) {
+        return;
+    }
+
+    current = sound;
+    bridge_.set_screen_volume(member_id, sound.muted ? 0.0F : sound.volume);
+    emit screen_sound_changed(member_id);
+}
+
 void VoiceStore::connection_changed(const QString& origin, const QString& channel_id, core::VoiceConnection state, const QString& reason)
 {
     switch (state) {
@@ -459,6 +531,11 @@ void VoiceStore::connection_changed(const QString& origin, const QString& channe
         call_origin_.clear();
         call_channel_.clear();
         level_ = 0;
+
+        if (!watched_screens_.isEmpty()) {
+            watched_screens_.clear();
+            emit watched_screens_changed();
+        }
 
         if (!speakers_.isEmpty()) {
             speakers_.clear();

@@ -3,6 +3,7 @@
 
 #include "screen_share_dialog.hpp"
 
+#include "icons.hpp"
 #include "screen_capture.hpp"
 #include "settings_common.hpp"
 #include "video_tile.hpp"
@@ -22,6 +23,7 @@
 #include <QRadioButton>
 #include <QScreen>
 #include <QSpinBox>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindowCapture>
@@ -335,7 +337,8 @@ void ScreenShareDialog::show_apps(const QList<ShareableAppInfo>& apps)
     QSignalBlocker blocker { apps_ };
     apps_->clear();
 
-    auto* all = new QListWidgetItem { QIcon::fromTheme(QStringLiteral("audio-volume-high")), tr("All applications"), apps_ };
+    QIcon speaker = feather_icon(QStringLiteral("volume-2"), style()->pixelMetric(QStyle::PM_SmallIconSize), apps_->palette().color(QPalette::Text), devicePixelRatioF());
+    auto* all = new QListWidgetItem { speaker, tr("All applications"), apps_ };
     all->setData(KEY_ROLE, ALL_KEY);
     all->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
     all->setCheckState(all_apps_ ? Qt::Checked : Qt::Unchecked);

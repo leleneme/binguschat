@@ -25,8 +25,10 @@ class IconButton;
 class VideoFeeds;
 class VoiceStore;
 
-// A voice channel: a tile for everyone in it, showing their camera when it is on, a larger tile for
-// each screen shared, and the call's buttons. Video is received only while the view is on screen.
+// A voice channel: a tile for everyone in it, showing their camera when it is on, a tile beside it
+// for the screen they share, and the call's buttons. Clicking a tile pins it large above the others.
+// Video is received only while the view is on screen, and others' screens only once the user chose
+// to watch them.
 class CallView : public QWidget {
     Q_OBJECT
 
@@ -60,7 +62,9 @@ private:
     void update_controls();
     void update_videos();
     void layout_tiles();
-    void place(const QRect& area, const QStringList& keys, const QHash<QString, CallTile*>& tiles);
+    void place(const QRect& area, const QStringList& keys);
+    void clicked(const QString& key);
+    [[nodiscard]] CallTile* tile_for(const QString& key) const;
     void unwatch_all();
 
     Bridge& bridge_;
@@ -82,6 +86,13 @@ private:
     // The screens shared, by member.
     QHash<QString, CallTile*> screens_;
     QStringList screen_order_;
+
+    // Every tile's key in order: a member's ID, then their screen's (SCREEN_KEY and the ID).
+    QStringList keys_;
+    QString pinned_;
+
+    // The screens' titles, for their windows.
+    QHash<QString, QString> screen_titles_;
 
     // The members whose cameras this view receives, at the quality asked for.
     QHash<QString, core::VideoQuality> watched_;

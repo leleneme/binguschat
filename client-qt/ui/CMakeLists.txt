@@ -139,6 +139,8 @@ add_library(binguschat_ui STATIC
     src/screen_capture.hpp
     src/screen_share_dialog.cpp
     src/screen_share_dialog.hpp
+    src/screen_view.cpp
+    src/screen_view.hpp
     src/search_panel.cpp
     src/search_panel.hpp
     src/search_query.cpp
@@ -229,6 +231,8 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/coffee.svg
         icons/feather/corner-up-left.svg
         icons/feather/download.svg
+        icons/feather/external-link.svg
+        icons/feather/eye-off.svg
         icons/feather/eye.svg
         icons/feather/feather.svg
         icons/feather/file.svg
@@ -236,8 +240,10 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/headphones.svg
         icons/feather/heart.svg
         icons/feather/map.svg
+        icons/feather/maximize.svg
         icons/feather/mic-off.svg
         icons/feather/mic.svg
+        icons/feather/minimize.svg
         icons/feather/monitor.svg
         icons/feather/package.svg
         icons/feather/phone-off.svg
@@ -248,10 +254,12 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/smile.svg
         icons/feather/trash-2.svg
         icons/feather/user.svg
-        icons/feather/video.svg
         icons/feather/video-off.svg
+        icons/feather/video.svg
+        icons/feather/volume-1.svg
         icons/feather/volume-2.svg
         icons/feather/volume-x.svg
+        icons/feather/volume.svg
         icons/feather/x.svg
         icons/feather/zoom-in.svg
         icons/feather/zoom-out.svg)
