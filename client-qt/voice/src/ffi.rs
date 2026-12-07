@@ -30,6 +30,8 @@ const EVENT_TRACK_RESIZED: c_int = 14;
 const EVENT_SHAREABLE_APPS: c_int = 15;
 const EVENT_MICROPHONE_LEVEL: c_int = 16;
 
+const MAX_SCREEN_VOLUME: f32 = 2.0;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct DisconnectedData {
@@ -538,6 +540,16 @@ pub extern "C" fn bv_unwatch_video(engine_ptr: *mut BvEngine, identity: *const c
     match (string(identity), video_source(source)) {
         (Some(identity), Some(source)) => engine.unwatch_video(identity, source),
         _ => report_invalid(engine, 0, "video track"),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bv_set_screen_volume(engine_ptr: *mut BvEngine, identity: *const c_char, volume: f32) {
+    let Some(engine) = engine(engine_ptr) else { return };
+
+    match string(identity) {
+        Some(identity) if (0.0..=MAX_SCREEN_VOLUME).contains(&volume) => engine.set_screen_volume(identity, f64::from(volume)),
+        _ => report_invalid(engine, 0, "screen volume"),
     }
 }
 

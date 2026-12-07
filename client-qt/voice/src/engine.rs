@@ -109,6 +109,7 @@ pub struct State {
     pub screen: Option<ScreenOptions>,
     pub screen_audio: Option<ScreenAudioOptions>,
     pub watches: HashMap<WatchKey, Quality>,
+    pub screen_volumes: HashMap<String, f64>,
     pub check: Option<RunningCheck>,
     pub check_generation: u64,
     selected_input: Option<String>,
@@ -193,6 +194,10 @@ impl Engine {
 
     pub fn set_deafened(&self, deafened: bool) {
         session::set_deafened(&self.shared, deafened);
+    }
+
+    pub fn set_screen_volume(&self, identity: String, volume: f64) {
+        session::set_screen_volume(&self.shared, identity, volume);
     }
 
     pub fn set_camera(&self, options: Option<CameraOptions>) {

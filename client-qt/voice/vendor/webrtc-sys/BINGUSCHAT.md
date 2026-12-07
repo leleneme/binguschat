@@ -20,9 +20,13 @@ microphone in place of libwebrtc's noise suppression:
   keeps the chosen devices: the voice engine selects the defaults right after it, whenever the
   first peer connection opens.
 
+- `src/audio_track.cpp`, `src/audio_track.rs` and `include/livekit/audio_track.h`:
+  `AudioTrack::set_volume`, the playback volume of a remote track (screen audio's volume).
+
 Audio pushed through a `NativeAudioSource` (screen audio) never passes through this processing.
 
 To update: copy the new release over this directory, keep this file, `rnnoise/`,
 `include/livekit/capture_processor.h` and `src/capture_processor.cpp`, and apply the changes to
-`build.rs`, `src/peer_connection_factory.cpp`, `src/adm_proxy.cpp` and
-`include/livekit/adm_proxy.h` again (each is marked "Binguschat").
+`build.rs`, `src/peer_connection_factory.cpp`, `src/adm_proxy.cpp`, `src/audio_track.cpp`,
+`src/audio_track.rs`, `include/livekit/adm_proxy.h` and `include/livekit/audio_track.h` again (each
+is marked "Binguschat", except the one line in `src/audio_track.rs`).

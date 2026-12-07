@@ -670,6 +670,17 @@ struct WatchVideo {
 
 inline constexpr std::size_t MAX_WATCHED_VIDEOS = 10;
 
+// The volume of a member's screen audio, which plays only while their screen is watched: 0 silences
+// it, 1 leaves it as sent, MAX_SCREEN_VOLUME doubles it. Kept for later calls. No reply unless the
+// input is invalid.
+struct SetScreenVolume {
+    RequestId request;
+    std::string member_id;
+    float volume = 1;
+};
+
+inline constexpr float MAX_SCREEN_VOLUME = 2;
+
 struct UnwatchVideo {
     RequestId request;
     std::uint64_t view = 0;
@@ -729,7 +740,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetVoiceProcessing, CheckMicrophone>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetVoiceProcessing, CheckMicrophone>;
 
 // Events: what the core tells the UI. Plain values, drained on the UI thread.
 struct Pong {

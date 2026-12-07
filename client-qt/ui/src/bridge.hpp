@@ -282,6 +282,7 @@ public:
     // the quality. Frames go to video_feed().
     void watch_video(quint64 view, const QString& member_id, core::VideoSource source, core::VideoQuality quality);
     void unwatch_video(quint64 view, const QString& member_id, core::VideoSource source);
+    void set_screen_volume(const QString& member_id, float volume);
     [[nodiscard]] std::shared_ptr<core::VideoFeed> video_feed(const QString& member_id, core::VideoSource source) const;
 
     // The status every guild shows for the user; nothing is reported before the first call.

@@ -20,6 +20,7 @@ pipewire = { version = "=0.10.1", features = ["v0_3_44"] }
 
 # Patched upstream crates; each BINGUSCHAT.md says what changed.
 [patch.crates-io]
+libwebrtc = { path = "vendor/libwebrtc" }
 livekit = { path = "vendor/livekit" }
 webrtc-sys = { path = "vendor/webrtc-sys" }
 

@@ -375,6 +375,11 @@ void VoiceEngine::unwatch(const std::string& identity, VideoSource source)
     bv_unwatch_video(impl_->engine, identity.c_str(), to_engine(source));
 }
 
+void VoiceEngine::set_screen_volume(const std::string& identity, float volume)
+{
+    bv_set_screen_volume(impl_->engine, identity.c_str(), volume);
+}
+
 bool VoiceEngine::push_frame(VideoSource source, const VideoFrameView& frame)
 {
     BvFrameInput input {

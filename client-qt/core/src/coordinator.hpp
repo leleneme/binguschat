@@ -594,6 +594,7 @@ private:
     void handle_leave_voice(LeaveVoice&& command);
     void handle_voice_muted(SetVoiceMuted&& command);
     void handle_voice_deafened(SetVoiceDeafened&& command);
+    void handle_screen_volume(SetScreenVolume&& command);
     void handle_list_devices(ListAudioDevices&& command);
     void handle_select_device(SelectAudioDevice&& command);
     void handle_voice_processing(SetVoiceProcessing&& command);
@@ -930,6 +931,7 @@ private:
     std::optional<RequestId> check_request_;
     bool voice_muted_ = false;
     bool voice_deafened_ = false;
+    std::unordered_map<std::string, float> screen_volumes_;
 
     // Device commands by request, and the newest selection of each kind.
     std::unordered_map<std::uint64_t, DeviceRequest> device_requests_;

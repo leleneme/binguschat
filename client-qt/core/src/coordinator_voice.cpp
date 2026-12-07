@@ -134,6 +134,11 @@ bool Coordinator::ensure_engine()
 
     apply_voice_audio();
     apply_voice_processing();
+
+    for (const auto& [member_id, volume] : screen_volumes_) {
+        engine_->set_screen_volume(member_id, volume);
+    }
+
     return true;
 }
 
@@ -424,6 +429,20 @@ void Coordinator::handle_voice_deafened(SetVoiceDeafened&& command)
     voice_deafened_ = command.deafened;
     apply_voice_audio();
     report_voice_self();
+}
+
+void Coordinator::handle_screen_volume(SetScreenVolume&& command)
+{
+    if (!is_uuid(command.member_id) || !(command.volume >= 0 && command.volume <= MAX_SCREEN_VOLUME)) {
+        outbox_->push(VoiceFailed { command.request, "invalid_input", "not a valid member or volume" });
+        return;
+    }
+
+    screen_volumes_[command.member_id] = command.volume;
+
+    if (engine_) {
+        engine_->set_screen_volume(command.member_id, command.volume);
+    }
 }
 
 void Coordinator::report_voice_self()

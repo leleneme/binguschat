@@ -138,6 +138,7 @@ public:
     void set_microphone_check(MicrophoneCheck mode, std::uint64_t request);
     void watch(const std::string& identity, VideoSource source, VideoQuality quality);
     void unwatch(const std::string& identity, VideoSource source);
+    void set_screen_volume(const std::string& identity, float volume);
 
     // Thread-safe, never blocks. False when the frame was not taken.
     bool push_frame(VideoSource source, const VideoFrameView& frame);

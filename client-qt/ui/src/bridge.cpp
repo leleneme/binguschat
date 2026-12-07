@@ -690,6 +690,11 @@ void Bridge::unwatch_video(quint64 view, const QString& member_id, core::VideoSo
     submit(core::UnwatchVideo { core_->next_request_id(), view, member_id.toStdString(), source });
 }
 
+void Bridge::set_screen_volume(const QString& member_id, float volume)
+{
+    submit(core::SetScreenVolume { core_->next_request_id(), member_id.toStdString(), volume });
+}
+
 std::shared_ptr<core::VideoFeed> Bridge::video_feed(const QString& member_id, core::VideoSource source) const
 {
     return core_->video_feed(member_id.toStdString(), source);

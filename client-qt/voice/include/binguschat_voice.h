@@ -332,6 +332,10 @@ void bv_watch_video(BvEngine* engine, const char* identity, BvTrackSource source
 // Unsubscribes. Frames already decoded may still arrive briefly.
 void bv_unwatch_video(BvEngine* engine, const char* identity, BvTrackSource source);
 
+// A participant's screen audio is received only while their screen is watched, at this volume:
+// 0 silences it, 1 (the default) leaves it as sent, up to 2 doubles it. Kept for the engine's life.
+void bv_set_screen_volume(BvEngine* engine, const char* identity, float volume);
+
 typedef struct BvI420 {
     const uint8_t* y;
     const uint8_t* u;

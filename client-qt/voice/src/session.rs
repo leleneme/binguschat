@@ -51,13 +51,19 @@ struct Microphone {
     level_task: AbortHandle,
 }
 
+struct RemoteAudio {
+    track: RemoteAudioTrack,
+    identity: String,
+    screen: bool,
+}
+
 pub struct Session {
     generation: u64,
     task: AbortHandle,
     room: Option<Arc<Room>>,
     microphone: Option<Microphone>,
     microphone_publishing: bool,
-    remote_audio: HashMap<String, RemoteAudioTrack>,
+    remote_audio: HashMap<String, RemoteAudio>,
     camera: Option<PublishedVideo>,
     camera_busy: bool,
     screen: Option<PublishedVideo>,
@@ -174,13 +180,55 @@ pub fn set_deafened(shared: &Shared, deafened: bool) {
         state.deafened = deafened;
 
         match state.session.as_ref() {
-            Some(session) => session.remote_audio.values().cloned().collect(),
+            Some(session) => session.remote_audio.values().map(|audio| audio.track.clone()).collect(),
             None => Vec::new(),
         }
     };
 
     for track in tracks {
         apply_deafen(&track, deafened);
+    }
+}
+
+/// The volume of a member's screen audio, kept for later calls too.
+pub fn set_screen_volume(shared: &Shared, identity: String, volume: f64) {
+    let tracks: Vec<RemoteAudioTrack> = {
+        let mut state = shared.state();
+
+        let tracks = match state.session.as_ref() {
+            Some(session) => session
+                .remote_audio
+                .values()
+                .filter(|audio| audio.screen && audio.identity == identity)
+                .map(|audio| audio.track.clone())
+                .collect(),
+            None => Vec::new(),
+        };
+
+        state.screen_volumes.insert(identity.clone(), volume);
+        tracks
+    };
+
+    for track in tracks {
+        apply_screen_volume(shared, &identity, &track);
+    }
+}
+
+/// Setting the volume calls into webrtc, so not under the lock: applies until what is applied is
+/// current, as with deafening.
+fn apply_screen_volume(shared: &Shared, identity: &str, track: &RemoteAudioTrack) {
+    let volume_of = || shared.state().screen_volumes.get(identity).copied().unwrap_or(1.0);
+    let mut volume = volume_of();
+
+    loop {
+        track.rtc_track().set_volume(volume);
+
+        let current = volume_of();
+        if current == volume {
+            break;
+        }
+
+        volume = current;
     }
 }
 
@@ -248,6 +296,10 @@ pub fn watch(runtime: &Handle, shared: &Arc<Shared>, key: WatchKey, quality: Opt
     runtime.spawn(async move {
         if let Some(participant) = find_participant(&room, &key.0) {
             reconcile_video(&shared, &participant, Some(key.1));
+
+            if key.1 == Source::Screen {
+                reconcile_audio(&shared, &participant);
+            }
         }
     });
 }
@@ -264,15 +316,27 @@ fn quality_of(quality: Quality) -> VideoQuality {
     }
 }
 
-/// Audio is always subscribed to; video only while it is watched.
+/// Video is subscribed to only while it is watched, and so is screen audio with its screen; other
+/// audio always.
 fn reconcile_participant(shared: &Shared, participant: &RemoteParticipant) {
+    reconcile_audio(shared, participant);
+    reconcile_video(shared, participant, None);
+}
+
+fn reconcile_audio(shared: &Shared, participant: &RemoteParticipant) {
+    let screen_watched = shared.state().watches.contains_key(&(participant.identity().to_string(), Source::Screen));
+
     for publication in participant.track_publications().into_values() {
-        if publication.kind() == TrackKind::Audio && !publication.is_subscribed() {
-            publication.set_subscribed(true);
+        if publication.kind() != TrackKind::Audio {
+            continue;
+        }
+
+        let wanted = source_of(publication.source()) != Source::ScreenAudio || screen_watched;
+
+        if wanted != publication.is_subscribed() {
+            publication.set_subscribed(wanted);
         }
     }
-
-    reconcile_video(shared, participant, None);
 }
 
 /// Subscribes to the participant's video tracks that are watched and drops the others, for one
@@ -490,16 +554,24 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
                 format!("subscribing to a track of {}: {error}", participant.identity()),
             );
         }
-        RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(track), publication, .. } => {
+        RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(track), publication, participant } => {
+            let identity = participant.identity().to_string();
+            let screen = source_of(publication.source()) == Source::ScreenAudio;
+
             let mut deafened = {
                 let mut state = shared.state();
 
                 if let Some(session) = state.session.as_mut() {
-                    session.remote_audio.insert(publication.sid().to_string(), track.clone());
+                    let audio = RemoteAudio { track: track.clone(), identity: identity.clone(), screen };
+                    session.remote_audio.insert(publication.sid().to_string(), audio);
                 }
 
                 state.deafened
             };
+
+            if screen {
+                apply_screen_volume(shared, &identity, &track);
+            }
 
             // Un-deafening while this applies would be undone by it: apply until what is applied is current.
             if deafened {
