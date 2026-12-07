@@ -11,7 +11,8 @@ then `ctest --preset gcc-debug --parallel`; presets are listed in `CMakePresets.
   - Linux: `clang++` 21 or newer on `PATH`: libwebrtc's C++ glue must be built with it, and the configure
     fails without it. Do not set `CC` or `CXX` for the build.
   - Linux: development packages for glib-2.0, gobject-2.0, gio-2.0 and xtst (found with pkg-config).
-  - Windows: clang-cl with the MSVC build tools (MinGW cannot link the MSVC-built libwebrtc).
+  - Windows: clang-cl with the MSVC build tools (MinGW cannot link the MSVC-built libwebrtc). Porting and building notes
+    are in `WINDOWS.md`.
   - Network access on the first configure for Corrosion, libwebrtc (156 MB on Linux, 690 MB extracted) and
     crates.
   - Disk: a debug build of the voice engine takes about 4 GB, and about a minute on 24 threads
