@@ -85,11 +85,17 @@ that is decided by the server.
   defaults to ON there and OFF elsewhere; turning it ON on another platform stops
   the configure with an error naming the option. On Linux the configure also stops
   unless `clang++` on `PATH` is version 21 or newer. The Windows archive is built for
-  the MSVC ABI, so Windows needs clang-cl (MinGW stops the configure), and every
-  target uses the release C runtime (`/MD`), as Rust and libwebrtc do.
+  the MSVC ABI, so Windows needs clang-cl (MinGW stops the configure).
+- On Windows the crate is a DLL, `binguschat_voice.dll`, next to the executable.
+  LiveKit's libwebrtc is built with the static C runtime (`/MT`, Chromium's
+  default) and Qt with the DLL one (`/MD`), and the MSVC linker refuses to mix
+  them in one binary. So the crate links the static runtime
+  (`-Ctarget-feature=+crt-static`) into its DLL, and only the `bv_*` C API, which
+  passes no C++ objects or memory owned by the other side, crosses into the
+  executable.
 - Panics abort (`panic = "abort"`) in every profile.
-- Symbol isolation (Linux only; on Windows libcurl uses Schannel, so the crate's
-  library is linked as it is, with the Windows libraries webrtc-sys names): libwebrtc's BoringSSL (and other libraries inside it) define names
+- Symbol isolation (Linux only; on Windows the DLL keeps libwebrtc's names to
+  itself): libwebrtc's BoringSSL (and other libraries inside it) define names
   that libssl, libcrypto and others also export, and a definition in the executable
   replaces the shared library's for every caller: libcurl crashed in its first
   certificate check. The crate's archive is therefore linked into one relocatable
@@ -138,8 +144,9 @@ audio, camera and screen checks again.
    or PipeWire's PulseAudio service only.
 5. Screen frames are copied through the CPU as BGRA; 4K at 30 fps will be heavy.
    Portal callbacks may run on GLib's thread or Qt's: keep them short.
-6. Only Linux x64 was tried. Windows and macOS need other libwebrtc archives and
-   toolchains.
+6. Only Linux x64 was tried. Windows x64 builds (cross-compiled, see
+   `client-qt/WINDOWS.md`) but has not run yet; macOS needs another libwebrtc
+   archive and toolchain.
 
 ## 5. Video
 
