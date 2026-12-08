@@ -968,14 +968,16 @@ system or the Qt installer.
 
 - Qt 6 (6.8 LTS or newer), Widgets, C++26. The UI holds view state only: what is
   selected, scrolled, being typed.
-- **Message view** (implemented). A custom virtualized view: lay out
-  and paint only the visible messages, cache measured heights, and load history
-  as the user scrolls. One widget per message does not scale to large channels.
-  - A `QListView` over a model of the open channel's snapshot, with a delegate
-    that both measures and paints each row (so hit-testing matches the drawing).
-    Heights are cached per row version and width. Each snapshot replaces the
+- **Message view** (implemented). A virtualized view: only the messages near
+  the screen exist as items, and history loads as the user scrolls.
+  - A QML `ListView` (`MessageStage`, one `MessageItem` per row) over a model of
+    the open channel's snapshot, in a `QQuickWidget`. Each snapshot replaces the
     rows, but only the range that changed (matched by message or client message
-    ID) is removed and inserted, so selection and scrolling survive updates.
+    ID) is removed and inserted, so selection and scrolling survive updates. The
+    rows are laid out in QML on the design system's tokens; the formatted text
+    is a C++ item that draws the row's `MessageText`. A `MessageList` controller
+    keeps the text layouts (cached per row version and width), the selection
+    across messages and the revealed spoilers, and reports clicks to the tab.
   - Each tab has one view (its own number) for as long as it lives. Selecting a channel opens it (`OpenChannel`) and closes the previous one;
     "Loading messages…" shows until its first snapshot. Saved messages show at
     once with a note above them until the guild's own arrive. A failure with
@@ -985,10 +987,7 @@ system or the Qt installer.
     else "Loading older messages…", which loads the previous page as it comes
     near the view. "Loading newer messages…" at the bottom does the same for
     the next page, in place of unsent messages, while the newest messages are
-    dropped; the height they had stays below it, so the scroll bar keeps its
-    size and place. Reaching the very bottom, or sending, jumps to the latest
-    messages instead. A window loaded around a message (from search) keeps no
-    such space, so its bottom loads the next page. A line with the date starts each day. Messages from one author
+    dropped. Sending jumps to the latest messages. A line with the date starts each day. Messages from one author
     less than 7 minutes apart form a group: the first shows a rounded-rectangle
     avatar with initials (colored from the member ID), the name in its highest
     colored role's color, and the time; the others show their time in the margin
@@ -1015,17 +1014,13 @@ system or the Qt installer.
     kinds the client does not know, and deleted entries, are not shown.
   - Reactions sit in a row of chips under the message (its text and
     attachments), which takes space only when there are some and wraps like
-    words. Each chip shows the emoji (Twemoji) and its count, shaped and colored
-    like the composer's emoji button (a rounded rectangle with the control
-    gradient and line, the line darker on hover); a chip the user reacted with
-    has an accent border over a light accent tint and its count in the accent
-    color, in both themes. A last chip with the Feather smile opens the emoji
+    words. Each chip shows the emoji (Twemoji) and its count in a rounded
+    rectangle with a line, tinted on hover; a chip the user reacted with has an
+    accent border over the chosen tint and its count in the accent color. A last chip with the Feather smile opens the emoji
     picker, and the chosen emoji reacts (or takes the user's reaction back, if
     they had it). Clicking a chip adds or removes the user's reaction. Tooltips
     say how many reacted with which shortcode ("You and 2 others reacted with
-    :+1:"); the guild does not say who. The row is part of the
-    delegate's layout, measured with the rest, so a change raises the row's
-    version and its cached height, and clicks are hit-tested like attachments.
+    :+1:"); the guild does not say who.
     The message menu's Add Reaction… opens the picker for a message with none,
     where the user can send and read history.
   - Mentions (`<@member-id>`) read as @Name in the link color; a message that
@@ -1515,7 +1510,7 @@ system or the Qt installer.
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
 - **Qt Quick views.** Views move from widgets to QML one at a time; the call
-  view and the settings window are done. Their QML files are the `Binguschat`
+  view, the settings window and the message list are done. Their QML files are the `Binguschat`
   module (`ui/qml`). A view shown inside widgets is a `QQuickWidget`, and a
   window of its own is a `QQuickView`, both over one QML engine the whole
   application shares. Video is a `QQuickRhiItem` that shares its drawing with
