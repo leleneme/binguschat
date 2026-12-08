@@ -987,7 +987,14 @@ system or the Qt installer.
     else "Loading older messages…", which loads the previous page as it comes
     near the view. "Loading newer messages…" at the bottom does the same for
     the next page, in place of unsent messages, while the newest messages are
-    dropped. Sending jumps to the latest messages. A line with the date starts each day. Messages from one author
+    dropped; the height they had stays below it, so the scroll bar keeps its
+    size and place. Reaching the very bottom, or sending, jumps to the latest
+    messages instead. A window loaded around a message (from search) keeps no
+    such space, so its bottom loads the next page. The wheel and the arrow keys
+    scroll by 24-pixel lines, Page Up and Page Down by a screen, Home and End to
+    either end, gliding briefly; Tab moves on to the next control. The scroll
+    bar has its own column beside the messages and always shows, faded at rest.
+    A line with the date starts each day. Messages from one author
     less than 7 minutes apart form a group: the first shows a rounded-rectangle
     avatar with initials (colored from the member ID), the name in its highest
     colored role's color, and the time; the others show their time in the margin
