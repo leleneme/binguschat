@@ -9,7 +9,7 @@ Image {
     id: icon
 
     property string name
-    property int size: Theme.icon_size
+    property int size: Theme.icon_medium
     property color color: Theme.text
 
     width: size

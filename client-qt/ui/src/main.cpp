@@ -12,8 +12,9 @@
 #include <QPixmapCache>
 #include <QtQml/qqmlextensionplugin.h>
 
-// The QML views, linked into the application.
+// The QML views and the design system, linked into the application.
 Q_IMPORT_QML_PLUGIN(BinguschatPlugin)
+Q_IMPORT_QML_PLUGIN(Binguschat_DesignPlugin)
 
 int main(int argc, char* argv[])
 {

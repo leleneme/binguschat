@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
+// A short label for a control, shown after the pointer rests on it.
 T.ToolTip {
     id: tip
 
@@ -19,13 +20,14 @@ T.ToolTip {
 
     contentItem: Label {
         text: tip.text
-        font.pixelSize: Theme.text_small
+        size: "small"
         wrapMode: Text.Wrap
     }
 
     background: Rectangle {
-        color: Theme.raised
-        border.color: Theme.line
+        color: Theme.surface_raised
+        border.width: Theme.border_width
+        border.color: Theme.border
         radius: Theme.radius_small
     }
 }

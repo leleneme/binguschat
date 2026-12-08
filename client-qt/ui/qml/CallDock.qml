@@ -3,6 +3,7 @@
 
 import QtQuick
 import Binguschat
+import Binguschat.Design
 
 // The call's buttons, in a bar below the tiles. Before joining, only Join.
 Rectangle {
@@ -11,10 +12,10 @@ Rectangle {
     required property CallScene scene
 
     implicitWidth: row.implicitWidth + Theme.space_2 * 2
-    implicitHeight: Theme.control_height + Theme.space_2 * 2
+    implicitHeight: Theme.control_large + Theme.space_2 * 2
     radius: height / 2
-    color: dock.scene.joined ? Theme.raised : "transparent"
-    border.color: dock.scene.joined ? Theme.line : "transparent"
+    color: dock.scene.joined ? Theme.surface_raised : "transparent"
+    border.color: dock.scene.joined ? Theme.border : "transparent"
 
     Row {
         id: row
@@ -24,15 +25,17 @@ Rectangle {
 
         Button {
             visible: dock.scene.can_join
+            variant: "primary"
+            size: "large"
             text: qsTr("Join Voice")
-            onClicked: dock.scene.join()
+            onActivated: dock.scene.join()
         }
 
         IconButton {
             visible: dock.scene.joined
             icon_name: dock.scene.muted ? "mic-off" : "mic"
-            ink: dock.scene.muted ? Theme.warning : Theme.text
-            fill: dock.scene.muted ? Qt.alpha(Theme.warning, 0.14) : "transparent"
+            variant: dock.scene.muted ? "alert" : "plain"
+            size: "large"
             tip: dock.scene.muted ? qsTr("Unmute") : qsTr("Mute")
             onActivated: dock.scene.toggle_muted()
         }
@@ -40,7 +43,8 @@ Rectangle {
         IconButton {
             visible: dock.scene.joined
             icon_name: dock.scene.camera_on ? "video" : "video-off"
-            fill: dock.scene.camera_on ? Qt.alpha(Theme.text, 0.1) : "transparent"
+            size: "large"
+            selected: dock.scene.camera_on
             available: dock.scene.camera_allowed || dock.scene.camera_on
             tip: !available ? qsTr("You cannot use video in this channel")
                 : dock.scene.camera_on ? qsTr("Turn Off Camera") : qsTr("Turn On Camera")
@@ -50,7 +54,8 @@ Rectangle {
         IconButton {
             visible: dock.scene.joined
             icon_name: "monitor"
-            fill: dock.scene.sharing ? Qt.alpha(Theme.text, 0.1) : "transparent"
+            size: "large"
+            selected: dock.scene.sharing
             available: dock.scene.share_allowed || dock.scene.sharing
             tip: !available ? qsTr("You cannot share your screen in this channel")
                 : dock.scene.sharing ? qsTr("Stop Sharing") : qsTr("Share Your Screen")
@@ -65,10 +70,10 @@ Rectangle {
 
         IconButton {
             visible: dock.scene.joined
-            implicitWidth: 56
+            implicitWidth: Theme.control_large + Theme.space_4
             icon_name: "phone-off"
-            ink: "white"
-            fill: Theme.danger
+            variant: "danger"
+            size: "large"
             tip: qsTr("Disconnect")
             onActivated: dock.scene.leave()
         }

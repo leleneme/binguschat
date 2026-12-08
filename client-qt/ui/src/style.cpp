@@ -253,6 +253,7 @@ namespace {
         }
 
         const Tokens& tokens = dark() ? DARK : LIGHT;
+        ThemeColors::set(tokens, dark());
         QApplication::setPalette(palette_for(tokens));
         qApp->setStyleSheet(fill_in(sheet, tokens));
 
@@ -343,11 +344,6 @@ QColor badge_color()
 const ThemeTokens& theme_tokens()
 {
     return dark() ? DARK : LIGHT;
-}
-
-bool dark_theme()
-{
-    return dark();
 }
 
 QFont monospace_font()

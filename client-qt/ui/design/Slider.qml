@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A horizontal slider in one color: the part up to the handle filled, the rest faint.
+// A horizontal slider: the part up to the handle filled with its ink, the rest faint.
 T.Slider {
     id: slider
 
@@ -13,7 +13,7 @@ T.Slider {
     implicitWidth: 96
     implicitHeight: 24
     hoverEnabled: true
-    focusPolicy: Qt.NoFocus
+    focusPolicy: Qt.TabFocus
 
     background: Item {
         x: slider.leftPadding
@@ -40,7 +40,7 @@ T.Slider {
 
     handle: Rectangle {
         x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
-        anchors.verticalCenter: parent.verticalCenter
+        y: (slider.height - height) / 2
         width: slider.pressed || slider.hovered ? 14 : 12
         height: width
         radius: width / 2
@@ -48,6 +48,11 @@ T.Slider {
 
         Behavior on width {
             NumberAnimation { duration: Theme.quick }
+        }
+
+        FocusRing {
+            visible: slider.visualFocus
+            control_radius: parent.radius
         }
     }
 }

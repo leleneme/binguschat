@@ -5,6 +5,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Binguschat
+import Binguschat.Design
 
 // A voice channel: its tiles, laid out as large as they fit, and its buttons below. A pinned tile
 // takes the room, with the others in a strip under it.
@@ -103,13 +104,13 @@ Rectangle {
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
             strong: true
-            font.pixelSize: Theme.text_title
+            size: "title"
             text: stage.scene.channel_name
         }
 
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
-            color: Theme.text_quiet
+            quiet: true
             text: qsTr("No one is here yet.")
         }
     }

@@ -47,6 +47,17 @@ FetchContent_Declare(twemoji
 
 FetchContent_MakeAvailable(adwaita_fonts twemoji)
 
+# Qt's generated QML code does not meet the project's warnings. It is added to a QML module's target
+# when its directory is finished, so call this deferred.
+function(binguschat_quiet_generated_qml target)
+    get_target_property(sources ${target} SOURCES)
+    list(FILTER sources INCLUDE REGEX "(/\\.rcc/qmlcache/|_qmltyperegistrations\\.cpp$)")
+    set_source_files_properties(${sources} TARGET_DIRECTORY ${target}
+        PROPERTIES COMPILE_OPTIONS "$<IF:$<BOOL:${BINGUSCHAT_MSVC_FRONTEND}>,/w,-w>")
+endfunction()
+
+add_subdirectory(design)
+
 # Everything except main(), so the tests use the same code as the application.
 add_library(binguschat_ui STATIC
     src/attachment_previews.cpp
@@ -220,35 +231,18 @@ qt_add_resources(binguschat_ui "style"
         style/tab-close.svg
         style/tab-close-hover.svg)
 
-# The views written in QML, and the C++ types they use. The application imports the module's plugin.
-set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-
+# The views written in QML, and the C++ types they use. They are built from Binguschat.Design's
+# components. The application imports both modules' plugins.
 qt_add_qml_module(binguschat_ui
     URI Binguschat
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Binguschat
     QML_FILES
-        qml/Button.qml
         qml/CallDock.qml
         qml/CallStage.qml
         qml/CallTile.qml
-        qml/Icon.qml
-        qml/IconButton.qml
-        qml/Label.qml
-        qml/ScreenControls.qml
-        qml/Slider.qml
-        qml/Theme.qml
-        qml/ToolTip.qml)
-
-# Qt's generated QML code does not meet the project's warnings. It is added to the target when the
-# directory is finished, so this runs after that.
-function(binguschat_quiet_generated_qml target)
-    get_target_property(sources ${target} SOURCES)
-    list(FILTER sources INCLUDE REGEX "(/\\.rcc/qmlcache/|_qmltyperegistrations\\.cpp$)")
-    set_source_files_properties(${sources} TARGET_DIRECTORY ${target}
-        PROPERTIES COMPILE_OPTIONS "$<IF:$<BOOL:${BINGUSCHAT_MSVC_FRONTEND}>,/w,-w>")
-endfunction()
+        qml/ScreenControls.qml)
 
 cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_ui)
 
@@ -264,7 +258,10 @@ qt_add_resources(binguschat_ui "icons"
     PREFIX "/icons"
     BASE icons/feather
     FILES
+        icons/feather/alert-circle.svg
         icons/feather/award.svg
+        icons/feather/check.svg
+        icons/feather/chevron-down.svg
         icons/feather/chevron-left.svg
         icons/feather/chevron-right.svg
         icons/feather/clock.svg
@@ -279,6 +276,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/flag.svg
         icons/feather/headphones.svg
         icons/feather/heart.svg
+        icons/feather/info.svg
         icons/feather/map.svg
         icons/feather/maximize.svg
         icons/feather/mic-off.svg
@@ -315,7 +313,7 @@ qt_add_resources(binguschat_ui "lucide-icons"
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(binguschat_ui
-    PUBLIC binguschat::core Qt6::Multimedia Qt6::Quick Qt6::QuickWidgets Qt6::Svg Qt6::Widgets
+    PUBLIC binguschat::core binguschat_design Qt6::Multimedia Qt6::Quick Qt6::QuickWidgets Qt6::Svg Qt6::Widgets
     PRIVATE binguschat::options Qt6::GuiPrivate)
 
 if(TARGET Qt6::DBus)
@@ -324,7 +322,7 @@ if(TARGET Qt6::DBus)
 endif()
 
 qt_add_executable(binguschat WIN32 src/main.cpp)
-target_link_libraries(binguschat PRIVATE binguschat_ui binguschat_uiplugin binguschat::options)
+target_link_libraries(binguschat PRIVATE binguschat_ui binguschat_uiplugin binguschat_designplugin binguschat::options)
 target_compile_definitions(binguschat PRIVATE BINGUSCHAT_VERSION="${PROJECT_VERSION}")
 
 # The version information Explorer shows in the file's properties, and the program folder that
@@ -343,6 +341,23 @@ option(BINGUSCHAT_BUILD_STYLE_PREVIEW "Build the widget style preview tool" ON)
 if(BINGUSCHAT_BUILD_STYLE_PREVIEW)
     qt_add_executable(binguschat_style_preview tools/style_preview.cpp)
     target_link_libraries(binguschat_style_preview PRIVATE binguschat_ui binguschat::options)
+endif()
+
+# Development aid: every token and component of the QML design system, light or dark.
+option(BINGUSCHAT_BUILD_DESIGN_GALLERY "Build the QML design system gallery" ON)
+
+if(BINGUSCHAT_BUILD_DESIGN_GALLERY)
+    qt_add_executable(binguschat_design_gallery tools/design_gallery.cpp)
+    target_link_libraries(binguschat_design_gallery PRIVATE binguschat_ui binguschat_designplugin binguschat::options)
+
+    qt_add_qml_module(binguschat_design_gallery
+        URI Binguschat.Gallery
+        VERSION 1.0
+        RESOURCE_PREFIX /qt/qml
+        OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Binguschat/Gallery
+        QML_FILES tools/gallery/Gallery.qml)
+
+    cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_design_gallery)
 endif()
 
 if(BINGUSCHAT_BUILD_TESTS)

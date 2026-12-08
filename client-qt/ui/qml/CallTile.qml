@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Window
 import Binguschat
+import Binguschat.Design
 
 // One person in a call: their camera, or their avatar while it is off. Or the screen they share,
 // which shows only once watched. It glides to its new place when the tiles change or one is pinned.
@@ -119,15 +120,16 @@ Item {
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: !tile.compact
-            color: Theme.text_quiet
+            quiet: true
             text: tile.screen_state === CallTiles.OFFERED ? qsTr("Sharing their screen") : qsTr("Watching in another window")
         }
 
         Button {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: tile.screen_state === CallTiles.OFFERED
+            variant: "primary"
             text: qsTr("Watch Stream")
-            onClicked: tile.scene.watch_screen(tile.member_id)
+            onActivated: tile.scene.watch_screen(tile.member_id)
         }
     }
 
@@ -162,7 +164,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: badge.width - badge.icon_room - Theme.space_2 * 2
                 color: Theme.on_scrim
-                font.pixelSize: Theme.text_small
+                size: "small"
                 text: tile.name
             }
         }
