@@ -879,6 +879,9 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
     });
 }
 
+// The fake servers' sessions are dated from this time.
+constexpr std::string_view JOINED_AT = "2026-11-18T00:00:00Z";
+
 // A settable wall clock for the core's session deadlines. Changing it wakes the client using it, so
 // the core notices the new time at once.
 class FakeClock {
@@ -1130,7 +1133,8 @@ TEST_CASE("sign-in logs in and reports the account, or the server's error code")
 {
     auto seen = std::make_shared<Seen>();
     auto id = id_server(seen);
-    Client client;
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock } };
 
     auto request = client.submit(SignIn { .request = { }, .issuer = id->origin() + "/", .login = "lena", .password = "correct horse" });
     auto signed_in = client.expect<SignedIn>();
@@ -1166,7 +1170,8 @@ TEST_CASE("joining a guild gets a proof for its canonical origin and a guild ses
     auto seen = std::make_shared<Seen>();
     auto id = id_server(seen);
     auto guild = guild_server(seen);
-    Client client;
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock } };
     client.sign_in(id->origin());
 
     client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = "invite-1" });
@@ -1189,7 +1194,8 @@ TEST_CASE("a confirmed origin change moves every later step to the new origin")
     auto id = id_server(seen);
     auto target = guild_server(seen);
     auto old = guild_server(seen, target->origin());
-    Client client;
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock } };
     client.sign_in(id->origin());
 
     auto request = client.submit(JoinGuild { .request = { }, .origin = old->origin(), .invite = std::nullopt });
@@ -1215,7 +1221,8 @@ TEST_CASE("a declined origin change stops before any challenge")
     auto id = id_server(seen);
     auto target = guild_server(seen);
     auto old = guild_server(seen, target->origin());
-    Client client;
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock } };
     client.sign_in(id->origin());
 
     auto request = client.submit(JoinGuild { .request = { }, .origin = old->origin(), .invite = std::nullopt });
@@ -1236,7 +1243,8 @@ TEST_CASE("an origin change that points on again is refused")
     auto third = guild_server(seen);
     auto second = guild_server(seen, third->origin());
     auto first = guild_server(seen, second->origin());
-    Client client;
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock } };
     client.sign_in(id->origin());
 
     auto request = client.submit(JoinGuild { .request = { }, .origin = first->origin(), .invite = std::nullopt });
@@ -1288,9 +1296,10 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
     auto id = id_server(seen);
     auto guild = guild_server(seen);
     TemporaryDatabase database;
+    FakeClock clock { JOINED_AT };
 
     {
-        Client client { database.options() };
+        Client client { database.options(&clock) };
         CHECK_FALSE(client.restored.account);
 
         client.sign_in(id->origin());
@@ -1298,7 +1307,7 @@ TEST_CASE("a restarted core restores the account, guilds and settings, without s
         client.submit(SetSetting { .request = { }, .setting = { "theme", "dark" } });
     }
 
-    Client restarted { database.options() };
+    Client restarted { database.options(&clock) };
 
     REQUIRE(restarted.restored.account);
     CHECK(restarted.restored.account->username == "lena");
@@ -1326,8 +1335,6 @@ TEST_CASE("an unopenable database falls back to memory and says so")
 }
 
 namespace {
-
-constexpr std::string_view JOINED_AT = "2026-11-18T00:00:00Z";
 
 WallTime at(std::string_view time)
 {
@@ -1535,9 +1542,10 @@ TEST_CASE("signing out ends every session and forgets the account's data, but no
     auto id = id_server(seen);
     auto guild = guild_server(seen);
     TemporaryDatabase database;
+    FakeClock clock { JOINED_AT };
 
     {
-        Client client { database.options() };
+        Client client { database.options(&clock) };
         client.sign_in(id->origin());
         client.join(guild->origin());
         client.submit(SetSetting { .request = { }, .setting = { "theme", "dark" } });
@@ -1559,7 +1567,7 @@ TEST_CASE("signing out ends every session and forgets the account's data, but no
     CHECK(std::ranges::contains(ended, std::string { "logout" }));
     CHECK(std::ranges::contains(ended, std::string { "guild gs1 Bearer guild-token" }));
 
-    Client restarted { database.options() };
+    Client restarted { database.options(&clock) };
 
     CHECK_FALSE(restarted.restored.account);
     CHECK(restarted.restored.guilds.empty());
@@ -1572,7 +1580,8 @@ TEST_CASE("an avatar is uploaded, downloaded into the cache, and removed")
     auto seen = std::make_shared<Seen>();
     auto id = id_server(seen);
     TemporaryDatabase files;
-    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = { }, .cache = files.directory } };
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock, .cache = files.directory } };
     client.sign_in(id->origin());
 
     client.submit(SetAvatar { .request = { }, .image = "png bytes", .content_type = "image/png" });
@@ -1850,7 +1859,8 @@ TEST_CASE("a snapshot describing another guild is rejected")
     seen->snapshot_names_other_origin = true;
     auto id = id_server(seen);
     auto guild = guild_server(seen);
-    Client client;
+    FakeClock clock { JOINED_AT };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock } };
     client.sign_in(id->origin());
 
     client.join(guild->origin());
@@ -1970,11 +1980,12 @@ TEST_CASE("a guild that dropped the poll cursor's events is polled from its head
     auto id = id_server(seen);
     auto guild = guild_server(seen);
     TemporaryDatabase database;
+    FakeClock clock { JOINED_AT };
 
     seen->poll_answers.push_back(std::format(POLL_BODY, "12", "false", "", 1, ""));
 
     {
-        Client client { database.options() };
+        Client client { database.options(&clock) };
         client.sign_in(id->origin());
         client.join(guild->origin());
         static_cast<void>(client.expect_skipping<GuildActivity, GuildStateChanged>());
@@ -1984,7 +1995,7 @@ TEST_CASE("a guild that dropped the poll cursor's events is polled from its head
     std::size_t before = seen->polls().size();
     seen->resync_polls = 1;
 
-    Client restarted { database.options() };
+    Client restarted { database.options(&clock) };
     auto polls = seen->await_polls(before + 2);
     REQUIRE(polls.size() >= before + 2);
 
@@ -2436,6 +2447,7 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
     auto id = id_server(seen);
     auto guild = guild_server(seen);
     TemporaryDatabase database;
+    FakeClock clock { JOINED_AT };
     seed_messages(*seen, 60);
 
     auto open = [&](Client& client) {
@@ -2443,7 +2455,7 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
     };
 
     {
-        Client client { database.options() };
+        Client client { database.options(&clock) };
         client.sign_in(id->origin());
         client.submit(JoinGuild { .request = { }, .origin = guild->origin(), .invite = std::nullopt });
         static_cast<void>(client.until<GuildJoined>());
@@ -2454,7 +2466,7 @@ TEST_CASE("an opened channel shows its cached history until the guild answers")
 
     // The guild cannot serve history now: the cache still can.
     seen->history_down = true;
-    Client restarted { database.options() };
+    Client restarted { database.options(&clock) };
     open(restarted);
 
     // The cache and the guild's refusal answer in either order.
@@ -2508,8 +2520,9 @@ TEST_CASE("the debug log records commands, events and HTTP exchanges, with secre
 {
     auto seen = std::make_shared<Seen>();
     auto id = id_server(seen);
+    FakeClock clock { JOINED_AT };
 
-    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = { }, .cache = std::nullopt, .debug = true } };
+    Client client { ClientOptions { .allow_loopback_http = true, .database = std::nullopt, .clock = &clock, .cache = std::nullopt, .debug = true } };
     client.core().set_debug_recording(true);
     client.sign_in(id->origin());
 
