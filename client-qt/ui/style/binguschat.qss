@@ -481,19 +481,6 @@ QPlainTextEdit#composer, QPlainTextEdit#composer:focus {
     padding: 0;
 }
 
-/* The microphone's level in the settings. */
-
-QProgressBar#voice_level {
-    border: 1px solid @control-line;
-    border-radius: 5px;
-    background: @content;
-}
-
-QProgressBar#voice_level::chunk {
-    border-radius: 4px;
-    background: @online;
-}
-
 /* Scroll bars: thin, without arrows. */
 
 QScrollBar:vertical {

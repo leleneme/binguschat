@@ -16,13 +16,18 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QFile>
-#include <QListWidget>
 #include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(BinguschatPlugin)
+Q_IMPORT_QML_PLUGIN(Binguschat_DesignPlugin)
 
 using binguschat::ui::Bridge;
 using binguschat::ui::ClientPage;
@@ -205,22 +210,26 @@ private slots:
         QPointer<binguschat::ui::SettingsDialog> settings = window.settings();
         QVERIFY(settings);
 
-        auto* sections = settings->findChild<QListWidget*>("sections");
-        auto log_out = sections->findItems(QStringLiteral("Log Out"), Qt::MatchExactly);
-        QCOMPARE(log_out.size(), 1);
+        auto* view = qobject_cast<QQuickWindow*>(settings->window());
+        QVERIFY(view);
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+
+        auto* confirm = view->contentItem()->findChild<QQuickItem*>("confirm_sign_out_button");
+        QVERIFY(confirm);
 
         // Cancelling changes nothing.
-        QTimer::singleShot(0, [] { QTest::keyClick(QApplication::activeModalWidget(), Qt::Key_Escape); });
-        sections->setCurrentItem(log_out.front());
+        settings->confirm_sign_out();
+        QTRY_VERIFY(confirm->isVisible());
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(!confirm->isVisible());
         QVERIFY(!window.showing_login());
         QCOMPARE(settings->page(), binguschat::ui::SettingsDialog::Page::ACCOUNT);
 
         // Confirming signs out: even offline, the window goes back to the login page at once,
         // without a reason (the user chose it), and every guild is gone.
-        QTimer::singleShot(0, [] {
-            QTest::mouseClick(QApplication::activeModalWidget()->findChild<QPushButton*>("confirm_sign_out_button"), Qt::LeftButton);
-        });
-        sections->setCurrentItem(log_out.front());
+        settings->confirm_sign_out();
+        QTRY_VERIFY(confirm->isVisible());
+        QTest::mouseClick(view, Qt::LeftButton, { }, confirm->mapToScene(QPointF { confirm->width() / 2, confirm->height() / 2 }).toPoint());
 
         QTRY_VERIFY_WITH_TIMEOUT(window.showing_login(), 5000);
         QVERIFY(window.guilds().origins().isEmpty());

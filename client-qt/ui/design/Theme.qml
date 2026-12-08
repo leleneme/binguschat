@@ -80,8 +80,13 @@ QtObject {
     // A row in a list: a channel, a member, a menu entry.
     readonly property int row_height: 32
 
+    // The width of a dialog's content.
+    readonly property int dialog_width: 400
+
     readonly property int icon_small: 16
     readonly property int icon_medium: 20
+
+    readonly property string font_mono: "Adwaita Mono"
 
     readonly property int focus_width: 2
     readonly property int border_width: 1

@@ -10,11 +10,9 @@
 #include <QString>
 #include <QStyledItemDelegate>
 
-#include <initializer_list>
 #include <optional>
 
 class QFrame;
-class QPushButton;
 class QWidget;
 
 namespace binguschat::ui {
@@ -25,12 +23,6 @@ inline constexpr int MAX_BIO = 300;
 inline constexpr qsizetype MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 inline constexpr int AVATAR_SIDE = 1024;
 inline constexpr int MIN_PASSWORD = 8;
-
-inline constexpr int PAGE_ROLE = Qt::UserRole + 1;
-inline constexpr int SESSION_ROLE = Qt::UserRole + 2;
-
-// Sidebar entries that are not pages.
-inline constexpr int LOG_OUT = -1;
 
 // Sidebar rows with room at the sides, and the selection inset from the edges.
 class InsetDelegate : public QStyledItemDelegate {
@@ -47,32 +39,15 @@ QLabel* heading(const QString& text, QWidget* parent, double scale = 1.0);
 // A section's caption, small and upper-case, like the sidebar's.
 QLabel* caption(const QString& text, QWidget* parent);
 
-// Muted, underlined text that acts on a click, with none of a button's chrome.
-class LinkLabel : public QLabel {
-    Q_OBJECT
-
-public:
-    LinkLabel(const QString& text, QWidget* parent);
-
-signals:
-    void clicked();
-
-protected:
-    void mouseReleaseEvent(QMouseEvent* event) override;
-};
-
 QFrame* rule(QWidget* parent);
 
 // Each page scrolls on its own, with its title on top.
 QWidget* titled_page(const QString& title, QWidget* content, QWidget* parent);
 
-// A row of the account's details: what it is, its value, and buttons at the right.
-QWidget* detail_row(const QString& name, QLabel* value, std::initializer_list<QPushButton*> buttons, QWidget* parent);
-
 QString date_text(const QDateTime& time);
 
-// A modal child of a window that can be destroyed while the child runs: the settings when signing out,
-// a guild's windows when the guild goes away.
+// A modal child of a window that can be destroyed while the child runs: a guild's windows when the
+// guild goes away.
 template <typename Dialog>
 class Child {
 public:

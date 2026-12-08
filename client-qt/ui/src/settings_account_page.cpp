@@ -4,15 +4,10 @@
 #include "settings_dialog.hpp"
 #include "settings_common.hpp"
 
-#include "avatar.hpp"
-
-#include <QFrame>
-#include <QHBoxLayout>
-#include <QLineEdit>
-#include <QMessageBox>
-#include <QPushButton>
+#include <QQuickView>
 #include <QRegularExpression>
-#include <QVBoxLayout>
+#include <QWidget>
+#include <QWindow>
 
 namespace binguschat::ui {
 
@@ -28,212 +23,122 @@ QString masked_email(const QString& email)
     return email.left(1) + QString { 4, QChar { 0x2022 } } + email.mid(at);
 }
 
-QWidget* SettingsDialog::build_account_page()
+void SettingsDialog::clear_form_error()
 {
-    auto* content = new QWidget { this };
-
-    // The card: who this is, and the way to change how others see it.
-    auto* card = new QFrame { content };
-    card->setObjectName("account_card");
-    card->setFrameShape(QFrame::StyledPanel);
-    card->setAutoFillBackground(true);
-    card->setBackgroundRole(QPalette::AlternateBase);
-
-    card_avatar_ = new AvatarWidget { 80, card };
-    card_avatar_->setObjectName("account_avatar");
-    card_name_ = heading({ }, card, 1.3);
-    card_handle_ = muted_label({ }, card);
-
-    auto* edit_profile = new QPushButton { tr("Edit Profile"), card };
-    connect(edit_profile, &QPushButton::clicked, this, [this] { show_page(Page::PROFILE); });
-
-    auto* names = new QVBoxLayout;
-    names->setSpacing(2);
-    names->addStretch();
-    names->addWidget(card_name_);
-    names->addWidget(card_handle_);
-    names->addStretch();
-
-    auto* card_top = new QHBoxLayout;
-    card_top->setSpacing(16);
-    card_top->addWidget(card_avatar_);
-    card_top->addLayout(names, 1);
-    card_top->addWidget(edit_profile, 0, Qt::AlignVCenter);
-
-    display_name_value_ = plain_label({ }, card);
-    username_value_ = plain_label({ }, card);
-    email_value_ = plain_label({ }, card);
-    email_value_->setObjectName("email_value");
-
-    auto* edit_display_name = new QPushButton { tr("Edit") };
-    auto* edit_username = new QPushButton { tr("Edit") };
-    edit_username->setObjectName("edit_username");
-    email_reveal_ = new QPushButton { tr("Show") };
-    email_reveal_->setObjectName("reveal_email");
-    email_reveal_->setFlat(true);
-    auto* edit_email = new QPushButton { tr("Edit") };
-    edit_email->setObjectName("edit_email");
-    email_edit_ = edit_email;
-
-    auto* details = new QFrame { card };
-    details->setFrameShape(QFrame::StyledPanel);
-    details->setAutoFillBackground(true);
-    details->setBackgroundRole(QPalette::Base);
-
-    auto* details_layout = new QVBoxLayout { details };
-    details_layout->setContentsMargins(16, 12, 16, 12);
-    details_layout->setSpacing(14);
-    details_layout->addWidget(detail_row(tr("Display Name"), display_name_value_, { edit_display_name }, details));
-    details_layout->addWidget(detail_row(tr("Username"), username_value_, { edit_username }, details));
-    details_layout->addWidget(detail_row(tr("Email"), email_value_, { email_reveal_, edit_email }, details));
-
-    auto* card_layout = new QVBoxLayout { card };
-    card_layout->setContentsMargins(16, 16, 16, 16);
-    card_layout->setSpacing(16);
-    card_layout->addLayout(card_top);
-    card_layout->addWidget(details);
-
-    connect(edit_display_name, &QPushButton::clicked, this, [this] {
-        show_page(Page::PROFILE);
-        display_name_->setFocus();
-    });
-
-    connect(edit_username, &QPushButton::clicked, this, &SettingsDialog::edit_username);
-    connect(edit_email, &QPushButton::clicked, this, &SettingsDialog::edit_email);
-
-    connect(email_reveal_, &QPushButton::clicked, this, [this] {
-        email_shown_ = !email_shown_;
-        set_account(account_);
-    });
-
-    // Password and recovery.
-    auto* change_password = new QPushButton { tr("Change Password…"), content };
-    change_password->setObjectName("change_password");
-    auto* new_code = new QPushButton { tr("Generate New Recovery Code…"), content };
-    new_code->setObjectName("regenerate_recovery_code");
-
-    connect(change_password, &QPushButton::clicked, this, &SettingsDialog::change_password);
-    connect(new_code, &QPushButton::clicked, this, &SettingsDialog::regenerate_recovery_code);
-
-    // Removal.
-    auto* remove = new QPushButton { tr("Delete Account…"), content };
-    delete_account_ = remove;
-    remove->setObjectName("delete_account");
-    connect(remove, &QPushButton::clicked, this, &SettingsDialog::delete_account);
-
-    auto* layout = new QVBoxLayout { content };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(12);
-    layout->addWidget(card);
-    layout->addSpacing(8);
-    layout->addWidget(rule(content));
-    layout->addWidget(heading(tr("Password and Security"), content, 1.15));
-    layout->addWidget(change_password, 0, Qt::AlignLeft);
-    layout->addWidget(muted_label(tr("Changing your password signs you out on every device, this one included."), content));
-    layout->addSpacing(8);
-    layout->addWidget(caption(tr("Recovery Code"), content));
-    layout->addWidget(muted_label(tr("Gets you back into your account if you forget your password. A new code replaces the old one."), content));
-    layout->addWidget(new_code, 0, Qt::AlignLeft);
-    layout->addSpacing(8);
-    layout->addWidget(rule(content));
-    layout->addWidget(heading(tr("Account Removal"), content, 1.15));
-    layout->addWidget(muted_label(tr("Deleting your account cannot be undone. Your username is held for three months, then anyone may take it."), content));
-    layout->addWidget(remove, 0, Qt::AlignLeft);
-
-    return titled_page(tr("My Account"), content, this);
+    set_form_error({ });
 }
 
-void SettingsDialog::edit_username()
+void SettingsDialog::set_form_error(const QString& message)
 {
-    Child form { new AccountForm { bridge_, tr("Change Your Username"), tr("Usernames have 2–32 characters: a–z, 0–9 and _. You can change it once every 30 days."), this } };
-    QLineEdit* username = form->add_field(tr("Username"), false, account_.username);
-    QLineEdit* password = form->add_field(tr("Current password"), true);
-
-    form->set_submit(
-        tr("Change Username"),
-        [&] {
-            static const QRegularExpression VALID { QStringLiteral("^[a-z0-9_]{2,32}$") };
-            return VALID.match(username->text().toLower()).hasMatch() ? QString { } : tr("Use 2–32 characters: a–z, 0–9 and _.");
-        },
-        [&] { return bridge_.change_username(username->text().toLower(), password->text()); });
-
-    form.exec();
+    form_error_ = message;
+    emit form_changed();
 }
 
-void SettingsDialog::edit_email()
+void SettingsDialog::submit_form(Form form, const QStringList& values)
 {
-    bool adding = account_.email.isEmpty();
-    Child form { new AccountForm { bridge_, adding ? tr("Add an Email") : tr("Change Your Email"),
-        adding ? tr("We send a link to the address. It is added once you open it.")
-               : tr("We send a link to the new address. Your current address stays until you open it."),
-        this } };
-    QLineEdit* email = form->add_field(adding ? tr("Email") : tr("New email"), false);
-    QLineEdit* password = form->add_field(tr("Current password"), true);
+    if (form_request_ != 0) {
+        return;
+    }
 
-    form->set_submit(
-        tr("Send Link"),
-        [&] { return email->text().contains(u'@') ? QString { } : tr("Enter an email address."); },
-        [&] { return bridge_.change_email(email->text().trimmed(), password->text()); });
+    auto field = [&](qsizetype index) { return index < values.size() ? values[index] : QString { }; };
 
-    if (form.exec() == QDialog::Accepted) {
-        QString text = form->email_sent() ? tr("A confirmation link was sent to %1. Open it to start using the new address.").arg(email->text().trimmed())
-                                         : tr("The change was saved, but the email could not be sent right now. Try again later.");
-        Child box { new QMessageBox { QMessageBox::Information, tr("Check Your Email"), text, QMessageBox::Ok, this } };
-        static_cast<void>(box.exec());
+    QString problem;
+    quint64 request = 0;
+    form_ = form;
+
+    switch (form) {
+    case Form::USERNAME: {
+        static const QRegularExpression VALID { QStringLiteral("^[a-z0-9_]{2,32}$") };
+        QString username = field(0).toLower();
+
+        if (VALID.match(username).hasMatch()) {
+            request = bridge_.change_username(username, field(1));
+        } else {
+            problem = tr("Use 2–32 characters: a–z, 0–9 and _.");
+        }
+
+        break;
+    }
+    case Form::EMAIL:
+        form_email_ = field(0).trimmed();
+
+        if (field(0).contains(u'@')) {
+            request = bridge_.change_email(form_email_, field(1));
+        } else {
+            problem = tr("Enter an email address.");
+        }
+
+        break;
+    case Form::PASSWORD:
+        if (field(1).toUcs4().size() < MIN_PASSWORD) {
+            problem = tr("The new password needs at least %1 characters.").arg(MIN_PASSWORD);
+        } else if (field(1) != field(2)) {
+            problem = tr("The new passwords do not match.");
+        } else {
+            request = bridge_.change_password(field(0), field(1));
+        }
+
+        break;
+    case Form::RECOVERY_CODE:
+        request = bridge_.regenerate_recovery_code(field(0));
+        break;
+    case Form::DELETE_ACCOUNT:
+        if (field(0).trimmed().toLower() == account_.username) {
+            request = bridge_.delete_account(field(1));
+        } else {
+            problem = tr("Type your username to confirm.");
+        }
+
+        break;
+    case Form::SIGN_OUT_EVERYWHERE:
+        request = bridge_.sign_out_everywhere(field(0));
+        break;
+    }
+
+    if (problem.isEmpty() && request == 0) {
+        problem = tr("Binguschat is busy. Try again.");
+    }
+
+    if (!problem.isEmpty()) {
+        set_form_error(problem);
+        return;
+    }
+
+    // Waiting for the ID server.
+    form_request_ = request;
+    set_form_error({ });
+}
+
+void SettingsDialog::finish_form(const QString& recovery_code, bool email_sent)
+{
+    form_request_ = 0;
+    form_error_.clear();
+    emit form_changed();
+    emit form_done();
+
+    if (form_ == Form::EMAIL) {
+        emit email_link_sent(email_sent, form_email_);
+    }
+
+    if (recovery_code.isEmpty()) {
+        return;
+    }
+
+    // The main window shows the login page next; the code stays above it until closed.
+    if (form_ == Form::PASSWORD) {
+        QObject* owner = parent_ != nullptr ? static_cast<QObject*>(parent_.data()) : this;
+        QWindow* over = parent_ != nullptr ? parent_->windowHandle() : view_;
+        show_recovery_code(owner, over, recovery_code, tr("Your password was changed, and with it your recovery code."));
+    } else if (form_ == Form::RECOVERY_CODE) {
+        show_recovery_code(this, view_, recovery_code, tr("This replaces your previous recovery code."));
     }
 }
 
-void SettingsDialog::change_password()
+void SettingsDialog::fail_form(const QString& message)
 {
-    Child form { new AccountForm { bridge_, tr("Change Your Password"), tr("You are signed out on every device, this one included, and sign in again with the new password."), this } };
-    QLineEdit* current = form->add_field(tr("Current password"), true);
-    QLineEdit* fresh = form->add_field(tr("New password"), true);
-    QLineEdit* again = form->add_field(tr("Confirm new password"), true);
-
-    form->set_submit(
-        tr("Change Password"),
-        [&] {
-            if (fresh->text().toUcs4().size() < MIN_PASSWORD) {
-                return tr("The new password needs at least %1 characters.").arg(MIN_PASSWORD);
-            }
-
-            return fresh->text() == again->text() ? QString { } : tr("The new passwords do not match.");
-        },
-        [&] { return bridge_.change_password(current->text(), fresh->text()); });
-
-    // The window shows the login page next; the code stays above it until closed.
-    if (form.exec() == QDialog::Accepted && !form->recovery_code().isEmpty()) {
-        show_recovery_code(parentWidget() != nullptr ? parentWidget() : this, form->recovery_code(),
-            tr("Your password was changed, and with it your recovery code."));
-    }
-}
-
-void SettingsDialog::regenerate_recovery_code()
-{
-    Child form { new AccountForm { bridge_, tr("New Recovery Code"), tr("The code you have now stops working."), this } };
-    QLineEdit* password = form->add_field(tr("Current password"), true);
-
-    form->set_submit(tr("Generate"), { }, [&] { return bridge_.regenerate_recovery_code(password->text()); });
-
-    if (form.exec() == QDialog::Accepted && !form->recovery_code().isEmpty()) {
-        show_recovery_code(this, form->recovery_code(), tr("This replaces your previous recovery code."));
-    }
-}
-
-void SettingsDialog::delete_account()
-{
-    Child form { new AccountForm { bridge_, tr("Delete Account"),
-        tr("This deletes %1 for good and cannot be undone. Guilds keep your messages under a deleted identity.").arg(QStringLiteral("@") + account_.username),
-        this } };
-    QLineEdit* confirm = form->add_field(tr("Type your username"), false);
-    QLineEdit* password = form->add_field(tr("Current password"), true);
-
-    form->set_submit(
-        tr("Delete Account"),
-        [&] { return confirm->text().trimmed().toLower() == account_.username ? QString { } : tr("Type your username to confirm."); },
-        [&] { return bridge_.delete_account(password->text()); });
-
-    form.exec();
+    form_request_ = 0;
+    set_form_error(message);
+    emit form_failed();
 }
 
 } // namespace binguschat::ui

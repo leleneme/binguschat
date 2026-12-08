@@ -160,10 +160,7 @@ add_library(binguschat_ui STATIC
     src/search_panel.hpp
     src/search_query.cpp
     src/search_query.hpp
-    src/sensitivity_slider.cpp
-    src/sensitivity_slider.hpp
     src/settings_account_page.cpp
-    src/settings_app_pages.cpp
     src/settings_avatar.cpp
     src/settings_common.cpp
     src/settings_common.hpp
@@ -239,10 +236,21 @@ qt_add_qml_module(binguschat_ui
     RESOURCE_PREFIX /qt/qml
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Binguschat
     QML_FILES
+        qml/AccountDialog.qml
+        qml/AccountPage.qml
+        qml/AppearancePage.qml
         qml/CallDock.qml
         qml/CallStage.qml
         qml/CallTile.qml
-        qml/ScreenControls.qml)
+        qml/DevicesPage.qml
+        qml/Hint.qml
+        qml/NotificationsPage.qml
+        qml/ProfilePage.qml
+        qml/RecoveryCode.qml
+        qml/ScreenControls.qml
+        qml/SettingsPage.qml
+        qml/SettingsWindow.qml
+        qml/VoicePage.qml)
 
 cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_ui)
 

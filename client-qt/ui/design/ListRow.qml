@@ -5,13 +5,14 @@ import QtQuick
 import QtQuick.Templates as T
 
 // A row in a list: an icon, its text and a count. `selected` is the row being shown; `strong` is
-// one with something new.
+// one with something new; `danger` is one that ends something, like signing out.
 T.ItemDelegate {
     id: row
 
     property string icon_name
     property bool selected: false
     property bool strong: false
+    property bool danger: false
     property int count: 0
 
     implicitWidth: 200
@@ -30,7 +31,7 @@ T.ItemDelegate {
             visible: row.icon_name !== ""
             name: row.icon_name
             size: Theme.icon_small
-            color: row.selected || row.strong ? Theme.text : Theme.text_quiet
+            color: row.danger ? Theme.danger : row.selected || row.strong ? Theme.text : Theme.text_quiet
         }
 
         Label {
@@ -40,6 +41,7 @@ T.ItemDelegate {
             text: row.text
             strong: row.strong
             quiet: !row.selected && !row.strong
+            color: row.danger ? Theme.danger : quiet ? Theme.text_quiet : Theme.text
         }
 
         Badge {

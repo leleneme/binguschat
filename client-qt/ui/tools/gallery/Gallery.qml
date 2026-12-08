@@ -165,6 +165,7 @@ Rectangle {
                     Label { text: "Body, 14: messages, labels and buttons" }
                     Label { text: "Body, quiet: what supports the main text"; quiet: true }
                     Label { text: "Small, 12: names over video, captions, counts"; size: "small" }
+                    SectionLabel { text: "Section label: a small heading over a group" }
                 }
             }
 
@@ -263,6 +264,30 @@ Rectangle {
                 }
 
                 Sample { caption: "slider"; Slider { width: 200; value: 0.4 } }
+
+                Sample {
+                    caption: "level slider: the level below and above the value"
+
+                    LevelSlider {
+                        width: 240
+                        from: -100
+                        to: 0
+                        value: -50
+                        level: -30
+                        value_text: "-50 dB"
+                    }
+                }
+
+                Sample {
+                    caption: "level slider, automatic: quiet, then open"
+
+                    Column {
+                        spacing: Theme.space_2
+
+                        LevelSlider { width: 240; from: -100; to: 0; level: -70; automatic: true }
+                        LevelSlider { width: 240; from: -100; to: 0; level: -30; open: true; automatic: true }
+                    }
+                }
             }
 
             Section {
@@ -289,7 +314,28 @@ Rectangle {
                             ListRow { width: parent.width; text: "random"; icon_name: "smile"; strong: true; count: 3 }
                             ListRow { width: parent.width; text: "music"; icon_name: "headphones" }
                             ListRow { width: parent.width; text: "Lounge"; icon_name: "volume-2" }
+                            ListRow { width: parent.width; text: "Log Out"; danger: true }
                         }
+                    }
+                }
+
+                Sample {
+                    caption: "table, one row chosen and one strong"
+
+                    Table {
+                        width: 420
+                        visible_rows: 3
+                        columns: [
+                            { title: "Device", role: "name", weight: 2 },
+                            { title: "Signed In", role: "signed_in", weight: 2 },
+                            { title: "Expires", role: "expires", weight: 2 }
+                        ]
+                        rows: [
+                            { name: "This device", signed_in: "05/12/2026", expires: "04/01/2027", current: true },
+                            { name: "Device 3f9c41a0", signed_in: "29/11/2026", expires: "29/12/2026", current: false }
+                        ]
+                        strong_role: "current"
+                        current_index: 1
                     }
                 }
 

@@ -482,12 +482,11 @@ void MainWindow::open_settings()
 
     if (settings_) {
         settings_->raise();
-        settings_->activateWindow();
+        settings_->activate();
         return;
     }
 
     auto* dialog = new SettingsDialog { bridge_, *voice_, account_, theme_mode(), member_list_action_->isChecked(), notifications_, this };
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
 
     connect(dialog, &SettingsDialog::theme_chosen, this, &MainWindow::apply_theme);
     connect(dialog, &SettingsDialog::member_list_chosen, member_list_action_, &QAction::setChecked);

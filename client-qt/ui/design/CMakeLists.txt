@@ -38,15 +38,18 @@ qt_add_qml_module(binguschat_design
         Icon.qml
         IconButton.qml
         Label.qml
+        LevelSlider.qml
         ListRow.qml
         Menu.qml
         MenuItem.qml
         MenuSeparator.qml
         RadioButton.qml
         ScrollBar.qml
+        SectionLabel.qml
         Slider.qml
         Spinner.qml
         Switch.qml
+        Table.qml
         TextArea.qml
         TextField.qml
         Theme.qml

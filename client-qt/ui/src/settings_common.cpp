@@ -6,11 +6,8 @@
 #include "style.hpp"
 
 #include <QFrame>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
-#include <QMouseEvent>
-#include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
 
@@ -58,27 +55,6 @@ QLabel* caption(const QString& text, QWidget* parent)
     return label;
 }
 
-LinkLabel::LinkLabel(const QString& text, QWidget* parent)
-    : QLabel { text, parent }
-{
-    setTextFormat(Qt::PlainText);
-    setForegroundRole(QPalette::PlaceholderText);
-    setCursor(Qt::PointingHandCursor);
-
-    QFont link_font = font();
-    link_font.setUnderline(true);
-    setFont(link_font);
-}
-
-void LinkLabel::mouseReleaseEvent(QMouseEvent* event)
-{
-    QLabel::mouseReleaseEvent(event);
-
-    if (event->button() == Qt::LeftButton && rect().contains(event->position().toPoint())) {
-        emit clicked();
-    }
-}
-
 QFrame* rule(QWidget* parent)
 {
     auto* line = new QFrame { parent };
@@ -103,26 +79,6 @@ QWidget* titled_page(const QString& title, QWidget* content, QWidget* parent)
 
     scroll->setWidget(inner);
     return scroll;
-}
-
-QWidget* detail_row(const QString& name, QLabel* value, std::initializer_list<QPushButton*> buttons, QWidget* parent)
-{
-    auto* row = new QWidget { parent };
-    auto* text = new QVBoxLayout;
-    text->setSpacing(2);
-    text->addWidget(caption(name, row));
-    text->addWidget(value);
-
-    auto* layout = new QHBoxLayout { row };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addLayout(text, 1);
-
-    for (QPushButton* button : buttons) {
-        button->setParent(row);
-        layout->addWidget(button, 0, Qt::AlignVCenter);
-    }
-
-    return row;
 }
 
 QString date_text(const QDateTime& time)
