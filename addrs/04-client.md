@@ -1515,8 +1515,9 @@ system or the Qt installer.
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
 - **Qt Quick views.** Views move from widgets to QML one at a time; the call
-  view is the first. Its QML files are the `Binguschat` module (`ui/qml`). A
-  view shown inside widgets is a `QQuickWidget` over one QML engine the whole
+  view and the settings window are done. Their QML files are the `Binguschat`
+  module (`ui/qml`). A view shown inside widgets is a `QQuickWidget`, and a
+  window of its own is a `QQuickView`, both over one QML engine the whole
   application shares. Video is a `QQuickRhiItem` that shares its drawing with
   the widgets' video tiles and rounds the picture's corners in the shader.
 - **Design system.** QML views take their look from `Binguschat.Design`
