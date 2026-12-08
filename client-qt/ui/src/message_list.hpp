@@ -163,6 +163,9 @@ signals:
     void reveal_requested(const QString& key, bool center);
     void bottom_requested();
 
+    // The wheel turned by `notches`, or a touchpad moved by `pixels`.
+    void wheeled(qreal notches, qreal pixels);
+
     void older_requested();
     void newer_requested();
     void latest_requested();

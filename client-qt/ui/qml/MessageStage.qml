@@ -203,6 +203,13 @@ Rectangle {
             Qt.callLater(root.check_ends);
         }
 
+        function onWheeled(notches, pixels) {
+            if (pixels !== 0)
+                root.scroll_by(-pixels, false);
+            else
+                root.scroll_by(-notches * root.list.wheel_lines * root.line, true);
+        }
+
         function onBottom_requested() {
             root.to_end();
         }
@@ -499,13 +506,6 @@ Rectangle {
 
             if (select_unit(mouse.x, mouse.y))
                 ignore_release = true;
-        }
-
-        onWheel: wheel => {
-            if (wheel.pixelDelta.y !== 0)
-                root.scroll_by(-wheel.pixelDelta.y, false);
-            else
-                root.scroll_by(-wheel.angleDelta.y / 120 * root.list.wheel_lines * root.line, true);
         }
 
         onExited: {

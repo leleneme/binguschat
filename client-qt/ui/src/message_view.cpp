@@ -10,6 +10,7 @@
 
 #include <QDesktopServices>
 #include <QKeyEvent>
+#include <QWheelEvent>
 #include <QLocale>
 #include <QMessageBox>
 #include <QQuickWidget>
@@ -158,6 +159,16 @@ void MessageView::clear_text_selection()
 
 bool MessageView::eventFilter(QObject* watched, QEvent* event)
 {
+    // A wheel notch scrolls by lines, a touchpad by its own distance. Only touchpads report a phase:
+    // a wheel's pixels are too few to scroll by.
+    if (watched == quick_ && event->type() == QEvent::Wheel) {
+        auto* wheel = static_cast<QWheelEvent*>(event);
+        bool gesture = wheel->phase() != Qt::NoScrollPhase && !wheel->pixelDelta().isNull();
+
+        emit list_->wheeled(gesture ? 0 : wheel->angleDelta().y() / 120.0, gesture ? wheel->pixelDelta().y() : 0);
+        return true;
+    }
+
     // The view has nothing to move between: Tab goes on to the next widget.
     if (watched == quick_ && event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
