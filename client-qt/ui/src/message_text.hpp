@@ -8,6 +8,7 @@
 #include <QFont>
 #include <QPalette>
 #include <QPoint>
+#include <QRectF>
 #include <QSet>
 #include <QString>
 
@@ -28,6 +29,12 @@ public:
         QString url;
         bool masked = false;
         int spoiler = -1;
+    };
+
+    // Something in the text that reacts to a click, and where it starts, for the keyboard.
+    struct Target {
+        Hit hit;
+        QRectF rect;
     };
 
     // A stretch of the message's text, in characters; blocks are one apart.
@@ -65,6 +72,9 @@ public:
 
     // `point` is relative to the top left.
     [[nodiscard]] std::optional<Hit> hit(QPoint point) const;
+
+    // The links and hidden spoilers, in reading order; each one's rectangle is its first line's part.
+    [[nodiscard]] std::vector<Target> targets() const;
 
 private:
     struct Box;

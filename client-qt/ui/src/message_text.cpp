@@ -568,6 +568,41 @@ QString MessageText::text(Range range) const
     return pieces.join(u'\n');
 }
 
+std::vector<MessageText::Target> MessageText::targets() const
+{
+    std::vector<Target> found;
+
+    for (const auto& box : boxes_) {
+        for (const auto& target : box->targets) {
+            Hit hit;
+
+            if (target.spoiler >= 0 && !revealed_.contains(target.spoiler)) {
+                hit.spoiler = target.spoiler;
+            } else if (!target.url.isEmpty()) {
+                hit.url = target.url;
+                hit.masked = target.masked;
+            } else {
+                continue;
+            }
+
+            QTextLine line = box->layout->lineForTextPosition(target.start);
+
+            if (!line.isValid()) {
+                continue;
+            }
+
+            int end = std::min(target.start + target.length, line.textStart() + line.textLength());
+            qreal left = line.cursorToX(target.start);
+            qreal right = line.cursorToX(end);
+            QRectF rect { left, line.y(), right - left, line.height() };
+
+            found.push_back({ hit, rect.translated(box->origin) });
+        }
+    }
+
+    return found;
+}
+
 std::optional<MessageText::Hit> MessageText::hit(QPoint point) const
 {
     for (const auto& box : boxes_) {

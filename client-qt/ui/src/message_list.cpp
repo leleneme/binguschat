@@ -326,6 +326,21 @@ int MessageList::index_of(const QString& key) const
     return model_->find(key);
 }
 
+QString MessageList::key_at(int index) const
+{
+    return index >= 0 && index < model_->rowCount() ? model_->row(index).key : QString { };
+}
+
+bool MessageList::is_entry(int index) const
+{
+    if (index < 0 || index >= model_->rowCount()) {
+        return false;
+    }
+
+    const MessageRow& row = model_->row(index);
+    return is_message(row) || row.kind == MessageRow::Kind::PIN;
+}
+
 void MessageList::scroll_to_bottom()
 {
     emit bottom_requested();
@@ -362,6 +377,95 @@ QVariantMap MessageList::hit(const QString& key, QPointF point) const
         { QStringLiteral("masked"), found->masked },
         { QStringLiteral("spoiler"), found->spoiler },
     };
+}
+
+QVariantList MessageList::targets(const QString& key) const
+{
+    const MessageRow* row = row_of(key);
+    std::shared_ptr<const MessageText> text = row != nullptr && has_text(*row) ? text_of(key) : nullptr;
+    QVariantList list;
+
+    if (text == nullptr) {
+        return list;
+    }
+
+    for (const MessageText::Target& target : text->targets()) {
+        list.push_back(QVariantMap {
+            { QStringLiteral("url"), target.hit.url },
+            { QStringLiteral("masked"), target.hit.masked },
+            { QStringLiteral("spoiler"), target.hit.spoiler },
+            { QStringLiteral("x"), target.rect.x() },
+            { QStringLiteral("y"), target.rect.y() },
+            { QStringLiteral("width"), target.rect.width() },
+            { QStringLiteral("height"), target.rect.height() },
+        });
+    }
+
+    return list;
+}
+
+QString MessageList::spoken(const QString& key) const
+{
+    const MessageRow* row = row_of(key);
+
+    if (row == nullptr) {
+        return { };
+    }
+
+    QString time = QLocale().toString(row->at, QLocale::ShortFormat);
+
+    if (row->kind == MessageRow::Kind::PIN) {
+        return tr("%1 pinned a message, %2").arg(row->author, time);
+    }
+
+    if (!is_message(*row)) {
+        return { };
+    }
+
+    QStringList parts { row->author, time };
+
+    // Hidden spoilers are left out of the text, as when copying, and only counted.
+    if (row->deleted) {
+        parts.push_back(tr("This message was deleted."));
+    } else if (std::shared_ptr<const MessageText> text = text_of(key); text != nullptr) {
+        parts.push_back(text->text({ 0, text->length() }));
+
+        auto hidden = std::ranges::count_if(text->targets(), [](const MessageText::Target& target) { return target.hit.spoiler >= 0; });
+
+        if (hidden > 0) {
+            parts.push_back(tr("%n hidden spoiler(s)", nullptr, static_cast<int>(hidden)));
+        }
+    }
+
+    for (const AttachmentRow& attachment : row->attachments) {
+        parts.push_back(tr("Attachment %1").arg(attachment.filename));
+    }
+
+    for (const ReactionChip& chip : row->reactions) {
+        parts.push_back(tr("%1 %n reaction(s)", nullptr, chip.count).arg(chip.emoji));
+    }
+
+    if (row->edited && !row->deleted) {
+        parts.push_back(tr("Edited"));
+    }
+
+    if (!row->failure.isEmpty()) {
+        parts.push_back(row->failure);
+    }
+
+    return parts.join(QStringLiteral(", "));
+}
+
+bool MessageList::tab(bool forward)
+{
+    tab_kept_ = false;
+    emit tab_pressed(forward);
+    return tab_kept_;
+}
+
+void MessageList::keep_tab()
+{
+    tab_kept_ = true;
 }
 
 int MessageList::position(const QString& key, QPointF point, bool clamp, bool on_character) const

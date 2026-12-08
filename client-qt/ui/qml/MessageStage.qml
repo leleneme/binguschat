@@ -12,6 +12,9 @@ import Binguschat.Design
 // a word by double-clicking and its block by clicking once more. The view stays at the bottom while
 // the user is there, keeps the first visible message in place when rows change above it, and asks
 // for more history as either end comes near.
+//
+// The list is one stop for Tab. In it the arrow keys move between messages, and Tab steps through
+// the focused message's controls before leaving the list.
 Rectangle {
     id: root
 
@@ -41,11 +44,26 @@ Rectangle {
     // Room kept below the messages for the newer ones that were dropped.
     property real newer_space: 0
 
-    // The step of wheels and arrow keys, a line of text with the space between messages.
+    // The step of wheels, a line of text with the space between messages.
     readonly property real line: Theme.space_5
+
+    // The message the keyboard is on, and which of its controls, or -1 for the message itself.
+    property string focus_key
+    property int control: -1
+
+    // The focus was moved by keys, so it is shown.
+    property bool keyboard: false
+
+    // Once a page key or Home or End finished scrolling, where the focus goes.
+    property string refocus
+
+    readonly property bool has_focus: activeFocus || view.activeFocus
 
     color: Theme.surface
     focus: true
+
+    Accessible.role: Accessible.List
+    Accessible.name: qsTr("Messages")
 
     FontMetrics {
         id: body_font
@@ -120,12 +138,186 @@ Rectangle {
             to_end();
     }
 
+    function focused_item() {
+        const index = focus_key === "" ? -1 : list.index_of(focus_key);
+        return index < 0 ? null : view.itemAtIndex(index) as MessageItem;
+    }
+
+    function set_focus(key) {
+        focus_key = key;
+        control = -1;
+    }
+
+    // Scrolls the least to show a part of the view's content, its top when it does not fit.
+    function reveal(top, height) {
+        const margin = Theme.space_2;
+        scroller.stop();
+
+        if (top - margin < view.contentY || height + margin * 2 > view.height)
+            view.contentY = move_to(top - margin);
+        else if (top + height + margin > view.contentY + view.height)
+            view.contentY = move_to(top + height + margin - view.height);
+    }
+
+    // Shows the focused message, or its focused control, and gives it the focus.
+    function show_focus() {
+        const index = focus_key === "" ? -1 : list.index_of(focus_key);
+
+        if (index < 0)
+            return;
+
+        let item = view.itemAtIndex(index) as MessageItem;
+
+        if (!item) {
+            scroller.stop();
+            adjusting = true;
+            view.positionViewAtIndex(index, ListView.Contain);
+            adjusting = false;
+            stick = at_end();
+            Qt.callLater(check_ends);
+            item = view.itemAtIndex(index) as MessageItem;
+        }
+
+        if (!item)
+            return;
+
+        const focused = control >= 0 ? item.controls()[control] : null;
+
+        if (focused)
+            reveal(item.y + focused.y, focused.height);
+        else
+            reveal(item.y, item.height);
+
+        item.forceActiveFocus();
+    }
+
+    function in_view(item) {
+        return !!item && item.y + item.height > view.contentY && item.y < view.contentY + view.height;
+    }
+
+    // The message nearest to a place in the view, looking `step` rows away first.
+    function entry_near(y, step) {
+        const at = view.indexAt(view.width / 2, view.contentY + y);
+        const start = at >= 0 ? at : y <= 0 ? 0 : view.count - 1;
+
+        for (let distance = 0; distance < view.count; ++distance) {
+            for (const index of [start + distance * step, start - distance * step]) {
+                if (list.is_entry(index))
+                    return list.key_at(index);
+            }
+        }
+
+        return "";
+    }
+
+    // Moves the focus to the previous or next message, or scrolls on toward history still to come.
+    function step(direction) {
+        let index = focus_key === "" ? -1 : list.index_of(focus_key);
+
+        if (index < 0 || !in_view(focused_item())) {
+            set_focus(entry_near(view.height / 2, direction));
+            show_focus();
+            return;
+        }
+
+        for (index += direction; index >= 0 && index < view.count; index += direction) {
+            if (list.is_entry(index)) {
+                set_focus(list.key_at(index));
+                show_focus();
+                return;
+            }
+        }
+
+        scroll_by(direction * line * 3, true);
+    }
+
+    function control_point(item, focused) {
+        if (focused)
+            return item.mapToItem(pointer, focused.x, focused.y + focused.height);
+
+        return item.mapToItem(pointer, text_left, item.height);
+    }
+
+    function activate() {
+        const item = focused_item();
+        const focused = item && control >= 0 ? item.controls()[control] : null;
+
+        if (!focused)
+            return false;
+
+        const point = control_point(item, focused);
+
+        if (focused.kind === "author")
+            list.click_author(focus_key, point);
+        else if (focused.kind === "reply")
+            list.click_reply(focus_key);
+        else if (focused.kind === "pins")
+            list.pins_requested();
+        else if (focused.kind === "spoiler") {
+            // The spoiler is gone; the message reads again with its text.
+            list.reveal_spoiler(focus_key, focused.index);
+            control = -1;
+            show_focus();
+        }
+        else if (focused.kind === "link")
+            list.open_link(focused.url, focused.masked);
+        else if (focused.kind === "attachment")
+            list.click_attachment(focus_key, focused.index);
+        else if (focused.kind === "reaction")
+            list.click_reaction(focus_key, focused.index, point);
+
+        return true;
+    }
+
+    function open_menu() {
+        const item = focused_item();
+
+        if (!item)
+            return;
+
+        const focused = control >= 0 ? item.controls()[control] : null;
+        list.request_menu(focus_key, focused && focused.kind === "link" ? focused.url : "", control_point(item, focused));
+    }
+
     Connections {
         target: root.list
 
         function onCleared() {
             root.newer_space = 0;
             root.stick = true;
+            root.set_focus("");
+        }
+
+        function onFocus_entered() {
+            root.keyboard = true;
+
+            if (!root.in_view(root.focused_item()))
+                root.set_focus(root.entry_near(view.height - 1, -1));
+
+            root.control = -1;
+            root.show_focus();
+        }
+
+        function onTab_pressed(forward) {
+            const item = root.focused_item();
+
+            if (!item)
+                return;
+
+            const count = item.controls().length;
+
+            if (forward && root.control + 1 < count)
+                ++root.control;
+            else if (!forward && root.control >= 0)
+                --root.control;
+            else {
+                root.control = -1;
+                return;
+            }
+
+            root.keyboard = true;
+            root.list.keep_tab();
+            root.show_focus();
         }
 
         function onReplacing() {
@@ -204,6 +396,8 @@ Rectangle {
         }
 
         function onWheeled(notches, pixels) {
+            root.refocus = "";
+
             if (pixels !== 0)
                 root.scroll_by(-pixels, false);
             else
@@ -225,6 +419,7 @@ Rectangle {
         model: root.list.model
         boundsBehavior: Flickable.StopAtBounds
         reuseItems: true
+        keyNavigationEnabled: false
 
         delegate: MessageItem {
             list: root.list
@@ -256,6 +451,26 @@ Rectangle {
             property: "contentY"
             duration: Theme.quick
             easing.type: Theme.easing
+
+            onFinished: {
+                if (root.refocus === "")
+                    return;
+
+                const place = root.refocus;
+                root.refocus = "";
+
+                if (place === "first")
+                    root.set_focus(root.entry_near(0, 1));
+                else if (place === "last")
+                    root.set_focus(root.entry_near(view.height - 1, -1));
+                else
+                    root.set_focus(root.entry_near(view.height / 2, 1));
+
+                const item = root.focused_item();
+
+                if (item)
+                    item.forceActiveFocus();
+            }
         }
     }
 
@@ -392,6 +607,13 @@ Rectangle {
 
         onPressed: mouse => {
             root.forceActiveFocus();
+            root.keyboard = false;
+            root.refocus = "";
+
+            const pressed = row_at(mouse.x, mouse.y);
+
+            if (pressed && pressed.item.is_entry)
+                root.set_focus(pressed.item.key);
 
             if (mouse.button !== Qt.LeftButton) {
                 const cursor = cursor_at(mouse.x, mouse.y, false, true);
@@ -553,22 +775,36 @@ Rectangle {
 
     Keys.onPressed: event => {
         const page = Math.max(line, view.height - line * 2);
+        const plain = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) === 0;
 
         if (event.matches(StandardKey.Copy)) {
             list.copy();
+        } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+            open_menu();
+        } else if (!plain) {
+            return;
+        } else if (event.key === Qt.Key_Escape && control >= 0) {
+            control = -1;
+            show_focus();
         } else if (event.key === Qt.Key_Escape && list.has_selection) {
             list.clear_selection();
-        } else if (event.key === Qt.Key_Up) {
-            scroll_by(-line * 3, true);
-        } else if (event.key === Qt.Key_Down) {
-            scroll_by(line * 3, true);
-        } else if (event.key === Qt.Key_PageUp) {
-            scroll_by(-page, true);
-        } else if (event.key === Qt.Key_PageDown) {
-            scroll_by(page, true);
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            if (!activate())
+                return;
+        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+            keyboard = true;
+            step(event.key === Qt.Key_Up ? -1 : 1);
+        } else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
+            keyboard = true;
+            refocus = "center";
+            scroll_by(event.key === Qt.Key_PageUp ? -page : page, true);
         } else if (event.key === Qt.Key_Home) {
+            keyboard = true;
+            refocus = "first";
             scroll_by(view.originY - view.contentY, true);
         } else if (event.key === Qt.Key_End) {
+            keyboard = true;
+            refocus = "last";
             scroll_by(view.originY + view.contentHeight - view.height - view.contentY, true);
         } else {
             return;

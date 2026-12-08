@@ -48,6 +48,21 @@ Item {
     readonly property int text_width: list.text_width
     readonly property color name_color: author_color ? author_color : Theme.text
 
+    // Focused from the keyboard: the message itself, or one of its controls.
+    readonly property bool keyboard_focus: is_entry && stage.keyboard && stage.has_focus && stage.focus_key === key
+    readonly property var focused_control: keyboard_focus && stage.control >= 0 ? controls()[stage.control] ?? null : null
+
+    Accessible.role: Accessible.ListItem
+    Accessible.focusable: is_entry
+    Accessible.focused: activeFocus
+    Accessible.name: focused_control ? focused_control.label : version !== undefined ? list.spoken(key) : ""
+
+    // A reused row lets go of the focus it had for another message.
+    ListView.onPooled: {
+        if (activeFocus)
+            stage.forceActiveFocus();
+    }
+
     width: ListView.view ? ListView.view.width : 0
     height: is_entry ? day.height + body.height : marker.height
 
@@ -96,6 +111,73 @@ Item {
             if (text_hit.url !== undefined && (text_hit.url !== "" || text_hit.spoiler >= 0))
                 found.text = text_hit;
         }
+
+        return found;
+    }
+
+    // What the keyboard reaches in this row, in reading order, each with its place in the row and
+    // what a screen reader says for it.
+    function controls() {
+        let found = [];
+
+        if (!is_entry)
+            return found;
+
+        function add(item, kind, index, label, radius) {
+            if (!item || !item.visible)
+                return null;
+
+            const at = item.mapToItem(row, 0, 0);
+            const control = { x: at.x, y: at.y, width: item.width, height: item.height, kind: kind, index: index, label: label, radius: radius };
+            found.push(control);
+            return control;
+        }
+
+        const head = header.item as Header;
+
+        if (head)
+            add(head.name, "author", 0, qsTr("Profile of %1").arg(author), 0);
+
+        add(reply_line.item, "reply", 0, qsTr("Go to the message this replies to"), 0);
+
+        const pin = sentence.item as Sentence;
+
+        for (let i = 0; pin && i < pin.count; ++i) {
+            const piece = pin.piece(i);
+
+            if (piece.link === "author")
+                add(piece, "author", 0, qsTr("Profile of %1").arg(author), 0);
+            else if (piece.link === "message")
+                add(piece, "reply", 0, qsTr("Go to the pinned message"), 0);
+            else if (piece.link === "pins")
+                add(piece, "pins", 0, qsTr("See all pinned messages"), 0);
+        }
+
+        if (formatted.visible && !deleted) {
+            const targets = list.targets(key);
+
+            for (let i = 0; i < targets.length; ++i) {
+                const target = targets[i];
+                const at = formatted.mapToItem(row, target.x, target.y);
+
+                found.push({
+                    x: at.x, y: at.y, width: target.width, height: target.height, radius: 0,
+                    kind: target.spoiler >= 0 ? "spoiler" : "link", index: target.spoiler,
+                    url: target.url, masked: target.masked,
+                    label: target.spoiler >= 0 ? qsTr("Hidden spoiler") : qsTr("Link %1").arg(target.url)
+                });
+            }
+        }
+
+        const boxes = files.item as Files;
+
+        for (let i = 0; boxes && i < boxes.count; ++i)
+            add(boxes.box(i), "attachment", i, qsTr("Attachment %1").arg(attachments[i].name), Theme.radius_small);
+
+        const chips = reactions_row.item as Reactions;
+
+        for (let i = 0; chips && i <= chips.count; ++i)
+            add(chips.chip(i), "reaction", i, i < chips.count ? reactions[i].tip : qsTr("Add Reaction"), Theme.radius_small);
 
         return found;
     }
@@ -469,9 +551,20 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            visible: row.hovered
+            visible: row.hovered || row.keyboard_focus
             color: Theme.text
             opacity: Theme.quiet_tint
+        }
+
+        // The focused message, drawn inside it so neighbors do not cover it.
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.focus_width
+            visible: row.keyboard_focus && !row.focused_control
+            radius: Theme.radius_small
+            color: "transparent"
+            border.color: Theme.accent
+            border.width: Theme.focus_width
         }
 
         // The pin in the avatar's column, beside the sentence.
@@ -624,6 +717,19 @@ Item {
                     text: row.status
                 }
             }
+        }
+    }
+
+    // The focused control.
+    Item {
+        visible: !!row.focused_control
+        x: row.focused_control ? row.focused_control.x : 0
+        y: row.focused_control ? row.focused_control.y : 0
+        width: row.focused_control ? row.focused_control.width : 0
+        height: row.focused_control ? row.focused_control.height : 0
+
+        FocusRing {
+            control_radius: row.focused_control ? row.focused_control.radius : 0
         }
     }
 }

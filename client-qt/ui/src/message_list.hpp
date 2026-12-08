@@ -107,6 +107,10 @@ public:
 
     // The row's index, or -1.
     Q_INVOKABLE int index_of(const QString& key) const;
+    Q_INVOKABLE QString key_at(int index) const;
+
+    // Whether the row is a message, unsent or not, or a pin entry: one the keyboard can focus.
+    Q_INVOKABLE bool is_entry(int index) const;
 
     void scroll_to_bottom();
 
@@ -116,6 +120,18 @@ public:
     // What is under `point` in a row's text (relative to its top left): a link's "url" and whether
     // it is "masked", or a hidden "spoiler"'s index. Empty when nothing is.
     Q_INVOKABLE QVariantMap hit(const QString& key, QPointF point) const;
+
+    // The links and hidden spoilers in a row's text, in reading order: what hit() gives for each,
+    // with the place of its first line ("x", "y", "width", "height").
+    Q_INVOKABLE QVariantList targets(const QString& key) const;
+
+    // What a screen reader says for a row: who wrote it, when, and what it says.
+    Q_INVOKABLE QString spoken(const QString& key) const;
+
+    // Tab was pressed in the view, which keeps it when the focused message has another control to
+    // move to; otherwise focus moves on to the next widget.
+    [[nodiscard]] bool tab(bool forward);
+    Q_INVOKABLE void keep_tab();
 
     // The character boundary at `point` in a row's text, or -1. With `clamp`, points above or below
     // the text give its start or end, and rows without text give 0.
@@ -162,6 +178,11 @@ signals:
 
     void reveal_requested(const QString& key, bool center);
     void bottom_requested();
+
+    void tab_pressed(bool forward);
+
+    // Focus came to the view from the keyboard.
+    void focus_entered();
 
     // The wheel turned by `notches`, or a touchpad moved by `pixels`.
     void wheeled(qreal notches, qreal pixels);
@@ -227,6 +248,7 @@ private:
     QHash<QString, MessageText::Range> selection_;
 
     QString current_key_;
+    bool tab_kept_ = false;
     QString flash_key_;
 };
 

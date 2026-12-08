@@ -169,12 +169,26 @@ bool MessageView::eventFilter(QObject* watched, QEvent* event)
         return true;
     }
 
-    // The view has nothing to move between: Tab goes on to the next widget.
+    if (watched == quick_ && event->type() == QEvent::FocusIn) {
+        Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+
+        // After the scene has the focus too, so the message can take it.
+        if (reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason) {
+            QMetaObject::invokeMethod(list_, &MessageList::focus_entered, Qt::QueuedConnection);
+        }
+    }
+
+    // The focused message's controls take Tab first, then the next widget does.
     if (watched == quick_ && event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
 
         if ((key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
-            focusNextPrevChild(key->key() == Qt::Key_Tab && !(key->modifiers() & Qt::ShiftModifier));
+            bool forward = key->key() == Qt::Key_Tab && !(key->modifiers() & Qt::ShiftModifier);
+
+            if (!list_->tab(forward)) {
+                focusNextPrevChild(forward);
+            }
+
             return true;
         }
     }
