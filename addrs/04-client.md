@@ -1515,19 +1515,26 @@ system or the Qt installer.
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
 - **Qt Quick views.** Views move from widgets to QML one at a time; the call
-  view is the first. The QML files are the `Binguschat` module (`ui/qml`),
-  compiled ahead of time and linked into the application as a static plugin. A
+  view is the first. Its QML files are the `Binguschat` module (`ui/qml`). A
   view shown inside widgets is a `QQuickWidget` over one QML engine the whole
-  application shares. Its look comes from a design system rather than a style
-  sheet: `Theme` holds the tokens (colors, each with one job and taken from
-  the same light and dark tokens as the widgets, plus spacing, corners, text
-  sizes and motion), and the views are built from the module's own controls
-  (`Button`, `IconButton`, `Slider`, `ToolTip`, `Label`, `Icon`), made on Qt
-  Quick Templates with no Qt Quick Controls style. Icons are Feather drawings
-  colored as they are drawn (`image://icon`), and avatars are drawn like the
-  widgets' (`image://avatar`). Video is a `QQuickRhiItem` that shares its
-  drawing with the widgets' video tiles and rounds the picture's corners in
-  the shader.
+  application shares. Video is a `QQuickRhiItem` that shares its drawing with
+  the widgets' video tiles and rounds the picture's corners in the shader.
+- **Design system.** QML views take their look from `Binguschat.Design`
+  (`ui/design`, its own library), not from a style sheet. `Theme` holds the
+  tokens: colors with one job each, taken from the same light and dark tokens
+  as the widgets (the application hands them over through `ThemeColors`),
+  plus spacing, corners, four text sizes, control sizes and motion. The
+  components are built on Qt Quick Templates with no Qt Quick Controls style:
+  labels and icons; buttons and icon buttons in variants; fields, check boxes,
+  radio buttons, switches, sliders and combo boxes; list rows, avatars with
+  presence, badges and scroll bars; banners, spinners and tooltips; cards,
+  dialogs and menus. Rules they keep: one primary button per view; an action
+  that can't be taken stays visible and says why in its tip; controls take
+  focus by Tab, never by click, so typing keeps its focus. Icons are Feather
+  drawings colored as they are drawn (`image://icon`), avatars are drawn like
+  the widgets' (`image://avatar`). Both modules are compiled ahead of time and
+  linked in as static plugins. `binguschat_design_gallery` shows every token
+  and component in each state, light or dark, and can save a screenshot.
 - Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
 - Qt is used under the LGPL with dynamic linking.
