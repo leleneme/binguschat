@@ -35,7 +35,7 @@ Non-goals for now:
 
 | Area | Decision | Rejected and why |
 | --- | --- | --- |
-| Desktop UI | Qt 6 Widgets | GTK: GNOME-centric elsewhere. FLTK: dated. wxWidgets: inconsistent across platforms. QML: more memory and a JavaScript engine for no gain. Web stacks: excluded by goal. |
+| Desktop UI | Qt 6: Qt Quick (QML) views, moved over one at a time from Qt Widgets | GTK: GNOME-centric elsewhere. FLTK: dated. wxWidgets: inconsistent across platforms. Widgets alone: style sheets cannot animate or draw shadows, so every look of our own is painted by hand. QML costs a JavaScript engine and about 23 MB more. Web stacks: excluded by goal. |
 | Language | C++26 for core and UI, built with GCC or Clang | Rust core: safer by construction, but adds a second language and an encoded FFI boundary on desktop. D: thin ecosystem, no maintained Qt binding, experimental iOS. |
 | Core dependencies | Standard library, our own types, and focused libraries for I/O and JSON | Qt in the core: would tie the core's types and threading to Qt and pull Qt into every future platform. |
 | Concurrency | `std::jthread` threads exchanging moved messages; no shared mutable state | Async runtimes and callback frameworks: harder to follow and to cancel, unnecessary for a few sockets and occasional requests. |
@@ -48,7 +48,7 @@ platforms.
 
 ```mermaid
 flowchart LR
-    UI[Qt Widgets UI\nmain thread] -- submit command --> IN[(coordinator inbox)]
+    UI[Qt UI\nmain thread] -- submit command --> IN[(coordinator inbox)]
     HW[Network thread\ncurl multi] -- results --> IN
     GS[Guild socket threads\none per active guild] -- frames --> IN
     ST[Storage thread\nSQLite] -- results --> IN
@@ -1514,6 +1514,20 @@ system or the Qt installer.
   system's until the user picks one. Text is Adwaita Sans at 14 pixels and
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
+- **Qt Quick views.** Views move from widgets to QML one at a time; the call
+  view is the first. The QML files are the `Binguschat` module (`ui/qml`),
+  compiled ahead of time and linked into the application as a static plugin. A
+  view shown inside widgets is a `QQuickWidget` over one QML engine the whole
+  application shares. Its look comes from a design system rather than a style
+  sheet: `Theme` holds the tokens (colors, each with one job and taken from
+  the same light and dark tokens as the widgets, plus spacing, corners, text
+  sizes and motion), and the views are built from the module's own controls
+  (`Button`, `IconButton`, `Slider`, `ToolTip`, `Label`, `Icon`), made on Qt
+  Quick Templates with no Qt Quick Controls style. Icons are Feather drawings
+  colored as they are drawn (`image://icon`), and avatars are drawn like the
+  widgets' (`image://avatar`). Video is a `QQuickRhiItem` that shares its
+  drawing with the widgets' video tiles and rounds the picture's corners in
+  the shader.
 - Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
 - Qt is used under the LGPL with dynamic linking.
