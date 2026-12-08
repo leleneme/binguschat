@@ -2064,6 +2064,7 @@ TEST_CASE("the last guild state is shown at startup, marked cached, until the gu
     auto id = id_server(seen);
     auto guild = guild_server(seen);
     TemporaryDatabase database;
+    FakeClock clock { JOINED_AT };
 
     // A member who joins on the socket is saved with the state.
     {
@@ -2072,7 +2073,7 @@ TEST_CASE("the last guild state is shown at startup, marked cached, until the gu
     }
 
     {
-        Client client { database.options() };
+        Client client { database.options(&clock) };
         client.sign_in(id->origin());
         client.join(guild->origin());
         CHECK_FALSE(client.expect<GuildStateChanged>().state->cached);
@@ -2083,7 +2084,7 @@ TEST_CASE("the last guild state is shown at startup, marked cached, until the gu
 
     // The guild is down: the saved state is all there is.
     seen->snapshot_down = true;
-    Client restarted { database.options() };
+    Client restarted { database.options(&clock) };
 
     REQUIRE(restarted.restored.states.size() == 1);
     const auto& cached = restarted.restored.states[0];
