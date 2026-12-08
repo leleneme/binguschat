@@ -1,0 +1,582 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 leleneme
+
+#include "message_list.hpp"
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QLocale>
+#include <QPalette>
+#include <QStyleHints>
+
+#include <chrono>
+#include <limits>
+#include <ranges>
+#include <utility>
+
+namespace binguschat::ui {
+
+namespace {
+
+    // How long a message shown from elsewhere (a search result) stays highlighted.
+    constexpr std::chrono::milliseconds FLASH_TIME { 2000 };
+
+    bool is_message(const MessageRow& row)
+    {
+        return row.kind == MessageRow::Kind::MESSAGE || row.kind == MessageRow::Kind::PENDING;
+    }
+
+    bool has_text(const MessageRow& row)
+    {
+        return is_message(row) && !row.deleted && row.has_text();
+    }
+
+} // namespace
+
+MessageList::MessageList(QObject* parent)
+    : QObject { parent }
+    , model_ { new MessageModel { this } }
+{
+    flash_timer_.setSingleShot(true);
+    flash_timer_.setInterval(FLASH_TIME);
+
+    connect(&flash_timer_, &QTimer::timeout, this, [this] {
+        flash_key_.clear();
+        emit flash_key_changed();
+    });
+
+    // Rows leaving the model (deleted messages, history trimmed) take what was kept for them along.
+    connect(model_, &QAbstractItemModel::rowsAboutToBeRemoved, this, [this](const QModelIndex&, int first, int last) {
+        for (int row = first; row <= last; ++row) {
+            const QString& key = model_->row(row).key;
+
+            if ((anchor_ && anchor_->key == key) || (focus_ && focus_->key == key)) {
+                anchor_.reset();
+                focus_.reset();
+            }
+
+            texts_.remove(key);
+            revealed_.remove(key);
+        }
+    });
+
+    connect(model_, &QAbstractItemModel::rowsRemoved, this, [this] { sync_selection(); });
+    connect(model_, &QAbstractItemModel::rowsInserted, this, [this] { sync_selection(); });
+}
+
+MessageModel* MessageList::model() const noexcept
+{
+    return model_;
+}
+
+void MessageList::clear()
+{
+    anchor_.reset();
+    focus_.reset();
+    model_->clear();
+    revealed_.clear();
+    texts_.clear();
+    set_current_key({ });
+    sync_selection();
+}
+
+void MessageList::set_messages(const ChannelMessagesPtr& messages, const QString& reveal)
+{
+    // The bottom of a window with newer history is where the newer page goes in, not a place to follow.
+    const ChannelMessagesPtr& shown = model_->messages();
+    bool follow = reveal.isEmpty() && !(shown && shown->has_newer);
+
+    emit replacing();
+    model_->set_messages(messages);
+    emit replaced(model_->find(reveal) >= 0 ? reveal : QString { }, follow);
+
+    if (!reveal.isEmpty() && model_->find(reveal) >= 0) {
+        this->reveal(reveal);
+    }
+}
+
+void MessageList::reveal(const QString& key)
+{
+    if (model_->find(key) < 0) {
+        return;
+    }
+
+    emit reveal_requested(key, true);
+
+    flash_key_ = key;
+    emit flash_key_changed();
+    flash_timer_.start();
+}
+
+void MessageList::select(const QString& key)
+{
+    if (model_->find(key) < 0) {
+        return;
+    }
+
+    set_current_key(key);
+    emit reveal_requested(key, false);
+}
+
+int MessageList::text_width() const noexcept
+{
+    return text_width_;
+}
+
+void MessageList::set_text_width(int width)
+{
+    if (width != text_width_) {
+        text_width_ = width;
+        texts_invalid();
+    }
+}
+
+QFont MessageList::text_font() const
+{
+    return font_;
+}
+
+void MessageList::set_text_font(const QFont& font)
+{
+    if (font != font_) {
+        font_ = font;
+        texts_invalid();
+    }
+}
+
+void MessageList::change(QColor& field, const QColor& color)
+{
+    if (color != field) {
+        field = color;
+        texts_invalid();
+    }
+}
+
+void MessageList::set_text_color(const QColor& color)
+{
+    change(text_color_, color);
+}
+
+void MessageList::set_quiet_color(const QColor& color)
+{
+    change(quiet_color_, color);
+}
+
+void MessageList::set_link_color(const QColor& color)
+{
+    change(link_color_, color);
+}
+
+void MessageList::set_line_color(const QColor& color)
+{
+    change(line_color_, color);
+}
+
+void MessageList::set_surface_color(const QColor& color)
+{
+    change(surface_color_, color);
+}
+
+void MessageList::set_selection_color(const QColor& color)
+{
+    change(selection_color_, color);
+}
+
+void MessageList::set_on_selection_color(const QColor& color)
+{
+    change(on_selection_color_, color);
+}
+
+QString MessageList::current_key() const
+{
+    return current_key_;
+}
+
+void MessageList::set_current_key(const QString& key)
+{
+    if (key != current_key_) {
+        current_key_ = key;
+        emit current_key_changed();
+    }
+}
+
+QString MessageList::flash_key() const
+{
+    return flash_key_;
+}
+
+void MessageList::texts_invalid()
+{
+    ++generation_;
+    emit texts_changed();
+}
+
+const MessageRow* MessageList::row_of(const QString& key) const
+{
+    int index = model_->find(key);
+    return index < 0 ? nullptr : &model_->row(index);
+}
+
+std::shared_ptr<const MessageText> MessageList::text_of(const QString& key) const
+{
+    const MessageRow* row = row_of(key);
+
+    if (row == nullptr || !is_message(*row) || (!row->deleted && !row->has_text())) {
+        return nullptr;
+    }
+
+    QSet<int> revealed = revealed_.value(key);
+    const Laid* cached = texts_.object(key);
+
+    if (cached != nullptr && cached->version == row->version && cached->generation == generation_ && cached->revealed == revealed.size()) {
+        return cached->text;
+    }
+
+    markdown::Document shown;
+
+    if (row->deleted) {
+        shown.push_back({ .runs = { markdown::styled(tr("This message was deleted."), markdown::ITALIC) } });
+    } else if (row->document) {
+        shown = *row->document;
+    }
+
+    if (row->edited) {
+        markdown::mark_edited(shown, tr(" (edited)"));
+    }
+
+    QPalette palette;
+    palette.setColor(QPalette::Text, text_color_);
+    palette.setColor(QPalette::PlaceholderText, quiet_color_);
+    palette.setColor(QPalette::Link, link_color_);
+    palette.setColor(QPalette::Mid, line_color_);
+    palette.setColor(QPalette::Base, surface_color_);
+    palette.setColor(QPalette::Highlight, selection_color_);
+    palette.setColor(QPalette::HighlightedText, on_selection_color_);
+
+    auto text = std::make_shared<const MessageText>(shown, std::max(1, text_width_), font_, palette, revealed);
+    texts_.insert(key, new Laid { row->version, generation_, revealed.size(), text });
+    return text;
+}
+
+std::optional<MessageText::Range> MessageList::selection_of(const QString& key) const
+{
+    auto found = selection_.constFind(key);
+    return found == selection_.cend() ? std::nullopt : std::optional { *found };
+}
+
+bool MessageList::has_selection() const noexcept
+{
+    return !selection_.isEmpty();
+}
+
+int MessageList::double_click_interval()
+{
+    return QGuiApplication::styleHints()->mouseDoubleClickInterval();
+}
+
+int MessageList::drag_distance()
+{
+    return QGuiApplication::styleHints()->startDragDistance();
+}
+
+QString MessageList::selected_text() const
+{
+    QStringList parts;
+    QList<const MessageRow*> authors;
+
+    for (int index = 0; index < model_->rowCount(); ++index) {
+        const MessageRow& row = model_->row(index);
+        auto range = selection_.constFind(row.key);
+
+        if (range == selection_.cend()) {
+            continue;
+        }
+
+        std::shared_ptr<const MessageText> text = text_of(row.key);
+
+        if (text == nullptr) {
+            continue;
+        }
+
+        if (QString part = text->text(*range); !part.isEmpty()) {
+            parts.push_back(part);
+            authors.push_back(&row);
+        }
+    }
+
+    if (parts.size() <= 1) {
+        return parts.value(0);
+    }
+
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        const MessageRow& row = *authors[i];
+        parts[i] = QStringLiteral("[%1] %2: %3").arg(QLocale().toString(row.at, QLocale::ShortFormat), row.author, parts[i]);
+    }
+
+    return parts.join(u'\n');
+}
+
+int MessageList::index_of(const QString& key) const
+{
+    return model_->find(key);
+}
+
+void MessageList::scroll_to_bottom()
+{
+    emit bottom_requested();
+}
+
+QString MessageList::plain_text(const MessageRow& row)
+{
+    QString text = row.text;
+
+    for (const AttachmentRow& attachment : row.attachments) {
+        text += (text.isEmpty() ? QString { } : QStringLiteral("\n")) + attachment.filename;
+    }
+
+    return text;
+}
+
+QVariantMap MessageList::hit(const QString& key, QPointF point) const
+{
+    const MessageRow* row = row_of(key);
+    std::shared_ptr<const MessageText> text = row != nullptr && has_text(*row) ? text_of(key) : nullptr;
+
+    if (text == nullptr || point.x() < 0 || point.y() < 0 || point.y() >= text->height()) {
+        return { };
+    }
+
+    std::optional<MessageText::Hit> found = text->hit(point.toPoint());
+
+    if (!found) {
+        return { };
+    }
+
+    return {
+        { QStringLiteral("url"), found->url },
+        { QStringLiteral("masked"), found->masked },
+        { QStringLiteral("spoiler"), found->spoiler },
+    };
+}
+
+int MessageList::position(const QString& key, QPointF point, bool clamp, bool on_character) const
+{
+    const MessageRow* row = row_of(key);
+
+    if (row == nullptr || !has_text(*row)) {
+        return clamp ? 0 : -1;
+    }
+
+    std::shared_ptr<const MessageText> text = text_of(key);
+
+    if (clamp) {
+        if (point.y() < 0) {
+            return 0;
+        }
+
+        if (point.y() >= text->height()) {
+            return text->length();
+        }
+    } else if (point.x() < 0 || point.y() < 0 || point.x() >= text_width_ || point.y() >= text->height()) {
+        return -1;
+    }
+
+    return text->position_at(point.toPoint(), on_character);
+}
+
+void MessageList::press(const QString& key, int position, bool extend)
+{
+    if (extend && anchor_) {
+        focus_ = Cursor { key, position };
+    } else {
+        anchor_ = Cursor { key, position };
+        focus_ = anchor_;
+    }
+
+    sync_selection();
+}
+
+void MessageList::extend(const QString& key, int position)
+{
+    if (anchor_) {
+        focus_ = Cursor { key, position };
+        sync_selection();
+    }
+}
+
+bool MessageList::select_unit(const QString& key, int position, bool block)
+{
+    std::shared_ptr<const MessageText> text = position < 0 ? nullptr : text_of(key);
+
+    if (!text) {
+        return false;
+    }
+
+    std::optional<MessageText::Range> range = block ? text->block_at(position) : text->word_at(position);
+
+    if (!range) {
+        return false;
+    }
+
+    anchor_ = Cursor { key, range->from };
+    focus_ = Cursor { key, range->to };
+    sync_selection();
+    return true;
+}
+
+bool MessageList::selection_contains(const QString& key, int position) const
+{
+    auto range = selection_.constFind(key);
+    return range != selection_.cend() && position >= range->from && position <= range->to;
+}
+
+void MessageList::clear_selection()
+{
+    if (!anchor_ && !focus_ && selection_.isEmpty()) {
+        return;
+    }
+
+    anchor_.reset();
+    focus_.reset();
+    sync_selection();
+}
+
+void MessageList::copy() const
+{
+    if (QString text = selected_text(); !text.isEmpty()) {
+        QGuiApplication::clipboard()->setText(text);
+    }
+}
+
+void MessageList::sync_selection()
+{
+    QHash<QString, MessageText::Range> selection;
+
+    if (anchor_ && focus_ && *anchor_ != *focus_) {
+        int from_row = model_->find(anchor_->key);
+        int to_row = model_->find(focus_->key);
+
+        if (from_row >= 0 && to_row >= 0) {
+            Cursor from = *anchor_;
+            Cursor to = *focus_;
+
+            if (from_row > to_row || (from_row == to_row && from.position > to.position)) {
+                std::swap(from_row, to_row);
+                std::swap(from, to);
+            }
+
+            for (int index = from_row; index <= to_row; ++index) {
+                const MessageRow& row = model_->row(index);
+
+                if (is_message(row) && !row.deleted) {
+                    selection.insert(row.key, { index == from_row ? from.position : 0, index == to_row ? to.position : std::numeric_limits<int>::max() });
+                }
+            }
+        }
+    }
+
+    auto same = [](const MessageText::Range& a, const MessageText::Range& b) { return a.from == b.from && a.to == b.to; };
+    bool changed = selection.size() != selection_.size();
+
+    for (auto it = selection.cbegin(); !changed && it != selection.cend(); ++it) {
+        auto old = selection_.constFind(it.key());
+        changed = old == selection_.cend() || !same(*old, it.value());
+    }
+
+    if (changed) {
+        selection_ = std::move(selection);
+        emit selection_changed();
+    }
+}
+
+void MessageList::reveal_spoiler(const QString& key, int spoiler)
+{
+    revealed_[key].insert(spoiler);
+    emit texts_changed();
+}
+
+void MessageList::open_link(const QString& url, bool masked)
+{
+    emit link_opened(url, masked);
+}
+
+void MessageList::near_top()
+{
+    if (model_->rowCount() > 0 && model_->row(0).kind == MessageRow::Kind::OLDER) {
+        emit older_requested();
+    }
+}
+
+void MessageList::near_bottom()
+{
+    int last = model_->rowCount() - 1;
+
+    if (last >= 0 && model_->row(last).kind == MessageRow::Kind::NEWER) {
+        emit newer_requested();
+    }
+}
+
+void MessageList::click_attachment(const QString& key, int attachment)
+{
+    const MessageRow* row = row_of(key);
+
+    if (row == nullptr || attachment < 0 || attachment >= row->attachments.size()) {
+        return;
+    }
+
+    const AttachmentRow& file = row->attachments.at(attachment);
+
+    if (file.image.isValid()) {
+        emit picture_clicked(key, attachment);
+    } else if (!file.id.isEmpty()) {
+        // Unsent files have no ID yet; there is nothing to fetch.
+        emit attachment_clicked(file.id, file.filename);
+    }
+}
+
+void MessageList::click_author(const QString& key, QPointF point)
+{
+    if (const MessageRow* row = row_of(key); row != nullptr && !row->author_id.isEmpty()) {
+        emit author_clicked(row->author_id, point);
+    }
+}
+
+void MessageList::open_author(const QString& key)
+{
+    if (const MessageRow* row = row_of(key); row != nullptr && !row->author_id.isEmpty()) {
+        emit author_opened(row->author_id);
+    }
+}
+
+void MessageList::click_reply(const QString& key)
+{
+    if (const MessageRow* row = row_of(key); row != nullptr && row->reply) {
+        emit reply_clicked(row->reply->id, row->reply->cursor);
+    }
+}
+
+void MessageList::click_reaction(const QString& key, int reaction, QPointF point)
+{
+    const MessageRow* row = row_of(key);
+
+    if (row == nullptr || reaction < 0 || reaction > row->reactions.size()) {
+        return;
+    }
+
+    if (reaction == row->reactions.size()) {
+        emit add_reaction_clicked(row->id, point);
+    } else {
+        const ReactionChip& chip = row->reactions.at(reaction);
+        emit reaction_clicked(row->id, chip.emoji, !chip.me);
+    }
+}
+
+void MessageList::request_menu(const QString& key, const QString& link, QPointF point)
+{
+    if (row_of(key) != nullptr) {
+        set_current_key(key);
+        emit menu_requested(key, link, point);
+    }
+}
+
+} // namespace binguschat::ui

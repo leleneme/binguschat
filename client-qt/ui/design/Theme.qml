@@ -37,6 +37,15 @@ QtObject {
 
     readonly property color speaking: Colors.online
 
+    // Links in text, and text selected in it.
+    readonly property color link: Colors.accent
+    readonly property color text_selection: Colors.select_bottom
+    readonly property color on_text_selection: "white"
+
+    // A message that mentions the user: a bar at its side over a tint.
+    readonly property color mention: Colors.caution
+    readonly property color mention_tint: Qt.alpha(Colors.caution, 0.15)
+
     readonly property color presence_online: Colors.online
     readonly property color presence_idle: Colors.caution
     readonly property color presence_busy: Colors.offline
@@ -54,6 +63,9 @@ QtObject {
 
     // Hover and press tint a control with its own ink at these strengths.
     readonly property real hover_tint: 0.08
+
+    // Hover over something large, like a message.
+    readonly property real quiet_tint: 0.04
     readonly property real press_tint: 0.16
     readonly property real unavailable_opacity: 0.4
 
@@ -82,6 +94,11 @@ QtObject {
 
     // The width of a dialog's content.
     readonly property int dialog_width: 400
+
+    // A person beside what they wrote, and the largest a picture is previewed.
+    readonly property int avatar: 32
+    readonly property int preview_width: 400
+    readonly property int preview_height: 300
 
     readonly property int icon_small: 16
     readonly property int icon_medium: 20

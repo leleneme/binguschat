@@ -13,12 +13,16 @@
 #include <QList>
 #include <QSize>
 #include <QString>
+#include <QVariant>
 
 #include <memory>
 #include <optional>
 #include <vector>
 
 namespace binguschat::ui {
+
+class AttachmentPreviews;
+class AvatarStore;
 
 struct AttachmentRow {
     QString id;
@@ -147,9 +151,37 @@ public:
     enum Role {
         KEY = Qt::UserRole + 1,
         KIND,
+        KIND_NAME,
+        MESSAGE_ID,
+        AUTHOR_ID,
+        AUTHOR,
+        AUTHOR_COLOR,
+        AVATAR,
+        TIME,
+        DATE,
+        WHEN,
+        GROUP_START,
+        DAY_START,
+        DELETED,
+        FAILED,
+        STATUS,
+        MENTIONS_ME,
+        HAS_TEXT,
+        VERSION,
+        REPLY,
+        ATTACHMENTS,
+        REACTIONS,
+        PIECES,
     };
 
     explicit MessageModel(QObject* parent = nullptr);
+
+    // Where avatars and previews come from; rows show them as they arrive.
+    void set_avatars(AvatarStore* avatars);
+    void set_previews(AttachmentPreviews* previews);
+
+    // The user's own picture is the account's, which is newer than what guilds were last told.
+    void set_self_avatar(const QString& file);
 
     // The guild's state, for names, colors and who "me" is. Rows are rebuilt with it.
     void set_guild(const GuildStatePtr& state);
@@ -164,6 +196,7 @@ public:
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = { }) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
 private:
     // A message's text as parsed, which stays right while its revision and the guild state do.
@@ -176,6 +209,10 @@ private:
 
     void rebuild();
     [[nodiscard]] std::vector<MessageRow> build();
+    void refresh(Role role);
+    [[nodiscard]] QString avatar_of(const MessageRow& row) const;
+    [[nodiscard]] QVariantList attachments_of(const MessageRow& row) const;
+
 
     GuildStatePtr guild_;
     ChannelMessagesPtr messages_;
@@ -184,6 +221,11 @@ private:
 
     // By message ID, for the messages of the last build only.
     QHash<QString, Parsed> parsed_;
+
+    AvatarStore* avatars_ = nullptr;
+    AttachmentPreviews* previews_ = nullptr;
+    QString self_avatar_;
+    mutable QHash<QString, bool> animated_;
 };
 
 } // namespace binguschat::ui

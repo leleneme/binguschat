@@ -144,7 +144,6 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
 
     message_view_ = new MessageView { message_stack_ };
     message_view_->setObjectName("messages");
-    message_view_->viewport()->setBackgroundRole(QPalette::Base);
     message_view_->set_avatars(&avatars);
     previews_ = new AttachmentPreviews { bridge_, this };
     message_view_->set_previews(previews_);
@@ -283,7 +282,6 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
 
     connect(message_view_, &MessageView::older_requested, this, &ChannelTab::request_older);
     connect(message_view_, &MessageView::newer_requested, this, &ChannelTab::request_newer);
-    connect(message_view_, &MessageView::latest_requested, this, &ChannelTab::request_latest);
     connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::save_attachment);
     connect(message_view_, &MessageView::picture_clicked, this, &ChannelTab::view_picture);
     connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
@@ -297,7 +295,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     connect(message_view_, &MessageView::reaction_clicked, this, &ChannelTab::react);
     connect(message_view_, &MessageView::add_reaction_clicked, this, &ChannelTab::choose_reaction);
     connect(message_view_, &MessageView::author_opened, this, [this](const QString& member_id) { emit author_opened(origin_, member_id); });
-    connect(message_view_, &QWidget::customContextMenuRequested, this, &ChannelTab::show_message_menu);
+    connect(message_view_, &MessageView::menu_requested, this, &ChannelTab::show_message_menu);
 
     update_composer();
     update_notice();
@@ -602,7 +600,6 @@ void ChannelTab::close_channel()
     older_first_.clear();
     newer_request_ = 0;
     newer_last_.clear();
-    latest_request_ = 0;
     around_request_ = 0;
     reveal_.clear();
     open_failure_.clear();
@@ -626,23 +623,12 @@ void ChannelTab::request_newer()
 {
     const ChannelMessagesPtr& shown = message_view_->messages()->messages();
 
-    if (newer_request_ != 0 || latest_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_newer) {
+    if (newer_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_newer) {
         return;
     }
 
     newer_last_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.back()->id);
     newer_request_ = bridge_.load_newer_messages(view_, open_origin_, open_channel_);
-}
-
-void ChannelTab::request_latest()
-{
-    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
-
-    if (latest_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_newer) {
-        return;
-    }
-
-    latest_request_ = bridge_.open_channel(view_, open_origin_, open_channel_);
 }
 
 void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
@@ -663,10 +649,6 @@ void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
 
     if (newer_request_ != 0 && (last != newer_last_ || !messages->has_newer)) {
         newer_request_ = 0;
-    }
-
-    if (!messages->has_newer) {
-        latest_request_ = 0;
     }
 
     open_failure_.clear();
@@ -707,10 +689,6 @@ void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& o
         return;
     }
 
-    if (request != 0 && request == latest_request_) {
-        latest_request_ = 0;
-    }
-
     if (request != 0 && request == around_request_) {
         around_request_ = 0;
         reveal_.clear();
@@ -732,24 +710,18 @@ void ChannelTab::set_message_status(const QString& text)
     message_status_->setVisible(!text.isEmpty());
 }
 
-void ChannelTab::show_message_menu(QPoint position)
+void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoint global)
 {
-    QModelIndex index = message_view_->indexAt(position);
+    int index = message_view_->messages()->find(key);
 
-    if (!index.isValid()) {
+    if (index < 0) {
         return;
     }
 
-    const MessageRow row = message_view_->messages()->row(index.row());
+    const MessageRow row = message_view_->messages()->row(index);
 
     if (row.kind != MessageRow::Kind::MESSAGE && row.kind != MessageRow::Kind::PENDING && row.kind != MessageRow::Kind::PIN) {
         return;
-    }
-
-    // Right-clicking outside the selection selects the clicked row.
-    if (!message_view_->selectionModel()->isSelected(index)) {
-        message_view_->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect);
-        message_view_->setCurrentIndex(index);
     }
 
     QMenu menu { this };
@@ -759,7 +731,7 @@ void ChannelTab::show_message_menu(QPoint position)
     }
 
     if (!row.deleted) {
-        if (QString link = message_view_->link_at(position); !link.isEmpty()) {
+        if (!link.isEmpty()) {
             menu.addAction(tr("Copy &Link"), this, [link] { QGuiApplication::clipboard()->setText(link); });
         }
 
@@ -837,8 +809,7 @@ void ChannelTab::show_message_menu(QPoint position)
         }
 
         if (!row.deleted && channel != nullptr && channel->permissions.send_messages && channel->permissions.read_history) {
-            QPoint corner = message_view_->viewport()->mapToGlobal(position);
-            menu.addAction(tr("Add Re&action…"), this, [this, id = row.id, corner] { choose_reaction(id, corner); });
+            menu.addAction(tr("Add Re&action…"), this, [this, id = row.id, global] { choose_reaction(id, global); });
         }
 
         if (row.own && !row.deleted && composer_->isVisible()) {
@@ -862,7 +833,7 @@ void ChannelTab::show_message_menu(QPoint position)
         }
     }
 
-    menu.exec(message_view_->viewport()->mapToGlobal(position));
+    menu.exec(global);
 }
 
 void ChannelTab::react(const QString& message_id, const QString& emoji, bool add)
@@ -1023,11 +994,7 @@ void ChannelTab::start_edit(const QString& message_id)
 
     composer_->start_edit(message_id, QString::fromStdString((*found)->content.value_or("")), (*found)->revision);
 
-    if (int row = message_view_->messages()->find(QStringLiteral("m:") + message_id); row >= 0) {
-        QModelIndex index = message_view_->model()->index(row, 0);
-        message_view_->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect);
-        message_view_->scrollTo(index);
-    }
+    message_view_->select(QStringLiteral("m:") + message_id);
 }
 
 void ChannelTab::reply_to(const QString& message_id)

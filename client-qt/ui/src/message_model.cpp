@@ -3,9 +3,15 @@
 
 #include "message_model.hpp"
 
+#include "attachment_previews.hpp"
+#include "avatar.hpp"
+#include "emoji.hpp"
 #include "image_preview.hpp"
+#include "quick.hpp"
 
+#include <QImageReader>
 #include <QLocale>
+#include <QUrl>
 
 #include <algorithm>
 #include <cassert>
@@ -158,6 +164,141 @@ namespace {
         return row;
     }
 
+    QString kind_name(MessageRow::Kind kind)
+    {
+        switch (kind) {
+        case MessageRow::Kind::START:
+            return QStringLiteral("start");
+        case MessageRow::Kind::OLDER:
+            return QStringLiteral("older");
+        case MessageRow::Kind::NEWER:
+            return QStringLiteral("newer");
+        case MessageRow::Kind::MESSAGE:
+            return QStringLiteral("message");
+        case MessageRow::Kind::PENDING:
+            return QStringLiteral("pending");
+        case MessageRow::Kind::PIN:
+            return QStringLiteral("pin");
+        }
+
+        return { };
+    }
+
+    QVariant color_or_none(const QColor& color)
+    {
+        return color.isValid() ? QVariant { color } : QVariant { };
+    }
+
+    // The emoji's first shortcode, for tooltips; empty when the client does not know it.
+    QString shortcode_of(const QString& text)
+    {
+        auto match = emoji::match_at(text, 0);
+
+        if (!match || match->length != text.size()) {
+            return { };
+        }
+
+        auto names = emoji::shortcodes(*match->emoji);
+        return names.empty() ? QString { } : QStringLiteral(":%1:").arg(QString::fromUtf8(names.front().data(), static_cast<qsizetype>(names.front().size())));
+    }
+
+    QString reaction_tip(const ReactionChip& chip)
+    {
+        if (chip.me && chip.count == 1) {
+            return MessageModel::tr("You reacted");
+        }
+
+        QString name = shortcode_of(chip.emoji);
+        QString who = chip.me ? MessageModel::tr("You and %n other(s) reacted", nullptr, chip.count - 1)
+                              : MessageModel::tr("%n member(s) reacted", nullptr, chip.count);
+
+        return name.isEmpty() ? who : QStringLiteral("%1 %2").arg(who, MessageModel::tr("with %1").arg(name));
+    }
+
+    QVariantList reactions_of(const MessageRow& row)
+    {
+        QVariantList list;
+        QLocale locale;
+
+        for (const ReactionChip& chip : row.reactions) {
+            list.push_back(QVariantMap {
+                { QStringLiteral("emoji"), chip.emoji },
+                { QStringLiteral("count"), locale.toString(chip.count) },
+                { QStringLiteral("me"), chip.me },
+                { QStringLiteral("tip"), reaction_tip(chip) },
+            });
+        }
+
+        return list;
+    }
+
+    QVariant reply_of(const MessageRow& row)
+    {
+        if (!row.reply) {
+            return { };
+        }
+
+        const ReplyLine& line = *row.reply;
+
+        return QVariantMap {
+            { QStringLiteral("author"), line.notice.isEmpty() ? line.author : QString { } },
+            { QStringLiteral("author_color"), color_or_none(line.author_color) },
+            { QStringLiteral("text"), line.notice.isEmpty() ? line.text : line.notice },
+            { QStringLiteral("notice"), !line.notice.isEmpty() },
+        };
+    }
+
+    // A pin entry's sentence in pieces that wrap like words: plain words, and the author, the pinned
+    // message and the channel's pins as links that stay whole. `space`: a space comes before it.
+    QVariantList pieces_of(const MessageRow& row)
+    {
+        QVariantList pieces;
+        QString sentence = MessageModel::tr("%1 pinned %2 in this channel. See all %3.");
+        bool space = false;
+
+        auto add = [&](const QString& text, const QString& link) {
+            pieces.push_back(QVariantMap { { QStringLiteral("text"), text }, { QStringLiteral("link"), link }, { QStringLiteral("space"), space } });
+            space = false;
+        };
+
+        auto add_words = [&](const QString& words) {
+            const QStringList split = words.split(u' ');
+
+            for (qsizetype i = 0; i < split.size(); ++i) {
+                space = space || i > 0;
+
+                if (!split[i].isEmpty()) {
+                    add(split[i], { });
+                }
+            }
+        };
+
+        qsizetype from = 0;
+
+        for (qsizetype at = sentence.indexOf(u'%'); at >= 0 && at + 1 < sentence.size(); at = sentence.indexOf(u'%', at + 1)) {
+            int number = sentence[at + 1].digitValue();
+
+            if (number < 1 || number > 3) {
+                continue;
+            }
+
+            add_words(sentence.mid(from, at - from));
+
+            if (number == 1) {
+                add(row.author, QStringLiteral("author"));
+            } else if (number == 2) {
+                add(MessageModel::tr("a message"), row.reply ? QStringLiteral("message") : QString { });
+            } else {
+                add(MessageModel::tr("pinned messages"), QStringLiteral("pins"));
+            }
+
+            from = at + 2;
+        }
+
+        add_words(sentence.mid(from));
+        return pieces;
+    }
+
 } // namespace
 
 const core::Member* find_member(const core::GuildState* state, const std::string& id)
@@ -301,9 +442,151 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
         return row.key;
     case KIND:
         return static_cast<int>(row.kind);
+    case KIND_NAME:
+        return kind_name(row.kind);
+    case MESSAGE_ID:
+        return row.id;
+    case AUTHOR_ID:
+        return row.author_id;
+    case AUTHOR:
+        return row.author;
+    case AUTHOR_COLOR:
+        return color_or_none(row.author_color);
+    case AVATAR:
+        return avatar_of(row);
+    case TIME:
+        return QLocale().toString(row.at.time(), QLocale::ShortFormat);
+    case DATE:
+        return QLocale().toString(row.at.date(), QLocale::LongFormat);
+    case WHEN:
+        return data(index, Qt::ToolTipRole);
+    case GROUP_START:
+        return row.group_start;
+    case DAY_START:
+        return row.day_start;
+    case DELETED:
+        return row.deleted;
+    case FAILED:
+        return row.failed;
+    case STATUS:
+        return row.failed ? tr("Not sent: %1. Right-click to retry or discard.").arg(row.failure) : row.failure;
+    case MENTIONS_ME:
+        return row.mentions_me;
+    case HAS_TEXT:
+        return row.deleted || row.has_text();
+    case VERSION:
+        return row.version;
+    case REPLY:
+        return reply_of(row);
+    case ATTACHMENTS:
+        return row.deleted ? QVariantList { } : attachments_of(row);
+    case REACTIONS:
+        return reactions_of(row);
+    case PIECES:
+        return row.kind == MessageRow::Kind::PIN ? pieces_of(row) : QVariantList { };
     default:
         return { };
     }
+}
+
+QHash<int, QByteArray> MessageModel::roleNames() const
+{
+    return {
+        { KEY, "key" },
+        { KIND_NAME, "kind" },
+        { MESSAGE_ID, "message_id" },
+        { AUTHOR_ID, "author_id" },
+        { AUTHOR, "author" },
+        { AUTHOR_COLOR, "author_color" },
+        { AVATAR, "avatar" },
+        { TIME, "time" },
+        { DATE, "date" },
+        { WHEN, "when" },
+        { GROUP_START, "group_start" },
+        { DAY_START, "day_start" },
+        { DELETED, "deleted" },
+        { FAILED, "failed" },
+        { STATUS, "status" },
+        { MENTIONS_ME, "mentions_me" },
+        { HAS_TEXT, "has_text" },
+        { VERSION, "version" },
+        { REPLY, "reply" },
+        { ATTACHMENTS, "attachments" },
+        { REACTIONS, "reactions" },
+        { PIECES, "pieces" },
+        { Qt::DisplayRole, "title" },
+    };
+}
+
+void MessageModel::set_avatars(AvatarStore* avatars)
+{
+    avatars_ = avatars;
+    connect(avatars, &AvatarStore::changed, this, [this] { refresh(AVATAR); });
+    refresh(AVATAR);
+}
+
+void MessageModel::set_previews(AttachmentPreviews* previews)
+{
+    previews_ = previews;
+    connect(previews, &AttachmentPreviews::changed, this, [this] { refresh(ATTACHMENTS); });
+    refresh(ATTACHMENTS);
+}
+
+void MessageModel::set_self_avatar(const QString& file)
+{
+    self_avatar_ = file;
+    refresh(AVATAR);
+}
+
+void MessageModel::refresh(Role role)
+{
+    if (!rows_.empty()) {
+        emit dataChanged(index(0), index(rowCount() - 1), { role });
+    }
+}
+
+QString MessageModel::avatar_of(const MessageRow& row) const
+{
+    QString file = row.own && !self_avatar_.isEmpty() ? self_avatar_
+        : avatars_ != nullptr                          ? avatars_->file(row.author_issuer, row.author_avatar)
+                                                       : QString { };
+
+    return avatar_url(file, row.author, row.author_id);
+}
+
+QVariantList MessageModel::attachments_of(const MessageRow& row) const
+{
+    QVariantList list;
+    QString origin = messages_ ? QString::fromStdString(messages_->origin) : QString { };
+
+    for (const AttachmentRow& attachment : row.attachments) {
+        QString file = !attachment.local_file.isEmpty() ? attachment.local_file
+            : attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id)
+                                                                 : QString { };
+
+        bool animated = false;
+
+        if (!file.isEmpty()) {
+            auto known = animated_.constFind(file);
+            animated = known != animated_.cend() ? *known : *animated_.insert(file, QImageReader { file }.supportsAnimation());
+        }
+
+        QString label = attachment.size <= 0 ? attachment.filename
+                                             : QStringLiteral("%1  ·  %2").arg(attachment.filename, QLocale().formattedDataSize(attachment.size));
+
+        list.push_back(QVariantMap {
+            { QStringLiteral("name"), attachment.filename },
+            { QStringLiteral("label"), label },
+            { QStringLiteral("sent"), !attachment.id.isEmpty() },
+            { QStringLiteral("picture"), attachment.image.isValid() },
+            { QStringLiteral("width"), attachment.image.width() },
+            { QStringLiteral("height"), attachment.image.height() },
+            { QStringLiteral("file"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
+            { QStringLiteral("animated"), animated },
+        });
+    }
+
+    return list;
 }
 
 std::vector<MessageRow> MessageModel::build()

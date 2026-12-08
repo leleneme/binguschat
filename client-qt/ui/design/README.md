@@ -19,6 +19,8 @@ build/gcc-debug/ui/binguschat_design_gallery
   - `danger`: ending or destroying something, and counts that need attention.
   - `alert`: something wrong or off (an error, a muted microphone).
   - `speaking`: who is talking.
+  - `link` and `text_selection`: links in text, and text selected in it.
+  - `mention`: a message that mentions the user, as a bar over `mention_tint`.
   - `surface`, `surface_side` and `surface_raised`: grounds, from the view, through the lists
     beside it, to what floats over them.
 
@@ -27,9 +29,14 @@ build/gcc-debug/ui/binguschat_design_gallery
   widgets' style sheet.
 - **Text:** `small` (12), `body` (14), `heading` (16) and `title` (20), at most three on one screen.
   The weights are regular and strong (600). `Label` is plain text, so names never become markup.
+  Where a name may hold emoji, the view turns it into styled text with `Emoji.markup` from the
+  `Binguschat` module, which escapes it first.
 - **Space** comes in steps of 4 (`space_1` to `space_6`), with more space between groups than
   inside them. **Corners:** `radius_small` for controls, rows and menus; `radius_large` for cards,
-  tiles and dialogs; buttons are pills.
+  tiles and dialogs; buttons are pills. A person beside what they wrote is `avatar` (32) wide, and a
+  picture is previewed at most `preview_width` by `preview_height`.
+- **Tints:** hover and press tint a control with its own ink at `hover_tint` and `press_tint`; a
+  large thing, like a message, at `quiet_tint`.
 - **Motion:** `quick` (120 ms) for hover and state changes, and `glide` (240 ms) for things moving
   to a new place. One moving thing at a time, and never on a timer.
 

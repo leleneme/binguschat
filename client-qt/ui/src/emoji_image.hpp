@@ -16,6 +16,9 @@ class QPainter;
 
 namespace binguschat::ui::emoji {
 
+// The resource with the Twemoji drawing of `emoji`, or empty when there is none.
+[[nodiscard]] QString resource_path(const Emoji& emoji);
+
 // The Twemoji drawing of `emoji`, `size` pixels square on a device with pixel ratio `ratio`.
 [[nodiscard]] QPixmap image(const Emoji& emoji, int size, qreal ratio);
 

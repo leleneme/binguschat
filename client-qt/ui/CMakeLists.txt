@@ -96,10 +96,14 @@ add_library(binguschat_ui STATIC
     src/emoji_data.hpp
     src/emoji_image.cpp
     src/emoji_image.hpp
+    src/emoji_markup.cpp
+    src/emoji_markup.hpp
     src/emoji_picker.cpp
     src/emoji_picker.hpp
     src/emoji_shortcode.cpp
     src/emoji_shortcode.hpp
+    src/formatted_text.cpp
+    src/formatted_text.hpp
     src/guild_channels_page.cpp
     src/guild_lists_pages.cpp
     src/guild_members_page.cpp
@@ -130,6 +134,8 @@ add_library(binguschat_ui STATIC
     src/markdown.hpp
     src/message_card.cpp
     src/message_card.hpp
+    src/message_list.cpp
+    src/message_list.hpp
     src/message_model.cpp
     src/message_model.hpp
     src/message_text.cpp
@@ -244,8 +250,11 @@ qt_add_qml_module(binguschat_ui
         qml/CallTile.qml
         qml/DevicesPage.qml
         qml/Hint.qml
+        qml/MessageItem.qml
+        qml/MessageStage.qml
         qml/NotificationsPage.qml
         qml/ProfilePage.qml
+        qml/ReactionChip.qml
         qml/RecoveryCode.qml
         qml/ScreenControls.qml
         qml/SettingsPage.qml

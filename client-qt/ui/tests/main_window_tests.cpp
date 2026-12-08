@@ -353,22 +353,22 @@ private slots:
         QCOMPARE(rows[5].kind, MessageRow::Kind::PENDING);
         QVERIFY(rows[5].own && rows[5].failed);
 
-        view->selectionModel()->select(view->model()->index(3, 0), QItemSelectionModel::ClearAndSelect);
+        QString kept = rows[3].key;
 
         // The guild's own messages replace the saved ones; a new message only adds its row.
-        QSignalSpy inserted { view->model(), &QAbstractItemModel::rowsInserted };
-        QSignalSpy removed { view->model(), &QAbstractItemModel::rowsRemoved };
+        QSignalSpy inserted { view->messages(), &QAbstractItemModel::rowsInserted };
+        QSignalSpy removed { view->messages(), &QAbstractItemModel::rowsRemoved };
 
         auto live = channel_messages(origin, { first, message("b", "m2", "second", 1min), edited, deleted, message("e", "m1", "new", 24h + 3min) }, true);
         live->pending = snapshot->pending;
         emit bridge.channel_messages_changed(live);
 
-        QCOMPARE(view->model()->rowCount(), 7);
+        QCOMPARE(view->messages()->rowCount(), 7);
         QCOMPARE(removed.count(), 0);
         QCOMPARE(inserted.count(), 1);
         QCOMPARE(inserted[0][1].toInt(), 5);
         QCOMPARE(inserted[0][2].toInt(), 5);
-        QVERIFY(view->selectionModel()->isRowSelected(3));
+        QCOMPARE(view->messages()->row(3).key, kept);
 
         // Older history goes in above; with nothing older left, the channel's start is shown.
         inserted.clear();
@@ -384,11 +384,11 @@ private slots:
 
         // Another channel starts empty, until its messages come.
         client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));
-        QCOMPARE(view->model()->rowCount(), 0);
+        QCOMPARE(view->messages()->rowCount(), 0);
 
         // Messages for a channel no longer open are ignored.
         emit bridge.channel_messages_changed(live);
-        QCOMPARE(view->model()->rowCount(), 0);
+        QCOMPARE(view->messages()->rowCount(), 0);
     }
 
     void tabs_each_show_their_own_channel_like_a_browser()
@@ -419,7 +419,7 @@ private slots:
 
         emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min) }, false));
         binguschat::ui::MessageView* general = client->messages();
-        QCOMPARE(general->model()->rowCount(), 2);
+        QCOMPARE(general->messages()->rowCount(), 2);
 
         // A new tab starts empty, in the same guild, until a channel is picked.
         QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
@@ -454,8 +454,8 @@ private slots:
         QVERIFY(client->messages() != general);
 
         emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min), message("b", "m3", "hi", 1min) }, false, 3));
-        QCOMPARE(client->messages()->model()->rowCount(), 3);
-        QCOMPARE(general->model()->rowCount(), 2);
+        QCOMPARE(client->messages()->messages()->rowCount(), 3);
+        QCOMPARE(general->messages()->rowCount(), 2);
 
         // Closing by the tab's own button, or Ctrl+W; the last tab stays.
         emit tabs->tabCloseRequested(2);

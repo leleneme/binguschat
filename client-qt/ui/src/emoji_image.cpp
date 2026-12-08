@@ -51,19 +51,6 @@ namespace {
         return names;
     }
 
-    QString resource_path(const Emoji& emoji)
-    {
-        for (const QString& name : file_names(emoji)) {
-            QString path = QStringLiteral(":/twemoji/%1.svg").arg(name);
-
-            if (QFile::exists(path)) {
-                return path;
-            }
-        }
-
-        return {};
-    }
-
     constexpr int GAP = 1;
 
     QImage render(const Emoji& emoji, int pixels)
@@ -84,6 +71,19 @@ namespace {
     }
 
 } // namespace
+
+QString resource_path(const Emoji& emoji)
+{
+    for (const QString& name : file_names(emoji)) {
+        QString path = QStringLiteral(":/twemoji/%1.svg").arg(name);
+
+        if (QFile::exists(path)) {
+            return path;
+        }
+    }
+
+    return {};
+}
 
 QPixmap image(const Emoji& emoji, int size, qreal ratio)
 {

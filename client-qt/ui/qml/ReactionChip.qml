@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 leleneme
+
+import QtQuick
+import QtQuick.Window
+import Binguschat
+import Binguschat.Design
+
+// A reaction under a message: the emoji and how many reacted with it, marked when the user did.
+// Without an emoji, the button that adds one.
+Rectangle {
+    id: chip
+
+    property string emoji
+    property string count
+    property bool mine: false
+    property bool hovered: false
+
+    readonly property string picture: Emoji.source(emoji)
+
+    implicitWidth: emoji === "" ? Theme.control_small + Theme.space_2 : content.implicitWidth + Theme.space_2 * 2
+    implicitHeight: Theme.control_small
+    radius: Theme.radius_small
+    color: mine ? Theme.chosen : "transparent"
+    border.width: Theme.border_width
+    border.color: mine ? Theme.accent : hovered ? Theme.border_strong : Theme.border
+
+    Tint {
+        radius: chip.radius
+        hovered: chip.hovered && !chip.mine
+    }
+
+    Row {
+        id: content
+
+        visible: chip.emoji !== ""
+        anchors.centerIn: parent
+        spacing: Theme.space_1
+
+        Image {
+            visible: chip.picture !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.icon_small
+            height: Theme.icon_small
+            source: chip.picture
+            sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+        }
+
+        Label {
+            visible: chip.picture === ""
+            anchors.verticalCenter: parent.verticalCenter
+            text: chip.emoji
+        }
+
+        Label {
+            anchors.verticalCenter: parent.verticalCenter
+            size: "small"
+            strong: true
+            color: chip.mine ? Theme.accent : Theme.text_quiet
+            text: chip.count
+        }
+    }
+
+    Icon {
+        visible: chip.emoji === ""
+        anchors.centerIn: parent
+        size: Theme.icon_small
+        name: "smile"
+        color: chip.hovered ? Theme.text : Theme.text_quiet
+    }
+}
