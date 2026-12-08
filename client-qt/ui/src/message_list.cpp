@@ -78,17 +78,17 @@ void MessageList::clear()
     texts_.clear();
     set_current_key({ });
     sync_selection();
+    emit cleared();
 }
 
 void MessageList::set_messages(const ChannelMessagesPtr& messages, const QString& reveal)
 {
-    // The bottom of a window with newer history is where the newer page goes in, not a place to follow.
     const ChannelMessagesPtr& shown = model_->messages();
-    bool follow = reveal.isEmpty() && !(shown && shown->has_newer);
+    bool had_newer = shown && shown->has_newer;
 
     emit replacing();
     model_->set_messages(messages);
-    emit replaced(model_->find(reveal) >= 0 ? reveal : QString { }, follow);
+    emit replaced(model_->find(reveal) >= 0 ? reveal : QString { }, had_newer, messages && messages->has_newer);
 
     if (!reveal.isEmpty() && model_->find(reveal) >= 0) {
         this->reveal(reveal);
@@ -277,6 +277,11 @@ int MessageList::double_click_interval()
 int MessageList::drag_distance()
 {
     return QGuiApplication::styleHints()->startDragDistance();
+}
+
+int MessageList::wheel_lines()
+{
+    return QGuiApplication::styleHints()->wheelScrollLines();
 }
 
 QString MessageList::selected_text() const
@@ -513,6 +518,13 @@ void MessageList::near_bottom()
 
     if (last >= 0 && model_->row(last).kind == MessageRow::Kind::NEWER) {
         emit newer_requested();
+    }
+}
+
+void MessageList::to_latest()
+{
+    if (const ChannelMessagesPtr& shown = model_->messages(); shown && shown->has_newer) {
+        emit latest_requested();
     }
 }
 

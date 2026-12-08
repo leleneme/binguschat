@@ -64,6 +64,9 @@ public:
 signals:
     void older_requested();
     void newer_requested();
+
+    // The bottom was reached while newer history is missing: show the latest messages instead.
+    void latest_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
     void picture_clicked(const ViewedPicture& picture);
 
@@ -89,6 +92,9 @@ signals:
 
     // A message was right-clicked at `global`, over `link` when there is one.
     void menu_requested(const QString& key, const QString& link, QPoint global);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void open_link(const QString& url, bool masked);

@@ -282,6 +282,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
 
     connect(message_view_, &MessageView::older_requested, this, &ChannelTab::request_older);
     connect(message_view_, &MessageView::newer_requested, this, &ChannelTab::request_newer);
+    connect(message_view_, &MessageView::latest_requested, this, &ChannelTab::request_latest);
     connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::save_attachment);
     connect(message_view_, &MessageView::picture_clicked, this, &ChannelTab::view_picture);
     connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
@@ -600,6 +601,7 @@ void ChannelTab::close_channel()
     older_first_.clear();
     newer_request_ = 0;
     newer_last_.clear();
+    latest_request_ = 0;
     around_request_ = 0;
     reveal_.clear();
     open_failure_.clear();
@@ -623,12 +625,23 @@ void ChannelTab::request_newer()
 {
     const ChannelMessagesPtr& shown = message_view_->messages()->messages();
 
-    if (newer_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_newer) {
+    if (newer_request_ != 0 || latest_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_newer) {
         return;
     }
 
     newer_last_ = shown->messages.empty() ? QString { } : QString::fromStdString(shown->messages.back()->id);
     newer_request_ = bridge_.load_newer_messages(view_, open_origin_, open_channel_);
+}
+
+void ChannelTab::request_latest()
+{
+    const ChannelMessagesPtr& shown = message_view_->messages()->messages();
+
+    if (latest_request_ != 0 || open_channel_.isEmpty() || !shown || !shown->has_newer) {
+        return;
+    }
+
+    latest_request_ = bridge_.open_channel(view_, open_origin_, open_channel_);
 }
 
 void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
@@ -649,6 +662,10 @@ void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
 
     if (newer_request_ != 0 && (last != newer_last_ || !messages->has_newer)) {
         newer_request_ = 0;
+    }
+
+    if (!messages->has_newer) {
+        latest_request_ = 0;
     }
 
     open_failure_.clear();
@@ -687,6 +704,10 @@ void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& o
         newer_request_ = 0;
         set_message_status(tr("Could not load newer messages: %1").arg(message));
         return;
+    }
+
+    if (request != 0 && request == latest_request_) {
+        latest_request_ = 0;
     }
 
     if (request != 0 && request == around_request_) {

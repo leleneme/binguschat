@@ -36,6 +36,13 @@ Rectangle {
     // The first visible message and its place, kept while rows change.
     property string anchor_key
     property real anchor_offset
+    property real anchor_below
+
+    // Room kept below the messages for the newer ones that were dropped.
+    property real newer_space: 0
+
+    // The step of wheels and arrow keys, a line of text with the space between messages.
+    readonly property real line: Theme.space_5
 
     color: Theme.surface
     focus: true
@@ -57,6 +64,11 @@ Rectangle {
     Binding { target: root.list; property: "selection_color"; value: Theme.text_selection }
     Binding { target: root.list; property: "on_selection_color"; value: Theme.on_text_selection }
 
+    // Where the messages end, above the space kept for newer ones.
+    function content_end() {
+        return view.originY + view.contentHeight - newer_space;
+    }
+
     function at_end() {
         return view.contentY + view.height >= view.originY + view.contentHeight - 4;
     }
@@ -65,11 +77,37 @@ Rectangle {
         if (view.contentY - view.originY < page_margin)
             list.near_top();
 
-        if (view.originY + view.contentHeight - view.contentY - view.height < page_margin)
+        // Scrolled to the bottom of the space kept for newer messages: back to the latest.
+        if (stick && newer_space > 0)
+            list.to_latest();
+        else if (content_end() - view.contentY - view.height < page_margin)
             list.near_bottom();
     }
 
+    function move_to(y) {
+        const top = view.originY;
+        const bottom = Math.max(top, view.originY + view.contentHeight - view.height);
+        return Math.max(top, Math.min(bottom, y));
+    }
+
+    // Scrolls by `distance`, gliding for wheel notches and keys, at once for touchpads.
+    function scroll_by(distance, glide) {
+        const from = glide && scroller.running ? scroller.to : view.contentY;
+        const to = move_to(from + distance);
+
+        scroller.stop();
+
+        if (glide) {
+            scroller.from = view.contentY;
+            scroller.to = to;
+            scroller.start();
+        } else {
+            view.contentY = to;
+        }
+    }
+
     function to_end() {
+        scroller.stop();
         adjusting = true;
         view.positionViewAtEnd();
         adjusting = false;
@@ -78,12 +116,17 @@ Rectangle {
     }
 
     function keep_bottom() {
-        if (stick && !adjusting)
+        if (stick && !adjusting && !scroller.running)
             to_end();
     }
 
     Connections {
         target: root.list
+
+        function onCleared() {
+            root.newer_space = 0;
+            root.stick = true;
+        }
 
         function onReplacing() {
             root.anchor_key = "";
@@ -100,16 +143,26 @@ Rectangle {
                 if (item.y + item.height >= view.contentY && item.is_message) {
                     root.anchor_key = item.key;
                     root.anchor_offset = item.y - view.contentY;
+                    root.anchor_below = root.content_end() - item.y;
                     break;
                 }
             }
         }
 
-        function onReplaced(reveal, follow) {
+        function onReplaced(reveal, had_newer, has_newer) {
+            scroller.stop();
+
+            // The bottom of a window with newer history and no space kept for it is where the newer
+            // page goes in, not a place to follow.
+            const follow = root.stick && reveal === "" && !(had_newer && root.newer_space === 0);
+
+            if (!has_newer || reveal !== "")
+                root.newer_space = 0;
+
             if (reveal !== "")
                 return;
 
-            if (root.stick && follow) {
+            if (follow) {
                 root.to_end();
                 return;
             }
@@ -118,8 +171,17 @@ Rectangle {
 
             if (index >= 0) {
                 root.adjusting = true;
+                view.forceLayout();
                 view.positionViewAtIndex(index, ListView.Beginning);
                 view.contentY -= root.anchor_offset;
+
+                // Newer messages dropped below leave their height behind, so the scroll bar keeps its
+                // size and place while they are paged in again.
+                const item = view.itemAtIndex(index) as MessageItem;
+
+                if (item && has_newer)
+                    root.newer_space = Math.max(0, root.newer_space + root.anchor_below - (root.content_end() - item.y));
+
                 root.adjusting = false;
             }
 
@@ -133,6 +195,7 @@ Rectangle {
             if (index < 0)
                 return;
 
+            scroller.stop();
             root.adjusting = true;
             view.positionViewAtIndex(index, center ? ListView.Center : ListView.Contain);
             root.adjusting = false;
@@ -148,19 +211,25 @@ Rectangle {
     ListView {
         id: view
 
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: bar.left
         model: root.list.model
         boundsBehavior: Flickable.StopAtBounds
-        cacheBuffer: 800
+        reuseItems: true
 
         delegate: MessageItem {
             list: root.list
             stage: root
         }
 
-        T.ScrollBar.vertical: ScrollBar {
-            id: bar
+        footer: Item {
+            width: view.width
+            height: root.newer_space
         }
+
+        T.ScrollBar.vertical: bar
 
         onContentYChanged: {
             if (root.adjusting)
@@ -172,6 +241,25 @@ Rectangle {
 
         onHeightChanged: root.keep_bottom()
         onContentHeightChanged: root.keep_bottom()
+
+        NumberAnimation {
+            id: scroller
+
+            target: view
+            property: "contentY"
+            duration: Theme.quick
+            easing.type: Theme.easing
+        }
+    }
+
+    // Beside the messages, never over them, and always there, faded at rest.
+    ScrollBar {
+        id: bar
+
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        policy: T.ScrollBar.AlwaysOn
     }
 
     MouseArea {
@@ -196,7 +284,6 @@ Rectangle {
         property point pending_point
 
         anchors.fill: view
-        anchors.rightMargin: bar.width
         hoverEnabled: true
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -351,7 +438,7 @@ Rectangle {
                     extend(mouse.x, mouse.y);
 
                     if (mouse.y < 0 || mouse.y >= height)
-                        scroller.start();
+                        edge_scroller.start();
                 }
             }
 
@@ -365,7 +452,7 @@ Rectangle {
             const was_dragged = dragged;
             dragged = false;
             selecting = false;
-            scroller.stop();
+            edge_scroller.stop();
 
             if (ignore_release) {
                 ignore_release = false;
@@ -414,6 +501,13 @@ Rectangle {
                 ignore_release = true;
         }
 
+        onWheel: wheel => {
+            if (wheel.pixelDelta.y !== 0)
+                root.scroll_by(-wheel.pixelDelta.y, false);
+            else
+                root.scroll_by(-wheel.angleDelta.y / 120 * root.list.wheel_lines * root.line, true);
+        }
+
         onExited: {
             root.hovered_key = "";
             root.hovered_reaction = -1;
@@ -429,7 +523,7 @@ Rectangle {
 
         // Dragging a selection past the view's edge scrolls it.
         Timer {
-            id: scroller
+            id: edge_scroller
 
             interval: 25
             repeat: true
@@ -444,10 +538,7 @@ Rectangle {
                 }
 
                 const step = Math.min(4 + Math.abs(distance) / 3, 60);
-                const top = view.originY;
-                const bottom = Math.max(top, view.originY + view.contentHeight - view.height);
-
-                view.contentY = Math.max(top, Math.min(bottom, view.contentY + (distance < 0 ? -step : step)));
+                view.contentY = root.move_to(view.contentY + (distance < 0 ? -step : step));
                 pointer.extend(point.x, point.y);
             }
         }
@@ -461,12 +552,28 @@ Rectangle {
     }
 
     Keys.onPressed: event => {
+        const page = Math.max(line, view.height - line * 2);
+
         if (event.matches(StandardKey.Copy)) {
-            root.list.copy();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Escape && root.list.has_selection) {
-            root.list.clear_selection();
-            event.accepted = true;
+            list.copy();
+        } else if (event.key === Qt.Key_Escape && list.has_selection) {
+            list.clear_selection();
+        } else if (event.key === Qt.Key_Up) {
+            scroll_by(-line * 3, true);
+        } else if (event.key === Qt.Key_Down) {
+            scroll_by(line * 3, true);
+        } else if (event.key === Qt.Key_PageUp) {
+            scroll_by(-page, true);
+        } else if (event.key === Qt.Key_PageDown) {
+            scroll_by(page, true);
+        } else if (event.key === Qt.Key_Home) {
+            scroll_by(view.originY - view.contentY, true);
+        } else if (event.key === Qt.Key_End) {
+            scroll_by(view.originY + view.contentHeight - view.height - view.contentY, true);
+        } else {
+            return;
         }
+
+        event.accepted = true;
     }
 }

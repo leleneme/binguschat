@@ -50,6 +50,7 @@ class MessageList : public QObject {
 
     Q_PROPERTY(int double_click_interval READ double_click_interval CONSTANT)
     Q_PROPERTY(int drag_distance READ drag_distance CONSTANT)
+    Q_PROPERTY(int wheel_lines READ wheel_lines CONSTANT)
 
 public:
     explicit MessageList(QObject* parent = nullptr);
@@ -98,6 +99,7 @@ public:
 
     [[nodiscard]] static int double_click_interval();
     [[nodiscard]] static int drag_distance();
+    [[nodiscard]] static int wheel_lines();
 
     // The selected text, from the first message to the last: one message's part alone, or
     // "[time] Author: text" lines.
@@ -135,6 +137,9 @@ public:
     Q_INVOKABLE void near_top();
     Q_INVOKABLE void near_bottom();
 
+    // The user scrolled to the bottom of the space kept for newer messages.
+    Q_INVOKABLE void to_latest();
+
     // Clicks, by row key; points are in the view.
     Q_INVOKABLE void click_attachment(const QString& key, int attachment);
     Q_INVOKABLE void click_author(const QString& key, QPointF point);
@@ -149,16 +154,18 @@ signals:
     void current_key_changed();
     void flash_key_changed();
 
-    // Around a change of rows, so the view can keep its place. `follow`: being at the bottom keeps
-    // the view there.
+    // Around a change of rows, so the view can keep its place: whether newer history was missing
+    // before and is now.
     void replacing();
-    void replaced(const QString& reveal, bool follow);
+    void replaced(const QString& reveal, bool had_newer, bool has_newer);
+    void cleared();
 
     void reveal_requested(const QString& key, bool center);
     void bottom_requested();
 
     void older_requested();
     void newer_requested();
+    void latest_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
     void picture_clicked(const QString& key, int attachment);
     void author_clicked(const QString& member_id, QPointF point);

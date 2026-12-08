@@ -9,6 +9,7 @@
 #include "style.hpp"
 
 #include <QDesktopServices>
+#include <QKeyEvent>
 #include <QLocale>
 #include <QMessageBox>
 #include <QQuickWidget>
@@ -33,6 +34,7 @@ MessageView::MessageView(QWidget* parent)
     }
 
     setFocusProxy(quick_);
+    quick_->installEventFilter(this);
 
     auto* layout = new QVBoxLayout { this };
     layout->setContentsMargins(0, 0, 0, 0);
@@ -42,6 +44,7 @@ MessageView::MessageView(QWidget* parent)
 
     connect(list_, &MessageList::older_requested, this, &MessageView::older_requested);
     connect(list_, &MessageList::newer_requested, this, &MessageView::newer_requested);
+    connect(list_, &MessageList::latest_requested, this, &MessageView::latest_requested);
     connect(list_, &MessageList::attachment_clicked, this, &MessageView::attachment_clicked);
     connect(list_, &MessageList::author_opened, this, &MessageView::author_opened);
     connect(list_, &MessageList::reply_clicked, this, &MessageView::reply_clicked);
@@ -151,6 +154,21 @@ bool MessageView::has_text_selection() const noexcept
 void MessageView::clear_text_selection()
 {
     list_->clear_selection();
+}
+
+bool MessageView::eventFilter(QObject* watched, QEvent* event)
+{
+    // The view has nothing to move between: Tab goes on to the next widget.
+    if (watched == quick_ && event->type() == QEvent::KeyPress) {
+        auto* key = static_cast<QKeyEvent*>(event);
+
+        if ((key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
+            focusNextPrevChild(key->key() == Qt::Key_Tab && !(key->modifiers() & Qt::ShiftModifier));
+            return true;
+        }
+    }
+
+    return QWidget::eventFilter(watched, event);
 }
 
 void MessageView::open_link(const QString& url, bool masked)
