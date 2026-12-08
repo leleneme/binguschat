@@ -990,10 +990,27 @@ system or the Qt installer.
     dropped; the height they had stays below it, so the scroll bar keeps its
     size and place. Reaching the very bottom, or sending, jumps to the latest
     messages instead. A window loaded around a message (from search) keeps no
-    such space, so its bottom loads the next page. The wheel and the arrow keys
-    scroll by 24-pixel lines, Page Up and Page Down by a screen, Home and End to
-    either end, gliding briefly; Tab moves on to the next control. The scroll
-    bar has its own column beside the messages and always shows, faded at rest.
+    such space, so its bottom loads the next page. The wheel scrolls by 24-pixel
+    lines, gliding briefly. The scroll bar has its own column beside the
+    messages and always shows, faded at rest.
+  - Keyboard: the list is one stop for Tab, which lands on the last message in
+    view, or the one focused before while it is still in view. Up and Down move
+    to the previous or next message, scrolling it into view, and on past the
+    loaded ones to load more; Page Up and Page Down scroll by a screen and Home
+    and End to either end, gliding, then focus the message in the middle, the
+    first or the last. Tab steps through the focused message's controls in
+    reading order (the author's name, the replied or pinned message, the link
+    to all pins, links and hidden spoilers in the text, attachments, reactions
+    and the add button), and past the last one leaves the list; Shift+Tab goes
+    back the same way. Enter or Space activates the control as a click does
+    (revealing a spoiler returns to the message), Escape returns to the message,
+    and Shift+F10 or the Menu key opens the message's menu, with the focused
+    link's items. An accent ring marks the focused message, inside its bounds
+    with the hover tint, or the focused control; a click moves the focus there
+    and hides the ring. Screen readers read the list as a list of items: a
+    message as its author, time, text (hidden spoilers counted, not read),
+    attachments, reactions, "Edited" and why sending failed, a pin entry as its
+    sentence, and a control by what it does ("Profile of Emily", "Link …").
     A line with the date starts each day. Messages from one author
     less than 7 minutes apart form a group: the first shows a rounded-rectangle
     avatar with initials (colored from the member ID), the name in its highest
