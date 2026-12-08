@@ -62,33 +62,7 @@ namespace {
         ":/fonts/mono/AdwaitaMono-BoldItalic.ttf",
     };
 
-    struct Tokens {
-        QColor chrome_top;
-        QColor chrome_bottom;
-        QColor sidebar;
-        QColor rail;
-        QColor content;
-        QColor raised;
-        QColor line;
-        QColor line_soft;
-        QColor text;
-        QColor text_2;
-        QColor accent;
-        QColor select_top;
-        QColor select_bottom;
-        QColor control_top;
-        QColor control_bottom;
-        QColor control_line;
-        QColor hover;
-        QColor tab_bottom;
-        QColor tab_hover;
-        QColor scroll;
-        QColor error;
-        QColor badge;
-        QColor online;
-        QColor offline;
-        QColor caution;
-    };
+    using Tokens = ThemeTokens;
 
     QColor rgba(int red, int green, int blue, double alpha)
     {
@@ -364,6 +338,16 @@ QColor caution_color()
 QColor badge_color()
 {
     return (dark() ? DARK : LIGHT).badge;
+}
+
+const ThemeTokens& theme_tokens()
+{
+    return dark() ? DARK : LIGHT;
+}
+
+bool dark_theme()
+{
+    return dark();
 }
 
 QFont monospace_font()

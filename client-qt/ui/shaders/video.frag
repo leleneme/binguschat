@@ -1,6 +1,7 @@
 #version 440
 
 layout(location = 0) in vec2 v_coord;
+layout(location = 1) in vec2 v_spot;
 
 layout(location = 0) out vec4 color;
 
@@ -10,17 +11,33 @@ layout(std140, binding = 0) uniform Frame {
     float mode;
     float mirror;
     float turns;
+    vec2 picture;
+    float radius;
 };
 
 layout(binding = 1) uniform sampler2D plane_y;
 layout(binding = 2) uniform sampler2D plane_u;
 layout(binding = 3) uniform sampler2D plane_v;
 
+// How much of the pixel is inside the picture's rounded corners, premultiplied into the color.
+vec4 rounded(vec3 rgb)
+{
+    if (radius < 0.5) {
+        return vec4(rgb, 1.0);
+    }
+
+    vec2 corner = abs(v_spot - picture * 0.5) - (picture * 0.5 - radius);
+    float distance = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - radius;
+    float alpha = clamp(0.5 - distance, 0.0, 1.0);
+
+    return vec4(rgb * alpha, alpha);
+}
+
 void main()
 {
     // Mode 2: RGBA in the first plane.
     if (mode > 1.5 && mode < 2.5) {
-        color = vec4(texture(plane_y, v_coord).rgb, 1.0);
+        color = rounded(texture(plane_y, v_coord).rgb);
         return;
     }
 
@@ -50,5 +67,5 @@ void main()
     float v = chroma.y - 0.5;
 
     vec3 rgb = vec3(y + 1.596027 * v, y - 0.391762 * u - 0.812968 * v, y + 2.017232 * u);
-    color = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+    color = rounded(clamp(rgb, 0.0, 1.0));
 }

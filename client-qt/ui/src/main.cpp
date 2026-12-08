@@ -10,6 +10,10 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QPixmapCache>
+#include <QtQml/qqmlextensionplugin.h>
+
+// The QML views, linked into the application.
+Q_IMPORT_QML_PLUGIN(BinguschatPlugin)
 
 int main(int argc, char* argv[])
 {

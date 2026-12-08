@@ -12,7 +12,7 @@ project(binguschat_ui
 # Video tiles draw with QRhi, whose headers come with the private Gui module: the application is
 # then tied to the Qt version it was built with, which a shipped build bundles anyway.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Gui GuiPrivate Multimedia ShaderTools Svg Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Gui GuiPrivate Multimedia Qml Quick QuickWidgets ShaderTools Svg Widgets)
 
 # Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
 if(UNIX AND NOT APPLE)
@@ -59,6 +59,8 @@ add_library(binguschat_ui STATIC
     src/avatar_cropper.hpp
     src/bridge.cpp
     src/bridge.hpp
+    src/call_scene.cpp
+    src/call_scene.hpp
     src/call_view.cpp
     src/call_view.hpp
     src/camera_capture.cpp
@@ -135,6 +137,8 @@ add_library(binguschat_ui STATIC
     src/profile_parts.hpp
     src/profile_window.cpp
     src/profile_window.hpp
+    src/quick.cpp
+    src/quick.hpp
     src/screen_capture.cpp
     src/screen_capture.hpp
     src/screen_share_dialog.cpp
@@ -168,6 +172,10 @@ add_library(binguschat_ui STATIC
     src/video_capture.hpp
     src/video_feeds.cpp
     src/video_feeds.hpp
+    src/video_item.cpp
+    src/video_item.hpp
+    src/video_renderer.cpp
+    src/video_renderer.hpp
     src/video_tile.cpp
     src/video_tile.hpp
     src/voice_store.cpp
@@ -211,6 +219,38 @@ qt_add_resources(binguschat_ui "style"
         style/check.svg
         style/tab-close.svg
         style/tab-close-hover.svg)
+
+# The views written in QML, and the C++ types they use. The application imports the module's plugin.
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_qml_module(binguschat_ui
+    URI Binguschat
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Binguschat
+    QML_FILES
+        qml/Button.qml
+        qml/CallDock.qml
+        qml/CallStage.qml
+        qml/CallTile.qml
+        qml/Icon.qml
+        qml/IconButton.qml
+        qml/Label.qml
+        qml/ScreenControls.qml
+        qml/Slider.qml
+        qml/Theme.qml
+        qml/ToolTip.qml)
+
+# Qt's generated QML code does not meet the project's warnings. It is added to the target when the
+# directory is finished, so this runs after that.
+function(binguschat_quiet_generated_qml target)
+    get_target_property(sources ${target} SOURCES)
+    list(FILTER sources INCLUDE REGEX "(/\\.rcc/qmlcache/|_qmltyperegistrations\\.cpp$)")
+    set_source_files_properties(${sources} TARGET_DIRECTORY ${target}
+        PROPERTIES COMPILE_OPTIONS "$<IF:$<BOOL:${BINGUSCHAT_MSVC_FRONTEND}>,/w,-w>")
+endfunction()
+
+cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_ui)
 
 qt_add_shaders(binguschat_ui "shaders"
     PREFIX "/shaders"
@@ -275,7 +315,7 @@ qt_add_resources(binguschat_ui "lucide-icons"
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(binguschat_ui
-    PUBLIC binguschat::core Qt6::Multimedia Qt6::Svg Qt6::Widgets
+    PUBLIC binguschat::core Qt6::Multimedia Qt6::Quick Qt6::QuickWidgets Qt6::Svg Qt6::Widgets
     PRIVATE binguschat::options Qt6::GuiPrivate)
 
 if(TARGET Qt6::DBus)
@@ -284,7 +324,7 @@ if(TARGET Qt6::DBus)
 endif()
 
 qt_add_executable(binguschat WIN32 src/main.cpp)
-target_link_libraries(binguschat PRIVATE binguschat_ui binguschat::options)
+target_link_libraries(binguschat PRIVATE binguschat_ui binguschat_uiplugin binguschat::options)
 target_compile_definitions(binguschat PRIVATE BINGUSCHAT_VERSION="${PROJECT_VERSION}")
 
 # The version information Explorer shows in the file's properties, and the program folder that
