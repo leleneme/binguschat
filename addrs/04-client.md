@@ -1248,7 +1248,12 @@ system or the Qt installer.
     status bar; a send's own failures show on the unsent message.
 - Member and channel lists use item models over core snapshots.
 - **Login** (implemented). Shown when no account is signed in, or after one is
-  signed out (with the reason). Email or username and password; the ID server is
+  signed out (with the reason). The form is a card in the middle of the window
+  (QML, `LoginPage.qml`): "Sign in to Binguschat", "With your account on" and the
+  ID server's host, the reason or error in an alert banner, then the fields, a
+  full-width Sign In button (Signing in… with a spinner while the ID server
+  answers) and the Advanced disclosure. Enter in any field signs in, and a
+  refusal selects the password. Email or username and password; the ID server is
   the build's default, `BINGUSCHAT_DEFAULT_ID_SERVER` (a CMake cache variable,
   the local development server unless set), and can be changed under a collapsed
   Advanced section. The password is cleared once signed in and never stored.
@@ -1357,8 +1362,12 @@ system or the Qt installer.
     `VoiceFailed` and the disconnect reasons that need words (removed,
     joined from another device, connection lost) show in the status bar.
   - Members are listed by name, in the color of their highest role.
-  - Join Guild takes an address and an optional invite, asks before following a
-    guild to another address, and explains refusals in plain words.
+  - Join Guild opens a small window-modal window (QML, `JoinWindow.qml`) with
+    an address and an optional invite code, and explains refusals in plain
+    words in an alert banner. When the guild says its address changed, the
+    form gives way to "Guild Moved" with Cancel (the default, also Escape or
+    closing the window) and Continue. Once joined the window closes and the
+    guild is selected.
   - The theme, the member list and the tabs are saved as settings.
   - The account at the bottom of the channels shows the avatar (24 pixels, a
     rounded rectangle, initials until it is downloaded), the name and
