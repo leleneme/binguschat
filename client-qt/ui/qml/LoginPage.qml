@@ -35,12 +35,16 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
-        FloatingSurface {
+        Rectangle {
             id: card
 
             anchors.centerIn: parent
             width: Theme.dialog_width
             height: content.implicitHeight + 2 * Theme.space_6
+            radius: Theme.radius_large
+            color: Theme.surface_raised
+            border.width: Theme.border_width
+            border.color: Theme.border
 
             ColumnLayout {
                 id: content
