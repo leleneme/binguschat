@@ -1471,12 +1471,14 @@ system or the Qt installer.
     A new recovery code is shown once, with Copy, above whatever comes next (a
     password change returns to the login page, which says why).
   - Profile: the avatar with Change Avatar… and Remove Avatar, display name and
-    About Me (with a count to 300). A picked picture opens Edit Image: the
-    picture under a fixed frame in the avatar's shape, with what is cut away
-    dimmed. Dragging or the arrow keys move it, the wheel, the slider, + and −
-    zoom it (up to 5×), and it always covers the frame. Apply uploads the
-    square inside the frame, made at most 1024 pixels (PNG, or JPEG above
-    5 MiB); Cancel changes nothing. Animated pictures are refused. Save Changes sends only what changed;
+    About Me (with a count to 300). A picked picture opens Edit Image, a dialog
+    inside the settings window (QML, `AvatarCropper.qml`): the picture under a
+    fixed frame in the avatar's shape, with what is cut away dimmed. Dragging or
+    the arrow keys (Shift for larger steps) move it; the wheel, a pinch, the
+    slider with its zoom buttons, + and − zoom it (up to 5×), gliding around
+    the frame's middle; it always covers the frame. Apply (or Enter) uploads
+    the square inside the frame, made at most 1024 pixels (PNG, or JPEG above
+    5 MiB); Cancel, Escape or closing changes nothing. Animated pictures are refused. Save Changes sends only what changed;
     an account update while typing leaves the form alone.
   - Devices: the account's ID sessions (this device first, in bold) with when
     each signed in, was last active and expires; Log Out Device for one, Log
