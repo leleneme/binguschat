@@ -59,6 +59,10 @@ Rectangle {
 
     readonly property bool has_focus: activeFocus || view.activeFocus
 
+    // The rows whose content is made: those in view and a screen to either side.
+    property int build_first: 0
+    property int build_last: -1
+
     color: Theme.surface
     focus: true
 
@@ -81,6 +85,56 @@ Rectangle {
     Binding { target: root.list; property: "surface_color"; value: Theme.surface }
     Binding { target: root.list; property: "selection_color"; value: Theme.text_selection }
     Binding { target: root.list; property: "on_selection_color"; value: Theme.on_text_selection }
+
+    // The rows' heights are worked out in C++ from these, the same tokens and labels MessageItem uses.
+    Binding {
+        target: root.list
+        property: "row_metrics"
+
+        value: ({
+            gap: Theme.space_1,
+            group_top: Theme.space_2,
+            bottom: Theme.space_1,
+            avatar: Theme.avatar,
+            day: date_probe.implicitHeight + Theme.space_4,
+            reply: reply_probe.implicitHeight,
+            name: name_probe.implicitHeight,
+            sentence: Math.max(sentence_probe.implicitHeight, body_font.height),
+            status: status_probe.implicitHeight,
+            file: Theme.control_medium,
+            preview_width: Theme.preview_width,
+            preview_height: Theme.preview_height,
+            chip: Theme.control_small,
+            chip_gap: Theme.space_1,
+            chip_spacing: Theme.space_1,
+            chip_padding: Theme.space_2,
+            chip_icon: Theme.icon_small,
+            count_font: count_probe.font,
+            loading: Theme.control_large + Theme.space_4,
+            start: Theme.space_5 + title_probe.implicitHeight + Theme.space_1 + body_probe.implicitHeight + Theme.space_3
+        })
+    }
+
+    Item {
+        visible: false
+
+        Label { id: date_probe; size: "small"; strong: true; text: "X" }
+        Label { id: reply_probe; size: "small"; strong: true; textFormat: Text.StyledText; text: Emoji.markup("X", Theme.text_small) }
+        Label { id: name_probe; strong: true; textFormat: Text.StyledText; text: Emoji.markup("X", Theme.text_body) }
+        Label { id: sentence_probe; strong: true; textFormat: Text.StyledText; text: Emoji.markup("X", Theme.text_body) }
+        Label { id: status_probe; size: "small"; text: "X" }
+        Label { id: count_probe; size: "small"; strong: true; text: "1" }
+        Label { id: title_probe; size: "title"; strong: true; text: "X" }
+        Label { id: body_probe; text: "X" }
+    }
+
+    function update_built() {
+        const top = view.originY;
+        const bottom = Math.max(top, content_end() - 1);
+
+        build_first = Math.max(0, view.indexAt(1, Math.max(top, Math.min(bottom, view.contentY - view.height))));
+        build_last = view.indexAt(1, Math.max(top, Math.min(bottom, view.contentY + view.height * 2)));
+    }
 
     // Where the messages end, above the space kept for newer ones.
     function content_end() {
@@ -419,6 +473,10 @@ Rectangle {
         model: root.list.model
         boundsBehavior: Flickable.StopAtBounds
         reuseItems: true
+
+        // Every loaded row exists, light until near the view, so the content's height is the rows'
+        // own and the scroll bar holds still; a window keeps at most 1,000 messages.
+        cacheBuffer: 100000000
         keyNavigationEnabled: false
 
         delegate: MessageItem {
@@ -434,6 +492,8 @@ Rectangle {
         T.ScrollBar.vertical: bar
 
         onContentYChanged: {
+            root.update_built();
+
             if (root.adjusting)
                 return;
 
@@ -441,7 +501,12 @@ Rectangle {
             root.check_ends();
         }
 
-        onHeightChanged: root.keep_bottom()
+        onHeightChanged: {
+            root.update_built();
+            root.keep_bottom();
+        }
+
+        onCountChanged: root.update_built()
         onContentHeightChanged: root.keep_bottom()
 
         NumberAnimation {

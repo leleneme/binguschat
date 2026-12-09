@@ -43,6 +43,12 @@ class MessageList : public QObject {
     Q_PROPERTY(QColor selection_color READ selection_color WRITE set_selection_color NOTIFY texts_changed)
     Q_PROPERTY(QColor on_selection_color READ on_selection_color WRITE set_on_selection_color NOTIFY texts_changed)
 
+    // What rows measure besides their text, from the tokens and the QML's own labels, for height_of().
+    Q_PROPERTY(QVariantMap row_metrics READ row_metrics WRITE set_row_metrics NOTIFY texts_changed)
+
+    // Raised whenever texts are laid out again, and with them the rows' heights.
+    Q_PROPERTY(qint64 layout_generation READ layout_generation NOTIFY texts_changed)
+
     // The row the user is acting on (a menu, an edit), and the one highlighted for a moment.
     Q_PROPERTY(QString current_key READ current_key WRITE set_current_key NOTIFY current_key_changed)
     Q_PROPERTY(QString flash_key READ flash_key NOTIFY flash_key_changed)
@@ -84,6 +90,9 @@ public:
     void set_surface_color(const QColor& color);
     void set_selection_color(const QColor& color);
     void set_on_selection_color(const QColor& color);
+    [[nodiscard]] QVariantMap row_metrics() const;
+    [[nodiscard]] qint64 layout_generation() const noexcept;
+    void set_row_metrics(const QVariantMap& metrics);
 
     [[nodiscard]] QString current_key() const;
     void set_current_key(const QString& key);
@@ -111,6 +120,9 @@ public:
 
     // Whether the row is a message, unsent or not, or a pin entry: one the keyboard can focus.
     Q_INVOKABLE bool is_entry(int index) const;
+
+    // How tall the row is, for every row before its QML is made, so the view knows its whole height.
+    Q_INVOKABLE int height_of(const QString& key) const;
 
     void scroll_to_bottom();
 
@@ -217,10 +229,19 @@ private:
         std::shared_ptr<const MessageText> text;
     };
 
+    struct Height {
+        quint64 version = 0;
+        quint64 generation = 0;
+        qsizetype revealed = 0;
+        int value = 0;
+    };
+
     // Layouts are cheap to rebuild; keeping every row's would grow with the history.
     static constexpr int MAX_LAID_TEXTS = 300;
 
     [[nodiscard]] const MessageRow* row_of(const QString& key) const;
+    [[nodiscard]] int measure(const MessageRow& row) const;
+    [[nodiscard]] int metric(const char* name) const;
     void texts_invalid();
     void change(QColor& field, const QColor& color);
     void sync_selection();
@@ -241,6 +262,8 @@ private:
     // Raised whenever the width, font or colors change, which lays every text out again.
     quint64 generation_ = 1;
     mutable QCache<QString, Laid> texts_ { MAX_LAID_TEXTS };
+    mutable QHash<QString, Height> heights_;
+    QVariantMap row_metrics_;
     QHash<QString, QSet<int>> revealed_;
 
     std::optional<Cursor> anchor_;

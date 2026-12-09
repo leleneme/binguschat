@@ -3,12 +3,17 @@
 
 #include "message_list.hpp"
 
+#include "emoji_markup.hpp"
+
 #include <QClipboard>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QPalette>
 #include <QStyleHints>
+#include <QtMath>
 
+#include <algorithm>
 #include <chrono>
 #include <limits>
 #include <ranges>
@@ -144,6 +149,29 @@ void MessageList::set_text_font(const QFont& font)
     }
 }
 
+QVariantMap MessageList::row_metrics() const
+{
+    return row_metrics_;
+}
+
+void MessageList::set_row_metrics(const QVariantMap& metrics)
+{
+    if (metrics != row_metrics_) {
+        row_metrics_ = metrics;
+        texts_invalid();
+    }
+}
+
+qint64 MessageList::layout_generation() const noexcept
+{
+    return static_cast<qint64>(generation_);
+}
+
+int MessageList::metric(const char* name) const
+{
+    return qCeil(row_metrics_.value(QLatin1StringView { name }).toReal());
+}
+
 void MessageList::change(QColor& field, const QColor& color)
 {
     if (color != field) {
@@ -208,6 +236,7 @@ QString MessageList::flash_key() const
 void MessageList::texts_invalid()
 {
     ++generation_;
+    heights_.clear();
     emit texts_changed();
 }
 
@@ -324,6 +353,131 @@ QString MessageList::selected_text() const
 int MessageList::index_of(const QString& key) const
 {
     return model_->find(key);
+}
+
+int MessageList::height_of(const QString& key) const
+{
+    const MessageRow* row = row_of(key);
+
+    if (row == nullptr) {
+        return 0;
+    }
+
+    qsizetype revealed = revealed_.value(key).size();
+    auto cached = heights_.constFind(key);
+
+    if (cached != heights_.cend() && cached->version == row->version && cached->generation == generation_ && cached->revealed == revealed) {
+        return cached->value;
+    }
+
+    // Rows that left the window leave their heights behind.
+    if (heights_.size() > model_->rowCount() * 2) {
+        heights_.clear();
+    }
+
+    int value = measure(*row);
+    heights_.insert(key, Height { row->version, generation_, revealed, value });
+    return value;
+}
+
+// Follows MessageItem.qml: the day line, then the reply line, the header or the pin sentence, the
+// text, the attachments, the reactions and the status, one gap apart.
+int MessageList::measure(const MessageRow& row) const
+{
+    using Kind = MessageRow::Kind;
+
+    if (row.kind == Kind::START) {
+        return metric("start");
+    }
+
+    if (row.kind == Kind::OLDER || row.kind == Kind::NEWER) {
+        return metric("loading");
+    }
+
+    int gap = metric("gap");
+    bool message = is_message(row);
+    int column = 0;
+    int parts = 0;
+    int header_top = -1;
+
+    auto add = [&](int height) {
+        column += (parts > 0 ? gap : 0) + height;
+        ++parts;
+    };
+
+    if (message && row.reply) {
+        add(metric("reply"));
+    }
+
+    if (message && row.group_start) {
+        header_top = parts > 0 ? column + gap : 0;
+        add(metric("name"));
+    }
+
+    if (row.kind == Kind::PIN) {
+        add(metric("sentence"));
+    }
+
+    if (message && (row.deleted || row.has_text())) {
+        std::shared_ptr<const MessageText> text = text_of(row.key);
+        add(text ? text->height() : 0);
+    }
+
+    if (message && !row.deleted && !row.attachments.isEmpty()) {
+        int files = 0;
+
+        for (const AttachmentRow& attachment : row.attachments) {
+            int height = metric("file");
+
+            if (attachment.image.isValid() && attachment.image.width() > 0 && attachment.image.height() > 0) {
+                qreal fit = std::min({ 1.0, std::min(metric("preview_width"), text_width_) / qreal(attachment.image.width()),
+                    metric("preview_height") / qreal(attachment.image.height()) });
+                height = qRound(attachment.image.height() * fit);
+            }
+
+            files += (files > 0 ? gap : 0) + height;
+        }
+
+        add(files);
+    }
+
+    // The chips wrap like words, the add button last.
+    if (message && !row.reactions.isEmpty()) {
+        QFontMetricsF count_font { row_metrics_.value(QStringLiteral("count_font")).value<QFont>() };
+        QFontMetricsF emoji_font { font_ };
+        int chip = metric("chip");
+        qreal gap_between = metric("chip_gap");
+        qreal spacing = metric("chip_spacing");
+        qreal padding = metric("chip_padding");
+        qreal icon = metric("chip_icon");
+        qreal line = 0;
+        int lines = 1;
+
+        auto place = [&](qreal width) {
+            if (line > 0 && line + gap_between + width > text_width_) {
+                ++lines;
+                line = width;
+            } else {
+                line += (line > 0 ? gap_between : 0) + width;
+            }
+        };
+
+        for (const ReactionChip& reaction : row.reactions) {
+            qreal picture = EmojiMarkup::source(reaction.emoji).isEmpty() ? emoji_font.horizontalAdvance(reaction.emoji) : icon;
+            place(picture + spacing + count_font.horizontalAdvance(QLocale().toString(reaction.count)) + padding * 2);
+        }
+
+        place(chip + padding);
+        add(lines * chip + (lines - 1) * static_cast<int>(gap_between));
+    }
+
+    if (row.failed || !row.failure.isEmpty()) {
+        add(metric("status"));
+    }
+
+    int top = row.group_start || row.kind == Kind::PIN ? metric("group_top") : 0;
+    int body = std::max(top + column, header_top >= 0 ? top + header_top + metric("avatar") : 0) + metric("bottom");
+    return (row.day_start ? metric("day") : 0) + body;
 }
 
 QString MessageList::key_at(int index) const

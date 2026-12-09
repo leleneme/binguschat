@@ -64,138 +64,29 @@ Item {
     }
 
     width: ListView.view ? ListView.view.width : 0
-    height: is_entry ? day.height + body.height : marker.height
+    height: content.item ? (content.item as Content).implicitHeight : measured >= 0 ? measured : estimate
 
-    // What is under `point` (in the row): the author, the replied or pinned message, the channel's
-    // pins, a reaction or the add button after them (their count), an attachment, or a link or
-    // hidden spoiler in the text.
+    // How tall the row is, worked out in C++ before its content is made, then as last measured.
+    readonly property real estimate: list.layout_generation > 0 && version !== undefined ? list.height_of(key) : 0
+    property real measured: -1
+
+    onEstimateChanged: measured = -1
+    onKeyChanged: measured = -1
+
+    // What is under `point` (in the row): see Content.hit.
     function hit(point) {
-        let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, text: null };
-
-        if (!is_entry)
-            return found;
-
-        const head = header.item as Header;
-        found.author = !!head && (within(head.picture, point) || within(head.name, point));
-        found.reply = within(reply_line.item, point);
-
-        const pin = sentence.item as Sentence;
-
-        for (let i = 0; pin && i < pin.count; ++i) {
-            const piece = pin.piece(i);
-
-            if (piece.link !== "" && within(piece, point)) {
-                found.author = found.author || piece.link === "author";
-                found.reply = found.reply || piece.link === "message";
-                found.pins = piece.link === "pins";
-            }
-        }
-
-        const chips = reactions_row.item as Reactions;
-
-        for (let i = 0; chips && i <= chips.count; ++i) {
-            if (within(chips.chip(i), point))
-                found.reaction = i;
-        }
-
-        const boxes = files.item as Files;
-
-        for (let i = 0; boxes && i < boxes.count; ++i) {
-            if (within(boxes.box(i), point))
-                found.attachment = i;
-        }
-
-        if (!deleted && within(formatted, point)) {
-            const text_hit = list.hit(key, formatted.mapFromItem(row, point.x, point.y));
-
-            if (text_hit.url !== undefined && (text_hit.url !== "" || text_hit.spoiler >= 0))
-                found.text = text_hit;
-        }
-
-        return found;
+        const shown = content.item as Content;
+        return shown ? shown.hit(point) : { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, text: null };
     }
 
-    // What the keyboard reaches in this row, in reading order, each with its place in the row and
-    // what a screen reader says for it.
     function controls() {
-        let found = [];
-
-        if (!is_entry)
-            return found;
-
-        function add(item, kind, index, label, radius) {
-            if (!item || !item.visible)
-                return null;
-
-            const at = item.mapToItem(row, 0, 0);
-            const control = { x: at.x, y: at.y, width: item.width, height: item.height, kind: kind, index: index, label: label, radius: radius };
-            found.push(control);
-            return control;
-        }
-
-        const head = header.item as Header;
-
-        if (head)
-            add(head.name, "author", 0, qsTr("Profile of %1").arg(author), 0);
-
-        add(reply_line.item, "reply", 0, qsTr("Go to the message this replies to"), 0);
-
-        const pin = sentence.item as Sentence;
-
-        for (let i = 0; pin && i < pin.count; ++i) {
-            const piece = pin.piece(i);
-
-            if (piece.link === "author")
-                add(piece, "author", 0, qsTr("Profile of %1").arg(author), 0);
-            else if (piece.link === "message")
-                add(piece, "reply", 0, qsTr("Go to the pinned message"), 0);
-            else if (piece.link === "pins")
-                add(piece, "pins", 0, qsTr("See all pinned messages"), 0);
-        }
-
-        if (formatted.visible && !deleted) {
-            const targets = list.targets(key);
-
-            for (let i = 0; i < targets.length; ++i) {
-                const target = targets[i];
-                const at = formatted.mapToItem(row, target.x, target.y);
-
-                found.push({
-                    x: at.x, y: at.y, width: target.width, height: target.height, radius: 0,
-                    kind: target.spoiler >= 0 ? "spoiler" : "link", index: target.spoiler,
-                    url: target.url, masked: target.masked,
-                    label: target.spoiler >= 0 ? qsTr("Hidden spoiler") : qsTr("Link %1").arg(target.url)
-                });
-            }
-        }
-
-        const boxes = files.item as Files;
-
-        for (let i = 0; boxes && i < boxes.count; ++i)
-            add(boxes.box(i), "attachment", i, qsTr("Attachment %1").arg(attachments[i].name), Theme.radius_small);
-
-        const chips = reactions_row.item as Reactions;
-
-        for (let i = 0; chips && i <= chips.count; ++i)
-            add(chips.chip(i), "reaction", i, i < chips.count ? reactions[i].tip : qsTr("Add Reaction"), Theme.radius_small);
-
-        return found;
+        const shown = content.item as Content;
+        return shown ? shown.controls() : [];
     }
 
-    // The place in the text at `point` (in the row), or -1; see MessageList.position.
     function text_position(point, clamp, on_character) {
-        if (!is_message)
-            return clamp ? 0 : -1;
-
-        return list.position(key, formatted.mapFromItem(row, point.x, point.y), clamp, on_character);
-    }
-
-    function within(item, point) {
-        if (!item || !item.visible)
-            return false;
-
-        const at = item.mapFromItem(row, point.x, point.y);
-        return at.x >= 0 && at.y >= 0 && at.x < item.width && at.y < item.height;
+        const shown = content.item as Content;
+        return shown ? shown.text_position(point, clamp, on_character) : clamp ? 0 : -1;
     }
 
     component Header: Item {
@@ -429,307 +320,455 @@ Item {
         }
     }
 
-    // The channel's start, or the history loading at either end.
-    Loader {
-        id: marker
-
-        active: !row.is_entry
+    // Everything the row shows, made only near the view.
+    component Content: Item {
         width: row.width
+        implicitHeight: row.is_entry ? day.height + body.height : marker.height
 
-        sourceComponent: row.kind === "start" ? start : loading
-    }
+        onImplicitHeightChanged: row.measured = implicitHeight
+        Component.onCompleted: row.measured = implicitHeight
 
-    Component {
-        id: loading
+        // What is under `point` (in the row): the author, the replied or pinned message, the channel's
+        // pins, a reaction or the add button after them (their count), an attachment, or a link or
+        // hidden spoiler in the text.
+        function hit(point) {
+            let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, text: null };
 
-        Item {
-            implicitHeight: Theme.control_large + Theme.space_4
+            if (!row.is_entry)
+                return found;
 
-            Row {
-                anchors.centerIn: parent
-                spacing: Theme.space_2
+            const head = header.item as Header;
+            found.author = !!head && (within(head.picture, point) || within(head.name, point));
+            found.reply = within(reply_line.item, point);
 
-                Spinner {
-                    anchors.verticalCenter: parent.verticalCenter
+            const pin = sentence.item as Sentence;
+
+            for (let i = 0; pin && i < pin.count; ++i) {
+                const piece = pin.piece(i);
+
+                if (piece.link !== "" && within(piece, point)) {
+                    found.author = found.author || piece.link === "author";
+                    found.reply = found.reply || piece.link === "message";
+                    found.pins = piece.link === "pins";
+                }
+            }
+
+            const chips = reactions_row.item as Reactions;
+
+            for (let i = 0; chips && i <= chips.count; ++i) {
+                if (within(chips.chip(i), point))
+                    found.reaction = i;
+            }
+
+            const boxes = files.item as Files;
+
+            for (let i = 0; boxes && i < boxes.count; ++i) {
+                if (within(boxes.box(i), point))
+                    found.attachment = i;
+            }
+
+            if (!row.deleted && within(formatted, point)) {
+                const text_hit = row.list.hit(row.key, formatted.mapFromItem(row, point.x, point.y));
+
+                if (text_hit.url !== undefined && (text_hit.url !== "" || text_hit.spoiler >= 0))
+                    found.text = text_hit;
+            }
+
+            return found;
+        }
+
+        // What the keyboard reaches in this row, in reading order, each with its place in the row and
+        // what a screen reader says for it.
+        function controls() {
+            let found = [];
+
+            if (!row.is_entry)
+                return found;
+
+            function add(item, kind, index, label, radius) {
+                if (!item || !item.visible)
+                    return null;
+
+                const at = item.mapToItem(row, 0, 0);
+                const control = { x: at.x, y: at.y, width: item.width, height: item.height, kind: kind, index: index, label: label, radius: radius };
+                found.push(control);
+                return control;
+            }
+
+            const head = header.item as Header;
+
+            if (head)
+                add(head.name, "author", 0, qsTr("Profile of %1").arg(row.author), 0);
+
+            add(reply_line.item, "reply", 0, qsTr("Go to the message this replies to"), 0);
+
+            const pin = sentence.item as Sentence;
+
+            for (let i = 0; pin && i < pin.count; ++i) {
+                const piece = pin.piece(i);
+
+                if (piece.link === "author")
+                    add(piece, "author", 0, qsTr("Profile of %1").arg(row.author), 0);
+                else if (piece.link === "message")
+                    add(piece, "reply", 0, qsTr("Go to the pinned message"), 0);
+                else if (piece.link === "pins")
+                    add(piece, "pins", 0, qsTr("See all pinned messages"), 0);
+            }
+
+            if (formatted.visible && !row.deleted) {
+                const targets = row.list.targets(row.key);
+
+                for (let i = 0; i < targets.length; ++i) {
+                    const target = targets[i];
+                    const at = formatted.mapToItem(row, target.x, target.y);
+
+                    found.push({
+                        x: at.x, y: at.y, width: target.width, height: target.height, radius: 0,
+                        kind: target.spoiler >= 0 ? "spoiler" : "link", index: target.spoiler,
+                        url: target.url, masked: target.masked,
+                        label: target.spoiler >= 0 ? qsTr("Hidden spoiler") : qsTr("Link %1").arg(target.url)
+                    });
+                }
+            }
+
+            const boxes = files.item as Files;
+
+            for (let i = 0; boxes && i < boxes.count; ++i)
+                add(boxes.box(i), "attachment", i, qsTr("Attachment %1").arg(row.attachments[i].name), Theme.radius_small);
+
+            const chips = reactions_row.item as Reactions;
+
+            for (let i = 0; chips && i <= chips.count; ++i)
+                add(chips.chip(i), "reaction", i, i < chips.count ? row.reactions[i].tip : qsTr("Add Reaction"), Theme.radius_small);
+
+            return found;
+        }
+
+        // The place in the text at `point` (in the row), or -1; see MessageList.position.
+        function text_position(point, clamp, on_character) {
+            if (!row.is_message)
+                return clamp ? 0 : -1;
+
+            return row.list.position(row.key, formatted.mapFromItem(row, point.x, point.y), clamp, on_character);
+        }
+
+        function within(item, point) {
+            if (!item || !item.visible)
+                return false;
+
+            const at = item.mapFromItem(row, point.x, point.y);
+            return at.x >= 0 && at.y >= 0 && at.x < item.width && at.y < item.height;
+        }
+
+        // The channel's start, or the history loading at either end.
+        Loader {
+            id: marker
+
+            active: !row.is_entry
+            width: row.width
+
+            sourceComponent: row.kind === "start" ? start : loading
+        }
+
+        Component {
+            id: loading
+
+            Item {
+                implicitHeight: Theme.control_large + Theme.space_4
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: Theme.space_2
+
+                    Spinner {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        quiet: true
+                        text: row.kind === "older" ? qsTr("Loading older messages…") : qsTr("Loading newer messages…")
+                    }
+                }
+            }
+        }
+
+        Component {
+            id: start
+
+            Column {
+                leftPadding: Theme.space_4
+                rightPadding: Theme.space_4
+                topPadding: Theme.space_5
+                bottomPadding: Theme.space_3
+                spacing: Theme.space_1
+
+                Label {
+                    width: parent.width - Theme.space_4 * 2
+                    size: "title"
+                    strong: true
+                    text: row.title === "" ? qsTr("The beginning of this channel") : qsTr("Welcome to %1").arg("#" + row.title)
                 }
 
                 Label {
-                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - Theme.space_4 * 2
                     quiet: true
-                    text: row.kind === "older" ? qsTr("Loading older messages…") : qsTr("Loading newer messages…")
+                    wrapMode: Text.Wrap
+                    text: row.title === "" ? qsTr("There are no older messages.") : qsTr("This is the start of the %1 channel.").arg("#" + row.title)
                 }
             }
         }
-    }
 
-    Component {
-        id: start
+        // A line with the date where a new day starts.
+        Loader {
+            id: day
 
-        Column {
-            leftPadding: Theme.space_4
-            rightPadding: Theme.space_4
-            topPadding: Theme.space_5
-            bottomPadding: Theme.space_3
-            spacing: Theme.space_1
+            active: row.is_entry && row.day_start
+            width: row.width
+            height: active ? implicitHeight : 0
 
-            Label {
-                width: parent.width - Theme.space_4 * 2
-                size: "title"
-                strong: true
-                text: row.title === "" ? qsTr("The beginning of this channel") : qsTr("Welcome to %1").arg("#" + row.title)
-            }
+            sourceComponent: Item {
+                implicitHeight: date_label.implicitHeight + Theme.space_4
 
-            Label {
-                width: parent.width - Theme.space_4 * 2
-                quiet: true
-                wrapMode: Text.Wrap
-                text: row.title === "" ? qsTr("There are no older messages.") : qsTr("This is the start of the %1 channel.").arg("#" + row.title)
-            }
-        }
-    }
+                Divider {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Theme.space_4
+                    width: date_label.x - Theme.space_2 - x
+                }
 
-    // A line with the date where a new day starts.
-    Loader {
-        id: day
+                Label {
+                    id: date_label
 
-        active: row.is_entry && row.day_start
-        width: row.width
-        height: active ? implicitHeight : 0
+                    anchors.centerIn: parent
+                    size: "small"
+                    strong: true
+                    quiet: true
+                    text: row.date
+                }
 
-        sourceComponent: Item {
-            implicitHeight: date_label.implicitHeight + Theme.space_4
-
-            Divider {
-                anchors.verticalCenter: parent.verticalCenter
-                x: Theme.space_4
-                width: date_label.x - Theme.space_2 - x
-            }
-
-            Label {
-                id: date_label
-
-                anchors.centerIn: parent
-                size: "small"
-                strong: true
-                quiet: true
-                text: row.date
-            }
-
-            Divider {
-                anchors.verticalCenter: parent.verticalCenter
-                x: date_label.x + date_label.width + Theme.space_2
-                width: row.width - Theme.space_4 - x
+                Divider {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: date_label.x + date_label.width + Theme.space_2
+                    width: row.width - Theme.space_4 - x
+                }
             }
         }
-    }
 
-    Item {
-        id: body
+        Item {
+            id: body
 
-        visible: row.is_entry
-        y: day.height
-        width: row.width
-        height: visible ? Math.max(column.y + column.height, header.active ? column.y + header.y + Theme.avatar : 0) + Theme.space_1 : 0
-
-        Rectangle {
-            anchors.fill: parent
-            visible: row.mentions_me
-            color: Theme.mention_tint
+            visible: row.is_entry
+            y: day.height
+            width: row.width
+            height: visible ? Math.max(column.y + column.height, header.active ? column.y + header.y + Theme.avatar : 0) + Theme.space_1 : 0
 
             Rectangle {
-                width: 2
-                height: parent.height
-                color: Theme.mention
-            }
-        }
+                anchors.fill: parent
+                visible: row.mentions_me
+                color: Theme.mention_tint
 
-        Rectangle {
-            anchors.fill: parent
-            color: Theme.chosen
-            visible: row.list.flash_key === row.key || (row.list.current_key === row.key && !row.list.has_selection)
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            visible: row.hovered || row.keyboard_focus
-            color: Theme.text
-            opacity: Theme.quiet_tint
-        }
-
-        // The focused message, drawn inside it so neighbors do not cover it.
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: Theme.focus_width
-            visible: row.keyboard_focus && !row.focused_control
-            radius: Theme.radius_small
-            color: "transparent"
-            border.color: Theme.accent
-            border.width: Theme.focus_width
-        }
-
-        // The pin in the avatar's column, beside the sentence.
-        Loader {
-            active: row.kind === "pin"
-            x: Theme.space_4 + (Theme.avatar - Theme.icon_small) / 2
-            y: column.y + Theme.space_1 / 2
-
-            sourceComponent: Icon {
-                size: Theme.icon_small
-                name: "pin"
-                color: Theme.text_quiet
-            }
-        }
-
-        // A continuing message shows its time in the margin when hovered.
-        Loader {
-            active: row.is_message && !row.group_start && row.hovered
-            x: Theme.space_1
-            y: column.y
-            width: row.text_left - Theme.space_2 - x
-
-            sourceComponent: Label {
-                horizontalAlignment: Text.AlignRight
-                size: "small"
-                quiet: true
-                text: row.time
-            }
-        }
-
-        Column {
-            id: column
-
-            x: row.text_left
-            y: row.group_start || row.kind === "pin" ? Theme.space_2 : 0
-            width: row.text_width
-            spacing: Theme.space_1
-
-            // A reply: an arrow, the answered message's author and how it starts, on one line.
-            Loader {
-                id: reply_line
-
-                active: row.is_message && !!row.reply
-                visible: active
-
-                sourceComponent: Item {
-                    implicitWidth: reply_content.implicitWidth
-                    implicitHeight: reply_content.implicitHeight
-
-                    Icon {
-                        x: -size - Theme.space_1
-                        anchors.verticalCenter: parent.verticalCenter
-                        size: Theme.icon_small
-                        name: "corner-up-left"
-                        color: Theme.text_quiet
-                    }
-
-                    Row {
-                        id: reply_content
-
-                        spacing: Theme.space_1
-
-                        Label {
-                            visible: text !== ""
-                            size: "small"
-                            strong: true
-                            textFormat: Text.StyledText
-                            color: row.reply.author_color ? row.reply.author_color : Theme.text
-                            width: Math.min(implicitWidth, row.text_width / 2)
-                            text: Emoji.markup(row.reply.author, Theme.text_small)
-                        }
-
-                        Label {
-                            size: "small"
-                            quiet: true
-                            textFormat: Text.StyledText
-                            font.italic: row.reply.notice
-                            width: Math.min(implicitWidth, row.text_width - x)
-                            text: Emoji.markup(row.reply.text, Theme.text_small)
-                        }
-                    }
+                Rectangle {
+                    width: 2
+                    height: parent.height
+                    color: Theme.mention
                 }
             }
 
-            // A group's first message: the avatar beside the name and the time.
-            Loader {
-                id: header
-
-                active: row.is_message && row.group_start
-                visible: active
-                width: parent.width
-
-                sourceComponent: Header { }
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.chosen
+                visible: row.list.flash_key === row.key || (row.list.current_key === row.key && !row.list.has_selection)
             }
 
-            // A pin entry: who pinned which message, with a link to all of them, then the time.
-            Loader {
-                id: sentence
+            Rectangle {
+                anchors.fill: parent
+                visible: row.hovered || row.keyboard_focus
+                color: Theme.text
+                opacity: Theme.quiet_tint
+            }
 
+            // The focused message, drawn inside it so neighbors do not cover it.
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: Theme.focus_width
+                visible: row.keyboard_focus && !row.focused_control
+                radius: Theme.radius_small
+                color: "transparent"
+                border.color: Theme.accent
+                border.width: Theme.focus_width
+            }
+
+            // The pin in the avatar's column, beside the sentence.
+            Loader {
                 active: row.kind === "pin"
-                visible: active
-                width: parent.width
+                x: Theme.space_4 + (Theme.avatar - Theme.icon_small) / 2
+                y: column.y + Theme.space_1 / 2
 
-                sourceComponent: Sentence { }
+                sourceComponent: Icon {
+                    size: Theme.icon_small
+                    name: "pin"
+                    color: Theme.text_quiet
+                }
             }
 
-            // The text: a deleted message says so; unsent messages are quiet until the guild has them.
-            FormattedText {
-                id: formatted
-
-                visible: row.is_message && row.has_text
-                width: row.text_width
-                height: visible ? implicitHeight : 0
-                list: row.list
-                key: row.is_message ? row.key : ""
-                version: row.version
-                quiet: row.deleted || row.kind === "pending"
-            }
-
+            // A continuing message shows its time in the margin when hovered.
             Loader {
-                id: files
-
-                active: row.is_message && row.attachments.length > 0
-                visible: active
-                width: parent.width
-
-                sourceComponent: Files { }
-            }
-
-            // Reactions: a chip per emoji with its count, wrapping like words, then one to add another.
-            Loader {
-                id: reactions_row
-
-                active: row.is_message && row.reactions.length > 0
-                visible: active
-                width: parent.width
-
-                sourceComponent: Reactions { }
-            }
-
-            // Unsent messages: why the last attempt failed, and what can be done.
-            Loader {
-                active: row.status !== ""
-                visible: active
-                width: parent.width
+                active: row.is_message && !row.group_start && row.hovered
+                x: Theme.space_1
+                y: column.y
+                width: row.text_left - Theme.space_2 - x
 
                 sourceComponent: Label {
+                    horizontalAlignment: Text.AlignRight
                     size: "small"
-                    color: row.failed ? Theme.alert : Theme.text_quiet
-                    text: row.status
+                    quiet: true
+                    text: row.time
                 }
+            }
+
+            Column {
+                id: column
+
+                x: row.text_left
+                y: row.group_start || row.kind === "pin" ? Theme.space_2 : 0
+                width: row.text_width
+                spacing: Theme.space_1
+
+                // A reply: an arrow, the answered message's author and how it starts, on one line.
+                Loader {
+                    id: reply_line
+
+                    active: row.is_message && !!row.reply
+                    visible: active
+
+                    sourceComponent: Item {
+                        implicitWidth: reply_content.implicitWidth
+                        implicitHeight: reply_content.implicitHeight
+
+                        Icon {
+                            x: -size - Theme.space_1
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: Theme.icon_small
+                            name: "corner-up-left"
+                            color: Theme.text_quiet
+                        }
+
+                        Row {
+                            id: reply_content
+
+                            spacing: Theme.space_1
+
+                            Label {
+                                visible: text !== ""
+                                size: "small"
+                                strong: true
+                                textFormat: Text.StyledText
+                                color: row.reply.author_color ? row.reply.author_color : Theme.text
+                                width: Math.min(implicitWidth, row.text_width / 2)
+                                text: Emoji.markup(row.reply.author, Theme.text_small)
+                            }
+
+                            Label {
+                                size: "small"
+                                quiet: true
+                                textFormat: Text.StyledText
+                                font.italic: row.reply.notice
+                                width: Math.min(implicitWidth, row.text_width - x)
+                                text: Emoji.markup(row.reply.text, Theme.text_small)
+                            }
+                        }
+                    }
+                }
+
+                // A group's first message: the avatar beside the name and the time.
+                Loader {
+                    id: header
+
+                    active: row.is_message && row.group_start
+                    visible: active
+                    width: parent.width
+
+                    sourceComponent: Header { }
+                }
+
+                // A pin entry: who pinned which message, with a link to all of them, then the time.
+                Loader {
+                    id: sentence
+
+                    active: row.kind === "pin"
+                    visible: active
+                    width: parent.width
+
+                    sourceComponent: Sentence { }
+                }
+
+                // The text: a deleted message says so; unsent messages are quiet until the guild has them.
+                FormattedText {
+                    id: formatted
+
+                    visible: row.is_message && row.has_text
+                    width: row.text_width
+                    height: visible ? implicitHeight : 0
+                    list: row.list
+                    key: row.is_message ? row.key : ""
+                    version: row.version
+                    quiet: row.deleted || row.kind === "pending"
+                }
+
+                Loader {
+                    id: files
+
+                    active: row.is_message && row.attachments.length > 0
+                    visible: active
+                    width: parent.width
+
+                    sourceComponent: Files { }
+                }
+
+                // Reactions: a chip per emoji with its count, wrapping like words, then one to add another.
+                Loader {
+                    id: reactions_row
+
+                    active: row.is_message && row.reactions.length > 0
+                    visible: active
+                    width: parent.width
+
+                    sourceComponent: Reactions { }
+                }
+
+                // Unsent messages: why the last attempt failed, and what can be done.
+                Loader {
+                    active: row.status !== ""
+                    visible: active
+                    width: parent.width
+
+                    sourceComponent: Label {
+                        size: "small"
+                        color: row.failed ? Theme.alert : Theme.text_quiet
+                        text: row.status
+                    }
+                }
+            }
+        }
+
+        // The focused control.
+        Item {
+            visible: !!row.focused_control
+            x: row.focused_control ? row.focused_control.x : 0
+            y: row.focused_control ? row.focused_control.y : 0
+            width: row.focused_control ? row.focused_control.width : 0
+            height: row.focused_control ? row.focused_control.height : 0
+
+            FocusRing {
+                control_radius: row.focused_control ? row.focused_control.radius : 0
             }
         }
     }
 
-    // The focused control.
-    Item {
-        visible: !!row.focused_control
-        x: row.focused_control ? row.focused_control.x : 0
-        y: row.focused_control ? row.focused_control.y : 0
-        width: row.focused_control ? row.focused_control.width : 0
-        height: row.focused_control ? row.focused_control.height : 0
+    Loader {
+        id: content
 
-        FocusRing {
-            control_radius: row.focused_control ? row.focused_control.radius : 0
-        }
+        active: row.index >= row.stage.build_first && row.index <= row.stage.build_last
+        sourceComponent: Content { }
     }
 }
