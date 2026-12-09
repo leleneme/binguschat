@@ -13,8 +13,6 @@
 #include "settings_dialog.hpp"
 
 #include <QApplication>
-#include <QLineEdit>
-#include <QPushButton>
 #include <QFile>
 #include <QPointer>
 #include <QQuickItem>
@@ -171,25 +169,23 @@ private slots:
         LoginPage page { bridge };
         page.show();
 
-        auto* login = page.findChild<QLineEdit*>("login");
-        auto* password = page.findChild<QLineEdit*>("password");
-        auto* issuer = page.findChild<QLineEdit*>("issuer");
-        auto* submit = page.findChild<QPushButton*>("submit");
+        binguschat::ui::LoginForm* form = page.form();
 
         // Nothing listens on port 1: the connection is refused at once.
-        issuer->setText(QStringLiteral("https://127.0.0.1:1"));
-        QTest::keyClicks(login, QStringLiteral("marcos"));
-        QTest::keyClicks(password, QStringLiteral("secret"));
-        QTest::keyClick(password, Qt::Key_Return);
+        form->set_issuer(QStringLiteral("https://127.0.0.1:1"));
+        form->set_login(QStringLiteral("marcos"));
+        form->set_password(QStringLiteral("secret"));
+        QVERIFY(form->can_submit());
+        form->submit();
 
-        QVERIFY(!submit->isEnabled());
-        QVERIFY(!login->isEnabled());
+        QVERIFY(form->busy());
+        QVERIFY(!form->can_submit());
 
         QTRY_VERIFY_WITH_TIMEOUT(!page.message().isEmpty(), 10000);
         QVERIFY(page.message().contains(QStringLiteral("Could not reach")));
-        QVERIFY(login->isEnabled());
-        QVERIFY(submit->isEnabled());
-        QCOMPARE(password->text(), QStringLiteral("secret"));
+        QVERIFY(!form->busy());
+        QVERIFY(form->can_submit());
+        QCOMPARE(form->password(), QStringLiteral("secret"));
     }
 
     void logging_out_from_settings_asks_first_then_leaves_every_guild()

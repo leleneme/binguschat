@@ -4,76 +4,74 @@
 #include "join_dialog.hpp"
 
 #include "bridge.hpp"
-#include "settings_common.hpp"
+#include "quick.hpp"
+#include "style.hpp"
 
-#include <QDialogButtonBox>
-#include <QFormLayout>
-#include <QLabel>
-#include <QLineEdit>
-#include <QMessageBox>
-#include <QMetaMethod>
-#include <QPointer>
-#include <QPushButton>
-#include <QTimer>
-#include <QVBoxLayout>
+#include <QQmlError>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QWidget>
+#include <QtMath>
 
-#include <algorithm>
+#include <utility>
 
 namespace binguschat::ui {
 
 JoinDialog::JoinDialog(Bridge& bridge, QWidget* parent)
-    : QDialog { parent }
+    : QObject { parent }
     , bridge_ { bridge }
+    , view_ { new QQuickView { &quick_engine(), nullptr } }
 {
-    setWindowTitle(tr("Join a Guild"));
+    view_->setTitle(tr("Join a Guild"));
+    view_->setResizeMode(QQuickView::SizeRootObjectToView);
+    view_->setColor(theme_tokens().content);
+    view_->setModality(Qt::WindowModal);
 
-    auto* intro = new QLabel { tr("Enter the guild's address, and its invite code if it needs one."), this };
-    intro->setWordWrap(true);
+    if (parent != nullptr && parent->window()->windowHandle() != nullptr) {
+        view_->setTransientParent(parent->window()->windowHandle());
+    }
 
-    address_ = new QLineEdit { this };
-    address_->setObjectName("address");
-    address_->setPlaceholderText(tr("guild.example.org"));
+    view_->setInitialProperties({ { QStringLiteral("dialog"), QVariant::fromValue(this) } });
+    view_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("JoinWindow"));
 
-    invite_ = new QLineEdit { this };
-    invite_->setObjectName("invite");
-    invite_->setPlaceholderText(tr("Optional"));
+    for (const QQmlError& error : view_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
+    }
 
-    auto* fields = new QFormLayout { };
-    fields->addRow(tr("&Address:"), address_);
-    fields->addRow(tr("&Invite code:"), invite_);
+    if (QQuickItem* root = view_->rootObject()) {
+        connect(root, &QQuickItem::implicitHeightChanged, this, &JoinDialog::fit, Qt::QueuedConnection);
+    }
 
-    // Errors; guilds' own messages may be in it, so it never renders rich text.
-    message_ = new QLabel { this };
-    message_->setObjectName("form_error");
-    message_->setTextFormat(Qt::PlainText);
-    message_->setWordWrap(true);
-    message_->hide();
+    fit();
 
-    buttons_ = new QDialogButtonBox { QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this };
-    buttons_->button(QDialogButtonBox::Ok)->setText(tr("Join"));
-    buttons_->button(QDialogButtonBox::Ok)->setObjectName("join");
+    // A move still asked about when the window closes is refused.
+    connect(view_, &QWindow::visibleChanged, this, [this](bool visible) {
+        if (!visible) {
+            answer_move(false);
+            deleteLater();
+        }
+    });
 
-    auto* layout = new QVBoxLayout { this };
-    layout->addWidget(intro);
-    layout->addLayout(fields);
-    layout->addWidget(message_);
-    layout->addWidget(buttons_);
-    setMinimumWidth(380);
+    connect(&bridge_, &Bridge::origin_change_requested, this, [this](quint64 request, const QString& from, const QString& to) {
+        if (request != request_) {
+            return;
+        }
 
-    connect(buttons_, &QDialogButtonBox::accepted, this, &JoinDialog::submit);
-    connect(buttons_, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(address_, &QLineEdit::textChanged, this, &JoinDialog::update_submit);
-
-    connect(&bridge_, &Bridge::origin_change_requested, this, &JoinDialog::ask_origin_change);
+        move_request_ = request;
+        moved_from_ = from;
+        moved_to_ = to;
+        emit changed();
+    });
 
     connect(&bridge_, &Bridge::guild_joined, this, [this](quint64 request, const QString& origin) {
         if (request != request_) {
             return;
         }
 
-        joined_ = origin;
-        set_busy(false);
-        accept();
+        request_ = 0;
+        emit changed();
+        emit joined(origin);
+        close();
     });
 
     connect(&bridge_, &Bridge::guild_join_failed, this, [this](quint64 request, const QString& message) {
@@ -81,92 +79,80 @@ JoinDialog::JoinDialog(Bridge& bridge, QWidget* parent)
             return;
         }
 
-        set_busy(false);
-        show_message(message);
-        address_->setFocus();
+        request_ = 0;
+        message_ = message;
+        emit changed();
     });
-
-    update_submit();
 }
 
-QString JoinDialog::message() const
+JoinDialog::~JoinDialog()
 {
-    return message_->isVisible() ? message_->text() : QString { };
+    delete view_;
 }
 
-QString JoinDialog::joined_origin() const
+void JoinDialog::open()
 {
-    return joined_;
+    view_->show();
+    view_->requestActivate();
+}
+
+void JoinDialog::set_address(const QString& address)
+{
+    if (address != address_) {
+        address_ = address;
+        emit changed();
+    }
+}
+
+void JoinDialog::set_invite(const QString& invite)
+{
+    if (invite != invite_) {
+        invite_ = invite;
+        emit changed();
+    }
 }
 
 void JoinDialog::submit()
 {
-    if (request_ != 0 || address_->text().trimmed().isEmpty()) {
+    if (request_ != 0 || address_.trimmed().isEmpty()) {
         return;
     }
 
-    message_->hide();
-    quint64 request = bridge_.join_guild(address_->text(), invite_->text());
+    message_.clear();
+    quint64 request = bridge_.join_guild(address_, invite_);
 
     if (request == 0) {
-        show_message(tr("Binguschat is busy. Try again."));
-        return;
+        message_ = tr("Binguschat is busy. Try again.");
     }
 
     request_ = request;
-    set_busy(true);
+    emit changed();
 }
 
-// The dialog grows to fit the message rather than squeezing the fields.
-void JoinDialog::show_message(const QString& text)
+void JoinDialog::answer_move(bool accept)
 {
-    message_->setText(text);
-    message_->show();
-    layout()->activate();
-
-    int needed = layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(width()) : layout()->totalSizeHint().height();
-    resize(width(), std::max(height(), needed));
-}
-
-void JoinDialog::set_busy(bool busy)
-{
-    if (!busy) {
-        request_ = 0;
-    }
-
-    address_->setEnabled(!busy);
-    invite_->setEnabled(!busy);
-    buttons_->button(QDialogButtonBox::Ok)->setText(busy ? tr("Joining…") : tr("Join"));
-    update_submit();
-}
-
-void JoinDialog::update_submit()
-{
-    buttons_->button(QDialogButtonBox::Ok)->setEnabled(request_ == 0 && !address_->text().trimmed().isEmpty());
-}
-
-void JoinDialog::ask_origin_change(quint64 request, const QString& from, const QString& to)
-{
-    if (request != request_) {
-        return;
-    }
-
-    if (isSignalConnected(QMetaMethod::fromSignal(&JoinDialog::confirm_origin_change))) {
-        bool accept = false;
-        emit confirm_origin_change(from, to, accept);
+    if (quint64 request = std::exchange(move_request_, 0); request != 0) {
+        moved_from_.clear();
+        moved_to_.clear();
+        emit changed();
         bridge_.answer_origin_change(request, accept);
-        return;
     }
+}
 
-    // The question runs its own event loop: not inside the delivery of events. A dialog that closed
-    // meanwhile says no.
-    QTimer::singleShot(0, &bridge_, [self = QPointer { this }, &bridge = bridge_, request, from, to] {
-        auto answer = self ? ask(self, tr("Guild Moved"), tr("The guild at %1 says its address is now %2.\n\nContinue to %2?").arg(from, to),
-                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                           : std::nullopt;
+void JoinDialog::close()
+{
+    view_->close();
+}
 
-        bridge.answer_origin_change(request, answer == QMessageBox::Yes);
-    });
+// The window is as large as what it shows, which grows with a message.
+void JoinDialog::fit()
+{
+    if (QQuickItem* root = view_->rootObject()) {
+        QSize size { qCeil(root->implicitWidth()), qCeil(root->implicitHeight()) };
+        view_->setMinimumSize(size);
+        view_->setMaximumSize(size);
+        view_->resize(size);
+    }
 }
 
 } // namespace binguschat::ui

@@ -2,115 +2,34 @@
 // Copyright (c) 2026 leleneme
 
 #include "login_page.hpp"
-#include "style.hpp"
 
 #include "bridge.hpp"
 #include "build_config.hpp"
+#include "quick.hpp"
+#include "style.hpp"
 
-#include <QFormLayout>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QToolButton>
+#include <QQmlError>
+#include <QQuickWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace binguschat::ui {
 
-namespace {
-
-    constexpr int FORM_WIDTH = 340;
-
-} // namespace
-
-LoginPage::LoginPage(Bridge& bridge, QWidget* parent)
-    : QWidget { parent }
+LoginForm::LoginForm(Bridge& bridge, QObject* parent)
+    : QObject { parent }
     , bridge_ { bridge }
+    , issuer_ { default_issuer() }
 {
-    // The form sits in a fixed-width column in the middle of the page.
-    auto* column = new QWidget { this };
-    column->setFixedWidth(FORM_WIDTH);
-
-    auto* title = new QLabel { tr("Sign in to Binguschat"), column };
-    QFont title_font = title->font();
-    title_font = scaled_font(title_font, 1.4);
-    title_font = bold_font(title_font);
-    title->setFont(title_font);
-
-    // Reasons and errors; servers' messages may be in it, so it never renders rich text.
-    message_ = new QLabel { column };
-    message_->setTextFormat(Qt::PlainText);
-    message_->setWordWrap(true);
-    message_->hide();
-
-    login_ = new QLineEdit { column };
-    login_->setObjectName("login");
-
-    password_ = new QLineEdit { column };
-    password_->setObjectName("password");
-    password_->setEchoMode(QLineEdit::Password);
-
-    // Advanced: a disclosure button that shows or hides the rows under it.
-    advanced_ = new QToolButton { column };
-    advanced_->setObjectName("advanced");
-    advanced_->setText(tr("&Advanced"));
-    advanced_->setAutoRaise(true);
-    advanced_->setArrowType(Qt::RightArrow);
-    advanced_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-
-    issuer_ = new QLineEdit { QString::fromUtf8(DEFAULT_ID_SERVER), column };
-    issuer_->setObjectName("issuer");
-    issuer_->setPlaceholderText(QString::fromUtf8(DEFAULT_ID_SERVER));
-
-    // One form, so every field lines up whether Advanced is open or not.
-    fields_ = new QFormLayout { };
-    fields_->addRow(tr("&Email or username:"), login_);
-    fields_->addRow(tr("&Password:"), password_);
-    fields_->addRow(advanced_);
-    fields_->addRow(tr("&Identity provider:"), issuer_);
-    fields_->setRowVisible(issuer_, false);
-
-    submit_ = new QPushButton { tr("Sign in"), column };
-    submit_->setObjectName("submit");
-    submit_->setDefault(true);
-    submit_->setEnabled(false);
-
-    auto* buttons = new QHBoxLayout { };
-    buttons->addStretch();
-    buttons->addWidget(submit_);
-
-    auto* column_layout = new QVBoxLayout { column };
-    column_layout->setContentsMargins(0, 0, 0, 0);
-    column_layout->addWidget(title);
-    column_layout->addWidget(message_);
-    column_layout->addLayout(fields_);
-    column_layout->addLayout(buttons);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->addWidget(column, 0, Qt::AlignCenter);
-
-    connect(advanced_, &QToolButton::clicked, this, [this] {
-        bool open = advanced_->arrowType() == Qt::RightArrow;
-        advanced_->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
-        fields_->setRowVisible(issuer_, open);
-    });
-
-    connect(login_, &QLineEdit::textChanged, this, &LoginPage::update_submit);
-    connect(password_, &QLineEdit::textChanged, this, &LoginPage::update_submit);
-    connect(submit_, &QPushButton::clicked, this, &LoginPage::submit);
-    connect(login_, &QLineEdit::returnPressed, this, &LoginPage::submit);
-    connect(password_, &QLineEdit::returnPressed, this, &LoginPage::submit);
-    connect(issuer_, &QLineEdit::returnPressed, this, &LoginPage::submit);
-
     connect(&bridge_, &Bridge::signed_in, this, [this](quint64 request) {
         if (request != request_) {
             return;
         }
 
         // The password is not kept once it has done its job.
-        password_->clear();
-        message_->hide();
-        set_busy(false);
+        request_ = 0;
+        password_.clear();
+        message_.clear();
+        emit changed();
     });
 
     connect(&bridge_, &Bridge::sign_in_failed, this, [this](quint64 request, const QString& message) {
@@ -118,39 +37,72 @@ LoginPage::LoginPage(Bridge& bridge, QWidget* parent)
             return;
         }
 
-        set_busy(false);
-        show_message(message);
-        password_->setFocus();
-        password_->selectAll();
+        request_ = 0;
+        message_ = message;
+        emit changed();
+        emit failed();
     });
-
-    setFocusProxy(login_);
 }
 
-void LoginPage::show_message(const QString& message)
+void LoginForm::set_login(const QString& login)
 {
-    message_->setText(message);
-    message_->setVisible(!message.isEmpty());
+    if (login != login_) {
+        login_ = login;
+        emit changed();
+    }
 }
 
-QString LoginPage::message() const
+void LoginForm::set_password(const QString& password)
 {
-    return message_->isVisible() ? message_->text() : QString { };
+    if (password != password_) {
+        password_ = password;
+        emit changed();
+    }
 }
 
-QString LoginPage::issuer() const
+void LoginForm::set_issuer(const QString& issuer)
 {
-    QString issuer = issuer_->text().trimmed();
-    return issuer.isEmpty() ? QString::fromUtf8(DEFAULT_ID_SERVER) : issuer;
+    if (issuer != issuer_) {
+        issuer_ = issuer;
+        emit changed();
+    }
 }
 
-void LoginPage::submit()
+QString LoginForm::default_issuer()
 {
-    if (request_ != 0 || !submit_->isEnabled()) {
+    return QString::fromUtf8(DEFAULT_ID_SERVER);
+}
+
+QString LoginForm::issuer() const
+{
+    QString issuer = issuer_.trimmed();
+    return issuer.isEmpty() ? default_issuer() : issuer;
+}
+
+QString LoginForm::host() const
+{
+    QString host = QUrl::fromUserInput(issuer()).host();
+    return host.isEmpty() ? issuer() : host;
+}
+
+bool LoginForm::can_submit() const
+{
+    return request_ == 0 && !login_.trimmed().isEmpty() && !password_.isEmpty();
+}
+
+void LoginForm::show_message(const QString& message)
+{
+    message_ = message;
+    emit changed();
+}
+
+void LoginForm::submit()
+{
+    if (!can_submit()) {
         return;
     }
 
-    quint64 request = bridge_.sign_in(issuer(), login_->text().trimmed(), password_->text());
+    quint64 request = bridge_.sign_in(issuer(), login_.trimmed(), password_);
 
     if (request == 0) {
         show_message(tr("Binguschat is busy. Try again."));
@@ -158,27 +110,50 @@ void LoginPage::submit()
     }
 
     request_ = request;
-    set_busy(true);
+    emit changed();
 }
 
-void LoginPage::set_busy(bool busy)
+LoginPage::LoginPage(Bridge& bridge, QWidget* parent)
+    : QWidget { parent }
+    , form_ { new LoginForm { bridge, this } }
+    , quick_ { new QQuickWidget { &quick_engine(), this } }
 {
-    if (!busy) {
-        request_ = 0;
+    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    quick_->setClearColor(theme_tokens().content);
+    quick_->setFocusPolicy(Qt::StrongFocus);
+    quick_->setInitialProperties({ { QStringLiteral("form"), QVariant::fromValue(form_) } });
+    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("LoginPage"));
+
+    for (const QQmlError& error : quick_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
     }
 
-    for (QWidget* widget : { static_cast<QWidget*>(login_), static_cast<QWidget*>(password_), static_cast<QWidget*>(issuer_),
-             static_cast<QWidget*>(advanced_) }) {
-        widget->setEnabled(!busy);
-    }
+    auto* layout = new QVBoxLayout { this };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(quick_);
 
-    submit_->setText(busy ? tr("Signing in…") : tr("Sign in"));
-    update_submit();
+    setFocusProxy(quick_);
 }
 
-void LoginPage::update_submit()
+// The view goes before the form it shows.
+LoginPage::~LoginPage()
 {
-    submit_->setEnabled(request_ == 0 && !login_->text().trimmed().isEmpty() && !password_->text().isEmpty());
+    delete quick_;
+}
+
+void LoginPage::show_message(const QString& message)
+{
+    form_->show_message(message);
+}
+
+QString LoginPage::message() const
+{
+    return form_->message();
+}
+
+QString LoginPage::issuer() const
+{
+    return form_->issuer();
 }
 
 } // namespace binguschat::ui

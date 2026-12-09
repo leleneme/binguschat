@@ -221,12 +221,14 @@ DebugWindow* MainWindow::debug_window() const noexcept
 
 void MainWindow::join_guild()
 {
-    JoinDialog dialog { bridge_, this };
+    auto* dialog = new JoinDialog { bridge_, this };
 
-    if (dialog.exec() == QDialog::Accepted && !dialog.joined_origin().isEmpty()) {
-        client_->select_guild(dialog.joined_origin());
-        statusBar()->showMessage(tr("Joined %1.").arg(dialog.joined_origin()), NOTICE_MS);
-    }
+    connect(dialog, &JoinDialog::joined, this, [this](const QString& origin) {
+        client_->select_guild(origin);
+        statusBar()->showMessage(tr("Joined %1.").arg(origin), NOTICE_MS);
+    });
+
+    dialog->open();
 }
 
 void MainWindow::build_menus()
