@@ -176,10 +176,14 @@ Item {
         anchors.margins: Theme.space_2
         visible: opacity > 0
         opacity: hover.hovered && tile.screen_state === CallTiles.WATCHED ? 1 : 0
-        scene: tile.scene
-        member_id: tile.member_id
         volume: tile.volume
         sound_muted: tile.sound_muted
+
+        onSound_toggled: tile.scene.toggle_screen_sound(tile.member_id)
+        onVolume_moved: volume => tile.scene.set_screen_volume(tile.member_id, volume)
+        onPop_out_requested: tile.scene.pop_out(tile.member_id, false)
+        onFull_screen_requested: tile.scene.pop_out(tile.member_id, true)
+        onStop_requested: tile.scene.stop_watching(tile.member_id)
 
         Behavior on opacity {
             NumberAnimation { duration: Theme.quick }

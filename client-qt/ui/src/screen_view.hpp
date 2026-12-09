@@ -3,53 +3,65 @@
 
 #pragma once
 
-#include <QPointer>
-#include <QString>
-#include <QWidget>
+#include "video_item.hpp"
 
-class QSlider;
-class QTimer;
+#include <QObject>
+#include <QPointer>
+#include <QQuickView>
+#include <QString>
+#include <QtQmlIntegration>
+
+class QWidget;
 
 namespace binguschat::ui {
 
 class Bridge;
-class IconButton;
 class VideoFeeds;
-class VideoTile;
 class VoiceStore;
 
-// The buttons over a watched screen: its sound's volume (the speaker mutes it), and the buttons
-// asked for.
-class ScreenControls : public QWidget {
+// What a popped-out screen's QML shows and does: the screen's frames, its sound, and full screen.
+class ScreenWatch : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by ScreenWindow")
+
+    Q_PROPERTY(double volume READ volume NOTIFY sound_changed)
+    Q_PROPERTY(bool sound_muted READ sound_muted NOTIFY sound_changed)
+    Q_PROPERTY(bool full_screen READ full_screen NOTIFY full_screen_changed)
 
 public:
-    ScreenControls(VoiceStore& voice, const QString& member_id, QWidget* parent);
+    ScreenWatch(VoiceStore& voice, const QString& member_id, QObject* parent);
 
-    void show_buttons(bool pop_out, bool stop);
+    [[nodiscard]] double volume() const;
+    [[nodiscard]] bool sound_muted() const;
+    [[nodiscard]] bool full_screen() const noexcept { return full_screen_; }
     void set_full_screen(bool full_screen);
 
+    // The item the screen's frames are drawn in.
+    [[nodiscard]] VideoItem* video() const { return video_; }
+
+    Q_INVOKABLE void attach_video(binguschat::ui::VideoItem* item);
+    Q_INVOKABLE void toggle_sound();
+    Q_INVOKABLE void set_volume(double volume);
+    Q_INVOKABLE void toggle_full_screen();
+    Q_INVOKABLE void leave_full_screen();
+
 signals:
-    void pop_out_clicked();
-    void full_screen_clicked();
-    void stop_clicked();
+    void sound_changed();
+    void full_screen_changed();
+    void full_screen_requested(bool full_screen);
+    void video_attached();
 
 private:
-    void update_sound();
-
-    VoiceStore& voice_;
+    QPointer<VoiceStore> voice_;
     QString member_id_;
-
-    IconButton* sound_ = nullptr;
-    QSlider* volume_ = nullptr;
-    IconButton* pop_out_ = nullptr;
-    IconButton* full_screen_ = nullptr;
-    IconButton* stop_ = nullptr;
+    QPointer<VideoItem> video_;
+    bool full_screen_ = false;
 };
 
 // A watched screen in a window of its own: a small one that stays on top, or the whole screen. The
 // controls show while the mouse moves over it. It closes when the screen is no longer watched.
-class ScreenWindow : public QWidget {
+class ScreenWindow : public QQuickView {
     Q_OBJECT
 
 public:
@@ -67,18 +79,10 @@ public:
     ScreenWindow(ScreenWindow&&) = delete;
     ScreenWindow& operator=(ScreenWindow&&) = delete;
 
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
-    void changeEvent(QEvent* event) override;
-    void keyPressEvent(QKeyEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
-
 private:
-    ScreenWindow(Bridge& bridge, VoiceStore& voice, const QString& member_id, bool full_screen, QWidget* parent);
+    ScreenWindow(Bridge& bridge, VoiceStore& voice, const QString& member_id, bool full_screen);
 
-    void toggle_full_screen();
-    void show_controls();
-    void place_controls();
+    void show_frame();
 
     Bridge& bridge_;
     QPointer<VoiceStore> voice_;
@@ -89,9 +93,8 @@ private:
     // Opened full screen from the call: leaving full screen closes it.
     bool opened_full_screen_;
 
-    VideoTile* video_ = nullptr;
-    ScreenControls* controls_ = nullptr;
-    QTimer* hide_timer_ = nullptr;
+    ScreenWatch* watch_;
+    bool closing_ = false;
 };
 
 } // namespace binguschat::ui

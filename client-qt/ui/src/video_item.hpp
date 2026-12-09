@@ -13,8 +13,8 @@
 
 namespace binguschat::ui {
 
-// VideoTile for Qt Quick: video frames drawn on the GPU, fitted inside the item without cropping,
-// with rounded corners and nothing drawn around the picture.
+// Video frames drawn on the GPU for Qt Quick, fitted inside the item without cropping, with rounded
+// corners and nothing drawn around the picture.
 class VideoItem : public QQuickRhiItem {
     Q_OBJECT
     QML_ELEMENT

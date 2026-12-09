@@ -188,8 +188,6 @@ add_library(binguschat_ui STATIC
     src/video_item.hpp
     src/video_renderer.cpp
     src/video_renderer.hpp
-    src/video_tile.cpp
-    src/video_tile.hpp
     src/voice_store.cpp
     src/voice_store.hpp)
 
@@ -265,6 +263,7 @@ qt_add_qml_module(binguschat_ui
         qml/RecoveryCode.qml
         qml/ScreenControls.qml
         qml/ScreenShareWindow.qml
+        qml/ScreenWindow.qml
         qml/SettingsPage.qml
         qml/SettingsWindow.qml
         qml/VoicePage.qml)

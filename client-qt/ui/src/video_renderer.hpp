@@ -15,8 +15,7 @@
 
 namespace binguschat::ui {
 
-// Draws video frames with QRhi, fitted inside the target without cropping, for VideoTile and
-// VideoItem.
+// Draws video frames with QRhi, fitted inside the target without cropping, for VideoItem.
 class VideoRenderer {
 public:
     VideoRenderer() = default;

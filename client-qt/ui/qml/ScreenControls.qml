@@ -2,18 +2,25 @@
 // Copyright (c) 2026 leleneme
 
 import QtQuick
-import Binguschat
 import Binguschat.Design
 
-// The buttons over a watched screen: its sound's volume (the speaker mutes it), a window of its own,
-// the whole screen, and not watching it any more.
+// The buttons over a watched screen: its sound's volume (the speaker mutes it), and, where they make
+// sense, a window of its own, the whole screen, and not watching it any more.
 Rectangle {
     id: controls
 
-    required property CallScene scene
-    required property string member_id
     required property real volume
     required property bool sound_muted
+
+    property bool can_pop_out: true
+    property bool can_stop: true
+    property bool full_screen: false
+
+    signal sound_toggled
+    signal volume_moved(real volume)
+    signal pop_out_requested
+    signal full_screen_requested
+    signal stop_requested
 
     implicitWidth: row.implicitWidth + Theme.space_2
     implicitHeight: row.implicitHeight + Theme.space_1
@@ -33,16 +40,23 @@ Rectangle {
             variant: "overlay"
             size: "small"
             tip: controls.sound_muted ? qsTr("Unmute") : qsTr("Mute")
-            onActivated: controls.scene.toggle_screen_sound(controls.member_id)
+            onActivated: controls.sound_toggled()
         }
 
         Slider {
+            id: volume_slider
+
             anchors.verticalCenter: parent.verticalCenter
             ink: Theme.on_scrim
             from: 0
             to: 200
             value: controls.sound_muted ? 0 : Math.round(controls.volume * 100)
-            onMoved: controls.scene.set_screen_volume(controls.member_id, value / 100)
+            onMoved: controls.volume_moved(value / 100)
+
+            ToolTip {
+                visible: volume_slider.hovered || volume_slider.pressed
+                text: qsTr("Volume: %1%").arg(Math.round(volume_slider.value))
+            }
         }
 
         Item {
@@ -51,27 +65,29 @@ Rectangle {
         }
 
         IconButton {
+            visible: controls.can_pop_out
             icon_name: "external-link"
             variant: "overlay"
             size: "small"
             tip: qsTr("Pop Out")
-            onActivated: controls.scene.pop_out(controls.member_id, false)
+            onActivated: controls.pop_out_requested()
         }
 
         IconButton {
-            icon_name: "maximize"
+            icon_name: controls.full_screen ? "minimize" : "maximize"
             variant: "overlay"
             size: "small"
-            tip: qsTr("Full Screen")
-            onActivated: controls.scene.pop_out(controls.member_id, true)
+            tip: controls.full_screen ? qsTr("Exit Full Screen") : qsTr("Full Screen")
+            onActivated: controls.full_screen_requested()
         }
 
         IconButton {
+            visible: controls.can_stop
             icon_name: "eye-off"
             variant: "overlay"
             size: "small"
             tip: qsTr("Stop Watching")
-            onActivated: controls.scene.stop_watching(controls.member_id)
+            onActivated: controls.stop_requested()
         }
     }
 }
