@@ -1485,40 +1485,6 @@ system or the Qt installer.
     Out Everywhere… (password) for all.
   - Appearance: the theme and the member list, the same settings as the View
     menu.
-  - Log Out (and File → Log Out…) asks first, explaining that the device leaves
-    every guild and forgets unsent messages and drafts; then the window shows
-    the login page at once, with no message, even offline.
-  - Avatars are WebP: the Qt image formats plugin (`qt6-imageformats`) is
-    required to show them.
-- **Guild settings** (implemented). Guild → Guild Settings… or the guild
-  list's context menu opens one window per guild, laid out like Settings: the
-  guild's name and address on the left, then Guild (Overview, Channels,
-  Roles), People (Members, Invites, Bans) and Moderation (Audit Log). A
-  section the user lacks the permission for is greyed out, with a tooltip
-  naming it. The window follows the guild's state as it changes; edits not yet
-  applied stay, and switching to another channel or role with some asks first.
-  Leaving the guild or signing out closes it.
-- **Leave Guild** (implemented). Guild → Leave Guild… and the guild list's
-  context menu ask first ("You will need to join again, and an invite if the
-  guild requires one"). Then the guild disappears like a removed one, with no
-  notice; a failure shows in the status bar, for the owner as "Transfer
-  ownership before leaving."
-  - Overview: the name and who can join (open, invite only, closed), the
-    owner and the address. Read-only without Manage Guild.
-  - Channels: the channels in order with New Channel…, Delete (explaining
-    that messages stay until the operator purges them), Move Up and Move Down.
-    New Channel… asks for the name and Text or Voice. Properties: name,
-    topic (counted to 1000) and slowmode. Permissions: each role (overridden
-    ones in bold) with a three-state box per channel permission (the text ones
-    for text channels; Connect, Speak, Video and Stream for voice ones) (allow, deny, follow the role) and what the role allows
-    guild-wide. Allowing needs the permission in that channel yourself.
-  - Roles: highest first, @everyone last, with New Role…, Delete and moving.
-    Name, color (a picker, or No Color) and the permissions (guild, text channel
-    and voice channel, including Moderate Voice) with what each allows. Roles at or above your highest are greyed out, and a role can only
-    gain permissions you have.
-  - Members: a searchable list with avatars, colored by highest role; for the
-    selected member their roles as checkboxes that apply at once, and Kick…
-    and Ban… (an optional reason) when you outrank them.
   - Voice & Audio: input and output device (by name; `ListAudioDevices`,
     `SelectAudioDevice`); input sensitivity, with "Automatically determine
     input sensitivity" (on by default) over a bar from -100 to 0 dB that shows
@@ -1530,9 +1496,51 @@ system or the Qt installer.
     call. The choices are saved as the settings `voice.noise_suppression`,
     `voice.automatic_sensitivity` and `voice.sensitivity_db`, half a second
     after the last change.
+  - Log Out (and File → Log Out…) asks first, explaining that the device leaves
+    every guild and forgets unsent messages and drafts; then the window shows
+    the login page at once, with no message, even offline.
+  - Avatars are WebP: the Qt image formats plugin (`qt6-imageformats`) is
+    required to show them.
+- **Guild settings** (implemented). Guild → Guild Settings… or the guild
+  list's context menu opens one window per guild (QML,
+  `GuildSettingsWindow.qml`), laid out like Settings: the guild's name and
+  address on the left, then Guild (Overview, Channels, Roles), People
+  (Members, Invites, Bans) and Moderation (Audit Log). A section the user lacks
+  the permission for stays listed but faded, with a tooltip naming the
+  permission. The window follows the guild's state as it changes; edits not
+  yet saved stay, and switching to another channel or role with some asks
+  first. Reset and Save Changes sit under each editor, with what the last save
+  said. Escape closes the window, and so do leaving the guild and signing out.
+  - Overview: the name and who can join (open, invite only, closed), the
+    owner and the address. Read-only without Manage Guild.
+  - Channels: the channels in order, with New Channel, Move Up, Move Down and
+    Delete Channel as icon buttons over the list. Delete asks first, explaining
+    that messages stay until the operator purges them. New Channel asks for
+    Text or Voice and the name. Properties: name, topic (counted to 1000) and
+    slowmode. Permissions: the roles as chips (those with settings of their own
+    in the channel in bold), then for the chosen role each channel permission
+    (the text ones for text channels; Connect, Speak, Video and Stream for
+    voice ones) as Deny, Default (follow the role) or Allow, with what the role
+    allows guild-wide. Allowing needs the permission in that channel yourself.
+  - Roles: highest first, @everyone last, with New Role, Move Up, Move Down
+    and Delete Role over the list. Name, color (a row of swatches, No Color, or
+    a hex value) and the permissions (guild, text channel and voice channel,
+    including Moderate Voice) as switches with what each allows. Roles at or
+    above your highest are faded and can't be changed, and a role can only
+    gain permissions you have.
+  - Members: a searchable list with avatars, colored by highest role; for the
+    selected member their roles as checkboxes that apply at once, and Kick…
+    and Ban… (an optional reason) when you outrank them, with a tip saying
+    why not otherwise.
   - Invites, Bans and Audit Log: tables loaded each time the page opens, with
-    Refresh. Create Invite… picks uses and lifetime and shows the address and
-    code once, with Copy; Revoke, Lift Ban and Load Older act on the list.
+    Refresh. Create Invite… asks for the uses (1 to 1000) and how long it
+    lasts, then shows the address and code once, each with Copy. Revoke and
+    Lift Ban ask first; Load Older pages back through the log.
+- **Leave Guild** (implemented). Guild → Leave Guild… and the guild list's
+  context menu ask first ("You will need to join again, and an invite if the
+  guild requires one"). Then the guild disappears like a removed one, with no
+  notice; a failure shows in the status bar, for the owner as "Transfer
+  ownership before leaving."
 - **Debug window** (implemented). F12 shows and hides a separate window, a
   developer console with two tabs: **Network** (HTTP requests and responses,
   WebSocket connects, frames and closes) and **Core** (the UI's commands and the
