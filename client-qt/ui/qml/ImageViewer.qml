@@ -59,8 +59,9 @@ Item {
     onWidthChanged: root.refit()
     onHeightChanged: root.refit()
 
-    onFit_zoomChanged: root.refit()
-    onReadyChanged: root.refit()
+    // Once the bindings that hang on the picture's size have all caught up.
+    onFit_zoomChanged: Qt.callLater(root.refit)
+    onNaturalChanged: Qt.callLater(root.refit)
 
     Behavior on zoom {
         enabled: root.glide
