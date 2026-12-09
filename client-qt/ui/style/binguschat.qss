@@ -144,26 +144,26 @@ QMenu::separator {
     padding-top: 8px;
 }
 
-#channel_column, #member_column, #search_panel, #settings_side {
+#channel_column, #member_column, #search_panel {
     background: @sidebar;
 }
 
-QListView#channels, QListView#members, QListWidget#sections {
+QListView#channels, QListView#members {
     background: @sidebar;
     border: none;
     outline: none;
 }
 
-QListView#channels::item, QListWidget#sections::item {
+QListView#channels::item {
     padding: 0 10px;
     border: none;
 }
 
-QListView#channels::item:hover:!selected, QListView#members::item:hover, QListWidget#sections::item:hover:!selected {
+QListView#channels::item:hover:!selected, QListView#members::item:hover {
     background: @hover;
 }
 
-QListView#channels::item:selected, QListWidget#sections::item:selected {
+QListView#channels::item:selected {
     background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @select-top, stop: 1 @select-bottom);
     border-top: 1px solid rgba(255, 255, 255, 46);
     border-bottom: 1px solid rgba(0, 0, 0, 46);

@@ -8,11 +8,9 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QString>
-#include <QStyledItemDelegate>
 
 #include <optional>
 
-class QFrame;
 class QWidget;
 
 namespace binguschat::ui {
@@ -24,30 +22,12 @@ inline constexpr qsizetype MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 inline constexpr int AVATAR_SIDE = 1024;
 inline constexpr int MIN_PASSWORD = 8;
 
-// Sidebar rows with room at the sides, and the selection inset from the edges.
-class InsetDelegate : public QStyledItemDelegate {
-public:
-    using QStyledItemDelegate::QStyledItemDelegate;
-
-    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
-};
-
 QLabel* plain_label(const QString& text, QWidget* parent);
 QLabel* muted_label(const QString& text, QWidget* parent);
-QLabel* heading(const QString& text, QWidget* parent, double scale = 1.0);
-
-// A section's caption, small and upper-case, like the sidebar's.
-QLabel* caption(const QString& text, QWidget* parent);
-
-QFrame* rule(QWidget* parent);
-
-// Each page scrolls on its own, with its title on top.
-QWidget* titled_page(const QString& title, QWidget* content, QWidget* parent);
 
 QString date_text(const QDateTime& time);
 
-// A modal child of a window that can be destroyed while the child runs: a guild's windows when the
-// guild goes away.
+// A modal child of a window that can be destroyed while the child runs.
 template <typename Dialog>
 class Child {
 public:

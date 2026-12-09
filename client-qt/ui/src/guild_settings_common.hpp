@@ -8,18 +8,14 @@
 #include <binguschat/core/core.hpp>
 
 #include <QHash>
-#include <QIcon>
 #include <QObject>
 #include <QString>
-#include <QWidget>
+#include <QtQmlIntegration>
 
 #include <array>
 #include <functional>
 #include <optional>
 #include <utility>
-
-class QLabel;
-class QPushButton;
 
 namespace binguschat::ui {
 
@@ -44,50 +40,46 @@ private:
     QHash<quint64, std::pair<Done, Failed>> pending_;
 };
 
-class EditFooter;
-
-// One section of the guild settings.
-class GuildPage : public QWidget {
+// One section of the guild settings: it follows the guild, and says what came of the last change it
+// made. Each section is the controller of a page in GuildSettingsWindow.qml.
+class GuildSection : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by GuildSettings")
+
+    Q_PROPERTY(QString status READ status NOTIFY status_changed)
+    Q_PROPERTY(bool failed READ failed NOTIFY status_changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY status_changed)
 
 public:
-    GuildPage(GuildActions& actions, QWidget* parent);
+    GuildSection(GuildActions& actions, QObject* parent);
 
     // The guild changed. Lists follow it; edits the user has not applied stay.
-    virtual void set_state(const GuildStatePtr& state) = 0;
+    virtual void set_state(const GuildStatePtr& state);
 
     // The page came into view; lists loaded on demand load again.
     virtual void shown() { }
 
-protected:
-    // Runs the action, and the footer shows the progress and what came of it.
-    void save(EditFooter& footer, core::GuildAction action);
-
-    GuildActions& actions_;
-};
-
-// Reset and Apply under an editor, with what the last apply said.
-class EditFooter : public QWidget {
-    Q_OBJECT
-
-public:
-    explicit EditFooter(QWidget* parent);
-
-    void set_dirty(bool dirty);
-    void set_busy(bool busy);
-    void set_status(const QString& text, bool error = false);
+    [[nodiscard]] const QString& status() const noexcept { return status_; }
+    [[nodiscard]] bool failed() const noexcept { return failed_; }
+    [[nodiscard]] bool busy() const noexcept { return busy_; }
 
 signals:
-    void reset();
-    void apply();
+    void status_changed();
+
+protected:
+    void set_status(const QString& text, bool failed = false);
+    void set_busy(bool busy);
+
+    // Runs the action, saying "Saving…" and then what came of it.
+    void save(core::GuildAction action);
+
+    GuildActions& actions_;
+    GuildStatePtr state_;
 
 private:
-    void update_buttons();
-
-    QLabel* status_ = nullptr;
-    QPushButton* reset_ = nullptr;
-    QPushButton* apply_ = nullptr;
-    bool dirty_ = false;
+    QString status_;
+    bool failed_ = false;
     bool busy_ = false;
 };
 
@@ -107,10 +99,8 @@ inline constexpr std::size_t TEXT_CHANNEL_PERMISSIONS = 4;
 // The override field for one of channel_permission_texts(), in the same order.
 [[nodiscard]] std::optional<bool> core::ChannelOverride::* override_field(std::size_t index);
 
-// A title over content that fills the rest of the page.
-[[nodiscard]] QWidget* filled_page(const QString& title, QWidget* content, QWidget* parent);
-
-[[nodiscard]] QIcon color_swatch(int color);
+// "#rrggbb" for a role's color; empty for none.
+[[nodiscard]] QString color_name(int color);
 
 [[nodiscard]] QString role_label(const core::Role& role);
 

@@ -247,9 +247,21 @@ qt_add_qml_module(binguschat_ui
         qml/CallTile.qml
         qml/CompletionList.qml
         qml/ComposeArea.qml
+        qml/ConfirmDialog.qml
         qml/DevicesPage.qml
+        qml/EditFooter.qml
         qml/EmojiPanel.qml
         qml/FoundView.qml
+        qml/GuildAuditPage.qml
+        qml/GuildBansPage.qml
+        qml/GuildChannelsPage.qml
+        qml/GuildInvitesPage.qml
+        qml/GuildMembersPage.qml
+        qml/GuildOverviewPage.qml
+        qml/GuildPage.qml
+        qml/GuildRolesPage.qml
+        qml/GuildSettingsWindow.qml
+        qml/GuildTablePage.qml
         qml/Hint.qml
         qml/ImageViewer.qml
         qml/JoinWindow.qml
@@ -257,6 +269,7 @@ qt_add_qml_module(binguschat_ui
         qml/MessageItem.qml
         qml/MessageStage.qml
         qml/NotificationsPage.qml
+        qml/PickList.qml
         qml/Profile.qml
         qml/ProfilePage.qml
         qml/ReactionChip.qml
@@ -266,6 +279,7 @@ qt_add_qml_module(binguschat_ui
         qml/ScreenWindow.qml
         qml/SettingsPage.qml
         qml/SettingsWindow.qml
+        qml/SwatchRow.qml
         qml/VoicePage.qml)
 
 cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_ui)
@@ -283,6 +297,8 @@ qt_add_resources(binguschat_ui "icons"
     BASE icons/feather
     FILES
         icons/feather/alert-circle.svg
+        icons/feather/arrow-down.svg
+        icons/feather/arrow-up.svg
         icons/feather/award.svg
         icons/feather/check.svg
         icons/feather/chevron-down.svg
@@ -298,6 +314,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/feather.svg
         icons/feather/file.svg
         icons/feather/flag.svg
+        icons/feather/hash.svg
         icons/feather/headphones.svg
         icons/feather/heart.svg
         icons/feather/info.svg

@@ -5,15 +5,8 @@
 
 #include "bridge.hpp"
 #include "message_model.hpp"
-#include "settings_common.hpp"
-#include "style.hpp"
 
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QPainter>
-#include <QPixmap>
-#include <QPushButton>
-#include <QVBoxLayout>
+#include <QColor>
 
 #include <algorithm>
 
@@ -66,75 +59,49 @@ void GuildActions::run(core::GuildAction action, Done done, Failed failed)
     pending_.insert(request, { std::move(done), std::move(failed) });
 }
 
-GuildPage::GuildPage(GuildActions& actions, QWidget* parent)
-    : QWidget { parent }
+GuildSection::GuildSection(GuildActions& actions, QObject* parent)
+    : QObject { parent }
     , actions_ { actions }
 {
 }
 
-void GuildPage::save(EditFooter& footer, core::GuildAction action)
+void GuildSection::set_state(const GuildStatePtr& state)
 {
-    footer.set_busy(true);
-    footer.set_status(tr("Saving…"));
+    state_ = state;
+}
+
+void GuildSection::set_status(const QString& text, bool failed)
+{
+    if (text != status_ || failed != failed_) {
+        status_ = text;
+        failed_ = failed;
+        emit status_changed();
+    }
+}
+
+void GuildSection::set_busy(bool busy)
+{
+    if (busy != busy_) {
+        busy_ = busy;
+        emit status_changed();
+    }
+}
+
+void GuildSection::save(core::GuildAction action)
+{
+    set_busy(true);
+    set_status(tr("Saving…"));
 
     actions_.run(
         std::move(action),
-        [&footer](const core::GuildActionResult&) {
-            footer.set_busy(false);
-            footer.set_status(tr("Saved."));
+        [this](const core::GuildActionResult&) {
+            set_busy(false);
+            set_status(tr("Saved."));
         },
-        [&footer](const QString& message) {
-            footer.set_busy(false);
-            footer.set_status(message, true);
+        [this](const QString& message) {
+            set_busy(false);
+            set_status(message, true);
         });
-}
-
-EditFooter::EditFooter(QWidget* parent)
-    : QWidget { parent }
-{
-    status_ = muted_label({ }, this);
-
-    reset_ = new QPushButton { tr("Reset"), this };
-    apply_ = new QPushButton { tr("Apply"), this };
-    apply_->setDefault(true);
-
-    auto* layout = new QHBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(status_, 1);
-    layout->addWidget(reset_);
-    layout->addWidget(apply_);
-
-    connect(reset_, &QPushButton::clicked, this, &EditFooter::reset);
-    connect(apply_, &QPushButton::clicked, this, &EditFooter::apply);
-
-    update_buttons();
-}
-
-void EditFooter::set_dirty(bool dirty)
-{
-    dirty_ = dirty;
-    update_buttons();
-}
-
-void EditFooter::set_busy(bool busy)
-{
-    busy_ = busy;
-    update_buttons();
-}
-
-void EditFooter::set_status(const QString& text, bool error)
-{
-    QPalette palette = status_->palette();
-    palette.setColor(QPalette::WindowText, error ? error_color() : palette.color(QPalette::PlaceholderText));
-    status_->setPalette(palette);
-    status_->setForegroundRole(error ? QPalette::WindowText : QPalette::PlaceholderText);
-    status_->setText(text);
-}
-
-void EditFooter::update_buttons()
-{
-    reset_->setEnabled(dirty_ && !busy_);
-    apply_->setEnabled(dirty_ && !busy_);
 }
 
 const std::array<PermissionText, 7>& guild_permission_texts()
@@ -199,40 +166,9 @@ std::optional<bool> core::ChannelOverride::* override_field(std::size_t index)
     return FIELDS.at(index);
 }
 
-QWidget* filled_page(const QString& title, QWidget* content, QWidget* parent)
+QString color_name(int color)
 {
-    auto* page = new QWidget { parent };
-    content->setParent(page);
-
-    auto* layout = new QVBoxLayout { page };
-    layout->setContentsMargins(24, 20, 24, 16);
-    layout->setSpacing(12);
-    layout->addWidget(heading(title, page, 1.4));
-    layout->addWidget(content, 1);
-    return page;
-}
-
-QIcon color_swatch(int color)
-{
-    constexpr int SIDE = 14;
-    QPixmap pixmap { SIDE, SIDE };
-    pixmap.fill(Qt::transparent);
-
-    QPainter painter { &pixmap };
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    QRectF box { 1.5, 1.5, SIDE - 3.0, SIDE - 3.0 };
-
-    if (color == 0) {
-        painter.setPen(QPen { QColor { 128, 128, 128 }, 1.0 });
-        painter.drawRoundedRect(box, 3, 3);
-    } else {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor::fromRgb(static_cast<QRgb>(color)));
-        painter.drawRoundedRect(box, 3, 3);
-    }
-
-    return QIcon { pixmap };
+    return color == 0 ? QString { } : QColor::fromRgb(static_cast<QRgb>(color)).name();
 }
 
 QString role_label(const core::Role& role)
