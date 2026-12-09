@@ -239,8 +239,11 @@ Decided before building it (camera first; screen sharing follows the same path):
   pinned by clicking it: it fills the room above, the others sit in a strip
   below. Over a watched screen, while the mouse is on it: the sound's volume
   (the speaker mutes it), Pop Out, Full Screen and Stop Watching. A popped-out
-  screen is a window of its own that stays on top, with the same controls
-  showing while the mouse moves; full screen is that window filling the screen,
+  screen is a window of its own that stays on top (QML, `ScreenWindow.qml`, with
+  the call view's `ScreenControls.qml`: volume and full screen), its controls
+  fading in while the mouse moves and out 2.5 s after it stops unless it rests
+  on them (full screen also hides the pointer then); a double click toggles
+  full screen; full screen is that window filling the screen,
   and leaving it returns the screen to the call, or to its window if it had one.
 - **Application audio** (`bv_watch_shareable_apps`, `bv_set_screen_audio`): the
   crate watches PipeWire's playback streams on a thread of its own and lists the
