@@ -1084,24 +1084,27 @@ system or the Qt installer.
     over it, so wrapping, spoilers and hit-testing work on the same text as
     before; a spoiler hides its emoji. A message of one to three emoji and
     nothing else shows them large. The composer keeps the emoji as text and
-    draws the pictures over its glyphs, which are made transparent. Pictures are
+    draws the pictures over its glyphs, which are made transparent
+    (`TwemojiOverlay`, over the QML text box's document). Pictures are
     rendered from the SVG at the display's pixel ratio and cached.
   - The composer's emoji button (a Feather smile at the right end of the box)
-    opens a fixed-size picker popup (about 500 by 430) in the manner of Discord's:
-    a search field (names and shortcodes, best match first) with a magnifier,
-    and beside it one button showing the current skin tone's hand that opens a
-    chooser of the six tones; a column of Feather icons down the left for
-    Frequently Used and the nine groups, the current one highlighted; the grid
-    drawn with Twemoji (a `QListView` in icon mode with a model and delegate, so
-    only what is on screen is painted) in ten columns under section headings
-    with the category's icon; and a footer of fixed height with the hovered
-    emoji, its `:shortcode:` and its name, cut short when long, so nothing in
-    the popup changes its size. Clicking an emoji inserts it at the cursor and
-    closes the picker, or keeps it open with Shift held. Arrows move, Enter
-    inserts, Escape closes, and typing goes to the search field. The skin tone
-    applies to the emoji that have one. Frequently Used holds the 24 most used
-    emoji; it and the skin tone are kept as the settings `emoji.frequent` and
-    `emoji.skin_tone`.
+    opens the emoji panel, a fixed-size popup drawn in QML (`EmojiPanel.qml`
+    over `EmojiChooser`) that the reaction picker shares. A row of tabs at its
+    top names what it offers; only Emoji for now, with room for GIFs and
+    stickers. Under them, a search field (names and shortcodes, best match
+    first) and beside it one button showing the current skin tone's hand that
+    opens a row of the six tones; a column of Feather icons down the left for
+    Frequently Used and the nine groups, the current one highlighted; the emoji
+    drawn with Twemoji in ten columns under section headings, as lines of a
+    list so only what is on screen is made; and a footer of fixed height with
+    the emoji in focus, its `:shortcode:` and its name, so nothing in the
+    panel changes its size. Clicking an emoji inserts it at the cursor and
+    closes the panel, or keeps it open with Shift held. Arrows move (Left and
+    Right only while the search is empty), Page Up and Page Down move a page,
+    Enter inserts, Escape closes, and typing goes to the search field. The skin
+    tone applies to the emoji that have one, and changing it keeps the list
+    where it was. Frequently Used holds the 24 most used emoji; it and the skin
+    tone are kept as the settings `emoji.frequent` and `emoji.skin_tone`.
   - Shortcodes in the composer: `:` and two characters (after the start of
     the text, a space or punctuation) open the suggestion panel (below) with
     the matching shortcodes, shortest first, each with its emoji and name;
@@ -1113,7 +1116,7 @@ system or the Qt installer.
   - The suggestion panel serves mentions and shortcodes. It is drawn inside the
     window, directly above the composer box and as wide as it, over the
     messages, and never takes focus, so the box keeps the keyboard. It has a
-    muted caption ("Members", "Emoji matching :pen") and up to ten 40 px rows.
+    muted caption ("Members", "Emoji matching :pen") and up to ten rows.
     A member row shows the avatar, the display name and, muted at the right, the
     username; an emoji row shows the emoji, `:shortcode:` and the emoji's name
     at the right. Up and Down move the highlight (wrapping), Tab or Enter
@@ -1190,7 +1193,9 @@ system or the Qt installer.
     Message… (after a confirmation) for the user's own messages or with
     `manage_messages`.
 - **Composer** (implemented). Below the messages of the selected channel, shown
-  as soon as a channel is, so the user can write while it loads.
+  as soon as a channel is, so the user can write while it loads. Drawn in QML
+  (`ComposeArea.qml`, with the suggestions in `CompletionList.qml`) over
+  `ComposeBox`, which holds what it does; `Composer` hosts it among the widgets.
   - A plain text box that grows to ten lines, then scrolls. Enter sends,
     Shift+Enter starts a new line; trailing blanks are dropped and blank text
     sends nothing. Near the 4000 code point limit a counter shows what is left;
