@@ -1150,7 +1150,9 @@ system or the Qt installer.
     outside or Escape, with the avatar, name, `@username`, "owner", the ID
     server's host, About Me, the roles as chips (highest first, not
     @everyone), the date they joined, View Profile and Copy User ID (the
-    account ID at their ID server). A click waits out the system's double-click
+    account ID at their ID server; it closes the card). Card and window are one
+    QML view (`Profile.qml` over `ProfileView`), the card smaller and floating.
+    A click waits out the system's double-click
     interval before the card opens, so a double click can open the profile
     window instead. The list's right-click menu has View Profile (the window)
     and Copy User ID.
@@ -1160,8 +1162,8 @@ system or the Qt installer.
     menu, in a message's context menu (for its author), and on the profile card.
     It shows a large avatar, the display name, `@username` ("owner"), "Account
     on" and the host of the member's ID server, About Me (wrapped, emoji drawn
-    as Twemoji), and below a divider the guild context: roles as chips, Member
-    since. Copy User ID copies the account ID. The window opens with the
+    as Twemoji), then the guild context: roles as chips, Member since. Copy
+    User ID copies the account ID; Close or Escape closes the window. The window opens with the
     guild's copy of the member (the account's own picture for the user) and at
     once sends `FetchProfile` to the member's ID server; when `ProfileFetched`
     arrives, the name, `@username`, bio and avatar are replaced by the ID
