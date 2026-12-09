@@ -150,12 +150,8 @@ add_library(binguschat_ui STATIC
     src/pins_panel.hpp
     src/presence_store.cpp
     src/presence_store.hpp
-    src/profile_card.cpp
-    src/profile_card.hpp
-    src/profile_parts.cpp
-    src/profile_parts.hpp
-    src/profile_window.cpp
-    src/profile_window.hpp
+    src/profile_view.cpp
+    src/profile_view.hpp
     src/quick.cpp
     src/quick.hpp
     src/screen_capture.cpp
@@ -261,6 +257,7 @@ qt_add_qml_module(binguschat_ui
         qml/MessageItem.qml
         qml/MessageStage.qml
         qml/NotificationsPage.qml
+        qml/Profile.qml
         qml/ProfilePage.qml
         qml/ReactionChip.qml
         qml/RecoveryCode.qml

@@ -8,8 +8,7 @@
 #include "guild_store.hpp"
 #include "message_model.hpp"
 #include "notifications.hpp"
-#include "profile_card.hpp"
-#include "profile_window.hpp"
+#include "profile_view.hpp"
 #include "sidebar_lists.hpp"
 
 #include <QActionGroup>

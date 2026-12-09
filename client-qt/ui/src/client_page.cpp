@@ -15,7 +15,7 @@
 #include "message_view.hpp"
 #include "notifications.hpp"
 #include "presence_store.hpp"
-#include "profile_card.hpp"
+#include "profile_view.hpp"
 #include "screen_share_dialog.hpp"
 #include "pins_panel.hpp"
 #include "search_panel.hpp"
