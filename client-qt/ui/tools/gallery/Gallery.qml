@@ -230,6 +230,7 @@ Rectangle {
                 Sample { caption: "invalid"; TextField { text: "lena@"; invalid: true } }
                 Sample { caption: "text area"; TextArea { width: 240; placeholderText: "About me" } }
                 Sample { caption: "combo box"; ComboBox { model: ["System", "Light", "Dark"] } }
+                Sample { caption: "segmented control"; SegmentedControl { model: ["720p", "1080p", "1440p", "Source"]; current_index: 1 } }
 
                 Sample {
                     caption: "check boxes"

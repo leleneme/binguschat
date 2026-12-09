@@ -7,6 +7,7 @@
 #include "icons.hpp"
 
 #include <QCoreApplication>
+#include <QIcon>
 #include <QPainter>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
@@ -78,6 +79,35 @@ namespace {
         }
     };
 
+    class AppIconProvider : public QQuickImageProvider {
+    public:
+        AppIconProvider()
+            : QQuickImageProvider { QQuickImageProvider::Pixmap }
+        {
+        }
+
+        QPixmap requestPixmap(const QString& id, QSize* size, const QSize& requested) override
+        {
+            QString name = QUrl::fromPercentEncoding(id.toUtf8());
+            QIcon icon = name.isEmpty() ? QIcon { } : QIcon::fromTheme(name.toLower());
+
+            if (icon.isNull()) {
+                icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+            }
+
+            int side = side_of(requested);
+            QPixmap pixmap = icon.pixmap(side, side);
+
+            if (pixmap.isNull()) {
+                pixmap = QPixmap { side, side };
+                pixmap.fill(Qt::transparent);
+            }
+
+            *size = pixmap.size();
+            return pixmap;
+        }
+    };
+
 } // namespace
 
 QQmlEngine& quick_engine()
@@ -86,6 +116,7 @@ QQmlEngine& quick_engine()
         auto* created = new QQmlEngine { QCoreApplication::instance() };
         created->addImageProvider(QStringLiteral("icon"), new IconProvider);
         created->addImageProvider(QStringLiteral("avatar"), new AvatarProvider);
+        created->addImageProvider(QStringLiteral("app"), new AppIconProvider);
         return created;
     }();
 
@@ -99,6 +130,11 @@ QString avatar_url(const QString& file, const QString& name, const QString& key)
     query.addQueryItem(QStringLiteral("name"), QString::fromUtf8(QUrl::toPercentEncoding(name)));
 
     return QStringLiteral("image://avatar/%1?%2").arg(QString::fromUtf8(QUrl::toPercentEncoding(key)), query.toString(QUrl::FullyEncoded));
+}
+
+QString app_icon_url(const QString& name)
+{
+    return QStringLiteral("image://app/") + QString::fromUtf8(QUrl::toPercentEncoding(name));
 }
 
 } // namespace binguschat::ui

@@ -265,6 +265,7 @@ qt_add_qml_module(binguschat_ui
         qml/ReactionChip.qml
         qml/RecoveryCode.qml
         qml/ScreenControls.qml
+        qml/ScreenShareWindow.qml
         qml/SettingsPage.qml
         qml/SettingsWindow.qml
         qml/VoicePage.qml)
