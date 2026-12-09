@@ -3,21 +3,19 @@
 
 #pragma once
 
-#include <QImage>
-#include <QPixmap>
-#include <QPointF>
+#include <QObject>
 #include <QPointer>
 #include <QSize>
 #include <QString>
+#include <QTimer>
 #include <QWidget>
+#include <QtQmlIntegration>
 
-class QMovie;
-class QTimer;
+class QQuickWidget;
 
 namespace binguschat::ui {
 
 class AttachmentPreviews;
-class ViewerButton;
 
 struct ViewedPicture {
     QString id;
@@ -33,13 +31,93 @@ struct ViewedPicture {
     QString caption;
 };
 
-// A picture shown over the whole window on a dark backdrop: fitted, or at actual size by a click,
-// panned by dragging. Escape, the close button or a click outside the picture closes it.
+// What the image viewer shows, for its QML: the picture once it is on this device, or why it is
+// not, and a short note after saving it. The QML reports how it is zoomed and where the pointer is.
+class PictureView : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by ImageViewer")
+
+    Q_PROPERTY(QString source READ source NOTIFY changed)
+    Q_PROPERTY(bool animated READ animated NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QString caption READ caption CONSTANT)
+
+    // The size the guild reported, for the space shown while the picture downloads.
+    Q_PROPERTY(QSize expected_size READ expected_size CONSTANT)
+
+    Q_PROPERTY(bool can_save READ can_save NOTIFY changed)
+    Q_PROPERTY(QString toast READ toast NOTIFY toast_changed)
+
+    // Set by the QML: whether the picture is shown larger than fitted, at what scale, and what the
+    // pointer is over ("zoom-in", "zoom-out", "drag" or nothing).
+    Q_PROPERTY(bool loaded MEMBER loaded_ NOTIFY state_changed)
+    Q_PROPERTY(bool zoomed MEMBER zoomed_ NOTIFY state_changed)
+    Q_PROPERTY(qreal scale MEMBER scale_ NOTIFY state_changed)
+    Q_PROPERTY(QString pointer MEMBER pointer_ NOTIFY pointer_changed)
+
+public:
+    PictureView(AttachmentPreviews* previews, const QString& origin, ViewedPicture picture, QObject* parent = nullptr);
+
+    [[nodiscard]] QString source() const;
+    [[nodiscard]] bool animated() const noexcept { return animated_; }
+    [[nodiscard]] QString error() const { return error_; }
+    [[nodiscard]] QString caption() const { return picture_.caption; }
+    [[nodiscard]] QSize expected_size() const { return picture_.size; }
+    [[nodiscard]] bool can_save() const noexcept { return !file_.isEmpty(); }
+    [[nodiscard]] QString toast() const { return toast_; }
+    [[nodiscard]] bool loaded() const noexcept { return loaded_; }
+    [[nodiscard]] bool zoomed() const noexcept { return zoomed_; }
+    [[nodiscard]] qreal scale() const noexcept { return scale_; }
+    [[nodiscard]] QString pointer() const { return pointer_; }
+    [[nodiscard]] QString file() const { return file_; }
+    [[nodiscard]] QString filename() const { return picture_.filename; }
+
+    void show_toast(const QString& text);
+
+    // The picture could not be opened from its file.
+    Q_INVOKABLE void failed();
+
+    Q_INVOKABLE void save();
+
+    // The QML ends its closing animation by calling this.
+    Q_INVOKABLE void close();
+
+signals:
+    void changed();
+    void toast_changed();
+    void state_changed();
+    void pointer_changed();
+    void save_requested();
+    void close_requested();
+
+private:
+    void load(const QString& file);
+
+    QPointer<AttachmentPreviews> previews_;
+    QString origin_;
+    ViewedPicture picture_;
+    QString file_;
+    bool animated_ = false;
+    QString error_;
+    QString toast_;
+    QTimer toast_timer_;
+    bool loaded_ = false;
+    bool zoomed_ = false;
+    qreal scale_ = 1;
+    QString pointer_;
+};
+
+// A picture shown over the whole window on a dark backdrop: fitted, zoomed to actual size by a click
+// (or step by step with Ctrl and the wheel, or a pinch), panned by dragging or the wheel while
+// zoomed, with the zoom and the opening and closing animated. Escape, the close button or a click
+// outside the picture closes it.
 class ImageViewer : public QWidget {
     Q_OBJECT
 
 public:
     ImageViewer(AttachmentPreviews* previews, const QString& origin, ViewedPicture picture, QWidget* window);
+    ~ImageViewer() override;
 
     // Shows it over its window and takes the keyboard focus.
     void open();
@@ -52,60 +130,17 @@ signals:
     void notice(const QString& message);
 
 protected:
-    void paintEvent(QPaintEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void wheelEvent(QWheelEvent* event) override;
-    void keyPressEvent(QKeyEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void load(const QString& file);
     void dismiss();
     void save();
-    void show_toast(const QString& text);
+    void update_cursor();
 
-    [[nodiscard]] QSizeF image_size() const;
-    [[nodiscard]] QRectF image_rect() const;
-    [[nodiscard]] QRectF loading_rect() const;
-    [[nodiscard]] qreal fit_scale() const;
-    void fit();
-    void clamp();
-    void toggle_zoom(QPointF at);
-    void update_cursor(QPoint point);
-    [[nodiscard]] QCursor zoom_cursor(const QString& icon) const;
-    [[nodiscard]] const QPixmap& fitted();
-
-    QPointer<AttachmentPreviews> previews_;
-    QString origin_;
-    ViewedPicture picture_;
-
-    QString file_;
-    QString error_;
-    QImage image_;
-    QMovie* movie_ = nullptr;
-    QSize movie_size_;
-    QPixmap fitted_;
-
-    qreal scale_ = 1;
-    QPointF offset_;
-    bool zoomed_ = false;
-
-    bool pressed_ = false;
-    bool dragged_ = false;
-    bool on_picture_ = false;
-    QPoint press_point_;
-    QPointF press_offset_;
-
+    PictureView* view_;
+    QQuickWidget* quick_;
     QPointer<QWidget> previous_focus_;
     bool closing_ = false;
-
-    ViewerButton* download_ = nullptr;
-    ViewerButton* close_ = nullptr;
-    QString toast_;
-    QTimer* toast_timer_ = nullptr;
 };
 
 } // namespace binguschat::ui

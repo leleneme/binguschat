@@ -254,6 +254,7 @@ qt_add_qml_module(binguschat_ui
         qml/EmojiPanel.qml
         qml/FoundView.qml
         qml/Hint.qml
+        qml/ImageViewer.qml
         qml/MessageItem.qml
         qml/MessageStage.qml
         qml/NotificationsPage.qml
