@@ -1136,13 +1136,16 @@ system or the Qt installer.
     same size until then, so nothing jumps; an unsent picture shows from its
     file. Animated GIFs and WebPs play while they are on screen and start over
     when they come back. Clicking a preview opens the picture in a viewer over
-    the whole window: a dark backdrop (85% black in both themes) with the
-    picture fitted and centered, never enlarged, the sender and time at the top
-    left, and Download and Close buttons at the top right. A click on the
-    picture toggles actual size (twice that for one already shown whole),
-    around the clicked point; zoomed, dragging or the wheel pans. Escape, Close
-    or a click on the backdrop closes it, and the keyboard focus returns to
-    where it was. Animated pictures play. A picture not yet downloaded shows
+    the whole window (QML, `ImageViewer.qml`): a dark backdrop (the scrim, in
+    both themes) with the picture fitted and centered, never enlarged, the
+    sender and time at the top left, and Download and Close buttons at the top
+    right. It fades and grows in when it opens and fades out when it closes. A
+    click on the picture toggles actual size (twice that for one already shown
+    whole), around the clicked point; Ctrl with the wheel, or a pinch, zooms in
+    steps up to 8×, around the pointer. Zooming glides; panning follows the
+    pointer. Zoomed, dragging or the wheel pans; resizing the window keeps the
+    zoom. Escape, Close or a click on the backdrop closes it, and the keyboard
+    focus returns to where it was. Animated pictures play. A picture not yet downloaded shows
     "Loading…" in its place until the core delivers it, or the error; an unsent
     one opens from its file. Download saves like any attachment.
   - Clicking a member in the member list, or the avatar or name that starts a
