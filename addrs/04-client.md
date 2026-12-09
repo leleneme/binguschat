@@ -992,7 +992,13 @@ system or the Qt installer.
     messages instead. A window loaded around a message (from search) keeps no
     such space, so its bottom loads the next page. The wheel scrolls by 24-pixel
     lines, gliding briefly. The scroll bar has its own column beside the
-    messages and always shows, faded at rest.
+    messages and always shows, faded at rest. Its size and place follow the
+    whole window's real height: every loaded row has its height, worked out in
+    C++ from the text's layout and the design's measures (or as last drawn),
+    and only the rows within a screen of the view are drawn, so it moves only
+    when history loads or rows change. A new snapshot keeps the rows that stay
+    and removes and inserts only the others, so new messages and pages do not
+    remake the rest.
   - Keyboard: the list is one stop for Tab, which lands on the last message in
     view, or the one focused before while it is still in view. Up and Down move
     to the previous or next message, scrolling it into view, and on past the
