@@ -379,8 +379,12 @@ private slots:
         rows = rows_of(*view->messages());
         QCOMPARE(rows[0].kind, MessageRow::Kind::START);
         QCOMPARE(rows[1].text, QStringLiteral("first ever"));
-        QCOMPARE(removed.count(), 1);
+
+        // The loading row and the unsent message go; the messages in between stay as they are.
+        QCOMPARE(removed.count(), 2);
         QCOMPARE(inserted.count(), 1);
+        QCOMPARE(inserted[0][1].toInt(), 0);
+        QCOMPARE(inserted[0][2].toInt(), 1);
 
         // Another channel starts empty, until its messages come.
         client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));

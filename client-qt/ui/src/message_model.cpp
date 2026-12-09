@@ -758,50 +758,79 @@ void MessageModel::rebuild()
 {
     std::vector<MessageRow> fresh = build();
 
-    // Rows that stay are those before and after the part that changed, matched by key.
-    auto same_key = [](const MessageRow& a, const MessageRow& b) { return a.key == b.key; };
+    // Rows are matched by key: those gone are removed and new ones inserted, in runs, so the rows that
+    // stay keep their delegates however the window moved.
+    QHash<QString, std::size_t> place;
+    place.reserve(static_cast<qsizetype>(fresh.size()));
 
-    auto prefix = static_cast<std::size_t>(std::ranges::mismatch(rows_, fresh, same_key).in1 - rows_.begin());
-    std::span<MessageRow> old_rest = std::span { rows_ }.subspan(prefix);
-    std::span<MessageRow> new_rest = std::span { fresh }.subspan(prefix);
+    for (std::size_t i = 0; i < fresh.size(); ++i) {
+        place.insert(fresh[i].key, i);
+    }
 
-    auto old_back = old_rest | std::views::reverse;
-    auto new_back = new_rest | std::views::reverse;
-    auto suffix = static_cast<std::size_t>(std::ranges::distance(old_back.begin(), std::ranges::mismatch(old_back, new_back, same_key).in1));
+    // Kept rows must come in the same order; when they do not, every row is replaced.
+    std::optional<std::size_t> last;
+    bool ordered = true;
+
+    for (const MessageRow& row : rows_) {
+        auto found = place.constFind(row.key);
+
+        if (found != place.cend()) {
+            ordered = ordered && (!last || *found > *last);
+            last = *found;
+        }
+    }
+
+    for (std::size_t end = rows_.size(); end > 0;) {
+        bool gone = !ordered || !place.contains(rows_[end - 1].key);
+
+        if (!gone) {
+            --end;
+            continue;
+        }
+
+        std::size_t start = end - 1;
+
+        while (start > 0 && (!ordered || !place.contains(rows_[start - 1].key))) {
+            --start;
+        }
+
+        beginRemoveRows({ }, static_cast<int>(start), static_cast<int>(end) - 1);
+        rows_.erase(rows_.begin() + static_cast<std::ptrdiff_t>(start), rows_.begin() + static_cast<std::ptrdiff_t>(end));
+        endRemoveRows();
+        end = start;
+    }
 
     // Kept rows keep their version unless what they show changed; new rows get a new one.
-    auto keep_version = [&](MessageRow& row, const MessageRow& old) { row.version = old.same_as(row) ? old.version : next_version_++; };
+    for (std::size_t i = 0, kept = 0; i < fresh.size(); ++i) {
+        MessageRow& row = fresh[i];
 
-    for (auto [row, old] : std::views::zip(std::span { fresh }.first(prefix), std::span { rows_ }.first(prefix))) {
-        keep_version(row, old);
+        if (kept < rows_.size() && rows_[kept].key == row.key) {
+            row.version = rows_[kept].same_as(row) ? rows_[kept].version : next_version_++;
+            ++kept;
+        } else {
+            row.version = next_version_++;
+        }
     }
 
-    for (auto [row, old] : std::views::zip(std::span { fresh }.last(suffix), std::span { rows_ }.last(suffix))) {
-        keep_version(row, old);
-    }
+    for (std::size_t i = 0; i < fresh.size();) {
+        if (i < rows_.size() && rows_[i].key == fresh[i].key) {
+            ++i;
+            continue;
+        }
 
-    std::size_t removed = old_rest.size() - suffix;
-    std::size_t added = new_rest.size() - suffix;
+        std::size_t end = i;
 
-    for (MessageRow& row : new_rest.first(added)) {
-        row.version = next_version_++;
-    }
+        while (end < fresh.size() && (i >= rows_.size() || rows_[i].key != fresh[end].key)) {
+            ++end;
+        }
 
-    auto first = static_cast<int>(prefix);
+        auto from = fresh.begin() + static_cast<std::ptrdiff_t>(i);
 
-    if (removed > 0) {
-        beginRemoveRows({ }, first, first + static_cast<int>(removed) - 1);
-        rows_.erase(rows_.begin() + static_cast<std::ptrdiff_t>(prefix), rows_.begin() + static_cast<std::ptrdiff_t>(prefix + removed));
-        endRemoveRows();
-    }
-
-    if (added > 0) {
-        auto from = fresh.begin() + static_cast<std::ptrdiff_t>(prefix);
-
-        beginInsertRows({ }, first, first + static_cast<int>(added) - 1);
-        rows_.insert(rows_.begin() + static_cast<std::ptrdiff_t>(prefix), std::make_move_iterator(from),
-            std::make_move_iterator(from + static_cast<std::ptrdiff_t>(added)));
+        beginInsertRows({ }, static_cast<int>(i), static_cast<int>(end) - 1);
+        rows_.insert(rows_.begin() + static_cast<std::ptrdiff_t>(i), std::make_move_iterator(from),
+            std::make_move_iterator(fresh.begin() + static_cast<std::ptrdiff_t>(end)));
         endInsertRows();
+        i = end;
     }
 
     // Now rows line up with the fresh ones; report the kept rows that changed, in runs.
