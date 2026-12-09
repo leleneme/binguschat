@@ -10,6 +10,8 @@
 #include <QImage>
 #include <QList>
 #include <QPointer>
+#include <QRectF>
+#include <QSize>
 #include <QStringList>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -81,6 +83,10 @@ class SettingsDialog : public QObject {
     Q_PROPERTY(bool can_remove_avatar READ can_remove_avatar NOTIFY profile_changed)
     Q_PROPERTY(QString profile_status READ profile_status NOTIFY profile_changed)
     Q_PROPERTY(bool profile_failed READ profile_failed NOTIFY profile_changed)
+
+    // The picture being cropped into an avatar, and its size in pixels; empty when none is.
+    Q_PROPERTY(QString crop_source READ crop_source NOTIFY crop_changed)
+    Q_PROPERTY(QSize crop_size READ crop_size NOTIFY crop_changed)
 
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessions_changed)
     Q_PROPERTY(int selected_session READ selected_session NOTIFY sessions_changed)
@@ -191,6 +197,13 @@ public:
     [[nodiscard]] QString profile_status() const { return profile_status_; }
     [[nodiscard]] bool profile_failed() const noexcept { return profile_failed_; }
     Q_INVOKABLE void choose_avatar();
+
+    [[nodiscard]] QString crop_source() const { return crop_source_; }
+    [[nodiscard]] QSize crop_size() const { return crop_image_.size(); }
+
+    // The square chosen for the avatar, in the picture's pixels; it is uploaded.
+    Q_INVOKABLE void apply_crop(QRectF square);
+    Q_INVOKABLE void cancel_crop();
     Q_INVOKABLE void remove_avatar();
     Q_INVOKABLE void save_profile();
     Q_INVOKABLE void reset_profile();
@@ -262,6 +275,9 @@ signals:
     void display_name_draft_changed();
     void bio_draft_changed();
     void profile_changed();
+
+    // A picture was chosen: the window lets the user crop it.
+    void crop_changed();
     void sessions_changed();
     void form_changed();
     void theme_changed();
@@ -317,6 +333,8 @@ private:
     quint64 profile_request_ = 0;
     QString profile_status_;
     bool profile_failed_ = false;
+    QImage crop_image_;
+    QString crop_source_;
 
     QList<IdSessionRow> sessions_;
     QVariantList session_rows_;

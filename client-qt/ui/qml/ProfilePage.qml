@@ -21,6 +21,22 @@ SettingsPage {
 
     title: qsTr("Profile")
 
+    AvatarCropper {
+        id: cropper
+
+        settings: page.settings
+    }
+
+    Connections {
+        target: page.settings
+
+        function onCrop_changed() {
+            if (page.settings.crop_source !== "" && !cropper.opened) {
+                cropper.open()
+            }
+        }
+    }
+
     SectionLabel {
         text: qsTr("Avatar")
     }

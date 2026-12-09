@@ -4,13 +4,14 @@
 #include "settings_dialog.hpp"
 #include "settings_common.hpp"
 
-#include "avatar_cropper.hpp"
+#include "quick.hpp"
 
 #include <QFileDialog>
 #include <QPointer>
 #include <QQuickView>
 #include <QWindow>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -116,30 +117,60 @@ void SettingsDialog::choose_avatar()
                 return;
             }
 
-            // The user picks the square; Cancel leaves the avatar as it was.
-            AvatarCropDialog cropper { std::move(*image), nullptr };
-            place_above(cropper, view_);
-
-            if (cropper.exec() != QDialog::Accepted || !self) {
-                return;
-            }
-
-            auto prepared = encode_avatar(cropper.cropped());
-
-            if (!prepared) {
-                set_profile_status(prepared.error(), true);
-                return;
-            }
-
-            profile_request_ = bridge_.set_avatar(prepared->image, prepared->content_type);
-
-            if (profile_request_ != 0) {
-                set_profile_status(tr("Uploading…"), false);
-            } else {
-                set_profile_status(tr("Binguschat is busy. Try again."), true);
-            }
+            // The user picks the square in the window; Cancel leaves the avatar as it was.
+            cancel_crop();
+            crop_image_ = std::move(*image);
+            crop_source_ = hold_image(crop_image_);
+            emit crop_changed();
         },
         Qt::QueuedConnection);
+}
+
+void SettingsDialog::apply_crop(QRectF square)
+{
+    if (crop_image_.isNull()) {
+        return;
+    }
+
+    // Kept a whole square inside the picture, whatever rounding did.
+    QRect area = square.toAlignedRect();
+    int side = std::min({ area.width(), area.height(), crop_image_.width(), crop_image_.height() });
+    side = std::max(1, side);
+    area = { std::clamp(area.left(), 0, crop_image_.width() - side), std::clamp(area.top(), 0, crop_image_.height() - side), side, side };
+
+    QImage cropped = crop_image_.copy(area);
+    cancel_crop();
+
+    if (profile_request_ != 0) {
+        return;
+    }
+
+    auto prepared = encode_avatar(std::move(cropped));
+
+    if (!prepared) {
+        set_profile_status(prepared.error(), true);
+        return;
+    }
+
+    profile_request_ = bridge_.set_avatar(prepared->image, prepared->content_type);
+
+    if (profile_request_ != 0) {
+        set_profile_status(tr("Uploading…"), false);
+    } else {
+        set_profile_status(tr("Binguschat is busy. Try again."), true);
+    }
+}
+
+void SettingsDialog::cancel_crop()
+{
+    if (crop_source_.isEmpty()) {
+        return;
+    }
+
+    release_image(crop_source_);
+    crop_source_.clear();
+    crop_image_ = { };
+    emit crop_changed();
 }
 
 void SettingsDialog::save_profile()

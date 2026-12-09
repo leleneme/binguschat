@@ -7,7 +7,9 @@
 #include "icons.hpp"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QIcon>
+#include <QImage>
 #include <QPainter>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
@@ -79,6 +81,32 @@ namespace {
         }
     };
 
+    QHash<QString, QImage>& held_images()
+    {
+        static QHash<QString, QImage> images;
+        return images;
+    }
+
+    class HeldImageProvider : public QQuickImageProvider {
+    public:
+        HeldImageProvider()
+            : QQuickImageProvider { QQuickImageProvider::Image }
+        {
+        }
+
+        QImage requestImage(const QString& id, QSize* size, const QSize& requested) override
+        {
+            QImage image = held_images().value(id);
+
+            if (requested.isValid() && !image.isNull()) {
+                image = image.scaled(requested, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            }
+
+            *size = image.size();
+            return image;
+        }
+    };
+
     class AppIconProvider : public QQuickImageProvider {
     public:
         AppIconProvider()
@@ -117,6 +145,7 @@ QQmlEngine& quick_engine()
         created->addImageProvider(QStringLiteral("icon"), new IconProvider);
         created->addImageProvider(QStringLiteral("avatar"), new AvatarProvider);
         created->addImageProvider(QStringLiteral("app"), new AppIconProvider);
+        created->addImageProvider(QStringLiteral("held"), new HeldImageProvider);
         return created;
     }();
 
@@ -130,6 +159,19 @@ QString avatar_url(const QString& file, const QString& name, const QString& key)
     query.addQueryItem(QStringLiteral("name"), QString::fromUtf8(QUrl::toPercentEncoding(name)));
 
     return QStringLiteral("image://avatar/%1?%2").arg(QString::fromUtf8(QUrl::toPercentEncoding(key)), query.toString(QUrl::FullyEncoded));
+}
+
+QString hold_image(const QImage& image)
+{
+    static quint64 next = 0;
+    QString id = QString::number(++next);
+    held_images().insert(id, image);
+    return QStringLiteral("image://held/") + id;
+}
+
+void release_image(const QString& url)
+{
+    held_images().remove(url.section(u'/', -1));
 }
 
 QString app_icon_url(const QString& name)

@@ -5,6 +5,7 @@
 
 #include <QString>
 
+class QImage;
 class QQmlEngine;
 
 namespace binguschat::ui {
@@ -17,6 +18,10 @@ namespace binguschat::ui {
 // A member's avatar: the picture in `file` when there is one, else the initials of `name` on the
 // color `key` picks, as paint_avatar draws them.
 [[nodiscard]] QString avatar_url(const QString& file, const QString& name, const QString& key);
+
+// Serves `image` to QML until released, as the URL returned.
+[[nodiscard]] QString hold_image(const QImage& image);
+void release_image(const QString& url);
 
 // An application's icon by its name in the icon theme, or a generic one.
 [[nodiscard]] QString app_icon_url(const QString& name);

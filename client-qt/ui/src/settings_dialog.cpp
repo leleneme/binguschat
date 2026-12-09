@@ -173,6 +173,10 @@ SettingsDialog::~SettingsDialog()
 {
     // The window's items let go of this before it goes.
     delete view_;
+
+    if (!crop_source_.isEmpty()) {
+        release_image(crop_source_);
+    }
 }
 
 void SettingsDialog::open()

@@ -66,8 +66,6 @@ add_library(binguschat_ui STATIC
     src/attachment_save.hpp
     src/avatar.cpp
     src/avatar.hpp
-    src/avatar_cropper.cpp
-    src/avatar_cropper.hpp
     src/bridge.cpp
     src/bridge.hpp
     src/call_scene.cpp
@@ -245,6 +243,7 @@ qt_add_qml_module(binguschat_ui
         qml/AccountDialog.qml
         qml/AccountPage.qml
         qml/AppearancePage.qml
+        qml/AvatarCropper.qml
         qml/CallDock.qml
         qml/CallStage.qml
         qml/CallTile.qml
