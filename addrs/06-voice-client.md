@@ -220,11 +220,17 @@ Decided before building it (camera first; screen sharing follows the same path):
   arrives at 1280x720 and about 29 fps, the screen's own size at 1920x1080.
 - **Sharing in the UI:** the share button (call bar and call view) starts the
   capture first. On Wayland the system's picker opens, and the dialog shows once
-  something is picked; elsewhere the dialog lists the screens and windows. The
-  dialog shows a live preview over the choices: resolution (720p, 1080p, 1440p,
-  Source), frame rate (15, 30, 60), quality (Clearer text by default, or
-  Smoother motion), application audio and, under Advanced, the video and audio
-  bitrates. Going live sends what is previewed;
+  something is picked; elsewhere a "Share" dropdown under the preview lists the
+  screens and windows. The dialog (QML, `ScreenShareWindow.qml`) shows a live
+  preview on the left ("Waiting for the picture…" until the first frame) and the
+  choices on the right, as segmented controls: resolution (720p, 1080p, 1440p,
+  Source, with the source's size beside the heading), frame rate (15, 30, 60)
+  and what to keep when the connection is short (Clearer text by default, or
+  Smoother motion, with a line saying what each does). Then a switch for
+  application audio over the list of applications ("All applications" first;
+  a chosen one that stopped playing stays listed as Silent) and, under
+  Advanced, the video bitrate (a number in kbps, or Automatic) and the audio
+  bitrate. Go Live waits for the first frame. Going live sends what is previewed;
   cancelling stops the capture, and so does the system's own control to stop
   sharing. A shared screen is a tile beside its member's, like any other; the
   sharer's own tile shows the capture without going through the call. Others'
