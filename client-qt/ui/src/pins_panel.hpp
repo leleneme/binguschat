@@ -22,6 +22,7 @@ class PinsPanel : public QWidget {
 
 public:
     PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QWidget* parent = nullptr);
+    ~PinsPanel() override;
 
     // Shows the channel's pins, from the first page, under `anchor`'s bottom right corner.
     void open(const QString& origin, const QString& channel_id, QWidget* anchor);

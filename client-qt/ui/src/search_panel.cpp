@@ -166,4 +166,10 @@ void SearchPanel::refresh()
     }
 }
 
+// The view's items let go of the panel before it goes.
+SearchPanel::~SearchPanel()
+{
+    delete view_;
+}
+
 } // namespace binguschat::ui

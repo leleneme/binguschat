@@ -246,4 +246,10 @@ void PinsPanel::refresh()
     view_->set_found(pins_, more_);
 }
 
+// The view's items let go of the panel before it goes.
+PinsPanel::~PinsPanel()
+{
+    delete view_;
+}
+
 } // namespace binguschat::ui

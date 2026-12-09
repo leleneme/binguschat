@@ -23,6 +23,7 @@ class SearchPanel : public QWidget {
 
 public:
     SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QWidget* parent = nullptr);
+    ~SearchPanel() override;
 
     // Replaces what is shown with the first page of a new search.
     void search(const QString& origin, const SearchQuery& query);
