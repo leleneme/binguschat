@@ -5,22 +5,19 @@
 
 #include "bridge.hpp"
 
-#include <QFrame>
-
-class QLabel;
-class QScrollArea;
-class QVBoxLayout;
+#include <QWidget>
 
 namespace binguschat::ui {
 
 class AvatarStore;
+class FoundPanel;
 class GuildStore;
-class MessageCard;
+class MessageView;
 
 // A channel's pinned messages, newest pin first, in a popup under the header's pin button. Nothing
 // is asked for until it opens; then pages load as the list scrolls near its end, and pins made or
 // removed meanwhile show at once. Clicking a pin shows the message in its channel.
-class PinsPanel : public QFrame {
+class PinsPanel : public QWidget {
     Q_OBJECT
 
 public:
@@ -41,23 +38,15 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
-    struct Entry {
-        QString message_id;
-        QString message_cursor;
-        MessageCard* card = nullptr;
-    };
-
     void request();
     void add_pins(const QList<PinnedMessage>& pins, bool more);
-    void insert(int position, const PinnedMessage& pin);
     void remove(const QString& message_id);
-    void load_more_if_near_end();
-    void show_pin_menu(const Entry& entry, QPoint global);
-    void update_status();
+    void choose(const QString& message_id);
+    void show_pin_menu(const QString& message_id, QPoint global);
+    void refresh();
 
     Bridge& bridge_;
     GuildStore& store_;
-    AvatarStore& avatars_;
 
     QString origin_;
     QString channel_id_;
@@ -66,11 +55,10 @@ private:
     bool loaded_ = false;
     QString failure_;
     QString last_cursor_;
-    QList<Entry> entries_;
+    QList<FoundMessage> pins_;
 
-    QLabel* status_ = nullptr;
-    QScrollArea* scroll_ = nullptr;
-    QVBoxLayout* list_ = nullptr;
+    FoundPanel* panel_;
+    MessageView* view_;
 };
 
 } // namespace binguschat::ui

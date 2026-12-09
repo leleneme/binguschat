@@ -9,17 +9,15 @@
 #include <QRegularExpression>
 #include <QWidget>
 
-class QLabel;
-class QPushButton;
-class QVBoxLayout;
-
 namespace binguschat::ui {
 
 class AvatarStore;
+class FoundPanel;
 class GuildStore;
+class MessageView;
 
-// The results of a message search, in a panel beside the messages. Pages are asked for one at a
-// time; clicking a result names its channel.
+// The results of a message search, in a panel beside the messages, with what was searched for in
+// bold. Pages load as the list scrolls near its end; clicking a result shows it in its channel.
 class SearchPanel : public QWidget {
     Q_OBJECT
 
@@ -47,25 +45,22 @@ signals:
 
 private:
     void request(const QString& before);
-    void add_results(const QList<FoundMessage>& messages, bool more);
-    void update_header();
+    void refresh();
 
     Bridge& bridge_;
     GuildStore& store_;
-    AvatarStore& avatars_;
 
     QString origin_;
     SearchQuery query_;
     QRegularExpression highlight_;
     quint64 pending_ = 0;
-    int count_ = 0;
     bool more_ = false;
     QString failure_;
     QString last_cursor_;
+    QList<FoundMessage> results_;
 
-    QLabel* header_ = nullptr;
-    QVBoxLayout* results_ = nullptr;
-    QPushButton* more_button_ = nullptr;
+    FoundPanel* panel_;
+    MessageView* view_;
 };
 
 } // namespace binguschat::ui

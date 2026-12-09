@@ -3,20 +3,13 @@
 
 #include "pins_panel.hpp"
 
+#include "found_panel.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
-#include "message_card.hpp"
-#include "style.hpp"
+#include "message_view.hpp"
 
-#include <QContextMenuEvent>
-#include <QGuiApplication>
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QMenu>
 #include <QScreen>
-#include <QScrollArea>
-#include <QScrollBar>
-#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -25,50 +18,42 @@ namespace binguschat::ui {
 
 namespace {
 
-    constexpr int WIDTH = 420;
+    constexpr int WIDTH = 440;
     constexpr int MAX_HEIGHT = 560;
     constexpr int ICON = 16;
-
-    // How close to the end of the list before the next page is asked for, in pixels.
-    constexpr int PAGE_MARGIN = 300;
 
 } // namespace
 
 PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QWidget* parent)
-    : QFrame { parent, Qt::Popup }
+    : QWidget { parent, Qt::Popup }
     , bridge_ { bridge }
     , store_ { store }
-    , avatars_ { avatars }
+    , panel_ { new FoundPanel { tr("Pinned Messages"), QStringLiteral("pin"), true, this } }
+    , view_ { new MessageView { QStringLiteral("FoundView"), panel_, this } }
 {
     setObjectName("pins_panel");
-    setAttribute(Qt::WA_StyledBackground);
-    setFrameShape(QFrame::StyledPanel);
+    setAttribute(Qt::WA_TranslucentBackground);
+    setFocusProxy(view_);
 
-    auto* icon = new QLabel { this };
-    icon->setPixmap(feather_pixmap(QStringLiteral("pin"), ICON, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
+    view_->set_avatars(&avatars);
 
-    auto* title = new QLabel { tr("Pinned Messages"), this };
-    title->setFont(bold_font(title->font()));
+    auto* layout = new QVBoxLayout { this };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(view_);
 
-    auto* head = new QHBoxLayout;
-    head->setContentsMargins(12, 10, 12, 10);
-    head->setSpacing(8);
-    head->addWidget(icon);
-    head->addWidget(title, 1);
+    connect(panel_, &FoundPanel::close_requested, this, &QWidget::hide);
+    connect(view_, &MessageView::message_chosen, this, &PinsPanel::choose);
+    connect(view_, &MessageView::menu_requested, this, [this](const QString& key, const QString&, QPoint global) {
+        if (key.startsWith(QStringLiteral("m:"))) {
+            show_pin_menu(key.mid(2), global);
+        }
+    });
 
-    scroll_ = card_panel_layout(this, head, 1, list_);
-
-    status_ = new QLabel { list_->parentWidget() };
-    status_->setObjectName("pins_status");
-    status_->setAlignment(Qt::AlignCenter);
-    status_->setWordWrap(true);
-    status_->setMargin(16);
-    status_->setForegroundRole(QPalette::PlaceholderText);
-    list_->addWidget(status_);
-    list_->addStretch(1);
-
-    connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this, &PinsPanel::load_more_if_near_end);
-    connect(scroll_->verticalScrollBar(), &QScrollBar::rangeChanged, this, &PinsPanel::load_more_if_near_end);
+    connect(view_, &MessageView::newer_requested, this, [this] {
+        if (isVisible() && more_ && pending_ == 0 && failure_.isEmpty()) {
+            request();
+        }
+    });
 
     connect(&bridge_, &Bridge::pins_listed, this, [this](quint64 request, const QString&, const QString&, const QList<PinnedMessage>& pins, bool more) {
         if (request == pending_) {
@@ -81,7 +66,7 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
         if (request == pending_) {
             pending_ = 0;
             failure_ = message;
-            update_status();
+            refresh();
         }
     });
 
@@ -89,15 +74,15 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
     connect(&bridge_, &Bridge::message_pinned, this, [this](const QString& origin, const QString& channel_id, const PinnedMessage& pin) {
         if (loaded_ && origin == origin_ && channel_id == channel_id_) {
             remove(pin.message.id);
-            insert(0, pin);
-            update_status();
+            pins_.prepend(pin.message);
+            refresh();
         }
     });
 
     connect(&bridge_, &Bridge::message_unpinned, this, [this](const QString& origin, const QString& channel_id, const QString& message_id) {
         if (origin == origin_ && channel_id == channel_id_) {
             remove(message_id);
-            update_status();
+            refresh();
         }
     });
 
@@ -106,16 +91,12 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
             return;
         }
 
-        auto found = std::ranges::find(entries_, message.id, &Entry::message_id);
+        auto found = std::ranges::find(pins_, message.id, &FoundMessage::id);
 
-        if (found == entries_.end()) {
-            return;
+        if (found != pins_.end()) {
+            *found = message;
+            refresh();
         }
-
-        int position = static_cast<int>(found - entries_.begin());
-        PinnedMessage pin { .message = message, .cursor = { }, .pinned_by = { }, .pinned_at = { } };
-        remove(message.id);
-        insert(position, pin);
     });
 }
 
@@ -128,10 +109,11 @@ void PinsPanel::open(const QString& origin, const QString& channel_id, QWidget* 
     loaded_ = false;
     failure_.clear();
     last_cursor_.clear();
+    pins_.clear();
 
-    while (!entries_.isEmpty()) {
-        remove(entries_.front().message_id);
-    }
+    const GuildEntry* guild = store_.find(origin_);
+    view_->clear_messages();
+    view_->set_guild(guild ? guild->state : nullptr);
 
     QRect available = anchor->screen() ? anchor->screen()->availableGeometry() : QRect { };
     QPoint corner = anchor->mapToGlobal(QPoint { anchor->width(), anchor->height() + 4 });
@@ -151,6 +133,7 @@ void PinsPanel::open(const QString& origin, const QString& channel_id, QWidget* 
     move(top_left);
     request();
     show();
+    view_->setFocus();
 }
 
 QString PinsPanel::origin() const
@@ -165,18 +148,18 @@ QString PinsPanel::channel_id() const
 
 QString PinsPanel::status_text() const
 {
-    return status_->isVisible() ? status_->text() : QString { };
+    return panel_->status();
 }
 
 int PinsPanel::pin_count() const
 {
-    return static_cast<int>(entries_.size());
+    return static_cast<int>(pins_.size());
 }
 
 void PinsPanel::hideEvent(QHideEvent* event)
 {
     pending_ = 0;
-    QFrame::hideEvent(event);
+    QWidget::hideEvent(event);
 }
 
 void PinsPanel::request()
@@ -188,7 +171,7 @@ void PinsPanel::request()
         failure_ = tr("The pinned messages could not be loaded.");
     }
 
-    update_status();
+    refresh();
 }
 
 void PinsPanel::add_pins(const QList<PinnedMessage>& pins, bool more)
@@ -196,8 +179,8 @@ void PinsPanel::add_pins(const QList<PinnedMessage>& pins, bool more)
     loaded_ = true;
 
     for (const PinnedMessage& pin : pins) {
-        if (std::ranges::find(entries_, pin.message.id, &Entry::message_id) == entries_.end()) {
-            insert(static_cast<int>(entries_.size()), pin);
+        if (std::ranges::find(pins_, pin.message.id, &FoundMessage::id) == pins_.end()) {
+            pins_.push_back(pin.message);
         }
     }
 
@@ -207,89 +190,60 @@ void PinsPanel::add_pins(const QList<PinnedMessage>& pins, bool more)
         last_cursor_ = pins.back().cursor;
     }
 
-    update_status();
-
-    // A short page may not fill the list: the next one is needed to scroll at all.
-    QTimer::singleShot(0, this, &PinsPanel::load_more_if_near_end);
-}
-
-void PinsPanel::insert(int position, const PinnedMessage& pin)
-{
-    const GuildEntry* guild = store_.find(origin_);
-    auto* card = new MessageCard { pin.message, guild ? guild->state : nullptr, QRegularExpression { }, avatars_, list_->parentWidget() };
-    card->setContextMenuPolicy(Qt::CustomContextMenu);
-
-    Entry entry { pin.message.id, pin.message.cursor, card };
-    entries_.insert(position, entry);
-    list_->insertWidget(position, card);
-
-    connect(card, &MessageCard::clicked, this, [this, entry] {
-        hide();
-        emit message_chosen(origin_, channel_id_, entry.message_id, entry.message_cursor);
-    });
-
-    connect(card, &QWidget::customContextMenuRequested, this, [this, entry, card](QPoint point) { show_pin_menu(entry, card->mapToGlobal(point)); });
+    refresh();
 }
 
 void PinsPanel::remove(const QString& message_id)
 {
-    auto found = std::ranges::find(entries_, message_id, &Entry::message_id);
+    pins_.removeIf([&](const FoundMessage& pin) { return pin.id == message_id; });
+}
 
-    if (found == entries_.end()) {
+void PinsPanel::choose(const QString& message_id)
+{
+    auto found = std::ranges::find(pins_, message_id, &FoundMessage::id);
+
+    if (found == pins_.end()) {
         return;
     }
 
-    MessageCard* card = found->card;
-    entries_.erase(found);
-    list_->removeWidget(card);
-    card->deleteLater();
+    QString cursor = found->cursor;
+    hide();
+    emit message_chosen(origin_, channel_id_, message_id, cursor);
 }
 
-void PinsPanel::load_more_if_near_end()
-{
-    QScrollBar* bar = scroll_->verticalScrollBar();
-
-    if (isVisible() && more_ && pending_ == 0 && failure_.isEmpty() && bar->value() >= bar->maximum() - PAGE_MARGIN) {
-        request();
-    }
-}
-
-void PinsPanel::show_pin_menu(const Entry& entry, QPoint global)
+void PinsPanel::show_pin_menu(const QString& message_id, QPoint global)
 {
     QMenu menu { this };
     QColor muted = palette().color(QPalette::PlaceholderText);
 
-    menu.addAction(feather_icon(QStringLiteral("pin"), ICON, muted, devicePixelRatioF()), tr("&Jump to Message"), this, [this, entry] {
-        hide();
-        emit message_chosen(origin_, channel_id_, entry.message_id, entry.message_cursor);
-    });
+    menu.addAction(feather_icon(QStringLiteral("pin"), ICON, muted, devicePixelRatioF()), tr("&Jump to Message"), this,
+        [this, message_id] { choose(message_id); });
 
     const GuildEntry* guild = store_.find(origin_);
     const core::Channel* channel = find_channel(guild, channel_id_);
-    bool can_manage = channel != nullptr && channel->permissions.manage_messages;
 
-    if (can_manage) {
+    if (channel != nullptr && channel->permissions.manage_messages) {
         menu.addAction(feather_icon(QStringLiteral("pin-off"), ICON, muted, devicePixelRatioF()), tr("&Unpin Message"), this,
-            [this, id = entry.message_id] { bridge_.pin_message(origin_, channel_id_, id, false); });
+            [this, message_id] { bridge_.pin_message(origin_, channel_id_, message_id, false); });
     }
 
     menu.exec(global);
 }
 
-void PinsPanel::update_status()
+void PinsPanel::refresh()
 {
-    QString text;
+    QString status;
 
     if (!failure_.isEmpty()) {
-        text = failure_;
-    } else if (pending_ != 0) {
-        text = tr("Loading…");
-    } else if (loaded_ && entries_.isEmpty()) {
-        text = tr("This channel has no pinned messages yet.");
+        status = failure_;
+    } else if (pending_ != 0 && pins_.isEmpty()) {
+        status = tr("Loading…");
+    } else if (loaded_ && pins_.isEmpty()) {
+        status = tr("This channel has no pinned messages yet.");
     }
 
-    status_->setText(text);
-    status_->setVisible(!text.isEmpty());
+    panel_->set_status(status);
+    view_->set_found(pins_, more_);
 }
 
 } // namespace binguschat::ui

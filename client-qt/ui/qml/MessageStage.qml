@@ -25,8 +25,8 @@ Rectangle {
 
     readonly property int text_left: Theme.space_4 + Theme.avatar + Theme.space_3
 
-    // The user is at the bottom: new messages keep them there.
-    property bool stick: true
+    // The user is at the bottom: new messages keep them there. Browsing starts at the top instead.
+    property bool stick: !list.browsing
 
     // The view is being moved by the stage, not the user.
     property bool adjusting: false
@@ -63,7 +63,8 @@ Rectangle {
     property int build_first: 0
     property int build_last: -1
 
-    color: Theme.surface
+    // Browsing, the panel around the list draws its ground.
+    color: list.browsing ? "transparent" : Theme.surface
     focus: true
 
     Accessible.role: Accessible.List
@@ -188,7 +189,7 @@ Rectangle {
     }
 
     function keep_bottom() {
-        if (stick && !adjusting && !scroller.running)
+        if (stick && !list.browsing && !adjusting && !scroller.running)
             to_end();
     }
 
@@ -296,6 +297,11 @@ Rectangle {
         const item = focused_item();
         const focused = item && control >= 0 ? item.controls()[control] : null;
 
+        if (!focused && item && list.browsing) {
+            list.choose(focus_key);
+            return true;
+        }
+
         if (!focused)
             return false;
 
@@ -338,7 +344,7 @@ Rectangle {
 
         function onCleared() {
             root.newer_space = 0;
-            root.stick = true;
+            root.stick = !root.list.browsing;
             root.set_focus("");
         }
 
@@ -346,7 +352,7 @@ Rectangle {
             root.keyboard = true;
 
             if (!root.in_view(root.focused_item()))
-                root.set_focus(root.entry_near(view.height - 1, -1));
+                root.set_focus(root.list.browsing ? root.entry_near(0, 1) : root.entry_near(view.height - 1, -1));
 
             root.control = -1;
             root.show_focus();
@@ -400,7 +406,7 @@ Rectangle {
 
             // The bottom of a window with newer history and no space kept for it is where the newer
             // page goes in, not a place to follow.
-            const follow = root.stick && reveal === "" && !(had_newer && root.newer_space === 0);
+            const follow = !root.list.browsing && root.stick && reveal === "" && !(had_newer && root.newer_space === 0);
 
             if (!has_newer || reveal !== "")
                 root.newer_space = 0;
@@ -507,7 +513,10 @@ Rectangle {
         }
 
         onCountChanged: root.update_built()
-        onContentHeightChanged: root.keep_bottom()
+        onContentHeightChanged: {
+            root.update_built();
+            root.keep_bottom();
+        }
 
         NumberAnimation {
             id: scroller
@@ -662,7 +671,7 @@ Rectangle {
 
             if (selecting)
                 cursorShape = Qt.IBeamCursor;
-            else if (clickable(found) || found.text)
+            else if (clickable(found) || found.text || (root.list.browsing && found.key !== ""))
                 cursorShape = Qt.PointingHandCursor;
             else if (cursor_at(x, y, false))
                 cursorShape = Qt.IBeamCursor;
@@ -758,6 +767,12 @@ Rectangle {
 
             const found = hit_at(mouse.x, mouse.y);
             const point = Qt.point(mouse.x, mouse.y);
+
+            // Browsing, links and spoilers still work; anywhere else on a message chooses it.
+            if (root.list.browsing && found.key !== "" && !found.text) {
+                root.list.choose(found.key);
+                return;
+            }
 
             if (found.reaction >= 0)
                 root.list.click_reaction(found.key, found.reaction, point);

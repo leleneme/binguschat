@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QRegularExpression>
 #include <QString>
 
 #include <functional>
@@ -75,6 +76,9 @@ using MentionName = std::function<QString(const QString& id)>;
 
 // The document as people read it: no markup, list markers kept.
 [[nodiscard]] QString plain_text(const Document& document);
+
+// Makes what `pattern` matches bold, outside code.
+void mark_matches(Document& document, const QRegularExpression& pattern);
 
 // Ends the last text block with `label` in the muted style, or adds a block for it.
 void mark_edited(Document& document, const QString& label);

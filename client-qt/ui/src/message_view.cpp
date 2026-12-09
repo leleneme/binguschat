@@ -20,15 +20,26 @@
 namespace binguschat::ui {
 
 MessageView::MessageView(QWidget* parent)
+    : MessageView { QStringLiteral("MessageStage"), nullptr, parent }
+{
+}
+
+MessageView::MessageView(const QString& component, QObject* panel, QWidget* parent)
     : QWidget { parent }
-    , list_ { new MessageList { this } }
+    , list_ { new MessageList { this, panel != nullptr } }
     , quick_ { new QQuickWidget { &quick_engine(), this } }
 {
+    QVariantMap properties { { QStringLiteral("list"), QVariant::fromValue(list_) } };
+
+    if (panel != nullptr) {
+        properties.insert(QStringLiteral("panel"), QVariant::fromValue(panel));
+    }
+
     quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    quick_->setClearColor(theme_tokens().content);
+    quick_->setClearColor(panel != nullptr ? QColor { Qt::transparent } : theme_tokens().content);
     quick_->setFocusPolicy(Qt::StrongFocus);
-    quick_->setInitialProperties({ { QStringLiteral("list"), QVariant::fromValue(list_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("MessageStage"));
+    quick_->setInitialProperties(properties);
+    quick_->loadFromModule(QStringLiteral("Binguschat"), component);
 
     for (const QQmlError& error : quick_->errors()) {
         qWarning("%s", qPrintable(error.toString()));
@@ -52,6 +63,7 @@ MessageView::MessageView(QWidget* parent)
     connect(list_, &MessageList::pins_requested, this, &MessageView::pins_requested);
     connect(list_, &MessageList::reaction_clicked, this, &MessageView::reaction_clicked);
     connect(list_, &MessageList::link_opened, this, &MessageView::open_link);
+    connect(list_, &MessageList::chosen, this, &MessageView::message_chosen);
 
     connect(list_, &MessageList::author_clicked, this, [this, global](const QString& member_id, QPointF point) {
         emit author_clicked(member_id, global(point));
@@ -104,6 +116,11 @@ void MessageView::set_guild(const GuildStatePtr& state)
 void MessageView::set_messages(const ChannelMessagesPtr& messages, const QString& reveal)
 {
     list_->set_messages(messages, reveal);
+}
+
+void MessageView::set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight)
+{
+    list_->set_found(messages, more, highlight);
 }
 
 void MessageView::reveal(const QString& key)

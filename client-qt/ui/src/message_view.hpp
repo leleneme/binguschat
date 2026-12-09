@@ -7,6 +7,7 @@
 #include "image_viewer.hpp"
 
 #include <QPoint>
+#include <QRegularExpression>
 #include <QWidget>
 
 class QQuickWidget;
@@ -27,6 +28,10 @@ class MessageView : public QWidget {
 
 public:
     explicit MessageView(QWidget* parent = nullptr);
+
+    // Messages found away from their channel, in `component`, a view that shows a MessageStage
+    // with what `panel` holds around it; see MessageList::browsing.
+    MessageView(const QString& component, QObject* panel, QWidget* parent = nullptr);
     ~MessageView() override;
 
     [[nodiscard]] MessageModel* messages() const noexcept;
@@ -38,6 +43,8 @@ public:
 
     // With `reveal`, the view scrolls to that message, when it is there, instead of keeping its place.
     void set_messages(const ChannelMessagesPtr& messages, const QString& reveal = { });
+
+    void set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight = { });
 
     // Scrolls to a loaded message and highlights it for a moment.
     void reveal(const QString& key);
@@ -92,6 +99,9 @@ signals:
 
     // A message was right-clicked at `global`, over `link` when there is one.
     void menu_requested(const QString& key, const QString& link, QPoint global);
+
+    // While browsing, a message was clicked.
+    void message_chosen(const QString& message_id);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

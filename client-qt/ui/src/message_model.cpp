@@ -6,6 +6,7 @@
 #include "attachment_previews.hpp"
 #include "avatar.hpp"
 #include "emoji.hpp"
+#include "guild_store.hpp"
 #include "image_preview.hpp"
 #include "quick.hpp"
 
@@ -353,7 +354,7 @@ bool MessageRow::same_as(const MessageRow& other) const
     auto fields = [](const MessageRow& row) {
         return std::tie(row.kind, row.key, row.id, row.author_id, row.author, row.author_color, row.author_issuer, row.author_avatar, row.at,
             row.edited_at, row.text, row.edited, row.attachments, row.reply, row.reactions, row.deleted, row.mentions_me, row.own, row.pinned,
-            row.failed, row.failure, row.group_start, row.day_start);
+            row.failed, row.failure, row.group_start, row.day_start, row.place);
     };
 
     bool same_document = document == other.document || (document && other.document && *document == *other.document);
@@ -374,6 +375,16 @@ void MessageModel::set_guild(const GuildStatePtr& state)
 void MessageModel::set_messages(const ChannelMessagesPtr& messages)
 {
     messages_ = messages;
+    found_.reset();
+    rebuild();
+}
+
+void MessageModel::set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight)
+{
+    messages_.reset();
+    found_ = messages;
+    found_more_ = more;
+    highlight_ = highlight;
     rebuild();
 }
 
@@ -381,6 +392,7 @@ void MessageModel::clear()
 {
     beginResetModel();
     messages_.reset();
+    found_.reset();
     rows_.clear();
     parsed_.clear();
     endResetModel();
@@ -457,7 +469,8 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
     case TIME:
         return QLocale().toString(row.at.time(), QLocale::ShortFormat);
     case DATE:
-        return QLocale().toString(row.at.date(), QLocale::LongFormat);
+        return row.place.isEmpty() ? QLocale().toString(row.at.date(), QLocale::LongFormat)
+                                   : QStringLiteral("%1 · %2").arg(row.place, QLocale().toString(row.at.date(), QLocale::LongFormat));
     case WHEN:
         return data(index, Qt::ToolTipRole);
     case GROUP_START:
@@ -589,9 +602,76 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
     return list;
 }
 
+std::vector<MessageRow> MessageModel::build_found()
+{
+    std::vector<MessageRow> rows;
+    const core::GuildState* state = guild_.get();
+    Directory directory { .state = state, .members = { }, .messages = { } };
+    QHash<QString, Parsed> parsed;
+    const MessageRow* previous = nullptr;
+
+    rows.reserve(static_cast<std::size_t>(found_->size()) + 1);
+
+    for (const FoundMessage& message : *found_) {
+        MessageRow row;
+        row.key = QStringLiteral("m:") + message.id;
+        row.id = message.id;
+        row.at = message.at.toLocalTime();
+        set_author(directory, message.author_id.toStdString(), row);
+
+        auto cached = parsed_.find(row.id);
+        QString source = message.content + QChar { 0x1f } + highlight_.pattern();
+
+        if (cached == parsed_.end() || cached->state != state || cached->source != source) {
+            render_text(directory, message.content, row);
+
+            if (row.document && !highlight_.pattern().isEmpty()) {
+                auto marked = std::make_shared<markdown::Document>(*row.document);
+                markdown::mark_matches(*marked, highlight_);
+                row.document = std::move(marked);
+            }
+        } else {
+            row.document = cached->document;
+            row.text = cached->text;
+        }
+
+        parsed.insert(row.id, Parsed { 0, state, row.document, row.text, source });
+
+        for (const QString& filename : message.attachments) {
+            row.attachments.push_back({ { }, filename, 0, { }, { } });
+        }
+
+        if (state != nullptr) {
+            row.mentions_me = message.content.contains(QStringLiteral("<@%1>").arg(QString::fromStdString(state->self.id)));
+        }
+
+        const core::Channel* channel = find_channel(state, message.channel_id);
+        row.place = QStringLiteral("#") + (channel ? QString::fromStdString(channel->name) : tr("unknown channel"));
+        row.day_start = previous == nullptr || previous->place != row.place || previous->at.date() != row.at.date();
+        row.group_start = true;
+
+        rows.push_back(std::move(row));
+        previous = &rows.back();
+    }
+
+    if (found_more_) {
+        MessageRow more;
+        more.kind = MessageRow::Kind::NEWER;
+        more.key = QStringLiteral("newer");
+        rows.push_back(std::move(more));
+    }
+
+    parsed_ = std::move(parsed);
+    return rows;
+}
+
 std::vector<MessageRow> MessageModel::build()
 {
     std::vector<MessageRow> rows;
+
+    if (found_) {
+        return build_found();
+    }
 
     if (!messages_) {
         return rows;
@@ -664,7 +744,7 @@ std::vector<MessageRow> MessageModel::build()
 
             if (cached == parsed_.end() || cached->revision != message.revision || cached->state != state) {
                 render_text(directory, QString::fromStdString(*message.content), row);
-                parsed.insert(row.id, Parsed { message.revision, state, row.document, row.text });
+                parsed.insert(row.id, Parsed { message.revision, state, row.document, row.text, { } });
             } else {
                 row.document = cached->document;
                 row.text = cached->text;

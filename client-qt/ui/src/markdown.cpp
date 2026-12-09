@@ -570,6 +570,57 @@ QString plain_text(const Document& document)
     return blocks.join(u'\n');
 }
 
+void mark_matches(Document& document, const QRegularExpression& pattern)
+{
+    if (pattern.pattern().isEmpty()) {
+        return;
+    }
+
+    for (Block& block : document) {
+        if (block.kind == Block::Kind::CODE) {
+            continue;
+        }
+
+        std::vector<Run> runs;
+
+        for (Run& run : block.runs) {
+            if ((run.style & CODE) != 0) {
+                runs.push_back(std::move(run));
+                continue;
+            }
+
+            qsizetype from = 0;
+
+            for (const QRegularExpressionMatch& match : pattern.globalMatch(run.text)) {
+                if (match.capturedLength() == 0) {
+                    continue;
+                }
+
+                if (match.capturedStart() > from) {
+                    Run before = run;
+                    before.text = run.text.mid(from, match.capturedStart() - from);
+                    runs.push_back(std::move(before));
+                }
+
+                Run found = run;
+                found.text = match.captured();
+                found.style |= BOLD;
+                runs.push_back(std::move(found));
+                from = match.capturedEnd();
+            }
+
+            if (from == 0) {
+                runs.push_back(std::move(run));
+            } else if (from < run.text.size()) {
+                run.text = run.text.mid(from);
+                runs.push_back(std::move(run));
+            }
+        }
+
+        block.runs = std::move(runs);
+    }
+}
+
 void mark_edited(Document& document, const QString& label)
 {
     if (document.empty() || document.back().kind == Block::Kind::CODE) {

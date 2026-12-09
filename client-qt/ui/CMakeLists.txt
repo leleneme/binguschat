@@ -118,6 +118,8 @@ add_library(binguschat_ui STATIC
     src/guild_settings_common.cpp
     src/guild_settings_common.hpp
     src/guild_settings_pages.hpp
+    src/found_panel.cpp
+    src/found_panel.hpp
     src/guild_store.cpp
     src/guild_store.hpp
     src/icons.cpp
@@ -134,8 +136,6 @@ add_library(binguschat_ui STATIC
     src/main_window.hpp
     src/markdown.cpp
     src/markdown.hpp
-    src/message_card.cpp
-    src/message_card.hpp
     src/message_list.cpp
     src/message_list.hpp
     src/message_model.cpp
@@ -256,6 +256,7 @@ qt_add_qml_module(binguschat_ui
         qml/ComposeArea.qml
         qml/DevicesPage.qml
         qml/EmojiPanel.qml
+        qml/FoundView.qml
         qml/Hint.qml
         qml/MessageItem.qml
         qml/MessageStage.qml

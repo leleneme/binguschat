@@ -38,9 +38,10 @@ namespace {
 
 } // namespace
 
-MessageList::MessageList(QObject* parent)
+MessageList::MessageList(QObject* parent, bool browsing)
     : QObject { parent }
     , model_ { new MessageModel { this } }
+    , browsing_ { browsing }
 {
     flash_timer_.setSingleShot(true);
     flash_timer_.setInterval(FLASH_TIME);
@@ -97,6 +98,20 @@ void MessageList::set_messages(const ChannelMessagesPtr& messages, const QString
 
     if (!reveal.isEmpty() && model_->find(reveal) >= 0) {
         this->reveal(reveal);
+    }
+}
+
+void MessageList::set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight)
+{
+    emit replacing();
+    model_->set_found(messages, more, highlight);
+    emit replaced({ }, false, false);
+}
+
+void MessageList::choose(const QString& key)
+{
+    if (const MessageRow* row = row_of(key); row != nullptr && row->kind == MessageRow::Kind::MESSAGE) {
+        emit chosen(row->id);
     }
 }
 

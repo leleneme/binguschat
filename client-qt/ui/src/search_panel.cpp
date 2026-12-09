@@ -3,70 +3,80 @@
 
 #include "search_panel.hpp"
 
+#include "found_panel.hpp"
 #include "guild_store.hpp"
-#include "message_card.hpp"
-#include "style.hpp"
+#include "message_view.hpp"
 
-#include <QFrame>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QPushButton>
-#include <QScrollArea>
-#include <QShortcut>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace binguschat::ui {
+
+namespace {
+
+    QRegularExpression highlight_pattern(const QStringList& terms)
+    {
+        QStringList escaped;
+
+        for (const QString& term : terms) {
+            escaped.push_back(QRegularExpression::escape(term));
+        }
+
+        return QRegularExpression { escaped.join(u'|'), QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption };
+    }
+
+} // namespace
 
 SearchPanel::SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QWidget* parent)
     : QWidget { parent }
     , bridge_ { bridge }
     , store_ { store }
-    , avatars_ { avatars }
+    , panel_ { new FoundPanel { tr("Search Results"), QStringLiteral("search"), false, this } }
+    , view_ { new MessageView { QStringLiteral("FoundView"), panel_, this } }
 {
     setObjectName("search_panel");
-    setAttribute(Qt::WA_StyledBackground);
     setMinimumWidth(240);
+    setFocusProxy(view_);
 
-    header_ = new QLabel { this };
-    header_->setObjectName("search_header");
-    header_->setTextFormat(Qt::PlainText);
-    header_->setFont(bold_font(header_->font()));
-    header_->setWordWrap(true);
+    view_->set_avatars(&avatars);
 
-    auto* head = new QHBoxLayout;
-    head->setContentsMargins(10, 4, 8, 4);
-    head->addWidget(header_, 1);
+    auto* layout = new QVBoxLayout { this };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(view_);
 
-    auto* scroll = card_panel_layout(this, head, 0, results_);
-    scroll->setObjectName("search_results");
+    connect(panel_, &FoundPanel::close_requested, this, &SearchPanel::close_requested);
+    connect(view_, &MessageView::newer_requested, this, &SearchPanel::load_more);
 
-    more_button_ = new QPushButton { tr("Load More"), results_->parentWidget() };
-    more_button_->setObjectName("search_more");
-    more_button_->hide();
-    results_->addWidget(more_button_);
-    results_->addStretch(1);
+    connect(view_, &MessageView::message_chosen, this, [this](const QString& message_id) {
+        auto found = std::ranges::find(results_, message_id, &FoundMessage::id);
 
-    connect(more_button_, &QPushButton::clicked, this, &SearchPanel::load_more);
+        if (found != results_.end()) {
+            emit message_chosen(origin_, found->channel_id, found->id, found->cursor);
+        }
+    });
 
-    auto* escape = new QShortcut { QKeySequence { Qt::Key_Escape }, this };
-    escape->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(escape, &QShortcut::activated, this, &SearchPanel::close_requested);
+    connect(&bridge_, &Bridge::messages_found, this, [this](quint64 id, const QString&, const QList<FoundMessage>& messages, bool more) {
+        if (id != pending_) {
+            return;
+        }
 
-    connect(&bridge_, &Bridge::messages_found, this,
-        [this](quint64 id, const QString&, const QList<FoundMessage>& messages, bool more) {
-            if (id == pending_) {
-                pending_ = 0;
-                add_results(messages, more);
-            }
-        });
+        pending_ = 0;
+        results_.append(messages);
+        more_ = more && !messages.isEmpty();
+
+        if (!messages.isEmpty()) {
+            last_cursor_ = messages.back().cursor;
+        }
+
+        refresh();
+    });
 
     connect(&bridge_, &Bridge::messages_search_failed, this, [this](quint64 id, const QString&, const QString& message) {
         if (id == pending_) {
             pending_ = 0;
             failure_ = message;
-            more_button_->setText(tr("Load More"));
-            more_button_->setEnabled(true);
-            update_header();
+            refresh();
         }
     });
 }
@@ -77,6 +87,9 @@ void SearchPanel::search(const QString& origin, const SearchQuery& query)
     origin_ = origin;
     query_ = query;
     highlight_ = highlight_pattern(search_terms(query.text));
+
+    const GuildEntry* guild = store_.find(origin_);
+    view_->set_guild(guild ? guild->state : nullptr);
     request({ });
 }
 
@@ -84,51 +97,38 @@ void SearchPanel::show_message(const QString& message)
 {
     clear();
     failure_ = message;
-    update_header();
+    refresh();
 }
 
 void SearchPanel::clear()
 {
     pending_ = 0;
-    count_ = 0;
     more_ = false;
     failure_.clear();
     last_cursor_.clear();
-    more_button_->hide();
-
-    while (QLayoutItem* item = results_->takeAt(0)) {
-        if (item->widget() != more_button_) {
-            delete item->widget();
-        }
-
-        delete item;
-    }
-
-    results_->addWidget(more_button_);
-    results_->addStretch(1);
-    update_header();
+    results_.clear();
+    view_->clear_messages();
+    refresh();
 }
 
 QString SearchPanel::header_text() const
 {
-    return header_->text();
+    return panel_->status().isEmpty() ? panel_->detail() : panel_->status();
 }
 
 int SearchPanel::result_count() const
 {
-    return count_;
+    return static_cast<int>(results_.size());
 }
 
 bool SearchPanel::can_load_more() const
 {
-    return more_ && pending_ == 0;
+    return more_ && pending_ == 0 && failure_.isEmpty();
 }
 
 void SearchPanel::load_more()
 {
     if (can_load_more()) {
-        more_button_->setText(tr("Loading…"));
-        more_button_->setEnabled(false);
         request(last_cursor_);
     }
 }
@@ -142,49 +142,28 @@ void SearchPanel::request(const QString& before)
         failure_ = tr("The search could not be started.");
     }
 
-    update_header();
+    refresh();
 }
 
-void SearchPanel::add_results(const QList<FoundMessage>& messages, bool more)
+void SearchPanel::refresh()
 {
-    const GuildEntry* guild = store_.find(origin_);
-    GuildStatePtr state = guild ? guild->state : nullptr;
+    auto count = static_cast<int>(results_.size());
+    QString status;
 
-    // Between the results and the Load More row, which is last but for the stretch.
-    int position = results_->count() - 2;
-
-    for (const FoundMessage& message : messages) {
-        auto* result = new MessageCard { message, state, highlight_, avatars_, results_->parentWidget() };
-
-        connect(result, &MessageCard::clicked, this, [this, message] { emit message_chosen(origin_, message.channel_id, message.id, message.cursor); });
-        results_->insertWidget(position++, result);
+    if (!failure_.isEmpty() && count == 0) {
+        status = failure_;
+    } else if (pending_ != 0 && count == 0) {
+        status = tr("Searching…");
+    } else if (count == 0 && !origin_.isEmpty()) {
+        status = tr("No results");
     }
 
-    count_ += static_cast<int>(messages.size());
-    more_ = more && !messages.isEmpty();
+    panel_->set_status(status);
+    panel_->set_detail(count == 0 ? QString { } : more_ ? tr("%1+ results").arg(count) : tr("%n result(s)", nullptr, count));
 
-    if (!messages.isEmpty()) {
-        last_cursor_ = messages.back().cursor;
-    }
-
-    more_button_->setText(tr("Load More"));
-    more_button_->setEnabled(true);
-    more_button_->setVisible(more_);
-    update_header();
-}
-
-void SearchPanel::update_header()
-{
-    if (!failure_.isEmpty()) {
-        header_->setText(failure_);
-    } else if (pending_ != 0 && count_ == 0) {
-        header_->setText(tr("Searching…"));
-    } else if (count_ == 0) {
-        header_->setText(tr("No results"));
-    } else {
-        header_->setText(count_ == 1 ? tr("1 result") : more_ ? tr("%1+ results").arg(count_) : tr("%1 results").arg(count_));
+    if (count > 0 || pending_ == 0) {
+        view_->set_found(results_, more_, highlight_);
     }
 }
 
 } // namespace binguschat::ui
-

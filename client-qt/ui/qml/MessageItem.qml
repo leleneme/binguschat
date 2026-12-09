@@ -487,7 +487,9 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         quiet: true
-                        text: row.kind === "older" ? qsTr("Loading older messages…") : qsTr("Loading newer messages…")
+                        text: row.kind === "older" ? qsTr("Loading older messages…")
+                            : row.list.browsing ? qsTr("Loading more…")
+                            : qsTr("Loading newer messages…")
                     }
                 }
             }

@@ -54,12 +54,16 @@ class MessageList : public QObject {
     Q_PROPERTY(QString flash_key READ flash_key NOTIFY flash_key_changed)
     Q_PROPERTY(bool has_selection READ has_selection NOTIFY selection_changed)
 
+    // Messages found away from their channel, to choose from: the list starts at the top, and a click
+    // on a message chooses it.
+    Q_PROPERTY(bool browsing READ browsing CONSTANT)
+
     Q_PROPERTY(int double_click_interval READ double_click_interval CONSTANT)
     Q_PROPERTY(int drag_distance READ drag_distance CONSTANT)
     Q_PROPERTY(int wheel_lines READ wheel_lines CONSTANT)
 
 public:
-    explicit MessageList(QObject* parent = nullptr);
+    explicit MessageList(QObject* parent = nullptr, bool browsing = false);
 
     [[nodiscard]] MessageModel* model() const noexcept;
 
@@ -67,6 +71,10 @@ public:
 
     // With `reveal`, the view scrolls to that message, when it is there, instead of keeping its place.
     void set_messages(const ChannelMessagesPtr& messages, const QString& reveal);
+
+    void set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight = { });
+
+    [[nodiscard]] bool browsing() const noexcept { return browsing_; }
 
     // Scrolls to a loaded message: to the middle, highlighted for a moment; or just into view.
     void reveal(const QString& key);
@@ -175,6 +183,7 @@ public:
     Q_INVOKABLE void click_reply(const QString& key);
     Q_INVOKABLE void click_reaction(const QString& key, int reaction, QPointF point);
     Q_INVOKABLE void request_menu(const QString& key, const QString& link, QPointF point);
+    Q_INVOKABLE void choose(const QString& key);
 
 signals:
     void texts_changed();
@@ -212,6 +221,7 @@ signals:
     void add_reaction_clicked(const QString& message_id, QPointF point);
     void menu_requested(const QString& key, const QString& link, QPointF point);
     void link_opened(const QString& url, bool masked);
+    void chosen(const QString& message_id);
 
 private:
     // A place in a message's text.
@@ -247,6 +257,7 @@ private:
     void sync_selection();
 
     MessageModel* model_;
+    bool browsing_ = false;
     QTimer flash_timer_;
 
     int text_width_ = 400;

@@ -11,6 +11,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QList>
+#include <QRegularExpression>
 #include <QSize>
 #include <QString>
 #include <QVariant>
@@ -119,6 +120,9 @@ struct MessageRow {
     bool group_start = true;
     bool day_start = false;
 
+    // Messages found away from their channel: the channel, named with the day where either changes.
+    QString place;
+
     // Raised by the model whenever anything above changes; the view caches heights by it.
     quint64 version = 0;
 
@@ -187,6 +191,11 @@ public:
     void set_guild(const GuildStatePtr& state);
 
     void set_messages(const ChannelMessagesPtr& messages);
+
+    // Messages found away from their channel (search results, pins) in place of a channel's: each
+    // stands alone, and with `more` a last row stands for the next page.
+    void set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight = { });
+
     void clear();
 
     [[nodiscard]] const ChannelMessagesPtr& messages() const noexcept;
@@ -205,10 +214,14 @@ private:
         const core::GuildState* state = nullptr;
         std::shared_ptr<const markdown::Document> document;
         QString text;
+
+        // For found messages, which have no revision: the content parsed.
+        QString source;
     };
 
     void rebuild();
     [[nodiscard]] std::vector<MessageRow> build();
+    [[nodiscard]] std::vector<MessageRow> build_found();
     void refresh(Role role);
     [[nodiscard]] QString avatar_of(const MessageRow& row) const;
     [[nodiscard]] QVariantList attachments_of(const MessageRow& row) const;
@@ -216,6 +229,9 @@ private:
 
     GuildStatePtr guild_;
     ChannelMessagesPtr messages_;
+    std::optional<QList<FoundMessage>> found_;
+    bool found_more_ = false;
+    QRegularExpression highlight_;
     std::vector<MessageRow> rows_;
     quint64 next_version_ = 1;
 
