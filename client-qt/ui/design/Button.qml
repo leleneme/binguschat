@@ -36,23 +36,32 @@ T.Button {
         }
     }
 
-    contentItem: Row {
-        spacing: Theme.space_2
+    // Centered when the button is stretched wider than its label.
+    contentItem: Item {
+        implicitWidth: label_row.implicitWidth
+        implicitHeight: label_row.implicitHeight
 
-        Icon {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: button.icon_name !== ""
-            name: button.icon_name
-            size: Theme.icon_small
-            color: button.ink
-        }
+        Row {
+            id: label_row
 
-        Label {
-            anchors.verticalCenter: parent.verticalCenter
-            text: button.text
-            strong: true
-            size: button.size === "small" ? "small" : "body"
-            color: button.ink
+            anchors.centerIn: parent
+            spacing: Theme.space_2
+
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: button.icon_name !== ""
+                name: button.icon_name
+                size: Theme.icon_small
+                color: button.ink
+            }
+
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.text
+                strong: true
+                size: button.size === "small" ? "small" : "body"
+                color: button.ink
+            }
         }
     }
 
