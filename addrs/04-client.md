@@ -1267,13 +1267,13 @@ system or the Qt installer.
     List, Ctrl+U, and dragging the divider closed); and search. The pinned
     messages button (a pin) works in text channels the user can read.
   - Pinned messages open in a popup under the pin button (also from a pin
-    entry's "pinned messages"), 420 wide and at most 560 tall: a "Pinned
+    entry's "pinned messages"), 440 wide and at most 560 tall: a "Pinned
     Messages" heading with the pin icon, then the channel's pins newest first,
-    each drawn like a search result (avatar, name in role color, channel and
-    time, text). Nothing is asked for until it opens, and each opening starts
-    from the first page; the next page loads as the list scrolls within 300
-    pixels of its end (or at once when a page does not fill it). "Loading…",
-    "This channel has no pinned messages yet." or the failure show below the
+    drawn like the results of a search (below). Nothing is asked for until it
+    opens, and each opening starts from the first page; the next page loads as
+    the list scrolls within 300 pixels of its end (or at once when a page does
+    not fill it), with "Loading more…" at the end meanwhile. "Loading…", "This
+    channel has no pinned messages yet." or the failure show in place of the
     list. While it is open, pins and unpins in the channel show at once, and
     edits replace the pinned message's text. Clicking a pin closes the popup and
     shows the message like a search result; its menu has Jump to Message and,
@@ -1400,13 +1400,21 @@ system or the Qt installer.
     else, quoted phrases included, is the text, which the guild reads (OR and
     -word work). An unknown or ambiguous name shows a short error in the panel
     and nothing is sent. Repeated `from:`, `in:` and `mentions:` add up.
-  - A result shows the author's avatar and name in their role color, "#channel"
-    and the date and time, and the text with mentions as names and the matched
-    words in bold, and the names of any files. Clicking one opens its channel in
+  - The results panel (and the pins popup) is the message list in a browsing
+    mode (`FoundView.qml` around a `MessageStage`): each result is drawn as a
+    message that starts a group, with the author's avatar and name in their role
+    color, the time, the formatted text with the matched words in bold, and the
+    names of any files; a line naming "#channel" and the day goes above a result
+    whenever either changes. The heading says "Search Results" and how many
+    (with a + while more pages exist), with an × that closes the panel, as Escape
+    does; "Searching…", "No results" or a failure show in place of the list. Text
+    can be selected by dragging and links and spoilers work; any other click on
+    a result, or Enter on the one the keyboard is on, chooses it. Clicking one opens its channel in
     the current tab, as picking it in the channel list does, and scrolls to the
     message, highlighted for two seconds; when the message is not loaded, the
     history around it is (`LoadMessagesAround`), and a failure is a note above
-    the messages. "Load More" asks for the page before the last result.
+    the messages. The page before the last result loads as the list scrolls
+    near its end.
     Results are not kept: a new search replaces them.
 - **Notifications** (implemented). Desktop notifications for new messages,
   through `org.freedesktop.Notifications` on D-Bus where there is one (Linux
