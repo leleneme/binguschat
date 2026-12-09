@@ -198,9 +198,10 @@ void ClientPage::focus_composer()
 void ClientPage::take_focus()
 {
     QWidget* focus = QApplication::focusWidget();
-    QWidget* editor = current_tab()->composer()->editor();
+    Composer* composer = current_tab()->composer();
+    QWidget* editor = composer->editor();
 
-    if (!editor->isVisible() || !editor->isEnabled()) {
+    if (!composer->can_send() || !editor->isVisible()) {
         return;
     }
 

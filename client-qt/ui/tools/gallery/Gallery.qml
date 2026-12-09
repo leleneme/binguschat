@@ -366,6 +366,22 @@ Rectangle {
             }
 
             Section {
+                title: "Navigation"
+
+                Sample {
+                    caption: "tab bar"
+
+                    TabBar {
+                        width: 320
+
+                        TabButton { text: "Emoji" }
+                        TabButton { text: "GIFs" }
+                        TabButton { text: "Stickers" }
+                    }
+                }
+            }
+
+            Section {
                 title: "Feedback"
 
                 Sample { caption: "banner"; Banner { width: 420; text: "Henrique invited you to Night Owls." } }

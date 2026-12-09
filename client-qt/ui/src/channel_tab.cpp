@@ -8,7 +8,7 @@
 #include "avatar.hpp"
 #include "call_view.hpp"
 #include "composer.hpp"
-#include "emoji_picker.hpp"
+#include "emoji_panel.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
 #include "image_viewer.hpp"
@@ -874,10 +874,10 @@ void ChannelTab::pin(const QString& message_id, bool pin)
 void ChannelTab::choose_reaction(const QString& message_id, QPoint global)
 {
     if (reaction_picker_ == nullptr) {
-        reaction_picker_ = new EmojiPicker { this };
+        reaction_picker_ = new EmojiPanel { this };
 
         // Choosing an emoji the user already reacted with takes the reaction back, as clicking its chip does.
-        connect(reaction_picker_, &EmojiPicker::chosen, this, [this](const QString& text, bool) {
+        connect(reaction_picker_, &EmojiPanel::chosen, this, [this](const QString& text, bool) {
             int index = message_view_->messages()->find(QStringLiteral("m:") + reacting_to_);
 
             if (index < 0) {

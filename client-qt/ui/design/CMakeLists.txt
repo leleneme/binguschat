@@ -49,6 +49,8 @@ qt_add_qml_module(binguschat_design
         Slider.qml
         Spinner.qml
         Switch.qml
+        TabBar.qml
+        TabButton.qml
         Table.qml
         TextArea.qml
         TextField.qml

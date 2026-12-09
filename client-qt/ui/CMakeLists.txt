@@ -82,8 +82,8 @@ add_library(binguschat_ui STATIC
     src/client_page.hpp
     src/client_page_menus.cpp
     src/client_page_tabs.cpp
-    src/completion_panel.cpp
-    src/completion_panel.hpp
+    src/compose_box.cpp
+    src/compose_box.hpp
     src/composer.cpp
     src/composer.hpp
     src/debug_model.cpp
@@ -98,8 +98,10 @@ add_library(binguschat_ui STATIC
     src/emoji_image.hpp
     src/emoji_markup.cpp
     src/emoji_markup.hpp
-    src/emoji_picker.cpp
-    src/emoji_picker.hpp
+    src/emoji_panel.cpp
+    src/emoji_panel.hpp
+    src/emoji_preferences.cpp
+    src/emoji_preferences.hpp
     src/emoji_shortcode.cpp
     src/emoji_shortcode.hpp
     src/formatted_text.cpp
@@ -182,6 +184,8 @@ add_library(binguschat_ui STATIC
     src/style.hpp
     src/tab_strip.cpp
     src/tab_strip.hpp
+    src/twemoji_overlay.cpp
+    src/twemoji_overlay.hpp
     src/video_capture.cpp
     src/video_capture.hpp
     src/video_feeds.cpp
@@ -248,7 +252,10 @@ qt_add_qml_module(binguschat_ui
         qml/CallDock.qml
         qml/CallStage.qml
         qml/CallTile.qml
+        qml/CompletionList.qml
+        qml/ComposeArea.qml
         qml/DevicesPage.qml
+        qml/EmojiPanel.qml
         qml/Hint.qml
         qml/MessageItem.qml
         qml/MessageStage.qml

@@ -6,7 +6,7 @@
 #include "bridge.hpp"
 #include "client_page.hpp"
 #include "debug_window.hpp"
-#include "emoji_picker.hpp"
+#include "emoji_preferences.hpp"
 #include "guild_rail.hpp"
 #include "guild_settings.hpp"
 #include "guild_store.hpp"

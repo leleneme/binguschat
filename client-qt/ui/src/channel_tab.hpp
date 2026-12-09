@@ -25,7 +25,7 @@ class AttachmentPreviews;
 class AvatarStore;
 class CallView;
 class Composer;
-class EmojiPicker;
+class EmojiPanel;
 class GuildStore;
 class ImageViewer;
 class MessageView;
@@ -206,7 +206,7 @@ private:
     Composer* composer_ = nullptr;
     QLabel* typing_ = nullptr;
     QTimer* draft_timer_ = nullptr;
-    EmojiPicker* reaction_picker_ = nullptr;
+    EmojiPanel* reaction_picker_ = nullptr;
 
     // The message the reaction picker is for.
     QString reacting_to_;

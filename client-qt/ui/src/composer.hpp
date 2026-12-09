@@ -4,93 +4,49 @@
 #pragma once
 
 #include "bridge.hpp"
-#include "completion_panel.hpp"
 #include "image_viewer.hpp"
 
-#include <QHash>
-#include <QList>
-#include <QPlainTextEdit>
-#include <QPair>
 #include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
-#include <optional>
-#include <vector>
-
-class QDragEnterEvent;
-class QImage;
-class QDragMoveEvent;
-class QHBoxLayout;
-class QLabel;
 class QMimeData;
-class QScrollArea;
-class QToolButton;
+class QQuickWidget;
 
 namespace binguschat::ui {
 
 class AvatarStore;
-class EmojiPicker;
+class ComposeBox;
+class EmojiPanel;
 
-// The text box: grows with its text, takes local files dropped or pasted on it as attachments, and
-// shows emoji as Twemoji.
-class ComposeEdit : public QPlainTextEdit {
-    Q_OBJECT
-
-public:
-    // At most this many lines show; longer text scrolls.
-    static constexpr int MAX_LINES = 10;
-
-    explicit ComposeEdit(QWidget* parent = nullptr);
-
-    // The height of one line of text, with the box's margins: what sits beside it lines up with it.
-    [[nodiscard]] int line_height() const noexcept;
-
-signals:
-    void files_dropped(const QStringList& paths);
-    void image_pasted(const QImage& image);
-    void line_height_changed(int height);
-
-protected:
-    [[nodiscard]] bool canInsertFromMimeData(const QMimeData* source) const override;
-    void dragEnterEvent(QDragEnterEvent* event) override;
-    void dragMoveEvent(QDragMoveEvent* event) override;
-    void insertFromMimeData(const QMimeData* source) override;
-    void paintEvent(QPaintEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
-    void changeEvent(QEvent* event) override;
-
-private:
-    void fit();
-
-    int line_height_ = 0;
-};
-
-// Writes and edits messages at the bottom of the message area. Enter sends, Shift+Enter starts a
-// new line, the emoji button opens a picker, "@" suggests members and ":" and two letters suggest
-// emoji shortcodes (and ":name:" becomes the emoji), Up in an empty box edits the user's last
-// message, and Escape stops editing or replying. Mentions are written as @Name and sent as
-// <@member-id>; emoji are sent as the emoji themselves.
+// Writes and edits messages at the bottom of the message area, drawn in QML; see ComposeBox. The
+// suggestions show over the messages, and the emoji button opens the emoji panel.
 class Composer : public QWidget {
     Q_OBJECT
 
 public:
-    // The guild's limit on a message's length, in code points; and on files per message.
-    static constexpr int MAX_LENGTH = 4000;
-    static constexpr int MAX_FILES = 10;
-
     explicit Composer(QWidget* parent = nullptr);
+    ~Composer() override;
 
     // The channel messages go to: its name, whether the user may send there, and the guild's members
     // for mentions. Without send_messages, the composer says so instead.
     void set_channel(const GuildStatePtr& state, const QString& channel_id);
 
-    [[nodiscard]] ComposeEdit* editor() const noexcept;
+    // What takes the keyboard focus.
+    [[nodiscard]] QWidget* editor() const noexcept;
+    void focus_editor();
+
+    [[nodiscard]] bool can_send() const noexcept;
 
     void set_avatars(AvatarStore* avatars);
     void set_self_avatar(const QString& file);
 
-    [[nodiscard]] CompletionPanel* completions() const noexcept;
+    // The suggestions over the messages; null until first shown.
+    [[nodiscard]] QWidget* completions() const noexcept;
+
+    // The text as typed; setting it is as if the user typed it.
+    [[nodiscard]] QString text() const;
+    void set_text(const QString& text);
 
     // The text as it would be sent (mentions as <@member-id>). While editing, the draft put aside.
     [[nodiscard]] QString draft() const;
@@ -152,77 +108,15 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
-    void attach_image(const QImage& image);
-
-    void submit();
-    void update_state();
-    void update_completion();
-    [[nodiscard]] bool update_mention_completion();
-    void update_shortcode_completion();
-    void show_completions(const QString& caption, std::vector<Completion> entries);
-    void hide_completions();
+    void update_completions();
     void place_completions();
-    void pick(const Completion& completion);
-    void complete(const QString& name, const QString& id);
-    void complete_shortcode(const QString& name);
-    void convert_shortcode();
-    void remove_file(const QString& path);
-    void rebuild_files();
-    void fit_files();
-    void open_emoji_picker();
+    void open_emoji_panel();
 
-    ComposeEdit* edit_ = nullptr;
-    QToolButton* attach_ = nullptr;
-    QToolButton* emoji_button_ = nullptr;
-    EmojiPicker* emoji_picker_ = nullptr;
-    QString paste_directory_;
-    QWidget* box_ = nullptr;
-    QLabel* drop_hint_ = nullptr;
-    QScrollArea* files_box_ = nullptr;
-    QHBoxLayout* files_layout_ = nullptr;
-    QWidget* editing_bar_ = nullptr;
-    QWidget* reply_bar_ = nullptr;
-    QLabel* reply_label_ = nullptr;
-    QLabel* counter_ = nullptr;
-    QLabel* blocked_ = nullptr;
-
-    CompletionPanel* completions_ = nullptr;
-    QPointer<QWidget> completions_window_;
-    bool completing_mention_ = false;
-    bool colon_typed_ = false;
-
-    // Members the panel suggests, by name or username.
-    struct Suggestion {
-        QString id;
-        QString name;
-        QString username;
-        QString issuer;
-        QString avatar;
-        bool self = false;
-    };
-
-    std::vector<Suggestion> suggestions_;
-
-    // Member names and their IDs, for mentions; names the user picked win over others with the same name.
-    QHash<QString, QString> members_;
-    QHash<QString, QString> picked_;
-    mutable std::optional<QList<QPair<QString, QString>>> wire_names_;
-    QHash<QString, QString> names_by_id_;
-
-    QString origin_;
-    QString channel_name_;
-    QStringList files_;
-
-    QString reply_id_;
-
-    QString editing_id_;
-    int editing_revision_ = 0;
-    QString editing_original_;
-
-    // Text set by the program, not typed: no draft to save.
-    bool loading_ = false;
-    QString stashed_draft_;
-    QStringList stashed_files_;
+    ComposeBox* box_;
+    QQuickWidget* quick_;
+    QPointer<QQuickWidget> completions_;
+    QWidget* completions_window_ = nullptr;
+    EmojiPanel* emoji_panel_ = nullptr;
 };
 
 } // namespace binguschat::ui

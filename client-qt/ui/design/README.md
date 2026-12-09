@@ -49,6 +49,7 @@ build/gcc-debug/ui/binguschat_design_gallery
 | Fields and choices | `TextField`, `TextArea`, `CheckBox`, `RadioButton`, `Switch`, `Slider`, `LevelSlider` (a slider over a live level, like a microphone's), `ComboBox` |
 | Lists and people | `ListRow` (`selected`, `strong`, `danger`), `Table` (columns of text under a header, one row chosen), `Avatar` (with presence), `Badge`, `ScrollBar` |
 | Feedback | `Banner` (info, alert, with its fix on the same line), `Spinner`, `ToolTip` |
+| Navigation | `TabBar` with `TabButton` (tabs as wide as their names, the one shown underlined) |
 | Surfaces | `Card`, `Dialog` with `DialogButtons`, `Menu`, `MenuItem`, `MenuSeparator`, `Divider` |
 | Building blocks | `Tint` (hover and press), `FocusRing`, `FieldBackground`, `FloatingSurface`, `Elevation` |
 

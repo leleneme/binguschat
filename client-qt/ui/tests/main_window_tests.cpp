@@ -442,12 +442,12 @@ private slots:
         QVERIFY(client->messages() != general);
 
         // Each tab keeps its own text; switching back shows its channel, selected in the list.
-        client->composer()->editor()->setPlainText(QStringLiteral("for random"));
+        client->composer()->set_text(QStringLiteral("for random"));
         tabs->setCurrentIndex(0);
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
         QCOMPARE(channels->currentIndex().row(), 0);
         QCOMPARE(client->messages(), general);
-        QVERIFY(client->composer()->editor()->toPlainText().isEmpty());
+        QVERIFY(client->composer()->text().isEmpty());
 
         // The same channel in another tab, by Ctrl+click: its own view, with its own window of history.
         QRect row = channels->visualRect(channels->model()->index(0, 0));
@@ -495,6 +495,8 @@ private slots:
         Bridge bridge;
         MainWindow window { bridge };
         window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
 
         const QString origin = QStringLiteral("https://guild.example.org");
         emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
@@ -510,9 +512,9 @@ private slots:
         // "@" and a few letters offer the members; Enter picks one, a second Enter sends.
         editor->setFocus();
         QTest::keyClicks(editor, QStringLiteral("hi @Hen"));
-        QTRY_VERIFY(composer->completions()->isVisible());
+        QTRY_VERIFY(composer->completions() != nullptr && composer->completions()->isVisible());
         QTest::keyClick(editor, Qt::Key_Return);
-        QCOMPARE(editor->toPlainText(), QStringLiteral("hi @Henrique "));
+        QCOMPARE(composer->text(), QStringLiteral("hi @Henrique "));
         QCOMPARE(sends.size(), 0);
 
         QTest::keyClicks(editor, QStringLiteral("there"));
@@ -520,14 +522,14 @@ private slots:
         QCOMPARE(sends.size(), 1);
         QCOMPARE(sends[0][0].toString(), QStringLiteral("hi <@m2> there"));
         QVERIFY(sends[0][1].toStringList().isEmpty());
-        QVERIFY(editor->toPlainText().isEmpty());
+        QVERIFY(composer->text().isEmpty());
 
         // Shift+Enter is a new line; a name typed out in full is a mention too, but not inside a word.
         QTest::keyClicks(editor, QStringLiteral("@Emily look"));
         QTest::keyClick(editor, Qt::Key_Return, Qt::ShiftModifier);
         QTest::keyClicks(editor, QStringLiteral("lena@Emilyx"));
         QTest::keyClick(editor, Qt::Key_Escape);
-        QCOMPARE(editor->toPlainText(), QStringLiteral("@Emily look\nlena@Emilyx"));
+        QCOMPARE(composer->text(), QStringLiteral("@Emily look\nlena@Emilyx"));
         QTest::keyClick(editor, Qt::Key_Return);
         QCOMPARE(sends.size(), 2);
         QCOMPARE(sends[1][0].toString(), QStringLiteral("<@m3> look\nlena@Emilyx"));
@@ -536,7 +538,7 @@ private slots:
         QTest::keyClicks(editor, QStringLiteral("   "));
         QTest::keyClick(editor, Qt::Key_Return);
         QCOMPARE(sends.size(), 2);
-        editor->clear();
+        composer->set_text({ });
 
         QSignalSpy notices { composer, &binguschat::ui::Composer::notice };
 
@@ -561,9 +563,9 @@ private slots:
         QCOMPARE(sends[2][1].toStringList(), QStringList { file.fileName() });
         QVERIFY(composer->files().isEmpty());
 
-        // A channel the user cannot write in has no editor.
+        // A channel the user cannot write in takes no text.
         client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));
-        QVERIFY(!editor->isVisible());
+        QVERIFY(!composer->can_send());
     }
 };
 
