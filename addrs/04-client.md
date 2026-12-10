@@ -978,6 +978,10 @@ system or the Qt installer.
     is a C++ item that draws the row's `MessageText`. A `MessageList` controller
     keeps the text layouts (cached per row version and width), the selection
     across messages and the revealed spoilers, and reports clicks to the tab.
+    While the width keeps changing (the window being resized), only the rows
+    near the view lay their text out again; the others keep their heights
+    until the width holds still for 150 ms. The message area is clipped, so
+    rows never draw over the tabs or under the composer.
   - Each tab has one view (its own number) for as long as it lives. Selecting a channel opens it (`OpenChannel`) and closes the previous one;
     "Loading messages…" shows until its first snapshot. Saved messages show at
     once with a note above them (a banner) until the guild's own arrive. A
@@ -1269,7 +1273,10 @@ system or the Qt installer.
   Discord, kept compact and traditional: a menu bar (File: Join Guild…,
   Settings… (Ctrl+,), Log Out…, Quit; View: Member List, Menu Bar, Theme, Debug Console;
   Guild: Refresh; Help) and a status line
-  for notices. As in Firefox, the menu bar is hidden: tapping Alt shows it
+  for notices, with a grip at its right end that resizes the window. The
+  window is never narrower than every column at its narrowest (the tab header
+  with room for one tab) nor shorter than the header, the composer and a few
+  lines of messages. As in Firefox, the menu bar is hidden: tapping Alt shows it
   until Alt is tapped again, Escape, a click elsewhere, a menu closing or the
   window losing focus; Alt and a menu's letter opens that menu. View → Menu
   Bar keeps it shown (`ui.menu_bar`). Menu shortcuts work either way. The
