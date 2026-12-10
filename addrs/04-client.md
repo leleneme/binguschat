@@ -980,7 +980,9 @@ system or the Qt installer.
     across messages and the revealed spoilers, and reports clicks to the tab.
     While the width keeps changing (the window being resized), only the rows
     near the view lay their text out again; the others keep their heights
-    until the width holds still for 150 ms. The message area is clipped, so
+    until the width holds still for 150 ms. Pictures are scaled meanwhile
+    and decoded at their new size once it holds still, never going back to
+    the placeholder. The message area is clipped, so
     rows never draw over the tabs or under the composer.
   - Each tab has one view (its own number) for as long as it lives. Selecting a channel opens it (`OpenChannel`) and closes the previous one;
     "Loading messages…" shows until its first snapshot. Saved messages show at
@@ -1157,7 +1159,7 @@ system or the Qt installer.
     one opens from its file. Download saves like any attachment.
   - Clicking a member in the member list, or the avatar or name that starts a
     group of messages, opens a profile card: a small popup, closed by a click
-    outside or Escape, with the avatar, name, `@username`, "owner", the ID
+    outside, another click on the same member or Escape, with the avatar, name, `@username`, "owner", the ID
     server's host, About Me, the roles as chips (highest first, not
     @everyone), the date they joined, View Profile and Copy User ID (the
     account ID at their ID server; it closes the card). Card and window are one
@@ -1300,8 +1302,8 @@ system or the Qt installer.
     collapses and expands the list (as do View → Member List and Ctrl+U); and
     search. The pinned messages button (a
     pin) works in text channels the user can read.
-  - Pinned messages open in a popup under the pin button (also from a pin
-    entry's "pinned messages"), 440 wide and at most 560 tall, less in a short
+  - Pinned messages open in a popup under the pin button, which closes it
+    again (also from a pin entry's "pinned messages"), 440 wide and at most 560 tall, less in a short
     window: a "Pinned
     Messages" heading with the pin icon, then the channel's pins newest first,
     drawn like the results of a search (below). Nothing is asked for until it
@@ -1622,7 +1624,12 @@ system or the Qt installer.
   presence, badges and scroll bars; banners, spinners and tooltips; cards,
   dialogs and menus. Rules they keep: one primary button per view; an action
   that can't be taken stays visible and says why in its tip; controls take
-  focus by Tab, never by click, so typing keeps its focus. Icons are Feather
+  focus by Tab, never by click, so typing keeps its focus; hover, press and
+  state changes (tints, colors, switches, scroll bars, menus and dialogs
+  opening) show at once, with no transition, and motion is kept for what the
+  eye must follow (call tiles moving, zooming a picture, scrolling to a
+  message); a row is hovered wherever the pointer is on it, its text included;
+  surfaces and fields are opaque. Icons are Feather
   drawings colored as they are drawn (`image://icon`), avatars are drawn by
   the client (`image://avatar`). Both modules are compiled ahead of time and
   linked in as static plugins. `binguschat_design_gallery` shows every token
