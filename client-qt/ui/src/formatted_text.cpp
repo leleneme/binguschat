@@ -92,15 +92,20 @@ void FormattedText::relayout()
 
 void FormattedText::paint(QPainter* painter)
 {
-    std::shared_ptr<const MessageText> text = list_ && !key_.isEmpty() ? list_->text_of(key_) : nullptr;
+    MessageList* list = list_.data();
+
+    if (list == nullptr || key_.isEmpty()) {
+        return;
+    }
+
+    std::shared_ptr<const MessageText> text = list->text_of(key_);
 
     if (!text) {
         return;
     }
 
     painter->setRenderHint(QPainter::Antialiasing);
-    text->paint(*painter, { 0, 0 }, quiet_ ? list_->quiet_color() : list_->text_color(),
-        list_->selection_of(key_));
+    text->paint(*painter, { 0, 0 }, quiet_ ? list->quiet_color() : list->text_color(), list->selection_of(key_));
 }
 
 } // namespace binguschat::ui

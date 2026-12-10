@@ -49,9 +49,9 @@ void ScreenShareDialog::toggle(VoiceStore& voice, QWindow* parent)
         return;
     }
 
-    if (open_dialog != nullptr) {
-        open_dialog->view_->raise();
-        open_dialog->view_->requestActivate();
+    if (ScreenShareDialog* open = open_dialog.data(); open != nullptr) {
+        open->view_->raise();
+        open->view_->requestActivate();
         return;
     }
 
