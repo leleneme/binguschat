@@ -280,7 +280,7 @@ Item {
             id: field
 
             width: parent.width
-            height: area.box && area.box.can_send ? Math.max(area.one_line, scroller.height) : area.one_line
+            height: area?.box?.can_send ? Math.max(area.one_line, scroller.height) : Theme.control_large
 
             FieldBackground {
                 anchors.fill: parent
