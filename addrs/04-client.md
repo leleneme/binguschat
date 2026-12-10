@@ -1629,7 +1629,9 @@ system or the Qt installer.
   opening) show at once, with no transition, and motion is kept for what the
   eye must follow (call tiles moving, zooming a picture, scrolling to a
   message); a row is hovered wherever the pointer is on it, its text included;
-  surfaces and fields are opaque. Icons are Feather
+  surfaces and fields are opaque. An idle window draws nothing but a blinking
+  text cursor: lists draw no highlight and nothing glides after their current
+  row. Icons are Feather
   drawings colored as they are drawn (`image://icon`), avatars are drawn by
   the client (`image://avatar`). Both modules are compiled ahead of time and
   linked in as static plugins. `binguschat_design_gallery` shows every token
