@@ -19,9 +19,11 @@ Rectangle {
 
     onVisibleChanged: if (!visible) tab.box.hide_completions()
 
+    // Messages stop at the tabs above and at the composer below.
     Item {
         id: stage
 
+        clip: true
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
