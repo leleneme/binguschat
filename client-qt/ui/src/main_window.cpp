@@ -387,6 +387,10 @@ bool MainWindow::open_menu_by_mnemonic(int key)
 
 bool MainWindow::event(QEvent* event)
 {
+    if (event->type() == QEvent::MouseButtonPress) {
+        Popups::instance().pressed();
+    }
+
     if (menu_bar_kept_) {
         return QQuickView::event(event);
     }

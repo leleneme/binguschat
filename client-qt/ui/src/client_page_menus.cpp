@@ -185,9 +185,21 @@ void ClientPage::show_profile(const QString& origin, const QString& member_id, Q
         return;
     }
 
+    // A second click on the same member closes the card, even when its press already did.
+    if (card_ != nullptr && card_member_ == member_id) {
+        close_card();
+        return;
+    }
+
+    if (card_ == nullptr && closed_card_member_ == member_id && card_closed_on_press_ == Popups::instance().presses()) {
+        return;
+    }
+
     QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
 
-    delete card_;
+    // The popup showing the old card goes first, then the card.
+    ProfileView* old = card_;
+    card_member_ = member_id;
     card_ = new ProfileView { guild->state, member_id, *avatars_, own_picture, nullptr, this };
     card_anchor_ = host_.mapFromGlobal(QPointF { anchor });
     card_left_ = left;
@@ -195,6 +207,10 @@ void ClientPage::show_profile(const QString& origin, const QString& member_id, Q
     connect(card_, &ProfileView::profile_requested, this, [this, origin](const QString& id) { open_profile(origin, id); });
     connect(card_, &ProfileView::close_requested, this, &ClientPage::close_card);
     emit card_changed();
+
+    if (old != nullptr) {
+        old->deleteLater();
+    }
 }
 
 void ClientPage::open_profile(const QString& origin, const QString& member_id)
@@ -229,9 +245,13 @@ ProfileView* ClientPage::card() const
 void ClientPage::close_card()
 {
     if (card_ != nullptr) {
-        card_->deleteLater();
+        closed_card_member_ = card_member_;
+        card_closed_on_press_ = Popups::instance().presses();
+
+        ProfileView* old = card_;
         card_ = nullptr;
         emit card_changed();
+        old->deleteLater();
     }
 }
 

@@ -185,10 +185,18 @@ class Popups : public QObject {
 public:
     [[nodiscard]] static Popups& instance();
 
+    // Counts the main window's mouse presses. A popup that closes when pressed outside records the
+    // count, so the button that opened it can tell that its own click just closed it.
+    void pressed() noexcept { ++presses_; }
+    [[nodiscard]] quint64 presses() const noexcept { return presses_; }
+
 signals:
     void menu_requested(binguschat::ui::ContextMenu* menu);
     void question_requested(binguschat::ui::Question* question);
     void file_requested(binguschat::ui::FileRequest* request);
+
+private:
+    quint64 presses_ = 0;
 };
 
 } // namespace binguschat::ui

@@ -262,6 +262,11 @@ private:
     PinsPanel* pins_panel_ = nullptr;
     EmojiPicker* emoji_ = nullptr;
     QPointer<ProfileView> card_;
+    QString card_member_;
+
+    // The card last closed: whose, and the press it closed on.
+    QString closed_card_member_;
+    quint64 card_closed_on_press_ = 0;
     QPointF card_anchor_;
     bool card_left_ = false;
     bool member_list_ = true;

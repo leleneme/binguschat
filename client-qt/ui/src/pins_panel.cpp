@@ -115,9 +115,19 @@ void PinsPanel::set_shown(bool shown)
 
     if (!shown) {
         pending_ = 0;
+        closed_on_press_ = Popups::instance().presses();
     }
 
     emit shown_changed();
+}
+
+void PinsPanel::toggle(const QString& origin, const QString& channel_id, QPointF corner)
+{
+    if (shown_) {
+        set_shown(false);
+    } else if (closed_on_press_ != Popups::instance().presses()) {
+        open(origin, channel_id, corner);
+    }
 }
 
 MessageList* PinsPanel::list() const

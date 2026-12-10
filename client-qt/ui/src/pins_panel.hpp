@@ -48,6 +48,9 @@ public:
     [[nodiscard]] FoundPanel* panel() const noexcept { return panel_; }
     [[nodiscard]] bool shown() const noexcept { return shown_; }
     void set_shown(bool shown);
+
+    // Opens it, or closes it when it is open or was just closed by the same click.
+    void toggle(const QString& origin, const QString& channel_id, QPointF corner);
     [[nodiscard]] QPointF corner() const noexcept { return corner_; }
 
     [[nodiscard]] QString origin() const;
@@ -81,6 +84,9 @@ private:
 
     bool shown_ = false;
     QPointF corner_;
+
+    // The press it closed on, which the pin button's click then must not open it again for.
+    quint64 closed_on_press_ = 0;
 
     FoundPanel* panel_;
     MessageView* view_;

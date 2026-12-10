@@ -539,7 +539,7 @@ void ClientPage::reveal_message(const QString& origin, const QString& channel_id
 void ClientPage::open_pins()
 {
     if (tabs_->pins_available()) {
-        pins_panel_->open(origin_, channel_id_, tabs_->pins_corner());
+        pins_panel_->toggle(origin_, channel_id_, tabs_->pins_corner());
     }
 }
 
