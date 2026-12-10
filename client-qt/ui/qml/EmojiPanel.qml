@@ -236,43 +236,51 @@ Item {
                 text: line.title
             }
 
+            // The chosen emoji, if it is on this line.
+            Rectangle {
+                readonly property int chosen: line.heading ? -1 : line.cells.findIndex(cell => cell.index === panel.chooser.current)
+
+                visible: chosen >= 0
+                x: chosen * panel.cell
+                width: panel.cell
+                height: panel.cell
+                radius: Theme.radius_small
+                color: Theme.chosen
+            }
+
             Row {
                 visible: !line.heading
 
                 Repeater {
                     model: line.cells
 
-                    delegate: Item {
-                        id: emoji_cell
-
+                    delegate: Image {
                         required property var modelData
 
                         width: panel.cell
                         height: panel.cell
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Theme.radius_small
-                            color: emoji_cell.modelData.index === panel.chooser.current ? Theme.chosen : "transparent"
-                        }
-
-                        Image {
-                            anchors.centerIn: parent
-                            width: panel.picture
-                            height: panel.picture
-                            sourceSize.width: panel.picture
-                            sourceSize.height: panel.picture
-                            source: emoji_cell.modelData.source
-                            asynchronous: true
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onEntered: panel.chooser.point_at(emoji_cell.modelData.index)
-                            onClicked: (mouse) => panel.chooser.pick(emoji_cell.modelData.index, (mouse.modifiers & Qt.ShiftModifier) !== 0)
-                        }
+                        fillMode: Image.Pad
+                        sourceSize.width: panel.picture
+                        sourceSize.height: panel.picture
+                        source: modelData.source
+                        asynchronous: true
                     }
+                }
+            }
+
+            MouseArea {
+                readonly property int cell: containsMouse ? Math.floor(mouseX / panel.cell) : -1
+
+                anchors.fill: parent
+                enabled: !line.heading
+                hoverEnabled: true
+                onCellChanged: {
+                    if (cell >= 0 && cell < line.cells.length)
+                        panel.chooser.point_at(line.cells[cell].index);
+                }
+                onClicked: mouse => {
+                    if (cell >= 0 && cell < line.cells.length)
+                        panel.chooser.pick(line.cells[cell].index, (mouse.modifiers & Qt.ShiftModifier) !== 0);
                 }
             }
         }
