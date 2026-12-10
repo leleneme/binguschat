@@ -1561,10 +1561,12 @@ system or the Qt installer.
 - **Debug window** (implemented). F12 shows and hides a separate window, a
   developer console with two tabs: **Network** (HTTP requests and responses,
   WebSocket connects, frames and closes) and **Core** (the UI's commands and the
-  core's events). Each row has → for sent and ← for received; selecting one opens
-  a panel on the right with metadata (time, kind, status, duration, what it
-  answers) and then the raw data, pretty-printed when it is JSON. A filter
-  matches every column; Clear empties the view only. Like a browser's
+  core's events), drawn in QML (`DebugConsole.qml`). Each row has → for sent (in
+  the accent color) and ← for received; choosing one opens a panel on the right
+  with metadata (time, kind, status, duration, what it answers) and then the raw
+  data, pretty-printed when it is JSON. The list follows new records while
+  scrolled to the bottom. A filter matches the kind and summary; Clear empties
+  the view only. Like a browser's
   console, it records only while it is open (minimized counts as open):
   closing it stops the core's log and lets go of everything recorded, there
   and in the window.
