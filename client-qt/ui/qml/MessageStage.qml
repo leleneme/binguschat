@@ -696,7 +696,7 @@ Rectangle {
 
             if (found.reaction >= 0) {
                 const item = row_at(x, y).item;
-                root.tip = found.reaction < item.reactions.length ? item.reactions[found.reaction].tip : qsTr("Add Reaction");
+                root.tip = found.reaction < item.model.reactions.length ? item.model.reactions[found.reaction].tip : qsTr("Add Reaction");
             } else {
                 root.tip = found.text && found.text.url ? found.text.url : "";
             }

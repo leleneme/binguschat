@@ -18,44 +18,27 @@ Item {
     required property MessageList list
     required property MessageStage stage
 
+    // Only what every row needs, built or not; the rest is read from `model` by the built content.
     required property int index
     required property string key
     required property string kind
-    required property string title
-    required property string author
-    required property var author_color
-    required property string avatar
-    required property string time
-    required property string date
-    required property string when
-    required property bool group_start
-    required property bool day_start
-    required property bool deleted
-    required property bool failed
-    required property string status
-    required property bool mentions_me
-    required property bool has_text
     required property var version
-    required property var reply
-    required property var attachments
-    required property var reactions
-    required property var pieces
+    required property var model
 
     readonly property bool is_message: kind === "message" || kind === "pending"
     readonly property bool is_entry: is_message || kind === "pin"
-    readonly property bool hovered: stage.hovered_key === key
     readonly property int text_left: Theme.space_4 + Theme.avatar + Theme.space_3
-    readonly property int text_width: list.text_width
-    readonly property color name_color: author_color ? author_color : Theme.text
 
-    // Focused from the keyboard: the message itself, or one of its controls.
-    readonly property bool keyboard_focus: is_entry && stage.keyboard && stage.has_focus && stage.focus_key === key
-    readonly property var focused_control: keyboard_focus && stage.control >= 0 ? controls()[stage.control] ?? null : null
+    // Set by the built content only, so rows away from the view follow neither the pointer nor the focus.
+    property bool hovered: false
+    property bool keyboard_focus: false
+    property var focused_control: null
+    property string spoken
 
     Accessible.role: Accessible.ListItem
     Accessible.focusable: is_entry
     Accessible.focused: activeFocus
-    Accessible.name: focused_control ? focused_control.label : version !== undefined ? list.spoken(key) : ""
+    Accessible.name: spoken
 
     // A reused row lets go of the focus it had for another message.
     ListView.onPooled: {
@@ -100,7 +83,7 @@ Item {
 
             x: -row.text_left + Theme.space_4
             size: Theme.avatar
-            source: row.avatar
+            source: row.model.avatar
         }
 
         Label {
@@ -108,9 +91,9 @@ Item {
 
             strong: true
             textFormat: Text.StyledText
-            color: row.name_color
-            width: Math.min(implicitWidth, row.text_width - time_label.implicitWidth - Theme.space_2)
-            text: Emoji.markup(row.author, Theme.text_body)
+            color: (row.model.author_color ? row.model.author_color : Theme.text)
+            width: Math.min(implicitWidth, row.list.text_width - time_label.implicitWidth - Theme.space_2)
+            text: Emoji.markup(row.model.author, Theme.text_body)
         }
 
         Label {
@@ -120,7 +103,7 @@ Item {
             anchors.baseline: name_label.baseline
             size: "small"
             quiet: true
-            text: row.time
+            text: row.model.time
         }
     }
 
@@ -134,7 +117,7 @@ Item {
         Repeater {
             id: pieces
 
-            model: row.pieces
+            model: row.model.pieces
 
             delegate: SentencePiece {
                 metrics: body_metrics
@@ -147,7 +130,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             size: "small"
             quiet: true
-            text: row.time
+            text: row.model.time
         }
 
         FontMetrics {
@@ -167,7 +150,7 @@ Item {
         strong: link !== ""
         quiet: link === ""
         textFormat: Text.StyledText
-        color: link === "author" ? row.name_color : link !== "" ? Theme.text : Theme.text_quiet
+        color: link === "author" ? (row.model.author_color ? row.model.author_color : Theme.text) : link !== "" ? Theme.text : Theme.text_quiet
         text: Emoji.markup(modelData.text, Theme.text_body)
     }
 
@@ -183,7 +166,7 @@ Item {
         Repeater {
             id: boxes
 
-            model: row.attachments
+            model: row.model.attachments
             delegate: FileBox { }
         }
     }
@@ -195,10 +178,10 @@ Item {
         required property var modelData
 
         readonly property bool picture: modelData.picture
-        readonly property real fit: picture ? Math.min(1, Math.min(Theme.preview_width, row.text_width) / modelData.width, Theme.preview_height / modelData.height) : 1
+        readonly property real fit: picture ? Math.min(1, Math.min(Theme.preview_width, row.list.text_width) / modelData.width, Theme.preview_height / modelData.height) : 1
         readonly property bool ready: preview.item !== null && (preview.item as Preview).ready
 
-        width: picture ? Math.round(modelData.width * fit) : Math.min(row.text_width, file_label.implicitWidth)
+        width: picture ? Math.round(modelData.width * fit) : Math.min(row.list.text_width, file_label.implicitWidth)
         height: picture ? Math.round(modelData.height * fit) : Theme.control_medium
 
         Rectangle {
@@ -326,7 +309,7 @@ Item {
         Repeater {
             id: chips
 
-            model: row.reactions
+            model: row.model.reactions
 
             delegate: ReactionChip {
                 required property var modelData
@@ -353,6 +336,36 @@ Item {
 
         onImplicitHeightChanged: row.measured = implicitHeight
         Component.onCompleted: row.measured = implicitHeight
+        Component.onDestruction: {
+            row.hovered = false;
+            row.keyboard_focus = false;
+            row.focused_control = null;
+            row.spoken = "";
+        }
+
+        Binding {
+            target: row
+            property: "hovered"
+            value: row.stage.hovered_key === row.key
+        }
+
+        Binding {
+            target: row
+            property: "keyboard_focus"
+            value: row.is_entry && row.stage.keyboard && row.stage.has_focus && row.stage.focus_key === row.key
+        }
+
+        Binding {
+            target: row
+            property: "focused_control"
+            value: row.keyboard_focus && row.stage.control >= 0 ? row.controls()[row.stage.control] ?? null : null
+        }
+
+        Binding {
+            target: row
+            property: "spoken"
+            value: row.focused_control ? row.focused_control.label : row.version !== undefined ? row.list.spoken(row.key) : ""
+        }
 
         // What is under `point` (in the row): the author, the replied or pinned message, the channel's
         // pins, a reaction or the add button after them (their count), an attachment, or a link or
@@ -393,7 +406,7 @@ Item {
                     found.attachment = i;
             }
 
-            if (!row.deleted && within(formatted, point)) {
+            if (!row.model.deleted && within(formatted, point)) {
                 const text_hit = row.list.hit(row.key, formatted.mapFromItem(row, point.x, point.y));
 
                 if (text_hit.url !== undefined && (text_hit.url !== "" || text_hit.spoiler >= 0))
@@ -424,7 +437,7 @@ Item {
             const head = header.item as Header;
 
             if (head)
-                add(head.name, "author", 0, qsTr("Profile of %1").arg(row.author), 0);
+                add(head.name, "author", 0, qsTr("Profile of %1").arg(row.model.author), 0);
 
             add(reply_line.item, "reply", 0, qsTr("Go to the message this replies to"), 0);
 
@@ -434,14 +447,14 @@ Item {
                 const piece = pin.piece(i);
 
                 if (piece.link === "author")
-                    add(piece, "author", 0, qsTr("Profile of %1").arg(row.author), 0);
+                    add(piece, "author", 0, qsTr("Profile of %1").arg(row.model.author), 0);
                 else if (piece.link === "message")
                     add(piece, "reply", 0, qsTr("Go to the pinned message"), 0);
                 else if (piece.link === "pins")
                     add(piece, "pins", 0, qsTr("See all pinned messages"), 0);
             }
 
-            if (formatted.visible && !row.deleted) {
+            if (formatted.visible && !row.model.deleted) {
                 const targets = row.list.targets(row.key);
 
                 for (let i = 0; i < targets.length; ++i) {
@@ -460,12 +473,12 @@ Item {
             const boxes = files.item as Files;
 
             for (let i = 0; boxes && i < boxes.count; ++i)
-                add(boxes.box(i), "attachment", i, qsTr("Attachment %1").arg(row.attachments[i].name), Theme.radius_small);
+                add(boxes.box(i), "attachment", i, qsTr("Attachment %1").arg(row.model.attachments[i].name), Theme.radius_small);
 
             const chips = reactions_row.item as Reactions;
 
             for (let i = 0; chips && i <= chips.count; ++i)
-                add(chips.chip(i), "reaction", i, i < chips.count ? row.reactions[i].tip : qsTr("Add Reaction"), Theme.radius_small);
+                add(chips.chip(i), "reaction", i, i < chips.count ? row.model.reactions[i].tip : qsTr("Add Reaction"), Theme.radius_small);
 
             return found;
         }
@@ -535,14 +548,14 @@ Item {
                     width: parent.width - Theme.space_4 * 2
                     size: "title"
                     strong: true
-                    text: row.title === "" ? qsTr("The beginning of this channel") : qsTr("Welcome to %1").arg("#" + row.title)
+                    text: row.model.title === "" ? qsTr("The beginning of this channel") : qsTr("Welcome to %1").arg("#" + row.model.title)
                 }
 
                 Label {
                     width: parent.width - Theme.space_4 * 2
                     quiet: true
                     wrapMode: Text.Wrap
-                    text: row.title === "" ? qsTr("There are no older messages.") : qsTr("This is the start of the %1 channel.").arg("#" + row.title)
+                    text: row.model.title === "" ? qsTr("There are no older messages.") : qsTr("This is the start of the %1 channel.").arg("#" + row.model.title)
                 }
             }
         }
@@ -551,7 +564,7 @@ Item {
         Loader {
             id: day
 
-            active: row.is_entry && row.day_start
+            active: row.is_entry && row.model.day_start
             width: row.width
             height: active ? implicitHeight : 0
 
@@ -571,7 +584,7 @@ Item {
                     size: "small"
                     strong: true
                     quiet: true
-                    text: row.date
+                    text: row.model.date
                 }
 
                 Divider {
@@ -592,7 +605,7 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                visible: row.mentions_me
+                visible: row.model.mentions_me
                 color: Theme.mention_tint
 
                 Rectangle {
@@ -641,7 +654,7 @@ Item {
 
             // A continuing message shows its time in the margin when hovered.
             Loader {
-                active: row.is_message && !row.group_start && row.hovered
+                active: row.is_message && !row.model.group_start && row.hovered
                 x: Theme.space_1
                 y: column.y
                 width: row.text_left - Theme.space_2 - x
@@ -650,7 +663,7 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     size: "small"
                     quiet: true
-                    text: row.time
+                    text: row.model.time
                 }
             }
 
@@ -658,15 +671,15 @@ Item {
                 id: column
 
                 x: row.text_left
-                y: row.group_start || row.kind === "pin" ? Theme.space_2 : 0
-                width: row.text_width
+                y: row.model.group_start || row.kind === "pin" ? Theme.space_2 : 0
+                width: row.list.text_width
                 spacing: Theme.space_1
 
                 // A reply: an arrow, the answered message's author and how it starts, on one line.
                 Loader {
                     id: reply_line
 
-                    active: row.is_message && !!row.reply
+                    active: row.is_message && !!row.model.reply
                     visible: active
 
                     sourceComponent: Item {
@@ -691,18 +704,18 @@ Item {
                                 size: "small"
                                 strong: true
                                 textFormat: Text.StyledText
-                                color: row.reply.author_color ? row.reply.author_color : Theme.text
-                                width: Math.min(implicitWidth, row.text_width / 2)
-                                text: Emoji.markup(row.reply.author, Theme.text_small)
+                                color: row.model.reply.author_color ? row.model.reply.author_color : Theme.text
+                                width: Math.min(implicitWidth, row.list.text_width / 2)
+                                text: Emoji.markup(row.model.reply.author, Theme.text_small)
                             }
 
                             Label {
                                 size: "small"
                                 quiet: true
                                 textFormat: Text.StyledText
-                                font.italic: row.reply.notice
-                                width: Math.min(implicitWidth, row.text_width - x)
-                                text: Emoji.markup(row.reply.text, Theme.text_small)
+                                font.italic: row.model.reply.notice
+                                width: Math.min(implicitWidth, row.list.text_width - x)
+                                text: Emoji.markup(row.model.reply.text, Theme.text_small)
                             }
                         }
                     }
@@ -712,7 +725,7 @@ Item {
                 Loader {
                     id: header
 
-                    active: row.is_message && row.group_start
+                    active: row.is_message && row.model.group_start
                     visible: active
                     width: parent.width
 
@@ -734,19 +747,19 @@ Item {
                 FormattedText {
                     id: formatted
 
-                    visible: row.is_message && row.has_text
-                    width: row.text_width
+                    visible: row.is_message && row.model.has_text
+                    width: row.list.text_width
                     height: visible ? implicitHeight : 0
                     list: row.list
                     key: row.is_message ? row.key : ""
                     version: row.version
-                    quiet: row.deleted || row.kind === "pending"
+                    quiet: row.model.deleted || row.kind === "pending"
                 }
 
                 Loader {
                     id: files
 
-                    active: row.is_message && row.attachments.length > 0
+                    active: row.is_message && row.model.attachments.length > 0
                     visible: active
                     width: parent.width
 
@@ -757,7 +770,7 @@ Item {
                 Loader {
                     id: reactions_row
 
-                    active: row.is_message && row.reactions.length > 0
+                    active: row.is_message && row.model.reactions.length > 0
                     visible: active
                     width: parent.width
 
@@ -766,14 +779,14 @@ Item {
 
                 // Unsent messages: why the last attempt failed, and what can be done.
                 Loader {
-                    active: row.status !== ""
+                    active: row.model.status !== ""
                     visible: active
                     width: parent.width
 
                     sourceComponent: Label {
                         size: "small"
-                        color: row.failed ? Theme.alert : Theme.text_quiet
-                        text: row.status
+                        color: row.model.failed ? Theme.alert : Theme.text_quiet
+                        text: row.model.status
                     }
                 }
             }

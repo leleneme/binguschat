@@ -456,10 +456,6 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
         return static_cast<int>(row.kind);
     case KIND_NAME:
         return kind_name(row.kind);
-    case MESSAGE_ID:
-        return row.id;
-    case AUTHOR_ID:
-        return row.author_id;
     case AUTHOR:
         return row.author;
     case AUTHOR_COLOR:
@@ -471,8 +467,6 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
     case DATE:
         return row.place.isEmpty() ? QLocale().toString(row.at.date(), QLocale::LongFormat)
                                    : QStringLiteral("%1 · %2").arg(row.place, QLocale().toString(row.at.date(), QLocale::LongFormat));
-    case WHEN:
-        return data(index, Qt::ToolTipRole);
     case GROUP_START:
         return row.group_start;
     case DAY_START:
@@ -507,14 +501,11 @@ QHash<int, QByteArray> MessageModel::roleNames() const
     return {
         { KEY, "key" },
         { KIND_NAME, "kind" },
-        { MESSAGE_ID, "message_id" },
-        { AUTHOR_ID, "author_id" },
         { AUTHOR, "author" },
         { AUTHOR_COLOR, "author_color" },
         { AVATAR, "avatar" },
         { TIME, "time" },
         { DATE, "date" },
-        { WHEN, "when" },
         { GROUP_START, "group_start" },
         { DAY_START, "day_start" },
         { DELETED, "deleted" },
