@@ -382,23 +382,6 @@ if(WIN32)
     binguschat_windows_bundle(binguschat)
 endif()
 
-# Development aid: every token and component of the QML design system, light or dark.
-option(BINGUSCHAT_BUILD_DESIGN_GALLERY "Build the QML design system gallery" ON)
-
-if(BINGUSCHAT_BUILD_DESIGN_GALLERY)
-    qt_add_executable(binguschat_design_gallery tools/design_gallery.cpp)
-    target_link_libraries(binguschat_design_gallery PRIVATE binguschat_ui binguschat_designplugin binguschat::options)
-
-    qt_add_qml_module(binguschat_design_gallery
-        URI Binguschat.Gallery
-        VERSION 1.0
-        RESOURCE_PREFIX /qt/qml
-        OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Binguschat/Gallery
-        QML_FILES tools/gallery/Gallery.qml)
-
-    cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_design_gallery)
-endif()
-
 if(BINGUSCHAT_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

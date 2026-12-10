@@ -4,14 +4,6 @@ The design system every QML view is built from: the tokens in `Theme.qml` and th
 beside it. Views import `Binguschat.Design` and use these components. They don't style Qt Quick
 items themselves, and they never name a color, a size or a duration directly.
 
-To see every token and component in each state, in light or dark, run the gallery:
-
-```bash
-build/gcc-debug/ui/binguschat_design_gallery
-```
-
-`--light` starts it in the light theme, and `--screenshot <file>` saves the whole gallery and quits.
-
 ## Tokens
 
 - **Colors have one job each.**
