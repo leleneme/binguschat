@@ -244,7 +244,24 @@ Item {
 
         // The software renderer draws no effects: there the corners stay square.
         readonly property bool rounded: GraphicsInfo.api !== GraphicsInfo.Software
-        readonly property bool ready: (animated ? moving.status : still.status) === Image.Ready
+
+        // Once a picture is shown it stays while another size of it loads.
+        property bool ready: false
+
+        // The size the picture is decoded at: while the window is resized, the one shown is scaled
+        // until the size holds still.
+        property size decoded: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+
+        onSourceChanged: ready = false
+        onWidthChanged: settle.restart()
+        onHeightChanged: settle.restart()
+
+        Timer {
+            id: settle
+
+            interval: 150
+            onTriggered: preview.decoded = Qt.size(preview.width * Screen.devicePixelRatio, preview.height * Screen.devicePixelRatio)
+        }
 
         Image {
             id: still
@@ -252,9 +269,14 @@ Item {
             anchors.fill: parent
             visible: !preview.rounded && preview.ready && !preview.animated
             source: preview.animated ? "" : preview.source
-            sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+            sourceSize: preview.decoded
             asynchronous: true
+            retainWhileLoading: true
             fillMode: Image.PreserveAspectFit
+            onStatusChanged: {
+                if (status === Image.Ready)
+                    preview.ready = true;
+            }
         }
 
         AnimatedImage {
@@ -265,6 +287,10 @@ Item {
             source: preview.animated ? preview.source : ""
             asynchronous: true
             fillMode: Image.PreserveAspectFit
+            onStatusChanged: {
+                if (status === Image.Ready)
+                    preview.ready = true;
+            }
         }
 
         MultiEffect {
