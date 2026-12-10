@@ -28,18 +28,6 @@ T.ScrollBar {
             radius: bar.thickness / 2
             color: Theme.text
             opacity: bar.pressed ? 0.5 : bar.hovered ? 0.4 : bar.active || bar.policy === T.ScrollBar.AlwaysOn ? 0.25 : 0
-
-            Behavior on width {
-                NumberAnimation { duration: Theme.quick }
-            }
-
-            Behavior on height {
-                NumberAnimation { duration: Theme.quick }
-            }
-
-            Behavior on opacity {
-                NumberAnimation { duration: Theme.quick }
-            }
         }
     }
 }

@@ -162,18 +162,6 @@ Rectangle {
                     opacity: page.advanced ? 1 : 0
                     visible: Layout.preferredHeight > 0
 
-                    Behavior on Layout.preferredHeight {
-                        NumberAnimation { duration: Theme.glide; easing.type: Theme.easing }
-                    }
-
-                    Behavior on Layout.topMargin {
-                        NumberAnimation { duration: Theme.glide; easing.type: Theme.easing }
-                    }
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: Theme.glide }
-                    }
-
                     Field {
                         id: issuer_field
 

@@ -25,10 +25,6 @@ T.CheckBox {
         border.width: box.checked ? 0 : Theme.border_width
         border.color: Theme.border_strong
 
-        Behavior on color {
-            ColorAnimation { duration: Theme.quick }
-        }
-
         Icon {
             anchors.centerIn: parent
             visible: box.checked

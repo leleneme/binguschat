@@ -73,10 +73,6 @@ Item {
         onVolume_moved: volume => window.watch.set_volume(volume)
         onFull_screen_requested: window.watch.toggle_full_screen()
 
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.quick }
-        }
-
         HoverHandler {
             id: controls_hover
         }

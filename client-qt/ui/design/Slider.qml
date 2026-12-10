@@ -46,10 +46,6 @@ T.Slider {
         radius: width / 2
         color: slider.ink
 
-        Behavior on width {
-            NumberAnimation { duration: Theme.quick }
-        }
-
         FocusRing {
             visible: slider.visualFocus
             control_radius: parent.radius

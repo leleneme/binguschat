@@ -17,8 +17,4 @@ Rectangle {
         : focused ? Theme.accent
         : hovered ? Qt.alpha(Theme.text, 0.36)
         : Theme.border_strong
-
-    Behavior on border.color {
-        ColorAnimation { duration: Theme.quick }
-    }
 }

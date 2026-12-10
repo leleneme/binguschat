@@ -31,18 +31,5 @@ T.Dialog {
 
     T.Overlay.modal: Rectangle {
         color: Theme.backdrop
-
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.quick }
-        }
-    }
-
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.quick }
-        NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.quick; easing.type: Theme.easing }
-    }
-
-    exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.quick }
     }
 }

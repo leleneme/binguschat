@@ -184,10 +184,6 @@ Item {
         onPop_out_requested: tile.scene.pop_out(tile.member_id, false)
         onFull_screen_requested: tile.scene.pop_out(tile.member_id, true)
         onStop_requested: tile.scene.stop_watching(tile.member_id)
-
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.quick }
-        }
     }
 
     // Outside the tile, in the gap around it, so it never covers the picture.
@@ -199,9 +195,5 @@ Item {
         border.width: 2
         border.color: Theme.speaking
         opacity: tile.speaking ? 1 : 0
-
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.quick }
-        }
     }
 }

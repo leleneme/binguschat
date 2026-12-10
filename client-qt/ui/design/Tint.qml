@@ -13,8 +13,4 @@ Rectangle {
     anchors.fill: parent
     color: ink
     opacity: pressed ? Theme.press_tint : hovered ? Theme.hover_tint : 0
-
-    Behavior on opacity {
-        NumberAnimation { duration: Theme.quick }
-    }
 }

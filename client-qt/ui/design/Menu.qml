@@ -40,12 +40,4 @@ T.Menu {
     background: FloatingSurface {
         radius: Theme.radius_small + Theme.space_1
     }
-
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.quick }
-    }
-
-    exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.quick }
-    }
 }

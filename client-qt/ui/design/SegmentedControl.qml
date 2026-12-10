@@ -79,10 +79,6 @@ T.Control {
         color: Theme.surface_raised
         border.width: Theme.border_width
         border.color: Theme.border_strong
-
-        Behavior on x {
-            NumberAnimation { duration: Theme.glide; easing.type: Theme.easing }
-        }
     }
 
     Row {

@@ -48,10 +48,6 @@ T.AbstractButton {
         radius: height / 2
         color: button.fill
 
-        Behavior on color {
-            ColorAnimation { duration: Theme.quick }
-        }
-
         Tint {
             radius: parent.radius
             ink: button.ink

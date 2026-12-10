@@ -23,10 +23,6 @@ T.Switch {
         radius: height / 2
         color: toggle.checked ? Theme.accent : Qt.alpha(Theme.text, 0.2)
 
-        Behavior on color {
-            ColorAnimation { duration: Theme.quick }
-        }
-
         Rectangle {
             x: toggle.checked ? parent.width - width - 2 : 2
             anchors.verticalCenter: parent.verticalCenter
@@ -34,10 +30,6 @@ T.Switch {
             height: 16
             radius: 8
             color: "white"
-
-            Behavior on x {
-                NumberAnimation { duration: Theme.quick; easing.type: Theme.easing }
-            }
         }
 
         Tint {

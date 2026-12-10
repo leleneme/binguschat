@@ -55,10 +55,6 @@ T.ComboBox {
         size: Theme.icon_small
         color: combo.hovered || combo.popup.visible ? Theme.text : Theme.text_quiet
         rotation: combo.popup.visible ? 180 : 0
-
-        Behavior on rotation {
-            NumberAnimation { duration: Theme.glide; easing.type: Theme.easing }
-        }
     }
 
     background: Rectangle {
@@ -85,15 +81,6 @@ T.ComboBox {
         implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, 320)
         padding: Theme.space_1
         transformOrigin: T.Popup.Top
-
-        enter: Transition {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.quick }
-            NumberAnimation { property: "scale"; from: 0.96; to: 1; duration: Theme.quick; easing.type: Theme.easing }
-        }
-
-        exit: Transition {
-            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.quick }
-        }
 
         contentItem: ListView {
             implicitHeight: contentHeight

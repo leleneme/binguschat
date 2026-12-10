@@ -53,10 +53,6 @@ Rectangle {
                 radius: width / 2
                 color: Theme.text
                 visible: height > 0
-
-                Behavior on height {
-                    NumberAnimation { duration: Theme.quick; easing.type: Theme.easing }
-                }
             }
 
             GuildIcon {
@@ -133,10 +129,6 @@ Rectangle {
                 height: width
                 radius: width / 4
                 color: add_pointer_hover.hovered ? Theme.accent : Theme.tile
-
-                Behavior on color {
-                    ColorAnimation { duration: Theme.quick }
-                }
 
                 Icon {
                     anchors.centerIn: parent
