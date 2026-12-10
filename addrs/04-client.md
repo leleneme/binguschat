@@ -1638,6 +1638,11 @@ system or the Qt installer.
   and component in each state, light or dark, and can save a screenshot.
 - Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
+- On Wayland the scene is drawn on the GUI thread (Qt's basic render loop)
+  with a swap that does not wait for the display, so each step of a resize
+  is drawn at once; animations still follow the display, paced by the
+  compositor's frame callbacks, and the compositor never tears.
+  `QSG_RENDER_LOOP` still picks another loop.
 - Qt is used under the LGPL with dynamic linking.
 
 ## 10. Mobile, later
