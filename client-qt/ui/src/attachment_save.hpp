@@ -5,7 +5,9 @@
 
 #include <QString>
 
-class QWidget;
+#include <functional>
+
+class QObject;
 
 namespace binguschat::ui {
 
@@ -28,7 +30,7 @@ struct SaveResult {
 };
 
 // Asks where to save `file`, suggesting the attachment's `filename` in the last folder used, else the
-// Downloads folder, and copies it there.
-[[nodiscard]] SaveResult save_attachment(QWidget* parent, const QString& file, const QString& filename);
+// Downloads folder, and copies it there; `done` runs unless the user cancels or `receiver` is gone.
+void save_attachment(QObject* receiver, const QString& file, const QString& filename, std::function<void(const SaveResult&)> done);
 
 } // namespace binguschat::ui

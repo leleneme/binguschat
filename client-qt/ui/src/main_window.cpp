@@ -6,6 +6,7 @@
 
 #include "bridge.hpp"
 #include "client_page.hpp"
+#include "context_menu.hpp"
 #include "debug_window.hpp"
 #include "emoji_preferences.hpp"
 #include "guild_settings.hpp"
@@ -304,6 +305,11 @@ void MainWindow::set_theme(const QString& theme)
 QString MainWindow::version()
 {
     return QCoreApplication::applicationVersion();
+}
+
+Popups* MainWindow::popups()
+{
+    return &Popups::instance();
 }
 
 QString MainWindow::sign_out_question()

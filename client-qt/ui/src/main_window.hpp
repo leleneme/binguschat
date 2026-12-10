@@ -20,6 +20,7 @@ class GuildSettings;
 class GuildStore;
 class LoginForm;
 class NotificationCenter;
+class Popups;
 class Notifier;
 class SettingsDialog;
 class PresenceStore;
@@ -35,6 +36,7 @@ class MainWindow : public QQuickView {
     QML_UNCREATABLE("Made by the application")
     Q_MOC_INCLUDE("client_page.hpp")
     Q_MOC_INCLUDE("login_page.hpp")
+    Q_MOC_INCLUDE("context_menu.hpp")
 
     // "starting" until the core says whether an account is signed in, then "login" or "client".
     Q_PROPERTY(QString page READ page NOTIFY page_changed)
@@ -56,6 +58,9 @@ class MainWindow : public QQuickView {
     Q_PROPERTY(QString status READ status NOTIFY status_changed)
 
     Q_PROPERTY(QString version READ version CONSTANT)
+
+    // Where the controllers' menus and questions come from.
+    Q_PROPERTY(binguschat::ui::Popups* popups READ popups CONSTANT)
 
     // What logging out does, to ask first.
     Q_PROPERTY(QString sign_out_question READ sign_out_question CONSTANT)
@@ -95,6 +100,7 @@ public:
     void set_theme(const QString& theme);
     [[nodiscard]] QString status() const { return status_; }
     [[nodiscard]] static QString version();
+    [[nodiscard]] static Popups* popups();
     [[nodiscard]] static QString sign_out_question();
 
     // Opens the Join a Guild dialog.

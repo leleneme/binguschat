@@ -9,6 +9,7 @@
 #include "call_scene.hpp"
 #include "compose_box.hpp"
 #include "composer.hpp"
+#include "context_menu.hpp"
 #include "emoji_panel.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
@@ -21,7 +22,6 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QMenu>
 #include <QWindow>
 #include <QMessageBox>
 #include <QPointer>
@@ -710,22 +710,23 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         return;
     }
 
-    QMenu menu;
+    auto* menu = new ContextMenu { this };
 
     if (message_view_->has_text_selection()) {
-        menu.addAction(tr("&Copy"), QKeySequence::Copy, this, [this] { QGuiApplication::clipboard()->setText(message_view_->selected_text()); });
+        menu->add(tr("&Copy"), [this] { QGuiApplication::clipboard()->setText(message_view_->selected_text()); },
+            { .keys = QKeySequence { QKeySequence::Copy }.toString(QKeySequence::NativeText) });
     }
 
     if (!row.deleted) {
         if (!link.isEmpty()) {
-            menu.addAction(tr("Copy &Link"), this, [link] { QGuiApplication::clipboard()->setText(link); });
+            menu->add(tr("Copy &Link"), [link] { QGuiApplication::clipboard()->setText(link); });
         }
 
-        menu.addAction(tr("Copy &Text"), this, [row] { QGuiApplication::clipboard()->setText(MessageView::plain_text(row)); });
+        menu->add(tr("Copy &Text"), [row] { QGuiApplication::clipboard()->setText(MessageView::plain_text(row)); });
 
         for (const AttachmentRow& attachment : row.attachments) {
             if (!attachment.id.isEmpty()) {
-                menu.addAction(tr("&Save “%1”…").arg(attachment.filename), this, [this, attachment] {
+                menu->add(tr("&Save “%1”…").arg(attachment.filename), [this, attachment] {
                     save_attachment(attachment.id, attachment.filename);
                 });
             }
@@ -733,13 +734,13 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     }
 
     if (row.kind == MessageRow::Kind::PENDING) {
-        menu.addSeparator();
+        menu->add_separator();
 
         if (row.failed) {
-            menu.addAction(tr("&Retry Sending"), this, [this, id = row.id] { bridge_.retry_message(id); });
-            menu.addAction(tr("&Discard"), this, [this, id = row.id] { bridge_.discard_message(id); });
+            menu->add(tr("&Retry Sending"), [this, id = row.id] { bridge_.retry_message(id); });
+            menu->add(tr("&Discard"), [this, id = row.id] { bridge_.discard_message(id); });
         } else {
-            menu.addAction(tr("&Cancel Sending"), this, [this, id = row.id] { bridge_.discard_message(id); });
+            menu->add(tr("&Cancel Sending"), [this, id = row.id] { bridge_.discard_message(id); });
         }
     }
 
@@ -747,33 +748,32 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     bool can_manage = channel != nullptr && channel->permissions.manage_messages;
 
     auto add_delete = [&] {
-        menu.addAction(tr("&Delete Message…"), this, [this, id = row.id, own = row.own] {
+        menu->add(tr("&Delete Message…"), [this, id = row.id, own = row.own] {
             QString question = own ? tr("Delete this message? Everyone will see that it was deleted.")
                                    : tr("Delete this message for everyone? Everyone will see that it was deleted.");
 
             QString origin = open_origin_;
             QString channel_id = open_channel_;
 
-            if (ask(nullptr, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
-                return;
-            }
-
-            if (quint64 request = bridge_.delete_message(origin, channel_id, id); request != 0) {
-                deletes_.insert(request);
-            }
+            Question::ask(this, tr("Delete Message"), question, tr("Delete"), true, [this, origin, channel_id, id] {
+                if (quint64 request = bridge_.delete_message(origin, channel_id, id); request != 0) {
+                    deletes_.insert(request);
+                }
+            });
         });
     };
 
     // A pin entry: where it points, and removing it.
     if (row.kind == MessageRow::Kind::PIN) {
         if (row.reply && !row.reply->cursor.isEmpty()) {
-            menu.addAction(feather_icon(QStringLiteral("pin"), 16, QGuiApplication::palette().color(QPalette::PlaceholderText), host_.devicePixelRatio()),
-                tr("&Jump to Pinned Message"), this, [this, line = *row.reply] { show_message(open_origin_, open_channel_, line.id, line.cursor); });
+            menu->add(
+                tr("&Jump to Pinned Message"), [this, line = *row.reply] { show_message(open_origin_, open_channel_, line.id, line.cursor); },
+                { .icon = QStringLiteral("pin") });
         }
 
-        menu.addAction(tr("See All &Pinned Messages"), this, &ChannelTab::pins_requested);
-        menu.addSeparator();
-        menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
+        menu->add(tr("See All &Pinned Messages"), [this] { emit pins_requested(); });
+        menu->add_separator();
+        menu->add(tr("Copy Message &ID"), [id = row.id] { QGuiApplication::clipboard()->setText(id); });
 
         if (row.own || can_manage) {
             add_delete();
@@ -781,36 +781,31 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     }
 
     if (row.kind == MessageRow::Kind::MESSAGE) {
-        menu.addSeparator();
+        menu->add_separator();
 
         if (!row.author_id.isEmpty()) {
-            menu.addAction(tr("View &Profile"), this, [this, id = row.author_id] { emit author_opened(origin_, id); });
+            menu->add(tr("View &Profile"), [this, id = row.author_id] { emit author_opened(origin_, id); });
         }
 
-        menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
+        menu->add(tr("Copy Message &ID"), [id = row.id] { QGuiApplication::clipboard()->setText(id); });
 
         if (!row.deleted && composing_) {
-            QAction* reply = menu.addAction(tr("&Reply"), this, [this, id = row.id] { reply_to(id); });
-            reply->setEnabled(!composer_->editing());
+            menu->add(tr("&Reply"), [this, id = row.id] { reply_to(id); }, { .enabled = !composer_->editing() });
         }
 
         if (!row.deleted && channel != nullptr && channel->permissions.send_messages && channel->permissions.read_history) {
-            menu.addAction(tr("Add Re&action…"), this, [this, id = row.id, global] { choose_reaction(id, host_.mapFromGlobal(QPointF { global })); });
+            menu->add(tr("Add Re&action…"), [this, id = row.id, global] { choose_reaction(id, host_.mapFromGlobal(QPointF { global })); });
         }
 
         if (row.own && !row.deleted && composing_) {
-            menu.addAction(tr("&Edit Message"), this, [this, id = row.id] { start_edit(id); });
+            menu->add(tr("&Edit Message"), [this, id = row.id] { start_edit(id); });
         }
 
         if (!row.deleted && can_manage && channel->permissions.read_history) {
-            QColor muted = QGuiApplication::palette().color(QPalette::PlaceholderText);
-
             if (row.pinned) {
-                menu.addAction(feather_icon(QStringLiteral("pin-off"), 16, muted, host_.devicePixelRatio()), tr("U&npin Message"), this,
-                    [this, id = row.id] { pin(id, false); });
+                menu->add(tr("U&npin Message"), [this, id = row.id] { pin(id, false); }, { .icon = QStringLiteral("pin-off") });
             } else {
-                menu.addAction(feather_icon(QStringLiteral("pin"), 16, muted, host_.devicePixelRatio()), tr("&Pin Message"), this,
-                    [this, id = row.id] { pin(id, true); });
+                menu->add(tr("&Pin Message"), [this, id = row.id] { pin(id, true); }, { .icon = QStringLiteral("pin") });
             }
         }
 
@@ -819,7 +814,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         }
     }
 
-    menu.exec(global);
+    menu->popup(global);
 }
 
 void ChannelTab::react(const QString& message_id, const QString& emoji, bool add)
@@ -892,13 +887,7 @@ void ChannelTab::save_attachment(const QString& attachment_id, const QString& fi
 
 void ChannelTab::save_file(const QString& file, const QString& filename)
 {
-    // The tab may close while the dialog is open.
-    QPointer self { this };
-    QString notice = ui::save_attachment(nullptr, file, filename).notice();
-
-    if (self && !notice.isEmpty()) {
-        emit status_message(notice);
-    }
+    ui::save_attachment(this, file, filename, [this](const SaveResult& result) { emit status_message(result.notice()); });
 }
 
 void ChannelTab::view_picture(const ViewedPicture& picture)
@@ -907,12 +896,10 @@ void ChannelTab::view_picture(const ViewedPicture& picture)
     picture_ = new PictureView { previews_, open_origin_, picture, this };
 
     connect(picture_, &PictureView::save_requested, this, [this, view = picture_.data()] {
-        QString text = ui::save_attachment(nullptr, view->file(), view->filename()).notice();
-
-        if (!text.isEmpty()) {
-            view->show_toast(text);
-            emit status_message(text);
-        }
+        ui::save_attachment(view, view->file(), view->filename(), [this, view](const SaveResult& result) {
+            view->show_toast(result.notice());
+            emit status_message(result.notice());
+        });
     });
 
     connect(picture_, &PictureView::close_requested, this, [this, view = picture_.data()] {

@@ -15,6 +15,12 @@ T.MenuItem {
     // The keys that run it, as the user reads them.
     property string keys
 
+    // A colored dot before the text, as for a presence; none while transparent.
+    property color dot: "transparent"
+
+    // Shown while the pointer rests on it.
+    property string tip
+
     readonly property color ink: destructive ? Theme.danger : Theme.text
 
     implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
@@ -47,6 +53,15 @@ T.MenuItem {
                     size: Theme.icon_small
                     color: item.ink
                 }
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: item.dot.a > 0
+                width: Theme.space_3
+                height: width
+                radius: width / 2
+                color: item.dot
             }
 
             Label {
@@ -91,5 +106,10 @@ T.MenuItem {
     background: Rectangle {
         radius: Theme.radius_small
         color: item.highlighted ? Theme.chosen : "transparent"
+    }
+
+    ToolTip {
+        text: item.tip
+        visible: item.hovered && item.tip !== ""
     }
 }

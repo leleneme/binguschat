@@ -2,11 +2,11 @@
 // Copyright (c) 2026 leleneme
 
 #include "attachment_save.hpp"
+#include "context_menu.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -68,7 +68,7 @@ QString SaveResult::notice() const
     return { };
 }
 
-SaveResult save_attachment(QWidget* parent, const QString& file, const QString& filename)
+void save_attachment(QObject* receiver, const QString& file, const QString& filename, std::function<void(const SaveResult&)> done)
 {
     QString start = last_folder;
 
@@ -82,32 +82,28 @@ SaveResult save_attachment(QWidget* parent, const QString& file, const QString& 
 
     QDir directory { start };
     QString suggested = directory.filePath(free_name(directory, safe_name(filename)));
-    QString target = QFileDialog::getSaveFileName(parent, QCoreApplication::translate("SaveResult", "Save File"), suggested);
 
-    if (target.isEmpty()) {
-        return { };
-    }
+    FileRequest::Options options { .title = QCoreApplication::translate("SaveResult", "Save File"), .mode = QStringLiteral("save"),
+        .folder = start, .file = suggested };
 
-    QFileInfo chosen { target };
-    last_folder = chosen.absolutePath();
+    FileRequest::ask(receiver, options, [file, done = std::move(done)](const QStringList& paths) {
+        QString target = paths.front();
+        QFileInfo chosen { target };
+        last_folder = chosen.absolutePath();
 
-    SaveResult result { SaveResult::Status::SAVED, chosen.absolutePath(), chosen.fileName(), { } };
+        SaveResult result { SaveResult::Status::SAVED, chosen.absolutePath(), chosen.fileName(), { } };
 
-    // The dialog already asked before replacing a file, and a copy never overwrites.
-    if (chosen.exists() && !QFile::remove(target)) {
-        result.status = SaveResult::Status::FAILED;
-        result.error = QCoreApplication::translate("SaveResult", "the existing file could not be replaced");
-        return result;
-    }
+        // The dialog already asked before replacing a file, and a copy never overwrites.
+        if (chosen.exists() && !QFile::remove(target)) {
+            result.status = SaveResult::Status::FAILED;
+            result.error = QCoreApplication::translate("SaveResult", "the existing file could not be replaced");
+        } else if (QFile source { file }; !source.copy(target)) {
+            result.status = SaveResult::Status::FAILED;
+            result.error = source.errorString();
+        }
 
-    QFile source { file };
-
-    if (!source.copy(target)) {
-        result.status = SaveResult::Status::FAILED;
-        result.error = source.errorString();
-    }
-
-    return result;
+        done(result);
+    });
 }
 
 } // namespace binguschat::ui

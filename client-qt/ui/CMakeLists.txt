@@ -82,6 +82,8 @@ add_library(binguschat_ui STATIC
     src/compose_box.hpp
     src/composer.cpp
     src/composer.hpp
+    src/context_menu.cpp
+    src/context_menu.hpp
     src/debug_model.cpp
     src/debug_model.hpp
     src/debug_window.cpp

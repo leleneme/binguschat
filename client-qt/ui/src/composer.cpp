@@ -2,6 +2,7 @@
 // Copyright (c) 2026 leleneme
 
 #include "composer.hpp"
+#include "context_menu.hpp"
 #include "emoji_panel.hpp"
 
 #include "compose_box.hpp"
@@ -9,7 +10,6 @@
 #include "quick.hpp"
 #include "style.hpp"
 
-#include <QFileDialog>
 #include <QFileInfo>
 
 #include <utility>
@@ -30,9 +30,10 @@ Composer::Composer(EmojiPicker& emoji, QObject* parent)
     connect(box_, &ComposeBox::field_changed, this, [this] { emit field_height_changed(field_height()); });
 
     connect(box_, &ComposeBox::attach_requested, this, [this] {
-        QStringList paths = QFileDialog::getOpenFileNames(nullptr, tr("Attach Files"));
-        box_->add_files(paths);
-        emit box_->focus_requested();
+        FileRequest::ask(this, { .title = tr("Attach Files"), .mode = QStringLiteral("open_many") }, [this](const QStringList& paths) {
+            box_->add_files(paths);
+            emit box_->focus_requested();
+        });
     });
 
     connect(box_, &ComposeBox::file_view_requested, this, [this](const QString& path) {

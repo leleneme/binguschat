@@ -4,10 +4,9 @@
 #include "settings_dialog.hpp"
 #include "settings_common.hpp"
 
+#include "context_menu.hpp"
 #include "quick.hpp"
 
-#include <QFileDialog>
-#include <QPointer>
 #include <QQuickView>
 #include <QWindow>
 
@@ -16,20 +15,6 @@
 #include <utility>
 
 namespace binguschat::ui {
-
-namespace {
-
-    // A dialog of widgets, shown above the settings window instead of the main window it is modal to.
-    void place_above(QDialog& dialog, QWindow* window)
-    {
-        dialog.winId();
-
-        if (dialog.windowHandle() != nullptr) {
-            dialog.windowHandle()->setTransientParent(window);
-        }
-    }
-
-} // namespace
 
 void SettingsDialog::set_display_name_draft(const QString& text)
 {
@@ -96,34 +81,22 @@ void SettingsDialog::choose_avatar()
         return;
     }
 
-    // From the event loop, not from the window's own call: the settings can close meanwhile.
-    QMetaObject::invokeMethod(
-        this,
-        [this] {
-            QPointer<SettingsDialog> self { this };
+    FileRequest::Options options { .title = tr("Choose Avatar"), .filters = { tr("Pictures (*.png *.jpg *.jpeg *.webp)") }, .window = view_ };
 
-            QFileDialog files { nullptr, tr("Choose Avatar"), { }, tr("Pictures (*.png *.jpg *.jpeg *.webp)") };
-            files.setFileMode(QFileDialog::ExistingFile);
-            place_above(files, view_);
+    FileRequest::ask(this, options, [this](const QStringList& paths) {
+        auto image = read_avatar(paths.front());
 
-            if (files.exec() != QDialog::Accepted || !self || files.selectedFiles().isEmpty()) {
-                return;
-            }
+        if (!image) {
+            set_profile_status(image.error(), true);
+            return;
+        }
 
-            auto image = read_avatar(files.selectedFiles().front());
-
-            if (!image) {
-                set_profile_status(image.error(), true);
-                return;
-            }
-
-            // The user picks the square in the window; Cancel leaves the avatar as it was.
-            cancel_crop();
-            crop_image_ = std::move(*image);
-            crop_source_ = hold_image(crop_image_);
-            emit crop_changed();
-        },
-        Qt::QueuedConnection);
+        // The user picks the square in the window; Cancel leaves the avatar as it was.
+        cancel_crop();
+        crop_image_ = std::move(*image);
+        crop_source_ = hold_image(crop_image_);
+        emit crop_changed();
+    });
 }
 
 void SettingsDialog::apply_crop(QRectF square)

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 leleneme
 
 #include "message_view.hpp"
+#include "context_menu.hpp"
 
 #include "message_list.hpp"
 #include "message_model.hpp"
@@ -10,7 +11,6 @@
 
 #include <QDesktopServices>
 #include <QLocale>
-#include <QMessageBox>
 #include <QUrl>
 
 #include <utility>
@@ -145,17 +145,12 @@ void MessageView::clear_text_selection()
 
 void MessageView::open_link(const QString& url, bool masked)
 {
-    if (masked) {
-        QMessageBox box { QMessageBox::Question, tr("Open Link"), tr("Open %1?").arg(url), QMessageBox::Open | QMessageBox::Cancel };
-        box.setTextFormat(Qt::PlainText);
-        box.setDefaultButton(QMessageBox::Cancel);
-
-        if (box.exec() != QMessageBox::Open) {
-            return;
-        }
+    if (!masked) {
+        QDesktopServices::openUrl(QUrl { url });
+        return;
     }
 
-    QDesktopServices::openUrl(QUrl { url });
+    Question::ask(this, tr("Open Link"), tr("Open %1?").arg(url), tr("Open"), false, [url] { QDesktopServices::openUrl(QUrl { url }); });
 }
 
 } // namespace binguschat::ui

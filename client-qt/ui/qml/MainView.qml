@@ -4,6 +4,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Templates as T
 import Binguschat
@@ -338,6 +339,162 @@ Rectangle {
                 size: "small"
                 quiet: true
                 text: root.app.status
+            }
+        }
+    }
+
+    // Menus and questions from the controllers.
+    Connections {
+        target: root.app.popups
+
+        function onMenu_requested(menu: ContextMenu) {
+            const shown = context_menu.createObject(root, { source: menu }) as Menu;
+            shown.fill(shown, menu.entries);
+
+            const at = root.mapFromGlobal(menu.position.x, menu.position.y);
+            shown.popup(root, at.x, at.y);
+
+            // Its height is known only once laid out.
+            if (menu.above)
+                shown.y = Qt.binding(() => Math.max(0, at.y - shown.height));
+        }
+
+        function onQuestion_requested(question: Question) {
+            (question_dialog.createObject(root, { question: question }) as ConfirmDialog).open();
+        }
+
+        function onFile_requested(request: FileRequest) {
+            const dialog = file_dialog.createObject(root, { request: request }) as FileDialog;
+
+            // Only once it saves can a file that does not exist yet be suggested.
+            if (request.file.toString() !== "")
+                dialog.selectedFile = request.file;
+
+            dialog.open();
+        }
+    }
+
+    Component {
+        id: context_menu
+
+        Menu {
+            id: shown
+
+            required property ContextMenu source
+
+            function fill(target: Menu, entries: list<var>) {
+                for (const entry of entries) {
+                    if (entry.kind === "separator") {
+                        target.addItem(separator.createObject(target.contentItem) as MenuSeparator);
+                    } else if (entry.kind === "menu") {
+                        const submenu = nested.createObject(target, { title: entry.text }) as Menu;
+                        fill(submenu, entry.entries);
+                        target.addMenu(submenu);
+                    } else {
+                        target.addItem(menu_item.createObject(target.contentItem, {
+                            text: entry.text,
+                            entry_id: entry.id,
+                            icon_name: entry.icon,
+                            dot: entry.dot,
+                            keys: entry.keys,
+                            tip: entry.tip,
+                            checkable: entry.checkable,
+                            checked: entry.checked,
+                            enabled: entry.enabled,
+                            destructive: entry.destructive,
+                        }) as MenuItem);
+                    }
+                }
+            }
+
+            onClosed: {
+                if (source)
+                    source.close();
+
+                destroy();
+            }
+
+            Component {
+                id: menu_item
+
+                MenuItem {
+                    property int entry_id
+
+                    onTriggered: {
+                        if (shown.source)
+                            shown.source.choose(entry_id);
+                    }
+                }
+            }
+
+            Component {
+                id: separator
+
+                MenuSeparator { }
+            }
+
+            Component {
+                id: nested
+
+                Menu { }
+            }
+        }
+    }
+
+    // The system's own file dialog.
+    Component {
+        id: file_dialog
+
+        FileDialog {
+            id: choosing
+
+            required property FileRequest request
+
+            title: request ? request.title : ""
+            parentWindow: request && request.window ? request.window : root.Window.window
+            nameFilters: request ? request.filters : []
+            currentFolder: request ? request.folder : ""
+            fileMode: !request || request.mode === "open" ? FileDialog.OpenFile : request.mode === "open_many" ? FileDialog.OpenFiles : FileDialog.SaveFile
+
+            onAccepted: {
+                if (request)
+                    request.accept(selectedFiles);
+
+                choosing.destroy();
+            }
+
+            onRejected: {
+                if (request)
+                    request.reject();
+
+                choosing.destroy();
+            }
+        }
+    }
+
+    Component {
+        id: question_dialog
+
+        ConfirmDialog {
+            id: asking
+
+            required property Question question
+
+            title: question ? question.title : ""
+            message: question ? question.text : ""
+            confirm_text: question ? question.confirm_text : ""
+            destructive: question ? question.destructive : false
+
+            onConfirmed: {
+                if (question)
+                    question.answer(true);
+            }
+
+            onClosed: {
+                if (question)
+                    question.answer(false);
+
+                asking.destroy();
             }
         }
     }

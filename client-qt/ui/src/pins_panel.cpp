@@ -5,24 +5,16 @@
 
 #include "message_list.hpp"
 
+#include "context_menu.hpp"
 #include "found_panel.hpp"
 #include "guild_store.hpp"
-#include "icons.hpp"
 #include "message_view.hpp"
 
-#include <QGuiApplication>
-#include <QMenu>
 
 #include <algorithm>
 #include <utility>
 
 namespace binguschat::ui {
-
-namespace {
-
-    constexpr int ICON = 16;
-
-} // namespace
 
 PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, ToScreen to_screen, QObject* parent)
     : QObject { parent }
@@ -204,22 +196,18 @@ void PinsPanel::choose(const QString& message_id)
 
 void PinsPanel::show_pin_menu(const QString& message_id, QPoint global)
 {
-    QMenu menu;
-    QColor muted = QGuiApplication::palette().color(QPalette::PlaceholderText);
-    qreal ratio = qApp->devicePixelRatio();
-
-    menu.addAction(feather_icon(QStringLiteral("pin"), ICON, muted, ratio), tr("&Jump to Message"), this,
-        [this, message_id] { choose(message_id); });
+    auto* menu = new ContextMenu { this };
+    menu->add(tr("&Jump to Message"), [this, message_id] { choose(message_id); }, { .icon = QStringLiteral("pin") });
 
     const GuildEntry* guild = store_.find(origin_);
     const core::Channel* channel = find_channel(guild, channel_id_);
 
     if (channel != nullptr && channel->permissions.manage_messages) {
-        menu.addAction(feather_icon(QStringLiteral("pin-off"), ICON, muted, ratio), tr("&Unpin Message"), this,
-            [this, message_id] { bridge_.pin_message(origin_, channel_id_, message_id, false); });
+        menu->add(tr("&Unpin Message"), [this, message_id] { bridge_.pin_message(origin_, channel_id_, message_id, false); },
+            { .icon = QStringLiteral("pin-off") });
     }
 
-    menu.exec(global);
+    menu->popup(global);
 }
 
 void PinsPanel::refresh()

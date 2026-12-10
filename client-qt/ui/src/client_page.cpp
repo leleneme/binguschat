@@ -7,6 +7,7 @@
 #include "bridge.hpp"
 #include "avatar.hpp"
 #include "composer.hpp"
+#include "context_menu.hpp"
 #include "guild_settings_common.hpp"
 #include "guild_rail.hpp"
 #include "emoji_panel.hpp"
@@ -28,7 +29,6 @@
 #include "tab_strip.hpp"
 #include "voice_store.hpp"
 
-#include <QActionGroup>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -36,7 +36,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMenu>
 #include <QWindow>
 #include <QPainter>
 #include <QTimer>
@@ -108,9 +107,9 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
             return;
         }
 
-        QMenu menu;
-        menu.addAction(tr("Copy User &ID"), this, [this] { QGuiApplication::clipboard()->setText(account_id_); });
-        menu.exec(to_screen_(position));
+        auto* menu = new ContextMenu { this };
+        menu->add(tr("Copy User &ID"), [this] { QGuiApplication::clipboard()->setText(account_id_); });
+        menu->popup(to_screen_(position));
     });
 
     tabs_ = new TabStrip { this };
@@ -844,40 +843,25 @@ void ClientPage::show_presence()
 
 void ClientPage::choose_presence(QPoint corner)
 {
-    QMenu menu;
-    auto* group = new QActionGroup { &menu };
+    auto* menu = new ContextMenu { this };
 
     constexpr std::array STATUSES { core::PresenceStatus::ONLINE, core::PresenceStatus::IDLE, core::PresenceStatus::DO_NOT_DISTURB,
         core::PresenceStatus::INVISIBLE };
 
     for (core::PresenceStatus status : STATUSES) {
-        qreal ratio = host_.devicePixelRatio();
-        QPixmap dot { static_cast<int>(std::lround(16 * ratio)), static_cast<int>(std::lround(16 * ratio)) };
-        dot.setDevicePixelRatio(ratio);
-        dot.fill(Qt::transparent);
-
-        {
-            QPainter painter { &dot };
-            // An avatar this size puts a 12-pixel dot in the middle of the icon.
-            paint_presence(painter, QRectF { -16, -16, 30, 30 }, status, menu.palette().color(QPalette::Window));
-        }
-
-        QAction* action = menu.addAction(QIcon { dot }, presence_name(status));
-        action->setCheckable(true);
-        action->setChecked(status == presence_.chosen());
-        group->addAction(action);
-
-        connect(action, &QAction::triggered, this, [this, status] { presence_.choose(status); });
+        QString tip;
 
         if (status == core::PresenceStatus::DO_NOT_DISTURB) {
-            action->setToolTip(tr("No notifications pop up"));
+            tip = tr("No notifications pop up");
         } else if (status == core::PresenceStatus::INVISIBLE) {
-            action->setToolTip(tr("Shown as offline to other members"));
+            tip = tr("Shown as offline to other members");
         }
+
+        menu->add(presence_name(status), [this, status] { presence_.choose(status); },
+            { .dot = presence_color(status), .tip = tip, .checkable = true, .checked = status == presence_.chosen() });
     }
 
-    menu.setToolTipsVisible(true);
-    menu.exec(corner - QPoint { 0, menu.sizeHint().height() });
+    menu->popup(corner, true);
 }
 
 void ClientPage::fill_members()
