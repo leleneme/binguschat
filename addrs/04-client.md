@@ -1270,6 +1270,13 @@ system or the Qt installer.
   Bar keeps it shown (`ui.menu_bar`). Menu shortcuts work either way. Where
   the menu bar is the system's (macOS), it stays. Left to right: the guild rail, the selected guild's channels with
   the account at the bottom, the message area, and the member list (hideable).
+  - The guild rail (QML, `GuildRail.qml`): each guild as its initials (or
+    emoji) on a color from its ID, in a rounded square, faded until it loads.
+    A pill on the edge marks the guild shown (tall) or one with unread
+    messages (short), and grows a little under the pointer; a red badge counts
+    mentions. The tip names the guild, its address, and whether it is loading
+    or why it failed. Right-click opens the guild's menu. After a divider, a
+    "+" tile (Join a Guild) opens Join a Guild.
   - Tabs, like a browser's, in place of a channel header across the messages
     and the member list, in one row: back and forward; the tabs (one fills the
     width, several share it) and a + for a new tab; pinned messages; the
