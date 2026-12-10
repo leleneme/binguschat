@@ -172,6 +172,8 @@ add_library(binguschat_ui STATIC
     src/settings_forms.cpp
     src/settings_profile_page.cpp
     src/settings_voice_page.cpp
+    src/side_panels.cpp
+    src/side_panels.hpp
     src/sidebar_lists.cpp
     src/sidebar_lists.hpp
     src/style.cpp
@@ -238,6 +240,7 @@ qt_add_qml_module(binguschat_ui
     QML_FILES
         qml/AccountDialog.qml
         qml/AccountPage.qml
+        qml/AccountBar.qml
         qml/AppearancePage.qml
         qml/AvatarCropper.qml
         qml/CallDock.qml
@@ -264,6 +267,7 @@ qt_add_qml_module(binguschat_ui
         qml/GuildRolesPage.qml
         qml/GuildSettingsWindow.qml
         qml/GuildTablePage.qml
+        qml/GuildTitleBar.qml
         qml/Hint.qml
         qml/ImageViewer.qml
         qml/JoinWindow.qml

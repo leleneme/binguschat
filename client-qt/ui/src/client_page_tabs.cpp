@@ -8,6 +8,7 @@
 #include "composer.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
+#include "side_panels.hpp"
 #include "tab_strip.hpp"
 
 #include <QApplication>
@@ -271,7 +272,7 @@ void ClientPage::update_history()
 
 void ClientPage::align_composer(Composer& composer)
 {
-    composer.set_bottom_margin(std::max(4, account_bar_->sizeHint().height() - composer.field_height()));
+    composer.set_bottom_margin(std::max(4, account_panel_->account_height() - composer.field_height()));
 }
 
 } // namespace binguschat::ui

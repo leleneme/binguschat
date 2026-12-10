@@ -16,11 +16,13 @@
 #include "notifications.hpp"
 #include "presence_store.hpp"
 #include "profile_view.hpp"
+#include "quick.hpp"
 #include "screen_share_dialog.hpp"
 #include "pins_panel.hpp"
 #include "search_panel.hpp"
 #include "search_query.hpp"
 #include "settings_common.hpp"
+#include "side_panels.hpp"
 #include "sidebar_lists.hpp"
 #include "tab_strip.hpp"
 #include "voice_store.hpp"
@@ -74,33 +76,6 @@ namespace {
         return line;
     }
 
-    QLabel* bold_label(QWidget* parent)
-    {
-        auto* label = new QLabel { parent };
-        label->setTextFormat(Qt::PlainText);
-        QFont font = label->font();
-        font = bold_font(font);
-        label->setFont(font);
-        return label;
-    }
-
-    // A compact header row with fixed height, like a toolbar, so both columns' headers line up.
-    // The strips above the channels and the messages: one height, so they line up.
-    constexpr int STRIP_HEIGHT = 28;
-
-    QWidget* strip(QWidget* parent, QWidget* content, const char* name, int margin)
-    {
-        auto* box = new QWidget { parent };
-        box->setObjectName(name);
-        box->setAttribute(Qt::WA_StyledBackground);
-
-        auto* layout = new QHBoxLayout { box };
-        layout->setContentsMargins(margin, 0, margin, 0);
-        layout->addWidget(content, 1);
-        box->setFixedHeight(STRIP_HEIGHT);
-        return box;
-    }
-
 } // namespace
 
 ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget* parent)
@@ -125,24 +100,11 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     channel_column->setObjectName("channel_column");
     channel_column->setAttribute(Qt::WA_StyledBackground);
 
-    auto* guild_header = new QWidget { channel_column };
-    guild_name_ = bold_label(guild_header);
+    guild_title_ = new GuildTitle { this };
+    auto* guild_title = new QuickPanel { QStringLiteral("GuildTitleBar"), { { QStringLiteral("title"), QVariant::fromValue(guild_title_) } }, channel_column };
 
-    guild_dot_ = new QLabel { guild_header };
-    guild_dot_->setObjectName("guild_dot");
-    guild_dot_->setFixedSize(8, 8);
-    guild_dot_->hide();
-
-    auto* guild_title = new QHBoxLayout;
-    guild_title->setSpacing(6);
-    guild_title->addWidget(guild_name_);
-    guild_title->addWidget(guild_dot_);
-    guild_title->addStretch();
-
-    auto* guild_header_layout = new QVBoxLayout { guild_header };
-    guild_header_layout->setContentsMargins(0, 0, 0, 0);
-    guild_header_layout->setSpacing(0);
-    guild_header_layout->addLayout(guild_title);
+    connect(guild_title_, &GuildTitle::menu_requested, this,
+        [this, guild_title](QPointF position) { popup_guild_menu(origin_, guild_title->global(position)); });
 
     auto own_picture = [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; };
 
@@ -150,124 +112,44 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     channels_ = new SideListView { *channel_model_, QStringLiteral("ChannelList"), channel_column };
     channels_->setObjectName("channels");
 
-    auto* account = new QWidget { channel_column };
-    account->setAttribute(Qt::WA_StyledBackground);
-    account->setObjectName("account_bar");
-    account_bar_ = account;
-    account_avatar_ = new AvatarWidget { 24, account };
-    account_avatar_->setObjectName("account_avatar");
-    account_avatar_->setCursor(Qt::PointingHandCursor);
-    account_avatar_->installEventFilter(this);
-    account_name_ = bold_label(account);
-    account_name_->setObjectName("account_name");
-    account_handle_ = muted_label({ }, account);
-    account_handle_->setObjectName("account_handle");
+    account_panel_ = new AccountPanel { this };
+    account_box_ = new QuickPanel { QStringLiteral("AccountBar"), { { QStringLiteral("panel"), QVariant::fromValue(account_panel_) } }, channel_column };
 
-    // The names give way to the buttons when the column is narrow.
-    account_name_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    account_handle_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-
-    mute_button_ = new IconButton { QStringLiteral("mic"), account };
-    mute_button_->setObjectName("mute");
-    mute_button_->setCheckable(true);
-
-    deafen_button_ = new IconButton { QStringLiteral("headphones"), account };
-    deafen_button_->setObjectName("deafen");
-    deafen_button_->setCheckable(true);
-
-    auto* settings = new IconButton { QStringLiteral("settings"), account };
-    settings->setObjectName("open_settings");
-    settings->setToolTip(tr("User Settings"));
-
-    auto* account_names = new QVBoxLayout;
-    account_names->setSpacing(0);
-    account_names->addWidget(account_name_);
-    account_names->addWidget(account_handle_);
-
-    auto* account_layout = new QHBoxLayout { account };
-    account_layout->setContentsMargins(10, 8, 10, 8);
-    account_layout->setSpacing(8);
-    account_layout->addWidget(account_avatar_);
-    account_layout->addLayout(account_names, 1);
-    account_layout->addWidget(mute_button_);
-    account_layout->addWidget(deafen_button_);
-    account_layout->addWidget(settings);
-
-    connect(settings, &QToolButton::clicked, this, &ClientPage::settings_requested);
-    connect(mute_button_, &QToolButton::clicked, &voice_, &VoiceStore::toggle_muted);
-    connect(deafen_button_, &QToolButton::clicked, &voice_, &VoiceStore::toggle_deafened);
-
-    // Above the account: the call, while there is one.
-    call_bar_ = new QWidget { channel_column };
-    call_bar_->setAttribute(Qt::WA_StyledBackground);
-    call_bar_->setObjectName("call_bar");
-
-    call_state_ = bold_label(call_bar_);
-    call_state_->setObjectName("call_state");
-    call_where_ = muted_label({ }, call_bar_);
-    call_where_->setObjectName("call_where");
-    call_where_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-
-    camera_button_ = new IconButton { QStringLiteral("video-off"), call_bar_ };
-    camera_button_->setObjectName("call_camera");
-    camera_button_->setCheckable(true);
-
-    screen_button_ = new IconButton { QStringLiteral("monitor"), call_bar_ };
-    screen_button_->setObjectName("call_screen");
-    screen_button_->setCheckable(true);
-
-    auto* disconnect_button = new IconButton { QStringLiteral("phone-off"), call_bar_ };
-    disconnect_button->setObjectName("call_disconnect");
-    disconnect_button->setToolTip(tr("Disconnect"));
-
-    auto* call_text = new QVBoxLayout;
-    call_text->setSpacing(0);
-    call_text->addWidget(call_state_);
-    call_text->addWidget(call_where_);
-
-    auto* call_layout = new QHBoxLayout { call_bar_ };
-    call_layout->setContentsMargins(10, 8, 10, 8);
-    call_layout->setSpacing(8);
-    call_layout->addLayout(call_text, 1);
-    call_layout->addWidget(camera_button_);
-    call_layout->addWidget(screen_button_);
-    call_layout->addWidget(disconnect_button);
-    call_bar_->hide();
-
-    connect(disconnect_button, &QToolButton::clicked, &voice_, &VoiceStore::leave);
-    connect(camera_button_, &QToolButton::clicked, &voice_, &VoiceStore::toggle_camera);
+    connect(account_panel_, &AccountPanel::settings_requested, this, &ClientPage::settings_requested);
+    connect(account_panel_, &AccountPanel::mute_toggled, &voice_, &VoiceStore::toggle_muted);
+    connect(account_panel_, &AccountPanel::deafen_toggled, &voice_, &VoiceStore::toggle_deafened);
+    connect(account_panel_, &AccountPanel::leave_requested, &voice_, &VoiceStore::leave);
+    connect(account_panel_, &AccountPanel::camera_toggled, &voice_, &VoiceStore::toggle_camera);
+    connect(account_panel_, &AccountPanel::screen_toggled, this, [this] { ScreenShareDialog::toggle(voice_, window()); });
+    connect(account_panel_, &AccountPanel::presence_requested, this, [this](QPointF position) { choose_presence(account_box_->global(position)); });
     connect(&voice_, &VoiceStore::camera_changed, this, &ClientPage::update_call);
-    connect(screen_button_, &QToolButton::clicked, this, [this] { ScreenShareDialog::toggle(voice_, window()); });
     connect(&voice_, &VoiceStore::screen_changed, this, &ClientPage::update_call);
 
-    // Guild operators need the account ID, not the username, to make someone an owner.
-    account->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(account_panel_, &AccountPanel::account_height_changed, this, [this] {
+        for (int index = 0; index < tabs_->count(); ++index) {
+            align_composer(*tab_at(index)->composer());
+        }
+    });
 
-    connect(account, &QWidget::customContextMenuRequested, this, [this, account](QPoint position) {
+    // Guild operators need the account ID, not the username, to make someone an owner.
+    connect(account_panel_, &AccountPanel::menu_requested, this, [this](QPointF position) {
         if (account_id_.isEmpty()) {
             return;
         }
 
         QMenu menu { this };
         menu.addAction(tr("Copy User &ID"), this, [this] { QApplication::clipboard()->setText(account_id_); });
-        menu.exec(account->mapToGlobal(position));
+        menu.exec(account_box_->global(position));
     });
 
     auto* channel_layout = new QVBoxLayout { channel_column };
     channel_layout->setContentsMargins(0, 0, 0, 0);
     channel_layout->setSpacing(0);
 
-    QWidget* guild_strip = strip(channel_column, guild_header, "guild_strip", 10);
-    guild_strip->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(guild_strip, &QWidget::customContextMenuRequested, this,
-        [this, guild_strip](QPoint position) { popup_guild_menu(origin_, guild_strip->mapToGlobal(position)); });
-
-    channel_layout->addWidget(guild_strip);
+    channel_layout->addWidget(guild_title);
     channel_layout->addWidget(separator(channel_column));
     channel_layout->addWidget(channels_, 1);
-    channel_layout->addWidget(separator(channel_column));
-    channel_layout->addWidget(call_bar_);
-    channel_layout->addWidget(account);
+    channel_layout->addWidget(account_box_);
 
     auto* content_column = new QWidget { splitter_ };
 
@@ -565,30 +447,13 @@ ClientPage::~ClientPage()
     qDeleteAll(findChildren<ChannelTab*>());
 }
 
-bool ClientPage::eventFilter(QObject* watched, QEvent* event)
-{
-    if (event->type() != QEvent::MouseButtonRelease) {
-        return QWidget::eventFilter(watched, event);
-    }
-
-    auto* mouse = static_cast<QMouseEvent*>(event);
-
-    if (watched == account_avatar_ && mouse->button() == Qt::LeftButton) {
-        choose_presence();
-        return true;
-    }
-
-    return QWidget::eventFilter(watched, event);
-}
-
 void ClientPage::set_account(const AccountInfo& account)
 {
     account_id_ = account.id;
-    account_avatar_->set_avatar(account.avatar_file, account.name(), account.id);
-    account_name_->setText(account.name());
-    account_handle_->setText(QStringLiteral("@") + account.username);
-
+    account_name_ = account.name();
+    account_username_ = account.username;
     self_avatar_file_ = account.avatar_file;
+    show_presence();
 
     for (int index = 0; index < tabs_->count(); ++index) {
         tab_at(index)->set_self_avatar(self_avatar_file_);
@@ -773,7 +638,6 @@ void ClientPage::guild_changed(const QString& origin)
 
     const GuildEntry* guild = store_.find(origin);
 
-    guild_name_->setText(guild ? guild->name() : tr("No guild"));
     show_connection(guild);
     tabs_->set_search_hint(guild ? tr("Search %1").arg(guild->name()) : tr("Search"));
 
@@ -849,9 +713,8 @@ void ClientPage::update_channel_badges()
 
 void ClientPage::show_connection(const GuildEntry* guild)
 {
-    guild_dot_->setVisible(guild != nullptr);
-
     if (guild == nullptr) {
+        guild_title_->set({ }, { }, { });
         return;
     }
 
@@ -875,14 +738,7 @@ void ClientPage::show_connection(const GuildEntry* guild)
         tip += QStringLiteral("\n") + guild->failure;
     }
 
-    guild_dot_->setToolTip(tip);
-    guild_dot_->setAccessibleName(tip);
-
-    if (guild_dot_->property("connection").toString() != QLatin1StringView { name }) {
-        guild_dot_->setProperty("connection", QLatin1StringView { name });
-        guild_dot_->style()->unpolish(guild_dot_);
-        guild_dot_->style()->polish(guild_dot_);
-    }
+    guild_title_->set(guild->name(), QLatin1StringView { name }, tip);
 }
 
 void ClientPage::fill_channels()
@@ -1033,39 +889,18 @@ void ClientPage::update_speaking()
 
 void ClientPage::update_call()
 {
-    bool muted = voice_.muted() || voice_.deafened();
-
-    mute_button_->setChecked(muted);
-    mute_button_->set_icon(muted ? QStringLiteral("mic-off") : QStringLiteral("mic"));
-    mute_button_->setToolTip(muted ? tr("Unmute") : tr("Mute"));
-
-    deafen_button_->setChecked(voice_.deafened());
-    deafen_button_->set_icon(voice_.deafened() ? QStringLiteral("volume-x") : QStringLiteral("headphones"));
-    deafen_button_->setToolTip(voice_.deafened() ? tr("Undeafen") : tr("Deafen"));
-
-    call_bar_->setVisible(voice_.in_call());
+    account_panel_->set_voice(voice_.muted(), voice_.deafened());
 
     if (!voice_.in_call()) {
+        account_panel_->set_call({ });
         return;
     }
 
     const core::Channel* call_channel = find_channel(store_.find(voice_.call_origin()), voice_.call_channel());
     bool camera_allowed = call_channel != nullptr && call_channel->permissions.video;
-    bool camera = voice_.camera() != core::LocalVideoState::OFF;
-
-    camera_button_->setEnabled(camera_allowed || camera);
-    camera_button_->setChecked(camera);
-    camera_button_->set_icon(camera ? QStringLiteral("video") : QStringLiteral("video-off"));
-    camera_button_->setToolTip(!camera_allowed && !camera ? tr("You cannot use video in this channel") : camera ? tr("Turn Off Camera") : tr("Turn On Camera"));
-
     bool screen_allowed = call_channel != nullptr && call_channel->permissions.stream;
-    bool screen = voice_.screen() != core::LocalVideoState::OFF;
 
-    screen_button_->setEnabled(screen_allowed || screen);
-    screen_button_->setChecked(screen);
-    screen_button_->setToolTip(!screen_allowed && !screen ? tr("You cannot share your screen in this channel") : screen ? tr("Stop Sharing") : tr("Share Your Screen"));
-
-    auto [name, text] = [&]() -> std::pair<const char*, QString> {
+    auto [phase, text] = [&]() -> std::pair<const char*, QString> {
         switch (voice_.phase()) {
         case VoiceStore::Phase::CONNECTED:
             return { "connected", tr("Voice Connected") };
@@ -1079,41 +914,59 @@ void ClientPage::update_call()
         return { "connecting", tr("Connecting…") };
     }();
 
-    call_state_->setText(text);
-
-    if (call_state_->property("phase").toString() != QLatin1StringView { name }) {
-        call_state_->setProperty("phase", QLatin1StringView { name });
-        call_state_->style()->unpolish(call_state_);
-        call_state_->style()->polish(call_state_);
-    }
-
     const GuildEntry* guild = store_.find(voice_.call_origin());
     QString channel = voice_.call_channel();
 
-    if (const core::Channel* found = find_channel(guild, channel)) {
-        channel = QString::fromStdString(found->name);
+    if (call_channel != nullptr) {
+        channel = QString::fromStdString(call_channel->name);
     }
 
-    QString where = guild != nullptr ? QStringLiteral("%1 / %2").arg(channel, guild->name()) : channel;
-    call_where_->setText(where);
-    call_where_->setToolTip(where);
+    account_panel_->set_call({
+        { QStringLiteral("phase"), QLatin1StringView { phase } },
+        { QStringLiteral("text"), text },
+        { QStringLiteral("where"), guild != nullptr ? QStringLiteral("%1 / %2").arg(channel, guild->name()) : channel },
+        { QStringLiteral("camera"), voice_.camera() != core::LocalVideoState::OFF },
+        { QStringLiteral("camera_tip"), camera_allowed ? QString { } : tr("You cannot use video in this channel") },
+        { QStringLiteral("screen"), voice_.screen() != core::LocalVideoState::OFF },
+        { QStringLiteral("screen_tip"), screen_allowed ? QString { } : tr("You cannot share your screen in this channel") },
+    });
 }
 
 void ClientPage::show_presence()
 {
     core::PresenceStatus status = presence_.reported();
-    account_avatar_->set_presence(status);
-
     QString tooltip = presence_name(status);
 
     if (status != presence_.chosen()) {
         tooltip = tr("%1 (away)").arg(tooltip);
     }
 
-    account_avatar_->setToolTip(tr("%1 · Set status").arg(tooltip));
+    QString dot = [status] {
+        switch (status) {
+        case core::PresenceStatus::ONLINE:
+            return QStringLiteral("online");
+        case core::PresenceStatus::IDLE:
+            return QStringLiteral("idle");
+        case core::PresenceStatus::DO_NOT_DISTURB:
+            return QStringLiteral("busy");
+        case core::PresenceStatus::INVISIBLE:
+        case core::PresenceStatus::OFFLINE:
+            break;
+        }
+
+        return QStringLiteral("offline");
+    }();
+
+    account_panel_->set_account({
+        { QStringLiteral("name"), account_name_ },
+        { QStringLiteral("handle"), account_username_.isEmpty() ? QString { } : QStringLiteral("@") + account_username_ },
+        { QStringLiteral("picture"), account_id_.isEmpty() ? QString { } : avatar_url(self_avatar_file_, account_name_, account_id_) },
+        { QStringLiteral("presence"), account_id_.isEmpty() ? QString { } : dot },
+        { QStringLiteral("presence_tip"), tr("%1 · Set status").arg(tooltip) },
+    });
 }
 
-void ClientPage::choose_presence()
+void ClientPage::choose_presence(QPoint corner)
 {
     QMenu menu { this };
     auto* group = new QActionGroup { &menu };
@@ -1148,7 +1001,7 @@ void ClientPage::choose_presence()
     }
 
     menu.setToolTipsVisible(true);
-    menu.exec(account_avatar_->mapToGlobal(QPoint { 0, 0 }) - QPoint { 0, menu.sizeHint().height() });
+    menu.exec(corner - QPoint { 0, menu.sizeHint().height() });
 }
 
 void ClientPage::fill_members()

@@ -12,23 +12,23 @@
 #include <QSet>
 #include <QWidget>
 
-class QLabel;
 class QSplitter;
 class QStackedWidget;
 class QTimer;
 
 namespace binguschat::ui {
 
+class AccountPanel;
 class AvatarStore;
-class AvatarWidget;
 class Composer;
 class GuildRail;
 class GuildStore;
-class IconButton;
+class GuildTitle;
 struct GuildEntry;
 class MessageView;
 class NotificationCenter;
 class PinsPanel;
+class QuickPanel;
 class SearchPanel;
 class SideListView;
 class TabHeader;
@@ -115,7 +115,6 @@ signals:
     void status_message(const QString& message);
 
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void show_guild(const QString& origin);
@@ -136,7 +135,8 @@ private:
     void update_channel_badges();
     void fill_members();
     void show_presence();
-    void choose_presence();
+    // The menu's bottom left at `corner`.
+    void choose_presence(QPoint corner);
     void select_channel(const QString& channel_id);
     void popup_guild_menu(const QString& origin, QPoint global_position);
     void show_channel_menu(int row, QPoint global_position);
@@ -196,23 +196,14 @@ private:
     TabStrip* tabs_ = nullptr;
     QStackedWidget* tab_stack_ = nullptr;
 
-    QLabel* guild_name_ = nullptr;
-    QLabel* guild_dot_ = nullptr;
+    GuildTitle* guild_title_ = nullptr;
     SideListView* channels_ = nullptr;
     SideRows* channel_model_ = nullptr;
     QString account_id_;
-    AvatarWidget* account_avatar_ = nullptr;
-    QWidget* account_bar_ = nullptr;
-    QLabel* account_name_ = nullptr;
-    QLabel* account_handle_ = nullptr;
-    IconButton* mute_button_ = nullptr;
-    IconButton* deafen_button_ = nullptr;
-
-    QWidget* call_bar_ = nullptr;
-    QLabel* call_state_ = nullptr;
-    QLabel* call_where_ = nullptr;
-    IconButton* camera_button_ = nullptr;
-    IconButton* screen_button_ = nullptr;
+    QString account_name_;
+    QString account_username_;
+    AccountPanel* account_panel_ = nullptr;
+    QuickPanel* account_box_ = nullptr;
 
     // Guild actions a moderator asked for from the channel list.
     QSet<quint64> moderation_requests_;
