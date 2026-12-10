@@ -226,9 +226,7 @@ qt_add_resources(binguschat_ui "style"
     BASE style
     FILES
         style/binguschat.qss
-        style/check.svg
-        style/tab-close.svg
-        style/tab-close-hover.svg)
+        style/check.svg)
 
 # The views written in QML, and the C++ types they use. They are built from Binguschat.Design's
 # components. The application imports both modules' plugins.
@@ -285,6 +283,7 @@ qt_add_qml_module(binguschat_ui
         qml/SettingsWindow.qml
         qml/SideListBody.qml
         qml/SwatchRow.qml
+        qml/TabHeader.qml
         qml/VoicePage.qml)
 
 cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_ui)

@@ -36,7 +36,7 @@ QStatusBar {
     font-size: 11px;
 }
 
-#guild_strip, #tab_strip {
+#guild_strip {
     background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @chrome-bottom, stop: 1 @tab-bottom);
     border: none;
 }
@@ -142,61 +142,6 @@ QMenu::separator {
 
 #channel_column, #member_column, #search_panel {
     background: @sidebar;
-}
-
-/* Tabs, Safari-style: the current one lifted to the raised tone. */
-
-QTabBar#tabs {
-    background: transparent;
-}
-
-QTabBar#tabs::tab {
-    background: transparent;
-    color: @text-2;
-    border: none;
-    border-right: 1px solid @line;
-    padding: 0 22px;
-    min-width: 96px;
-    height: 28px;
-    font-size: 12px;
-}
-
-QTabBar#tabs::tab:last, QTabBar#tabs::tab:only-one {
-    border-right: none;
-}
-
-QTabBar#tabs::tab:hover:!selected {
-    background: @tab-hover;
-}
-
-QTabBar#tabs::tab:selected {
-    background: @raised;
-    color: @text;
-    font-weight: 600;
-}
-
-QTabBar#tabs::close-button {
-    subcontrol-position: left;
-    image: url(:/style/tab-close.svg);
-    margin-left: 4px;
-}
-
-QTabBar#tabs::close-button:hover {
-    image: url(:/style/tab-close-hover.svg);
-}
-
-QScrollArea#tab_scroll {
-    background: transparent;
-}
-
-QScrollBar#tab_scroll_bar {
-    height: 4px;
-    background: transparent;
-}
-
-QScrollBar#tab_scroll_bar::handle {
-    margin: 0;
-    border-radius: 2px;
 }
 
 /* Buttons */

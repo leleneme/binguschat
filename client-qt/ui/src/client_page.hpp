@@ -12,14 +12,10 @@
 #include <QSet>
 #include <QWidget>
 
-class QAction;
 class QLabel;
-class QLineEdit;
 class QSplitter;
 class QStackedWidget;
-class QTabBar;
 class QTimer;
-class QToolButton;
 
 namespace binguschat::ui {
 
@@ -35,6 +31,8 @@ class NotificationCenter;
 class PinsPanel;
 class SearchPanel;
 class SideListView;
+class TabHeader;
+class TabStrip;
 class SideRows;
 class PresenceStore;
 class VoiceStore;
@@ -72,7 +70,7 @@ public:
 
     void show_channel(const QString& origin, const QString& channel_id);
 
-    [[nodiscard]] QTabBar* tabs() const noexcept;
+    [[nodiscard]] TabStrip* tabs() const noexcept;
     [[nodiscard]] ChannelTab* current_tab() const;
     void new_tab();
     void open_in_new_tab(const QString& origin, const QString& channel_id);
@@ -118,7 +116,6 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
-    void changeEvent(QEvent* event) override;
 
 private:
     void show_guild(const QString& origin);
@@ -130,7 +127,6 @@ private:
 
     // Shows a message found elsewhere (search, pins) in the current tab, selecting its channel.
     void reveal_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor);
-    void update_search_icon();
     void update_side();
     void guild_changed(const QString& origin);
     void unread_changed(const QString& origin);
@@ -167,7 +163,7 @@ private:
     void select_tab(int index);
     void tab_selected(int index);
     void update_tab(ChannelTab* tab);
-    void update_tab_icon(int index);
+    void refresh_tab(int index);
 
     void go_back();
     void go_forward();
@@ -196,14 +192,9 @@ private:
     GuildRail* rail_ = nullptr;
     QSplitter* splitter_ = nullptr;
     QSplitter* content_splitter_ = nullptr;
-    QTabBar* tab_bar_ = nullptr;
+    TabHeader* tab_header_ = nullptr;
+    TabStrip* tabs_ = nullptr;
     QStackedWidget* tab_stack_ = nullptr;
-    QToolButton* members_button_ = nullptr;
-    QToolButton* back_button_ = nullptr;
-    QToolButton* forward_button_ = nullptr;
-    QToolButton* pins_button_ = nullptr;
-    QLineEdit* search_ = nullptr;
-    QAction* search_icon_ = nullptr;
 
     QLabel* guild_name_ = nullptr;
     QLabel* guild_dot_ = nullptr;

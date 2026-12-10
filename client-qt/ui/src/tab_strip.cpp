@@ -3,219 +3,300 @@
 
 #include "tab_strip.hpp"
 
-#include "emoji.hpp"
-#include "emoji_image.hpp"
-#include "guild_rail.hpp"
-#include "guild_store.hpp"
+#include "quick.hpp"
 #include "style.hpp"
 
-#include <QApplication>
-#include <QFontMetricsF>
-#include <QMouseEvent>
-#include <QPainter>
-#include <QScrollBar>
-#include <QStyleFactory>
-#include <QTabBar>
-#include <QTimer>
-#include <QWheelEvent>
-
-#include <algorithm>
-#include <cmath>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QQmlError>
+#include <QQuickWidget>
 
 namespace binguschat::ui {
 
-QIcon guild_tab_icon(const GuildEntry* guild, qreal ratio, const QFont& font)
+int TabRows::rowCount(const QModelIndex& parent) const
 {
-    if (guild == nullptr) {
+    return parent.isValid() ? 0 : static_cast<int>(tabs_.size());
+}
+
+QVariant TabRows::data(const QModelIndex& index, int role) const
+{
+    if (!index.isValid() || index.row() >= tabs_.size()) {
         return { };
     }
 
-    int pixels = static_cast<int>(std::lround(TAB_ICON * ratio));
-    QPixmap pixmap { pixels, pixels };
-    pixmap.setDevicePixelRatio(ratio);
-    pixmap.fill(Qt::transparent);
+    const Tab& tab = tabs_.at(index.row());
 
-    QString key = guild->state ? QString::fromStdString(guild->state->guild_id) : guild->origin;
-    QPainter painter { &pixmap };
-    painter.setOpacity(guild->state ? 1.0 : 0.45);
-    paint_guild_icon(painter, QRectF { 0, 0, TAB_ICON, TAB_ICON }, GuildRail::color_for(key), GuildRail::initials(guild->name()), font);
-    painter.end();
-
-    return QIcon { pixmap };
-}
-
-TabStyle::TabStyle(QObject* parent)
-    : QProxyStyle { QStyleFactory::create(QStringLiteral("Fusion")) }
-{
-    setParent(parent);
-}
-
-void TabStyle::drawItemText(QPainter* painter, const QRect& rect, int flags, const QPalette& palette, bool enabled, const QString& text,
-    QPalette::ColorRole role) const
-{
-    bool bold = painter->font().weight() >= QFont::DemiBold;
-
-    painter->save();
-
-    if (bold) {
-        painter->setFont(bold_font(painter->font()));
-    }
-
-    if (emoji::find_all(text).empty()) {
-        QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
-    } else {
-        QFontMetricsF metrics { painter->font() };
-        QString shown = emoji::elided_text(metrics, text, rect.width());
-        qreal width = emoji::text_width(metrics, shown);
-
-        qreal left = flags & Qt::AlignHCenter ? rect.center().x() - width / 2 : flags & Qt::AlignRight ? rect.right() - width : rect.left();
-        qreal baseline = rect.center().y() - metrics.height() / 2 + metrics.ascent();
-
-        painter->setPen(enabled ? palette.color(role) : palette.color(QPalette::Disabled, role));
-        emoji::draw_text(*painter, QPointF { left, baseline }, shown);
-    }
-
-    painter->restore();
-}
-
-TabScroller::TabScroller(QTabBar* tabs, QWidget* parent)
-    : QScrollArea { parent }
-    , tabs_ { tabs }
-{
-    setObjectName("tab_scroll");
-    setFrameShape(QFrame::NoFrame);
-    setFocusPolicy(Qt::NoFocus);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setWidgetResizable(true);
-    setWidget(tabs);
-    viewport()->setAutoFillBackground(false);
-    tabs->installEventFilter(this);
-
-    bar_ = new QScrollBar { Qt::Horizontal, this };
-    bar_->setObjectName("tab_scroll_bar");
-    bar_->hide();
-
-    QScrollBar* inner = horizontalScrollBar();
-
-    connect(inner, &QScrollBar::rangeChanged, this, [this](int minimum, int maximum) {
-        bar_->setRange(minimum, maximum);
-        bar_->setPageStep(viewport()->width());
-        bar_->setVisible(maximum > minimum);
-    });
-
-    connect(inner, &QScrollBar::valueChanged, bar_, &QScrollBar::setValue);
-    connect(bar_, &QScrollBar::valueChanged, inner, &QScrollBar::setValue);
-    connect(tabs, &QTabBar::currentChanged, this, &TabScroller::show_current);
-
-    drag_timer_ = new QTimer { this };
-    drag_timer_->setInterval(16);
-    connect(drag_timer_, &QTimer::timeout, this, &TabScroller::drag_scroll);
-}
-
-QScrollBar* TabScroller::bar() const noexcept
-{
-    return bar_;
-}
-
-void TabScroller::resizeEvent(QResizeEvent* event)
-{
-    QScrollArea::resizeEvent(event);
-    bar_->setGeometry(0, height() - BAR_HEIGHT, width(), BAR_HEIGHT);
-    bar_->setPageStep(viewport()->width());
-    bar_->raise();
-    show_current();
-}
-
-bool TabScroller::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched != tabs_) {
-        return QScrollArea::eventFilter(watched, event);
-    }
-
-    switch (event->type()) {
-    case QEvent::Wheel: {
-        auto* wheel = static_cast<QWheelEvent*>(event);
-        QPoint delta = wheel->pixelDelta().isNull() ? wheel->angleDelta() / 4 : wheel->pixelDelta();
-        QScrollBar* inner = horizontalScrollBar();
-        inner->setValue(inner->value() - (delta.x() != 0 ? delta.x() : delta.y()));
-        return true;
-    }
-
-    case QEvent::MouseButtonPress: {
-        auto* mouse = static_cast<QMouseEvent*>(event);
-        pressed_ = mouse->button() == Qt::LeftButton && tabs_->tabAt(mouse->position().toPoint()) >= 0;
-        dragging_ = false;
-        press_ = mouse->globalPosition();
-        break;
-    }
-
-    case QEvent::MouseMove: {
-        auto* mouse = static_cast<QMouseEvent*>(event);
-
-        if (!pressed_ || !mouse->buttons().testFlag(Qt::LeftButton)) {
-            break;
-        }
-
-        cursor_ = mouse->globalPosition();
-        dragging_ = dragging_ || (cursor_ - press_).manhattanLength() >= QApplication::startDragDistance();
-
-        if (dragging_ && drag_step() != 0) {
-            drag_timer_->start();
-        }
-
-        break;
-    }
-
-    case QEvent::MouseButtonRelease:
-        pressed_ = false;
-        dragging_ = false;
-        drag_timer_->stop();
-        break;
-
+    switch (role) {
+    case Qt::DisplayRole:
+    case TITLE:
+        return tab.title;
+    case TIP:
+        return tab.tip;
+    case INITIALS:
+        return tab.initials;
+    case COLOR:
+        return tab.color;
+    case FADED:
+        return tab.faded;
     default:
-        break;
+        return { };
+    }
+}
+
+QHash<int, QByteArray> TabRows::roleNames() const
+{
+    return {
+        { TITLE, "title" },
+        { TIP, "tip" },
+        { INITIALS, "initials" },
+        { COLOR, "color" },
+        { FADED, "faded" },
+    };
+}
+
+void TabRows::append(const Tab& tab)
+{
+    auto row = static_cast<int>(tabs_.size());
+    beginInsertRows({ }, row, row);
+    tabs_.append(tab);
+    endInsertRows();
+}
+
+void TabRows::remove(int index)
+{
+    beginRemoveRows({ }, index, index);
+    tabs_.removeAt(index);
+    endRemoveRows();
+}
+
+void TabRows::set(int index, const Tab& tab)
+{
+    tabs_[index] = tab;
+    emit dataChanged(this->index(index), this->index(index));
+}
+
+void TabRows::move(int from, int to)
+{
+    // A row moving down goes before the row after its new place.
+    beginMoveRows({ }, from, from, { }, to > from ? to + 1 : to);
+    tabs_.move(from, to);
+    endMoveRows();
+}
+
+TabStrip::TabStrip(QObject* parent)
+    : QObject { parent }
+    , rows_ { new TabRows { this } }
+{
+}
+
+QAbstractItemModel* TabStrip::rows() const noexcept
+{
+    return rows_;
+}
+
+int TabStrip::count() const
+{
+    return rows_->rowCount();
+}
+
+QObject* TabStrip::data(int index) const
+{
+    return index >= 0 && index < count() ? rows_->tabs().at(index).data : nullptr;
+}
+
+QString TabStrip::title(int index) const
+{
+    return index >= 0 && index < count() ? rows_->tabs().at(index).title : QString { };
+}
+
+void TabStrip::add(QObject* data, const QString& title)
+{
+    bool was_closable = closable();
+    rows_->append({ data, title, { }, { }, { }, false });
+
+    if (current_ < 0) {
+        current_ = 0;
+        emit current_changed();
     }
 
-    return QScrollArea::eventFilter(watched, event);
+    if (closable() != was_closable) {
+        emit closable_changed();
+    }
 }
 
-// Pixels per tick: faster the closer the cursor is to an edge, fastest past it.
-int TabScroller::drag_step() const
+void TabStrip::remove(int index)
 {
-    qreal x = viewport()->mapFromGlobal(cursor_).x();
-    qreal width = viewport()->width();
-    qreal depth = x < DRAG_EDGE ? x - DRAG_EDGE : x > width - DRAG_EDGE ? x - (width - DRAG_EDGE) : 0;
-    return static_cast<int>(std::clamp(depth / 3, -24.0, 24.0));
-}
-
-// The tab bar places the dragged tab from the cursor in its own coordinates, which change as
-// it scrolls: it is told where the cursor now is.
-void TabScroller::drag_scroll()
-{
-    int step = drag_step();
-
-    if (!dragging_ || step == 0) {
-        drag_timer_->stop();
+    if (index < 0 || index >= count()) {
         return;
     }
 
-    QScrollBar* inner = horizontalScrollBar();
-    inner->setValue(inner->value() + step);
+    bool was_closable = closable();
+    rows_->remove(index);
 
-    QMouseEvent move { QEvent::MouseMove, tabs_->mapFromGlobal(cursor_), cursor_, Qt::NoButton, Qt::LeftButton,
-        QGuiApplication::keyboardModifiers() };
-    QApplication::sendEvent(tabs_, &move);
+    // The tab after the one closed takes its place, or the one before it at the end.
+    if (index < current_ || current_ >= count()) {
+        current_ = std::max(-1, current_ - 1);
+    }
+
+    emit current_changed();
+
+    if (closable() != was_closable) {
+        emit closable_changed();
+    }
 }
 
-// After the tabs are laid out again.
-void TabScroller::show_current()
+void TabStrip::set(int index, const QString& title, const QString& tip, const QString& initials, const QColor& color, bool faded)
 {
-    QTimer::singleShot(0, this, [this] {
-        if (QRect tab = tabs_->tabRect(tabs_->currentIndex()); tab.isValid()) {
-            ensureVisible(tab.center().x(), tab.center().y(), tab.width() / 2 + 1, 0);
-        }
-    });
+    if (index >= 0 && index < count()) {
+        rows_->set(index, { rows_->tabs().at(index).data, title, tip, initials, color, faded });
+    }
+}
+
+void TabStrip::select(int index)
+{
+    if (index >= 0 && index < count() && index != current_) {
+        select_quietly(index);
+        emit selected(index);
+    }
+}
+
+void TabStrip::select_quietly(int index)
+{
+    if (index != current_) {
+        current_ = index;
+        emit current_changed();
+    }
+}
+
+bool TabStrip::closable() const
+{
+    return count() > 1;
+}
+
+void TabStrip::close(int index)
+{
+    emit close_requested(index);
+}
+
+void TabStrip::move(int from, int to)
+{
+    if (from == to || from < 0 || to < 0 || from >= count() || to >= count()) {
+        return;
+    }
+
+    rows_->move(from, to);
+
+    if (current_ == from) {
+        current_ = to;
+    } else if (from < current_ && to >= current_) {
+        --current_;
+    } else if (from > current_ && to <= current_) {
+        ++current_;
+    }
+
+    emit current_changed();
+    emit moved();
+}
+
+void TabStrip::set_history(bool back, bool forward)
+{
+    if (back != can_go_back_ || forward != can_go_forward_) {
+        can_go_back_ = back;
+        can_go_forward_ = forward;
+        emit history_changed();
+    }
+}
+
+void TabStrip::set_pins_available(bool available)
+{
+    if (available != pins_available_) {
+        pins_available_ = available;
+        emit tools_changed();
+    }
+}
+
+void TabStrip::set_members_shown(bool shown)
+{
+    if (shown != members_shown_) {
+        members_shown_ = shown;
+        emit tools_changed();
+    }
+}
+
+void TabStrip::set_search_hint(const QString& hint)
+{
+    if (hint != search_hint_) {
+        search_hint_ = hint;
+        emit tools_changed();
+    }
+}
+
+void TabStrip::set_search_text(const QString& text)
+{
+    if (text != search_text_) {
+        search_text_ = text;
+        emit search_text_changed();
+    }
+}
+
+void TabStrip::set_pins_corner(QPointF corner)
+{
+    if (corner != pins_corner_) {
+        pins_corner_ = corner;
+        emit pins_corner_changed();
+    }
+}
+
+void TabStrip::open_pins()
+{
+    emit pins_requested();
+}
+
+TabHeader::TabHeader(QWidget* parent)
+    : QWidget { parent }
+    , strip_ { new TabStrip { this } }
+    , quick_ { new QQuickWidget { &quick_engine(), this } }
+{
+    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    quick_->setClearColor(theme_tokens().content);
+    quick_->setInitialProperties({ { QStringLiteral("strip"), QVariant::fromValue(strip_) } });
+    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("TabHeader"));
+
+    for (const QQmlError& error : quick_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
+    }
+
+    auto* layout = new QHBoxLayout { this };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(quick_);
+
+    setFixedHeight(quick_->initialSize().height());
+    setMinimumWidth(quick_->initialSize().width());
+}
+
+TabHeader::~TabHeader()
+{
+    // The view lets go of the strip before it goes.
+    delete quick_;
+}
+
+TabStrip* TabHeader::strip() const noexcept
+{
+    return strip_;
+}
+
+QPoint TabHeader::global(QPointF position) const
+{
+    return quick_->mapToGlobal(position.toPoint());
+}
+
+void TabHeader::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() == QEvent::PaletteChange) {
+        quick_->setClearColor(theme_tokens().content);
+    }
 }
 
 } // namespace binguschat::ui

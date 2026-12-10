@@ -35,17 +35,15 @@
 #include <QJsonObject>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QMenu>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QShortcut>
-#include <QTabBar>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTimer>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -72,14 +70,6 @@ namespace {
     {
         auto* line = new QFrame { parent };
         line->setFrameShape(QFrame::HLine);
-        line->setFrameShadow(QFrame::Sunken);
-        return line;
-    }
-
-    QFrame* vertical_line(QWidget* parent)
-    {
-        auto* line = new QFrame { parent };
-        line->setFrameShape(QFrame::VLine);
         line->setFrameShadow(QFrame::Sunken);
         return line;
     }
@@ -282,83 +272,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     auto* content_column = new QWidget { splitter_ };
 
     // The header: history, the tabs and a new one, then the channel's tools.
-    auto* tab_header = new QWidget { content_column };
-
-    back_button_ = new IconButton { QStringLiteral("chevron-left"), tab_header };
-    back_button_->setObjectName("back");
-    back_button_->setToolTip(tr("Back (Alt+Left)"));
-
-    forward_button_ = new IconButton { QStringLiteral("chevron-right"), tab_header };
-    forward_button_->setObjectName("forward");
-    forward_button_->setToolTip(tr("Forward (Alt+Right)"));
-
-    auto* history = new QHBoxLayout;
-    history->setSpacing(0);
-    history->addWidget(back_button_);
-    history->addWidget(forward_button_);
-
-    tab_bar_ = new QTabBar { tab_header };
-    tab_bar_->setObjectName("tabs");
-    tab_bar_->setDocumentMode(true);
-    tab_bar_->setExpanding(true);
-    tab_bar_->setMovable(true);
-    tab_bar_->setElideMode(Qt::ElideRight);
-    tab_bar_->setUsesScrollButtons(false);
-    tab_bar_->setDrawBase(false);
-    tab_bar_->setStyle(new TabStyle { tab_bar_ });
-    tab_bar_->setIconSize({ TAB_ICON, TAB_ICON });
-    tab_bar_->installEventFilter(this);
-
-    auto* new_tab_button = new IconButton { QStringLiteral("plus"), tab_header };
-    new_tab_button->setObjectName("new_tab");
-    new_tab_button->setToolTip(tr("New Tab (Ctrl+T)"));
-
-    pins_button_ = new IconButton { QStringLiteral("pin"), tab_header };
-    pins_button_->setObjectName("pins");
-    pins_button_->setToolTip(tr("Pinned Messages"));
-    pins_button_->setEnabled(false);
-
-    members_button_ = new IconButton { QStringLiteral("sidebar"), tab_header };
-    members_button_->setObjectName("toggle_members");
-    members_button_->setCheckable(true);
-    members_button_->setChecked(true);
-    members_button_->setToolTip(tr("Member List (Ctrl+U)"));
-
-    search_ = new QLineEdit { tab_header };
-    search_->setObjectName("search");
-    search_->setFixedHeight(24);
-    search_->setMinimumWidth(120);
-    search_->setMaximumWidth(200);
-    search_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    search_->installEventFilter(this);
-    search_->setToolTip(tr("Search the messages of this guild. Press Enter to search, Escape to close.\n\n"
-                           "from:name  messages by a member\n"
-                           "mentions:name  messages that mention a member\n"
-                           "in:#channel  messages in a channel\n"
-                           "has:image or has:file  messages with pictures or files\n\n"
-                           "Quotes keep names with spaces and exact phrases together: from:Lena \"good morning\".\n"
-                           "OR and -word also work."));
-
-    search_icon_ = search_->addAction(QIcon { }, QLineEdit::TrailingPosition);
-    update_search_icon();
-
-    auto* tabs_area = new QHBoxLayout;
-    tabs_area->setSpacing(0);
-    tabs_area->addWidget(vertical_line(tab_header));
-    tabs_area->addWidget(new TabScroller { tab_bar_, tab_header }, 1);
-    tabs_area->addWidget(vertical_line(tab_header));
-
-    auto* tab_header_layout = new QHBoxLayout { tab_header };
-    tab_header_layout->setContentsMargins(8, 0, 8, 0);
-    tab_header_layout->setSpacing(6);
-    tab_header_layout->addLayout(history);
-    tab_header_layout->addSpacing(2);
-    tab_header_layout->addLayout(tabs_area, 1);
-    tab_header_layout->addWidget(new_tab_button);
-    tab_header_layout->addSpacing(6);
-    tab_header_layout->addWidget(pins_button_);
-    tab_header_layout->addWidget(members_button_);
-    tab_header_layout->addWidget(search_);
+    tab_header_ = new TabHeader { content_column };
+    tabs_ = tab_header_->strip();
 
     content_splitter_ = new QSplitter { Qt::Horizontal, content_column };
     content_splitter_->setHandleWidth(1);
@@ -419,12 +334,10 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     content_splitter_->setCollapsible(0, false);
     content_splitter_->setSizes({ 600, 200 });
 
-    auto* header_box = strip(content_column, tab_header, "tab_strip", 0);
-
     auto* content_layout = new QVBoxLayout { content_column };
     content_layout->setContentsMargins(0, 0, 0, 0);
     content_layout->setSpacing(0);
-    content_layout->addWidget(header_box);
+    content_layout->addWidget(tab_header_);
     content_layout->addWidget(separator(content_column));
     content_layout->addWidget(content_splitter_, 1);
 
@@ -434,9 +347,9 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     splitter_->setStretchFactor(1, 1);
     splitter_->setSizes({ 220, 800 });
 
-    connect(members_button_, &QToolButton::toggled, this, [this](bool shown) {
-        set_member_list_shown(shown);
-        emit member_list_toggled(shown);
+    connect(tabs_, &TabStrip::members_toggled, this, [this] {
+        set_member_list_shown(!member_list_);
+        emit member_list_toggled(member_list_);
     });
 
     connect(content_splitter_, &QSplitter::splitterMoved, this, [this] {
@@ -532,14 +445,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         }
     });
 
-    connect(search_, &QLineEdit::returnPressed, this, &ClientPage::run_search);
-    connect(search_, &QLineEdit::textChanged, this, &ClientPage::update_search_icon);
-
-    // The cross ends the search, results and all; the magnifier only focuses the box.
-    connect(search_icon_, &QAction::triggered, this, [this] {
-        close_search();
-        search_->setFocus();
-    });
+    connect(tabs_, &TabStrip::search_requested, this, &ClientPage::run_search);
+    connect(tabs_, &TabStrip::search_closed, this, &ClientPage::close_search);
 
     connect(search_panel_, &SearchPanel::close_requested, this, &ClientPage::close_search);
 
@@ -548,14 +455,14 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     pins_panel_ = new PinsPanel { bridge_, store_, *avatars_, this };
     pins_panel_->hide();
     connect(pins_panel_, &PinsPanel::message_chosen, this, &ClientPage::reveal_message);
-    connect(pins_button_, &QToolButton::clicked, this, &ClientPage::open_pins);
+    connect(tabs_, &TabStrip::pins_requested, this, &ClientPage::open_pins);
 
-    connect(new_tab_button, &QToolButton::clicked, this, &ClientPage::new_tab);
-    connect(back_button_, &QToolButton::clicked, this, &ClientPage::go_back);
-    connect(forward_button_, &QToolButton::clicked, this, &ClientPage::go_forward);
-    connect(tab_bar_, &QTabBar::currentChanged, this, &ClientPage::tab_selected);
-    connect(tab_bar_, &QTabBar::tabCloseRequested, this, &ClientPage::close_tab);
-    connect(tab_bar_, &QTabBar::tabMoved, this, &ClientPage::tabs_changed);
+    connect(tabs_, &TabStrip::new_tab_requested, this, &ClientPage::new_tab);
+    connect(tabs_, &TabStrip::back_requested, this, &ClientPage::go_back);
+    connect(tabs_, &TabStrip::forward_requested, this, &ClientPage::go_forward);
+    connect(tabs_, &TabStrip::selected, this, &ClientPage::tab_selected);
+    connect(tabs_, &TabStrip::close_requested, this, &ClientPage::close_tab);
+    connect(tabs_, &TabStrip::moved, this, &ClientPage::tabs_changed);
 
     auto shortcut = [this](const QKeySequence& keys, auto action) {
         auto* added = new QShortcut { keys, this };
@@ -563,16 +470,16 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         connect(added, &QShortcut::activated, this, action);
     };
 
-    shortcut(QKeySequence { Qt::CTRL | Qt::Key_Tab }, [this] { tab_bar_->setCurrentIndex((tab_bar_->currentIndex() + 1) % tab_bar_->count()); });
+    shortcut(QKeySequence { Qt::CTRL | Qt::Key_Tab }, [this] { tabs_->select((tabs_->current() + 1) % tabs_->count()); });
     shortcut(QKeySequence { Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab },
-        [this] { tab_bar_->setCurrentIndex((tab_bar_->currentIndex() + tab_bar_->count() - 1) % tab_bar_->count()); });
+        [this] { tabs_->select((tabs_->current() + tabs_->count() - 1) % tabs_->count()); });
 
     shortcut(QKeySequence { Qt::ALT | Qt::Key_Left }, &ClientPage::go_back);
     shortcut(QKeySequence { Qt::ALT | Qt::Key_Right }, &ClientPage::go_forward);
 
     for (int number = 1; number <= 9; ++number) {
         shortcut(QKeySequence { Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + number) }, [this, number] {
-            tab_bar_->setCurrentIndex(number == 9 ? tab_bar_->count() - 1 : std::min(number - 1, tab_bar_->count() - 1));
+            tabs_->select(number == 9 ? tabs_->count() - 1 : std::min(number - 1, tabs_->count() - 1));
         });
     }
 
@@ -609,7 +516,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
             }
         }
 
-        for (int index = 0; index < tab_bar_->count(); ++index) {
+        for (int index = 0; index < tabs_->count(); ++index) {
             if (ChannelTab* tab = tab_at(index); tab->origin() == origin) {
                 tab->show_channel({ }, { });
             }
@@ -632,17 +539,13 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
             return;
         }
 
-        QSignalBlocker blocker { tab_bar_ };
-
-        while (tab_bar_->count() > 1) {
-            remove_tab(tab_bar_->count() - 1);
+        while (tabs_->count() > 1) {
+            remove_tab(tabs_->count() - 1);
         }
 
-        tab_bar_->setTabsClosable(false);
         select_tab(0);
         current_tab()->show_channel({ }, { });
         current_tab()->clear_history();
-        blocker.unblock();
 
         follow_tab();
         emit tabs_changed();
@@ -664,11 +567,6 @@ ClientPage::~ClientPage()
 
 bool ClientPage::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == search_ && event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
-        close_search();
-        return true;
-    }
-
     if (event->type() != QEvent::MouseButtonRelease) {
         return QWidget::eventFilter(watched, event);
     }
@@ -678,13 +576,6 @@ bool ClientPage::eventFilter(QObject* watched, QEvent* event)
     if (watched == account_avatar_ && mouse->button() == Qt::LeftButton) {
         choose_presence();
         return true;
-    }
-
-    if (watched == tab_bar_ && mouse->button() == Qt::MiddleButton) {
-        if (int index = tab_bar_->tabAt(mouse->position().toPoint()); index >= 0) {
-            close_tab(index);
-            return true;
-        }
     }
 
     return QWidget::eventFilter(watched, event);
@@ -699,7 +590,7 @@ void ClientPage::set_account(const AccountInfo& account)
 
     self_avatar_file_ = account.avatar_file;
 
-    for (int index = 0; index < tab_bar_->count(); ++index) {
+    for (int index = 0; index < tabs_->count(); ++index) {
         tab_at(index)->set_self_avatar(self_avatar_file_);
     }
 
@@ -716,8 +607,7 @@ void ClientPage::set_member_list_shown(bool shown)
 {
     member_list_ = shown;
 
-    QSignalBlocker blocker { members_button_ };
-    members_button_->setChecked(shown);
+    tabs_->set_members_shown(shown);
 
     update_side();
 }
@@ -745,7 +635,7 @@ void ClientPage::run_search()
         return;
     }
 
-    SearchQuery query = parse_search(search_->text(), guild->state.get());
+    SearchQuery query = parse_search(tabs_->search_text(), guild->state.get());
 
     if (query.error.isEmpty() && query.empty()) {
         return;
@@ -763,7 +653,7 @@ void ClientPage::run_search()
 
 void ClientPage::close_search()
 {
-    search_->clear();
+    tabs_->set_search_text({ });
     search_panel_->clear();
     search_panel_->hide();
     update_side();
@@ -818,9 +708,9 @@ AvatarStore* ClientPage::avatars() const noexcept
     return avatars_;
 }
 
-QTabBar* ClientPage::tabs() const noexcept
+TabStrip* ClientPage::tabs() const noexcept
 {
-    return tab_bar_;
+    return tabs_;
 }
 
 ChannelTab* ClientPage::current_tab() const
@@ -854,22 +744,6 @@ void ClientPage::show_channel(const QString& origin, const QString& channel_id)
     emit tabs_changed();
 }
 
-// The magnifier, or while there is text the cross that clears it, in the same place.
-void ClientPage::update_search_icon()
-{
-    QString name = search_->text().isEmpty() ? QStringLiteral("search") : QStringLiteral("x");
-    search_icon_->setIcon(feather_icon(name, 14, palette().color(QPalette::PlaceholderText), devicePixelRatioF()));
-}
-
-void ClientPage::changeEvent(QEvent* event)
-{
-    if (event->type() == QEvent::PaletteChange && search_icon_ != nullptr) {
-        update_search_icon();
-    }
-
-    QWidget::changeEvent(event);
-}
-
 void ClientPage::show_guild(const QString& origin)
 {
     current_tab()->show_channel(origin, { });
@@ -881,11 +755,11 @@ void ClientPage::show_guild(const QString& origin)
 
 void ClientPage::guild_changed(const QString& origin)
 {
-    for (int index = 0; index < tab_bar_->count(); ++index) {
+    for (int index = 0; index < tabs_->count(); ++index) {
         tab_at(index)->guild_changed(origin);
 
         if (tab_at(index)->origin() == origin) {
-            update_tab_icon(index);
+            refresh_tab(index);
         }
     }
 
@@ -901,7 +775,7 @@ void ClientPage::guild_changed(const QString& origin)
 
     guild_name_->setText(guild ? guild->name() : tr("No guild"));
     show_connection(guild);
-    search_->setPlaceholderText(guild ? tr("Search %1").arg(guild->name()) : tr("Search"));
+    tabs_->set_search_hint(guild ? tr("Search %1").arg(guild->name()) : tr("Search"));
 
     fill_channels();
     fill_members();
@@ -925,8 +799,8 @@ void ClientPage::reveal_message(const QString& origin, const QString& channel_id
 
 void ClientPage::open_pins()
 {
-    if (pins_button_->isEnabled()) {
-        pins_panel_->open(origin_, channel_id_, pins_button_);
+    if (tabs_->pins_available()) {
+        pins_panel_->open(origin_, channel_id_, tab_header_->global(tabs_->pins_corner()));
     }
 }
 
@@ -935,7 +809,7 @@ void ClientPage::update_pins_button()
     const core::Channel* channel = find_channel(store_.find(origin_), channel_id_);
 
     bool usable = channel != nullptr && channel->type != "voice" && channel->permissions.read_history;
-    pins_button_->setEnabled(usable);
+    tabs_->set_pins_available(usable);
 
     if (!usable && pins_panel_->isVisible()) {
         pins_panel_->hide();
@@ -944,9 +818,9 @@ void ClientPage::update_pins_button()
 
 void ClientPage::unread_changed(const QString& origin)
 {
-    for (int index = 0; index < tab_bar_->count(); ++index) {
+    for (int index = 0; index < tabs_->count(); ++index) {
         if (tab_at(index)->origin() == origin) {
-            update_tab_icon(index);
+            refresh_tab(index);
         }
     }
 

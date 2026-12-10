@@ -12,6 +12,7 @@
 #include "message_view.hpp"
 #include "settings_dialog.hpp"
 #include "sidebar_lists.hpp"
+#include "tab_strip.hpp"
 
 #include <QApplication>
 #include <QFile>
@@ -20,7 +21,6 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QSignalSpy>
-#include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
@@ -413,8 +413,8 @@ private slots:
 
         // One tab, as before tabs: the first channel, and nothing to close.
         QCOMPARE(tabs->count(), 1);
-        QCOMPARE(tabs->tabText(0), QStringLiteral("#general"));
-        QVERIFY(!tabs->tabsClosable());
+        QCOMPARE(tabs->title(0), QStringLiteral("#general"));
+        QVERIFY(!tabs->closable());
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
 
         emit bridge.channel_messages_changed(channel_messages(origin, { message("a", "m2", "hello", 0min) }, false));
@@ -424,22 +424,22 @@ private slots:
         // A new tab starts empty, in the same guild, until a channel is picked.
         QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
         QCOMPARE(tabs->count(), 2);
-        QCOMPARE(tabs->currentIndex(), 1);
-        QCOMPARE(tabs->tabText(1), QStringLiteral("New Tab"));
-        QVERIFY(tabs->tabsClosable());
+        QCOMPARE(tabs->current(), 1);
+        QCOMPARE(tabs->title(1), QStringLiteral("New Tab"));
+        QVERIFY(tabs->closable());
         QVERIFY(client->current_channel().isEmpty());
         QCOMPARE(client->notice_text(), QStringLiteral("Choose a channel."));
         QVERIFY(channels->current().isEmpty());
 
         // Picking a channel changes this tab only.
         channels->click(1);
-        QCOMPARE(tabs->tabText(1), QStringLiteral("#random"));
-        QCOMPARE(tabs->tabText(0), QStringLiteral("#general"));
+        QCOMPARE(tabs->title(1), QStringLiteral("#random"));
+        QCOMPARE(tabs->title(0), QStringLiteral("#general"));
         QVERIFY(client->messages() != general);
 
         // Each tab keeps its own text; switching back shows its channel, selected in the list.
         client->composer()->set_text(QStringLiteral("for random"));
-        tabs->setCurrentIndex(0);
+        tabs->select(0);
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
         QCOMPARE(channels->current(), QStringLiteral("c1"));
         QCOMPARE(client->messages(), general);
@@ -448,7 +448,7 @@ private slots:
         // The same channel in another tab, by Ctrl+click: its own view, with its own window of history.
         channels->open_apart(0);
         QCOMPARE(tabs->count(), 3);
-        QCOMPARE(tabs->currentIndex(), 2);
+        QCOMPARE(tabs->current(), 2);
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
         QVERIFY(client->messages() != general);
 
@@ -457,11 +457,11 @@ private slots:
         QCOMPARE(general->messages()->rowCount(), 2);
 
         // Closing by the tab's own button, or Ctrl+W; the last tab stays.
-        emit tabs->tabCloseRequested(2);
+        tabs->close(2);
         QCOMPARE(tabs->count(), 2);
         QTest::keyClick(&window, Qt::Key_W, Qt::ControlModifier);
         QCOMPARE(tabs->count(), 1);
-        QVERIFY(!tabs->tabsClosable());
+        QVERIFY(!tabs->closable());
         QTest::keyClick(&window, Qt::Key_W, Qt::ControlModifier);
         QCOMPARE(tabs->count(), 1);
 
@@ -480,9 +480,9 @@ private slots:
         emit other.guild_state_changed(origin, fake_state(origin));
 
         QCOMPARE(restored.client()->tabs()->count(), tabs->count());
-        QCOMPARE(restored.client()->tabs()->currentIndex(), tabs->currentIndex());
+        QCOMPARE(restored.client()->tabs()->current(), tabs->current());
         QCOMPARE(restored.client()->current_channel(), QStringLiteral("c2"));
-        QCOMPARE(restored.client()->tabs()->tabText(restored.client()->tabs()->currentIndex()), QStringLiteral("#random"));
+        QCOMPARE(restored.client()->tabs()->title(restored.client()->tabs()->current()), QStringLiteral("#random"));
     }
 
     void the_composer_sends_with_mentions_and_attachments()

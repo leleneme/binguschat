@@ -15,6 +15,11 @@ ListView {
     required property SideList list
 
     property real kept_place: 0
+    property real wanted_place: 0
+
+    function go_to_place() {
+        contentY = Math.max(originY - topMargin, Math.min(wanted_place, originY + contentHeight + bottomMargin - height))
+    }
 
     clip: true
     focus: true
@@ -70,8 +75,8 @@ ListView {
         }
 
         function onRefill_done(keep_place: bool) {
-            const place = keep_place ? view.kept_place : view.originY - view.topMargin
-            Qt.callLater(() => view.contentY = Math.max(view.originY - view.topMargin, Math.min(place, view.originY + view.contentHeight + view.bottomMargin - view.height)))
+            view.wanted_place = keep_place ? view.kept_place : view.originY - view.topMargin
+            Qt.callLater(view.go_to_place)
         }
     }
 }

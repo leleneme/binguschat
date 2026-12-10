@@ -14,11 +14,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLineEdit>
 #include <QStackedWidget>
-#include <QTabBar>
 #include <QTimer>
-#include <QToolButton>
 
 #include <algorithm>
 
@@ -27,32 +24,32 @@ namespace binguschat::ui {
 void ClientPage::new_tab()
 {
     add_tab(origin_, { });
-    tab_bar_->setCurrentIndex(tab_bar_->count() - 1);
+    tabs_->select(tabs_->count() - 1);
     emit tabs_changed();
 }
 
 void ClientPage::open_in_new_tab(const QString& origin, const QString& channel_id)
 {
     add_tab(origin, channel_id);
-    tab_bar_->setCurrentIndex(tab_bar_->count() - 1);
+    tabs_->select(tabs_->count() - 1);
     emit tabs_changed();
 }
 
 void ClientPage::close_current_tab()
 {
-    close_tab(tab_bar_->currentIndex());
+    close_tab(tabs_->current());
 }
 
 QString ClientPage::saved_tabs() const
 {
     QJsonArray tabs;
 
-    for (int index = 0; index < tab_bar_->count(); ++index) {
+    for (int index = 0; index < tabs_->count(); ++index) {
         ChannelTab* tab = tab_at(index);
         tabs.append(QJsonArray { tab->origin(), tab->channel_id() });
     }
 
-    QJsonObject saved { { QStringLiteral("tabs"), tabs }, { QStringLiteral("current"), tab_bar_->currentIndex() } };
+    QJsonObject saved { { QStringLiteral("tabs"), tabs }, { QStringLiteral("current"), tabs_->current() } };
     return QString::fromUtf8(QJsonDocument { saved }.toJson(QJsonDocument::Compact));
 }
 
@@ -65,9 +62,7 @@ void ClientPage::restore_tabs(const QString& saved)
         return;
     }
 
-    QSignalBlocker blocker { tab_bar_ };
-
-    while (tab_bar_->count() > 0) {
+    while (tabs_->count() > 0) {
         remove_tab(0);
     }
 
@@ -76,11 +71,8 @@ void ClientPage::restore_tabs(const QString& saved)
         add_tab(pair.at(0).toString(), pair.at(1).toString());
     }
 
-    int current = std::clamp(object.value(QStringLiteral("current")).toInt(), 0, tab_bar_->count() - 1);
+    int current = std::clamp(object.value(QStringLiteral("current")).toInt(), 0, tabs_->count() - 1);
     select_tab(current);
-    blocker.unblock();
-
-    tab_bar_->setTabsClosable(tab_bar_->count() > 1);
     follow_tab();
 }
 
@@ -117,10 +109,7 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
 
     tab_stack_->addWidget(tab);
 
-    QSignalBlocker blocker { tab_bar_ };
-    int index = tab_bar_->addTab(tab->title());
-    tab_bar_->setTabData(index, QVariant::fromValue(static_cast<QObject*>(tab)));
-    tab_bar_->setTabsClosable(tab_bar_->count() > 1);
+    tabs_->add(tab, tab->title());
     update_tab(tab);
 
     return tab;
@@ -128,26 +117,24 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
 
 ChannelTab* ClientPage::tab_at(int index) const
 {
-    return qobject_cast<ChannelTab*>(tab_bar_->tabData(index).value<QObject*>());
+    return qobject_cast<ChannelTab*>(tabs_->data(index));
 }
 
 void ClientPage::close_tab(int index)
 {
-    if (tab_bar_->count() <= 1 || index < 0 || index >= tab_bar_->count()) {
+    if (tabs_->count() <= 1 || index < 0 || index >= tabs_->count()) {
         return;
     }
 
     remove_tab(index);
-
-    tab_bar_->setTabsClosable(tab_bar_->count() > 1);
-    tab_selected(tab_bar_->currentIndex());
+    tab_selected(tabs_->current());
     emit tabs_changed();
 }
 
 void ClientPage::remove_tab(int index)
 {
     ChannelTab* tab = tab_at(index);
-    tab_bar_->removeTab(index);
+    tabs_->remove(index);
     tab_stack_->removeWidget(tab);
     tab->hide();
     tab->deleteLater();
@@ -155,7 +142,7 @@ void ClientPage::remove_tab(int index)
 
 void ClientPage::select_tab(int index)
 {
-    tab_bar_->setCurrentIndex(index);
+    tabs_->select_quietly(index);
     tab_stack_->setCurrentWidget(tab_at(index));
 }
 
@@ -175,11 +162,9 @@ void ClientPage::tab_selected(int index)
 
 void ClientPage::update_tab(ChannelTab* tab)
 {
-    for (int index = 0; index < tab_bar_->count(); ++index) {
+    for (int index = 0; index < tabs_->count(); ++index) {
         if (tab_at(index) == tab) {
-            tab_bar_->setTabText(index, tab->title());
-            tab_bar_->setTabToolTip(index, tab->full_title());
-            update_tab_icon(index);
+            refresh_tab(index);
         }
     }
 
@@ -210,9 +195,18 @@ void ClientPage::take_focus()
     }
 }
 
-void ClientPage::update_tab_icon(int index)
+void ClientPage::refresh_tab(int index)
 {
-    tab_bar_->setTabIcon(index, guild_tab_icon(store_.find(tab_at(index)->origin()), devicePixelRatioF(), font()));
+    ChannelTab* tab = tab_at(index);
+    const GuildEntry* guild = store_.find(tab->origin());
+
+    if (guild == nullptr) {
+        tabs_->set(index, tab->title(), tab->full_title(), { }, { }, false);
+        return;
+    }
+
+    QString key = guild->state ? QString::fromStdString(guild->state->guild_id) : guild->origin;
+    tabs_->set(index, tab->title(), tab->full_title(), GuildRail::initials(guild->name()), GuildRail::color_for(key), !guild->state);
 }
 
 void ClientPage::follow_tab()
@@ -271,8 +265,7 @@ void ClientPage::go_forward()
 
 void ClientPage::update_history()
 {
-    back_button_->setEnabled(current_tab()->can_go_back());
-    forward_button_->setEnabled(current_tab()->can_go_forward());
+    tabs_->set_history(current_tab()->can_go_back(), current_tab()->can_go_forward());
     update_pins_button();
 }
 

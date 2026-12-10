@@ -8,6 +8,7 @@
 #include "icons.hpp"
 #include "message_view.hpp"
 
+#include <QGuiApplication>
 #include <QMenu>
 #include <QScreen>
 #include <QVBoxLayout>
@@ -100,7 +101,7 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
     });
 }
 
-void PinsPanel::open(const QString& origin, const QString& channel_id, QWidget* anchor)
+void PinsPanel::open(const QString& origin, const QString& channel_id, QPoint corner)
 {
     origin_ = origin;
     channel_id_ = channel_id;
@@ -115,11 +116,12 @@ void PinsPanel::open(const QString& origin, const QString& channel_id, QWidget* 
     view_->clear_messages();
     view_->set_guild(guild ? guild->state : nullptr);
 
-    QRect available = anchor->screen() ? anchor->screen()->availableGeometry() : QRect { };
-    QPoint corner = anchor->mapToGlobal(QPoint { anchor->width(), anchor->height() + 4 });
+    QScreen* screen = QGuiApplication::screenAt(corner);
+    QRect available = screen != nullptr ? screen->availableGeometry() : QRect { };
+    corner.ry() += 4;
     int height = MAX_HEIGHT;
 
-    if (QWidget* window = anchor->window()) {
+    if (QWidget* window = parentWidget() != nullptr ? parentWidget()->window() : nullptr) {
         height = std::min(MAX_HEIGHT, window->height() - 80);
     }
 
