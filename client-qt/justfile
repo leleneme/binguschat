@@ -13,7 +13,3 @@ run preset="gcc-debug" *args: (build preset)
 
 preview preset="gcc-debug": (build preset)
     ./build/{{preset}}/ui/binguschat_design_gallery
-
-# Signs in (and joins a guild) through the client core; see dev/README.md.
-cli *args: (build "gcc-debug")
-    ./build/gcc-debug/core/binguschat-cli {{args}}

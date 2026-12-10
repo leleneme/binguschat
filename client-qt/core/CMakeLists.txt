@@ -176,15 +176,6 @@ else()
     target_sources(binguschat_core PRIVATE src/voice_engine_stub.cpp)
 endif()
 
-# Development aid: drives the core from a terminal against real servers (see dev/README.md).
-option(BINGUSCHAT_BUILD_TOOLS "Build the core's command-line tools" ON)
-
-if(BINGUSCHAT_BUILD_TOOLS)
-    add_executable(binguschat_cli tools/cli.cpp)
-    set_target_properties(binguschat_cli PROPERTIES OUTPUT_NAME binguschat-cli)
-    target_link_libraries(binguschat_cli PRIVATE binguschat::core binguschat::options)
-endif()
-
 if(BINGUSCHAT_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
