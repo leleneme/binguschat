@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QCommandLineParser>
 #include <QPixmapCache>
+#include <QSurfaceFormat>
 #include <QtQml/qqmlextensionplugin.h>
 
 // The QML views and the design system, linked into the application.
@@ -22,6 +23,20 @@ int main(int argc, char* argv[])
     QGuiApplication::setApplicationName("Binguschat");
     QGuiApplication::setOrganizationName("Binguschat");
     QGuiApplication::setApplicationVersion(BINGUSCHAT_VERSION);
+
+    // On Wayland a swap that waits for the display makes every step of a resize wait on the
+    // compositor. Drawing on the GUI thread without that wait keeps resizing smooth, and animations
+    // still follow the display, paced by the compositor's frame callbacks; the compositor never
+    // tears. QSG_RENDER_LOOP still picks another loop.
+    if (QGuiApplication::platformName().startsWith(u"wayland")) {
+        if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP")) {
+            qputenv("QSG_RENDER_LOOP", "basic");
+        }
+
+        QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+        format.setSwapInterval(0);
+        QSurfaceFormat::setDefaultFormat(format);
+    }
 
     // Qt's 10 MB would hold barely one screen of picture previews, which then decode again on every paint.
     QPixmapCache::setCacheLimit(64 * 1024);
