@@ -6,19 +6,13 @@
 #include "emoji.hpp"
 #include "emoji_markup.hpp"
 #include "emoji_preferences.hpp"
-#include "quick.hpp"
 
 #include <QGuiApplication>
-#include <QQmlError>
-#include <QQuickItem>
-#include <QQuickWidget>
-#include <QScreen>
-#include <QVBoxLayout>
-#include <QtMath>
 
 #include <algorithm>
 #include <array>
 #include <string>
+#include <utility>
 
 namespace binguschat::ui {
 
@@ -602,65 +596,36 @@ QVariantMap EmojiChooser::move(int key)
     return reveal(index);
 }
 
-EmojiPanel::EmojiPanel(QWidget* parent)
-    : QWidget { parent, Qt::Popup }
+EmojiPicker::EmojiPicker(QObject* parent)
+    : QObject { parent }
     , chooser_ { new EmojiChooser { this } }
-    , quick_ { new QQuickWidget { &quick_engine(), this } }
 {
-    setObjectName("emoji_panel");
-    setAttribute(Qt::WA_TranslucentBackground);
+    connect(chooser_, &EmojiChooser::chosen, this, [this](const QString& text, bool keep_open) {
+        if (receiver_ != nullptr && chosen_) {
+            chosen_(text, keep_open);
+        }
+    });
 
-    quick_->setResizeMode(QQuickWidget::SizeViewToRootObject);
-    quick_->setClearColor(Qt::transparent);
-    quick_->setInitialProperties({ { QStringLiteral("chooser"), QVariant::fromValue(chooser_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("EmojiPanel"));
-
-    for (const QQmlError& error : quick_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
-
-    setFocusProxy(quick_);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    if (QQuickItem* root = quick_->rootObject()) {
-        setFixedSize(qCeil(root->implicitWidth()), qCeil(root->implicitHeight()));
-    }
-
-    connect(chooser_, &EmojiChooser::chosen, this, &EmojiPanel::chosen);
-    connect(chooser_, &EmojiChooser::close_requested, this, &QWidget::hide);
+    connect(chooser_, &EmojiChooser::close_requested, this, [this] { set_shown(false); });
 }
 
-// The view goes before the chooser it shows.
-EmojiPanel::~EmojiPanel()
-{
-    delete quick_;
-}
-
-void EmojiPanel::open_at(const QPoint& corner)
+void EmojiPicker::open(QPointF corner, bool from_right, QObject* receiver, Chosen chosen)
 {
     chooser_->reset();
-
-    QScreen* screen = QGuiApplication::screenAt(corner);
-    QRect area = screen != nullptr ? screen->availableGeometry() : QRect { };
-    QPoint top_left { corner.x(), corner.y() - height() };
-
-    if (!area.isNull()) {
-        top_left.setX(std::clamp(top_left.x(), area.left(), std::max(area.left(), area.right() - width() + 1)));
-        top_left.setY(std::clamp(top_left.y(), area.top(), std::max(area.top(), area.bottom() - height() + 1)));
-    }
-
-    move(top_left);
-    show();
+    corner_ = corner;
+    from_right_ = from_right;
+    receiver_ = receiver;
+    chosen_ = std::move(chosen);
+    shown_ = true;
+    emit shown_changed();
 }
 
-void EmojiPanel::showEvent(QShowEvent* event)
+void EmojiPicker::set_shown(bool shown)
 {
-    QWidget::showEvent(event);
-    quick_->setFocus();
-    emit chooser_->opened();
+    if (shown != shown_) {
+        shown_ = shown;
+        emit shown_changed();
+    }
 }
 
 } // namespace binguschat::ui

@@ -37,9 +37,7 @@ MessageView::MessageView(ToScreen to_screen, bool browsing, QObject* parent)
         emit author_clicked(member_id, to_screen_(point));
     });
 
-    connect(list_, &MessageList::add_reaction_clicked, this, [this](const QString& message_id, QPointF point) {
-        emit add_reaction_clicked(message_id, to_screen_(point));
-    });
+    connect(list_, &MessageList::add_reaction_clicked, this, &MessageView::add_reaction_clicked);
 
     connect(list_, &MessageList::menu_requested, this, [this](const QString& key, const QString& link, QPointF point) {
         emit menu_requested(key, link, to_screen_(point));

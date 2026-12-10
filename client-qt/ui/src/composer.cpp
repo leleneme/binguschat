@@ -2,9 +2,9 @@
 // Copyright (c) 2026 leleneme
 
 #include "composer.hpp"
+#include "emoji_panel.hpp"
 
 #include "compose_box.hpp"
-#include "emoji_panel.hpp"
 #include "image_preview.hpp"
 #include "quick.hpp"
 #include "style.hpp"
@@ -16,10 +16,10 @@
 
 namespace binguschat::ui {
 
-Composer::Composer(ToScreen to_screen, QObject* parent)
+Composer::Composer(EmojiPicker& emoji, QObject* parent)
     : QObject { parent }
     , box_ { new ComposeBox { this } }
-    , to_screen_ { std::move(to_screen) }
+    , emoji_ { emoji }
 {
     connect(box_, &ComposeBox::send_requested, this, &Composer::send_requested);
     connect(box_, &ComposeBox::edit_requested, this, &Composer::edit_requested);
@@ -177,21 +177,13 @@ QString Composer::from_wire(const QString& content)
 
 void Composer::open_emoji_panel(QPointF corner)
 {
-    if (emoji_panel_ == nullptr) {
-        emoji_panel_ = new EmojiPanel { };
-        connect(this, &QObject::destroyed, emoji_panel_, &QObject::deleteLater);
+    emoji_.open(corner, true, this, [this](const QString& text, bool keep_open) {
+        box_->insert(text);
 
-        connect(emoji_panel_, &EmojiPanel::chosen, this, [this](const QString& text, bool keep_open) {
-            box_->insert(text);
-
-            if (!keep_open) {
-                emit box_->focus_requested();
-            }
-        });
-    }
-
-    QPoint screen = to_screen_(corner);
-    emoji_panel_->open_at(QPoint { screen.x() - emoji_panel_->width(), screen.y() });
+        if (!keep_open) {
+            emit box_->focus_requested();
+        }
+    });
 }
 
 } // namespace binguschat::ui

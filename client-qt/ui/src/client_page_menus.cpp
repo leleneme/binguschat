@@ -15,6 +15,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMenu>
+#include <QWindow>
 
 #include <array>
 #include <functional>
@@ -190,9 +191,14 @@ void ClientPage::show_profile(const QString& origin, const QString& member_id, Q
 
     QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
 
-    auto* card = new ProfileCard { guild->state, member_id, *avatars_, own_picture, nullptr };
-    connect(card, &ProfileCard::profile_requested, this, [this, origin](const QString& id) { open_profile(origin, id); });
-    card->popup(anchor, left);
+    delete card_;
+    card_ = new ProfileView { guild->state, member_id, *avatars_, own_picture, nullptr, this };
+    card_anchor_ = host_.mapFromGlobal(QPointF { anchor });
+    card_left_ = left;
+
+    connect(card_, &ProfileView::profile_requested, this, [this, origin](const QString& id) { open_profile(origin, id); });
+    connect(card_, &ProfileView::close_requested, this, &ClientPage::close_card);
+    emit card_changed();
 }
 
 void ClientPage::open_profile(const QString& origin, const QString& member_id)
@@ -205,18 +211,32 @@ void ClientPage::open_profile(const QString& origin, const QString& member_id)
 
     QString key = origin + QLatin1Char('\n') + member_id;
 
-    if (QWidget* open = profile_windows_.value(key)) {
+    if (ProfileWindow* open = profile_windows_.value(key)) {
         open->show();
         open->raise();
-        open->activateWindow();
+        open->requestActivate();
         return;
     }
 
     QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
 
-    auto* window = new ProfileWindow { bridge_, guild->state, member_id, *avatars_, own_picture, nullptr };
+    auto* window = new ProfileWindow { bridge_, guild->state, member_id, *avatars_, own_picture };
     profile_windows_.insert(key, window);
     window->show();
+}
+
+ProfileView* ClientPage::card() const
+{
+    return card_;
+}
+
+void ClientPage::close_card()
+{
+    if (card_ != nullptr) {
+        card_->deleteLater();
+        card_ = nullptr;
+        emit card_changed();
+    }
 }
 
 } // namespace binguschat::ui

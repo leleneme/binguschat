@@ -79,7 +79,7 @@ void ClientPage::restore_tabs(const QString& saved)
 
 ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id)
 {
-    auto* tab = new ChannelTab { bridge_, store_, voice_, open_channels_, *drafts_, *avatars_, host_, to_screen_, this };
+    auto* tab = new ChannelTab { bridge_, store_, voice_, open_channels_, *drafts_, *avatars_, *emoji_, host_, to_screen_, this };
     tab->set_self_avatar(self_avatar_file_);
     tab->show_channel(origin, channel_id);
 

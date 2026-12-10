@@ -7,10 +7,8 @@
 
 #include <QObject>
 #include <QVariantList>
-#include <QWidget>
+#include <QQuickView>
 #include <QtQmlIntegration>
-
-class QQuickWidget;
 
 namespace binguschat::ui {
 
@@ -22,7 +20,7 @@ class AvatarStore;
 class ProfileView : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by the profile card and window")
+    QML_UNCREATABLE("Made by ClientPage and ProfileWindow")
 
     // A window of its own rather than a card: a larger picture and its own buttons.
     Q_PROPERTY(bool window READ window CONSTANT)
@@ -90,44 +88,22 @@ private:
     quint64 request_ = 0;
 };
 
-// A member's profile in a small popup that closes on a click outside or Escape. It deletes itself
-// when closed.
-class ProfileCard : public QWidget {
-    Q_OBJECT
-
-public:
-    // `own_picture` is the account's picture when the member is the user, else empty.
-    ProfileCard(const GuildStatePtr& state, const QString& member_id, AvatarStore& avatars, const QString& own_picture, QWidget* parent);
-    ~ProfileCard() override;
-
-    // Shows the card beside `anchor` (global coordinates): to its left when `left`, else to its
-    // right, kept on the screen.
-    void popup(QPoint anchor, bool left);
-
-    [[nodiscard]] QString user_id() const;
-
-signals:
-    // View Profile was chosen: open the member's profile window.
-    void profile_requested(const QString& member_id);
-
-private:
-    ProfileView* view_;
-    QQuickWidget* quick_;
-};
-
 // A member's profile in a window of its own. It deletes itself when closed.
-class ProfileWindow : public QWidget {
+class ProfileWindow : public QQuickView {
     Q_OBJECT
 
 public:
     // `own_picture` is the account's picture when the member is the user, else empty.
-    ProfileWindow(Bridge& bridge, const GuildStatePtr& state, const QString& member_id, AvatarStore& avatars, const QString& own_picture,
-        QWidget* parent);
+    ProfileWindow(Bridge& bridge, const GuildStatePtr& state, const QString& member_id, AvatarStore& avatars, const QString& own_picture);
     ~ProfileWindow() override;
 
+    ProfileWindow(const ProfileWindow&) = delete;
+    ProfileWindow& operator=(const ProfileWindow&) = delete;
+    ProfileWindow(ProfileWindow&&) = delete;
+    ProfileWindow& operator=(ProfileWindow&&) = delete;
+
 private:
     ProfileView* view_;
-    QQuickWidget* quick_;
 };
 
 } // namespace binguschat::ui

@@ -5,29 +5,50 @@
 
 #include "bridge.hpp"
 
-#include <QWidget>
+#include "quick.hpp"
 
-class QQuickWidget;
+#include <QObject>
+#include <QPointF>
+#include <QtQmlIntegration>
 
 namespace binguschat::ui {
 
 class AvatarStore;
 class FoundPanel;
 class GuildStore;
+class MessageList;
 class MessageView;
 
 // A channel's pinned messages, newest pin first, in a popup under the header's pin button. Nothing
 // is asked for until it opens; then pages load as the list scrolls near its end, and pins made or
 // removed meanwhile show at once. Clicking a pin shows the message in its channel.
-class PinsPanel : public QWidget {
+class PinsPanel : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by ClientPage")
+    Q_MOC_INCLUDE("found_panel.hpp")
+    Q_MOC_INCLUDE("message_list.hpp")
+
+    Q_PROPERTY(binguschat::ui::MessageList* list READ list CONSTANT)
+    Q_PROPERTY(binguschat::ui::FoundPanel* panel READ panel CONSTANT)
+
+    // Set by the QML too, when the popup closes.
+    Q_PROPERTY(bool shown READ shown WRITE set_shown NOTIFY shown_changed)
+
+    // Where the popup's top right corner goes, in the scene.
+    Q_PROPERTY(QPointF corner READ corner NOTIFY shown_changed)
 
 public:
-    PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QWidget* parent = nullptr);
-    ~PinsPanel() override;
+    PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, ToScreen to_screen, QObject* parent = nullptr);
 
-    // Shows the channel's pins, from the first page, with its top right corner just under `corner`.
-    void open(const QString& origin, const QString& channel_id, QPoint corner);
+    // Shows the channel's pins, from the first page, with the popup's top right corner at `corner`.
+    void open(const QString& origin, const QString& channel_id, QPointF corner);
+
+    [[nodiscard]] MessageList* list() const;
+    [[nodiscard]] FoundPanel* panel() const noexcept { return panel_; }
+    [[nodiscard]] bool shown() const noexcept { return shown_; }
+    void set_shown(bool shown);
+    [[nodiscard]] QPointF corner() const noexcept { return corner_; }
 
     [[nodiscard]] QString origin() const;
     [[nodiscard]] QString channel_id() const;
@@ -36,9 +57,7 @@ public:
 
 signals:
     void message_chosen(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor);
-
-protected:
-    void hideEvent(QHideEvent* event) override;
+    void shown_changed();
 
 private:
     void request();
@@ -60,9 +79,11 @@ private:
     QString last_cursor_;
     QList<FoundMessage> pins_;
 
+    bool shown_ = false;
+    QPointF corner_;
+
     FoundPanel* panel_;
     MessageView* view_;
-    QQuickWidget* quick_;
 };
 
 } // namespace binguschat::ui

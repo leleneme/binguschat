@@ -22,7 +22,7 @@ class AvatarStore;
 class CallScene;
 class ComposeBox;
 class Composer;
-class EmojiPanel;
+class EmojiPicker;
 class GuildStore;
 class PictureView;
 class MessageView;
@@ -114,7 +114,7 @@ class ChannelTab : public QObject {
 public:
     // `host` is the window the tab is shown in, for the windows it opens.
     ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-        QWindow& host, ToScreen to_screen, QObject* parent = nullptr);
+        EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent = nullptr);
     ~ChannelTab() override;
 
     ChannelTab(const ChannelTab&) = delete;
@@ -218,7 +218,7 @@ private:
     void pin(const QString& message_id, bool pin);
 
     // Lets the user choose an emoji to react to the message with, the picker's corner at `global`.
-    void choose_reaction(const QString& message_id, QPoint global);
+    void choose_reaction(const QString& message_id, QPointF point);
     void edit_last();
     void update_typing();
 
@@ -261,10 +261,9 @@ private:
     QPointer<PictureView> picture_;
     Composer* composer_ = nullptr;
     QTimer* draft_timer_ = nullptr;
-    EmojiPanel* reaction_picker_ = nullptr;
+    EmojiPicker& emoji_;
 
     // The message the reaction picker is for.
-    QString reacting_to_;
 
     // Who is typing where, for every channel heard of, so switching channels shows it at once.
     QHash<QPair<QString, QString>, QStringList> typists_;

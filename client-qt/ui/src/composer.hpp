@@ -17,7 +17,7 @@ namespace binguschat::ui {
 
 class AvatarStore;
 class ComposeBox;
-class EmojiPanel;
+class EmojiPicker;
 
 // Writes and edits messages at the bottom of the message area, drawn in QML (ComposeArea, with
 // CompletionList over the messages); see ComposeBox. The emoji button opens the emoji panel.
@@ -25,7 +25,7 @@ class Composer : public QObject {
     Q_OBJECT
 
 public:
-    explicit Composer(ToScreen to_screen, QObject* parent = nullptr);
+    Composer(EmojiPicker& emoji, QObject* parent = nullptr);
 
     [[nodiscard]] ComposeBox* box() const noexcept { return box_; }
 
@@ -104,8 +104,7 @@ private:
     void open_emoji_panel(QPointF corner);
 
     ComposeBox* box_;
-    ToScreen to_screen_;
-    EmojiPanel* emoji_panel_ = nullptr;
+    EmojiPicker& emoji_;
 };
 
 } // namespace binguschat::ui

@@ -101,8 +101,8 @@ signals:
     // A reaction chip was clicked: add the user's reaction with `emoji`, or remove it.
     void reaction_clicked(const QString& message_id, const QString& emoji, bool add);
 
-    // The button after a message's reactions was clicked, at `global`: choose another emoji.
-    void add_reaction_clicked(const QString& message_id, QPoint global);
+    // The button after a message's reactions was clicked, at `point` in the scene: choose another emoji.
+    void add_reaction_clicked(const QString& message_id, QPointF point);
 
     // A message was right-clicked at `global`, over `link` when there is one.
     void menu_requested(const QString& key, const QString& link, QPoint global);

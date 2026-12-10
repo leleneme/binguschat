@@ -5,6 +5,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
@@ -152,6 +153,100 @@ Rectangle {
                         panel: view.page.search.panel
                     }
                 }
+            }
+        }
+    }
+
+    // The channel's pins, under the header's pin button.
+    T.Popup {
+        id: pins
+
+        readonly property point corner: view.mapFromItem(null, view.page.pins.corner)
+
+        x: Math.max(0, corner.x - width)
+        y: corner.y + Theme.space_1
+        width: Theme.panel_width
+        height: Math.max(Theme.preview_height, Math.min(Theme.panel_height, view.height - y - Theme.space_6))
+        padding: 0
+        focus: true
+
+        onClosed: view.page.pins.shown = false
+
+        contentItem: FoundView {
+            focus: true
+            list: view.page.pins.list
+            panel: view.page.pins.panel
+        }
+
+        Connections {
+            target: view.page.pins
+
+            function onShown_changed() {
+                if (view.page.pins.shown)
+                    pins.open();
+                else
+                    pins.close();
+            }
+        }
+    }
+
+    // The emoji panel, for the composer or a reaction, kept inside the view.
+    T.Popup {
+        id: emoji
+
+        readonly property point corner: view.mapFromItem(null, view.page.emoji.corner)
+
+        x: Math.max(0, Math.min(view.width - width, view.page.emoji.from_right ? corner.x - width : corner.x))
+        y: Math.max(0, Math.min(view.height - height, corner.y - height))
+        implicitWidth: implicitContentWidth
+        implicitHeight: implicitContentHeight
+        padding: 0
+        focus: true
+
+        onOpened: view.page.emoji.chooser.opened()
+        onClosed: view.page.emoji.shown = false
+
+        contentItem: EmojiPanel {
+            focus: true
+            chooser: view.page.emoji.chooser
+        }
+
+        Connections {
+            target: view.page.emoji
+
+            function onShown_changed() {
+                if (view.page.emoji.shown)
+                    emoji.open();
+                else
+                    emoji.close();
+            }
+        }
+    }
+
+    // A member's profile card beside where they were clicked, kept inside the view.
+    Instantiator {
+        model: view.page.card ? [view.page.card] : []
+
+        delegate: T.Popup {
+            id: card
+
+            required property ProfileView modelData
+            readonly property point anchor: view.mapFromItem(null, view.page.card_anchor)
+
+            parent: view
+            x: Math.max(0, Math.min(view.width - width, view.page.card_left ? anchor.x - width - Theme.space_2 : anchor.x + Theme.space_2))
+            y: Math.max(0, Math.min(view.height - height, anchor.y))
+            implicitWidth: implicitContentWidth
+            implicitHeight: implicitContentHeight
+            padding: 0
+            focus: true
+
+            Component.onCompleted: open()
+            onClosed: view.page.close_card()
+
+            contentItem: Profile {
+                focus: true
+                profile: card.modelData
             }
         }
     }

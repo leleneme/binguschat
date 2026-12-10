@@ -97,6 +97,10 @@ QtObject {
     // The width of a dialog's content.
     readonly property int dialog_width: 400
 
+    // The largest a panel floating over the view is, such as a channel's pins.
+    readonly property int panel_width: 440
+    readonly property int panel_height: 560
+
     // A person beside what they wrote, and the largest a picture is previewed.
     readonly property int avatar: 32
     readonly property int preview_width: 400

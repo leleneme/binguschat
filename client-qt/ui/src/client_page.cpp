@@ -9,6 +9,7 @@
 #include "composer.hpp"
 #include "guild_settings_common.hpp"
 #include "guild_rail.hpp"
+#include "emoji_panel.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
 #include "message_model.hpp"
@@ -231,8 +232,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(search_panel_, &SearchPanel::message_chosen, this, &ClientPage::reveal_message);
 
-    pins_panel_ = new PinsPanel { bridge_, store_, *avatars_ };
-    pins_panel_->hide();
+    pins_panel_ = new PinsPanel { bridge_, store_, *avatars_, to_screen_, this };
+    emoji_ = new EmojiPicker { this };
     connect(pins_panel_, &PinsPanel::message_chosen, this, &ClientPage::reveal_message);
     connect(tabs_, &TabStrip::pins_requested, this, &ClientPage::open_pins);
 
@@ -323,9 +324,10 @@ ClientPage::~ClientPage()
 {
     // Before the open channels and drafts they use, those closed but not yet deleted included.
     qDeleteAll(findChildren<ChannelTab*>(Qt::FindDirectChildrenOnly));
-    delete pins_panel_;
 
-    for (const QPointer<QWidget>& window : std::as_const(profile_windows_)) {
+    delete card_;
+
+    for (const QPointer<ProfileWindow>& window : std::as_const(profile_windows_)) {
         delete window;
     }
 }
@@ -538,7 +540,7 @@ void ClientPage::reveal_message(const QString& origin, const QString& channel_id
 void ClientPage::open_pins()
 {
     if (tabs_->pins_available()) {
-        pins_panel_->open(origin_, channel_id_, to_screen_(tabs_->pins_corner()));
+        pins_panel_->open(origin_, channel_id_, tabs_->pins_corner());
     }
 }
 
@@ -549,8 +551,8 @@ void ClientPage::update_pins_button()
     bool usable = channel != nullptr && channel->type != "voice" && channel->permissions.read_history;
     tabs_->set_pins_available(usable);
 
-    if (!usable && pins_panel_->isVisible()) {
-        pins_panel_->hide();
+    if (!usable) {
+        pins_panel_->set_shown(false);
     }
 }
 

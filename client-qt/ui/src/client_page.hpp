@@ -16,7 +16,6 @@
 
 class QTimer;
 class QWindow;
-class QWidget;
 
 namespace binguschat::ui {
 
@@ -29,6 +28,9 @@ class GuildTitle;
 struct GuildEntry;
 class MessageView;
 class NotificationCenter;
+class EmojiPicker;
+class ProfileView;
+class ProfileWindow;
 class PinsPanel;
 class SearchPanel;
 class SideList;
@@ -45,6 +47,9 @@ class ClientPage : public QObject {
     QML_UNCREATABLE("Made by MainWindow")
     Q_MOC_INCLUDE("guild_rail.hpp")
     Q_MOC_INCLUDE("search_panel.hpp")
+    Q_MOC_INCLUDE("pins_panel.hpp")
+    Q_MOC_INCLUDE("emoji_panel.hpp")
+    Q_MOC_INCLUDE("profile_view.hpp")
     Q_MOC_INCLUDE("side_panels.hpp")
     Q_MOC_INCLUDE("sidebar_lists.hpp")
     Q_MOC_INCLUDE("tab_strip.hpp")
@@ -56,6 +61,14 @@ class ClientPage : public QObject {
     Q_PROPERTY(binguschat::ui::AccountPanel* account READ account_panel CONSTANT)
     Q_PROPERTY(binguschat::ui::TabStrip* strip READ tabs CONSTANT)
     Q_PROPERTY(binguschat::ui::SearchPanel* search READ search CONSTANT)
+    Q_PROPERTY(binguschat::ui::PinsPanel* pins READ pins CONSTANT)
+    Q_PROPERTY(binguschat::ui::EmojiPicker* emoji READ emoji CONSTANT)
+
+    // A member's profile in a card beside `card_anchor` in the scene, to its left when `card_left`;
+    // null while none is open.
+    Q_PROPERTY(binguschat::ui::ProfileView* card READ card NOTIFY card_changed)
+    Q_PROPERTY(QPointF card_anchor READ card_anchor NOTIFY card_changed)
+    Q_PROPERTY(bool card_left READ card_left NOTIFY card_changed)
     Q_PROPERTY(binguschat::ui::ChannelTab* current READ current_tab NOTIFY current_changed)
     Q_PROPERTY(bool member_list_shown READ member_list_shown NOTIFY member_list_toggled)
 
@@ -93,6 +106,12 @@ public:
     void show_channel(const QString& origin, const QString& channel_id);
 
     [[nodiscard]] TabStrip* tabs() const noexcept;
+    [[nodiscard]] PinsPanel* pins() const noexcept { return pins_panel_; }
+    [[nodiscard]] EmojiPicker* emoji() const noexcept { return emoji_; }
+    [[nodiscard]] ProfileView* card() const;
+    [[nodiscard]] QPointF card_anchor() const noexcept { return card_anchor_; }
+    [[nodiscard]] bool card_left() const noexcept { return card_left_; }
+    Q_INVOKABLE void close_card();
     [[nodiscard]] ChannelTab* current_tab() const;
     Q_INVOKABLE void new_tab();
     void open_in_new_tab(const QString& origin, const QString& channel_id);
@@ -123,6 +142,7 @@ public:
     [[nodiscard]] QString message_status() const;
 
 signals:
+    void card_changed();
     void join_requested();
 
     void settings_requested();
@@ -240,6 +260,10 @@ private:
 
     SearchPanel* search_panel_ = nullptr;
     PinsPanel* pins_panel_ = nullptr;
+    EmojiPicker* emoji_ = nullptr;
+    QPointer<ProfileView> card_;
+    QPointF card_anchor_;
+    bool card_left_ = false;
     bool member_list_ = true;
 
     SideList* members_ = nullptr;
@@ -257,7 +281,7 @@ private:
     QString self_avatar_file_;
 
     // Open profile windows, by guild origin and member ID.
-    QHash<QString, QPointer<QWidget>> profile_windows_;
+    QHash<QString, QPointer<ProfileWindow>> profile_windows_;
 
     // Counts clicks on the member list, so a double click can cancel the card its first click began.
     quint64 member_click_ = 0;

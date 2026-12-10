@@ -7,18 +7,14 @@
 #include "guild_settings_common.hpp"
 #include "message_model.hpp"
 #include "quick.hpp"
+#include "style.hpp"
 
 #include <QClipboard>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QQmlError>
-#include <QQuickItem>
-#include <QQuickWidget>
-#include <QScreen>
 #include <QUrl>
-#include <QVBoxLayout>
-#include <QtMath>
 
 #include <algorithm>
 
@@ -26,32 +22,6 @@ namespace binguschat::ui {
 
 namespace {
 
-    QQuickWidget* make_view(QWidget* parent, ProfileView* view)
-    {
-        auto* quick = new QQuickWidget { &quick_engine(), parent };
-        quick->setResizeMode(QQuickWidget::SizeViewToRootObject);
-        quick->setClearColor(Qt::transparent);
-        quick->setInitialProperties({ { QStringLiteral("profile"), QVariant::fromValue(view) } });
-        quick->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("Profile"));
-
-        for (const QQmlError& error : quick->errors()) {
-            qWarning("%s", qPrintable(error.toString()));
-        }
-
-        auto* layout = new QVBoxLayout { parent };
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->addWidget(quick);
-
-        // As large as what it shows, which changes when the ID server answers.
-        if (QQuickItem* root = quick->rootObject()) {
-            auto fit = [parent, root] { parent->setFixedSize(qCeil(root->implicitWidth()), qCeil(root->implicitHeight())); };
-            QObject::connect(root, &QQuickItem::implicitHeightChanged, parent, fit, Qt::QueuedConnection);
-            fit();
-        }
-
-        parent->setFocusProxy(quick);
-        return quick;
-    }
 
 } // namespace
 
@@ -171,60 +141,29 @@ void ProfileView::close()
     emit close_requested();
 }
 
-ProfileCard::ProfileCard(const GuildStatePtr& state, const QString& member_id, AvatarStore& avatars, const QString& own_picture, QWidget* parent)
-    : QWidget { parent, Qt::Popup | Qt::FramelessWindowHint }
-    , view_ { new ProfileView { state, member_id, avatars, own_picture, nullptr, this } }
-    , quick_ { make_view(this, view_) }
+ProfileWindow::ProfileWindow(Bridge& bridge, const GuildStatePtr& state, const QString& member_id, AvatarStore& avatars, const QString& own_picture)
+    : QQuickView { &quick_engine(), nullptr }
+    , view_ { new ProfileView { state, member_id, avatars, own_picture, &bridge, this } }
 {
-    setAttribute(Qt::WA_DeleteOnClose);
-    setAttribute(Qt::WA_TranslucentBackground);
+    setResizeMode(QQuickView::SizeViewToRootObject);
+    setColor(theme_tokens().content);
+    setTitle(tr("%1’s Profile").arg(view_->name()));
+    setInitialProperties({ { QStringLiteral("profile"), QVariant::fromValue(view_) } });
+    loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("Profile"));
 
-    connect(view_, &ProfileView::profile_requested, this, &ProfileCard::profile_requested);
-    connect(view_, &ProfileView::close_requested, this, &QWidget::close);
-}
-
-// The view goes before the profile it shows.
-ProfileCard::~ProfileCard()
-{
-    delete quick_;
-}
-
-void ProfileCard::popup(QPoint anchor, bool left)
-{
-    constexpr int GAP = 6;
-    QPoint corner { left ? anchor.x() - width() - GAP : anchor.x() + GAP, anchor.y() };
-
-    if (const QScreen* screen = QGuiApplication::screenAt(anchor)) {
-        QRect available = screen->availableGeometry();
-        corner.setX(std::clamp(corner.x(), available.left(), std::max(available.left(), available.right() - width() + 1)));
-        corner.setY(std::clamp(corner.y(), available.top(), std::max(available.top(), available.bottom() - height() + 1)));
+    for (const QQmlError& error : errors()) {
+        qWarning("%s", qPrintable(error.toString()));
     }
 
-    move(corner);
-    show();
+    connect(this, &QQuickWindow::closing, this, &QObject::deleteLater);
+    connect(view_, &ProfileView::close_requested, this, &QWindow::close);
+    connect(view_, &ProfileView::changed, this, [this] { setTitle(tr("%1’s Profile").arg(view_->name())); });
 }
 
-QString ProfileCard::user_id() const
-{
-    return view_->user_id();
-}
-
-ProfileWindow::ProfileWindow(Bridge& bridge, const GuildStatePtr& state, const QString& member_id, AvatarStore& avatars, const QString& own_picture,
-    QWidget* parent)
-    : QWidget { parent, Qt::Window }
-    , view_ { new ProfileView { state, member_id, avatars, own_picture, &bridge, this } }
-    , quick_ { make_view(this, view_) }
-{
-    setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(tr("%1’s Profile").arg(view_->name()));
-
-    connect(view_, &ProfileView::close_requested, this, &QWidget::close);
-    connect(view_, &ProfileView::changed, this, [this] { setWindowTitle(tr("%1’s Profile").arg(view_->name())); });
-}
-
+// The scene lets go of the profile before it goes.
 ProfileWindow::~ProfileWindow()
 {
-    delete quick_;
+    setSource({ });
 }
 
 } // namespace binguschat::ui

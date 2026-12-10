@@ -7,13 +7,14 @@
 
 #include <QAbstractListModel>
 #include <QPoint>
+#include <QPointF>
+#include <QPointer>
 #include <QVariantList>
-#include <QWidget>
+#include <QObject>
 #include <QtQmlIntegration>
 
+#include <functional>
 #include <vector>
-
-class QQuickWidget;
 
 namespace binguschat::ui {
 
@@ -55,7 +56,7 @@ private:
 class EmojiChooser : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by EmojiPanel")
+    QML_UNCREATABLE("Made by EmojiPicker")
 
     Q_PROPERTY(binguschat::ui::EmojiLines* lines READ lines CONSTANT)
     Q_PROPERTY(int columns READ columns CONSTANT)
@@ -151,27 +152,49 @@ private:
     int current_ = -1;
 };
 
-// The emoji panel as a popup: tabs at its top (only emoji for now), a search, the emoji by category,
-// the ones used most and a choice of skin tone. The composer and the reaction picker share it.
-class EmojiPanel : public QWidget {
+// The emoji panel as a popup over the window, for its QML: tabs at its top (only emoji for now), a
+// search, the emoji by category, the ones used most and a choice of skin tone. The composer and the
+// reaction picker share it.
+class EmojiPicker : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by ClientPage")
+
+    Q_PROPERTY(binguschat::ui::EmojiChooser* chooser READ chooser CONSTANT)
+
+    // Set by the QML too, when the popup closes.
+    Q_PROPERTY(bool shown READ shown WRITE set_shown NOTIFY shown_changed)
+
+    // In the scene: the popup's bottom left corner, or its bottom right one when `from_right`; it
+    // moves to fit in the window.
+    Q_PROPERTY(QPointF corner READ corner NOTIFY shown_changed)
+    Q_PROPERTY(bool from_right READ from_right NOTIFY shown_changed)
 
 public:
-    explicit EmojiPanel(QWidget* parent = nullptr);
-    ~EmojiPanel() override;
+    // Gets what is picked, and whether the panel stays open (Shift was held).
+    using Chosen = std::function<void(const QString& text, bool keep_open)>;
 
-    // Shows the panel with its bottom-left corner at `corner`, or where it fits on the screen.
-    void open_at(const QPoint& corner);
+    explicit EmojiPicker(QObject* parent = nullptr);
+
+    // Opens the panel for `receiver`, which gets what is picked through `chosen` while it lives.
+    void open(QPointF corner, bool from_right, QObject* receiver, Chosen chosen);
+
+    [[nodiscard]] EmojiChooser* chooser() const noexcept { return chooser_; }
+    [[nodiscard]] bool shown() const noexcept { return shown_; }
+    void set_shown(bool shown);
+    [[nodiscard]] QPointF corner() const noexcept { return corner_; }
+    [[nodiscard]] bool from_right() const noexcept { return from_right_; }
 
 signals:
-    void chosen(const QString& text, bool keep_open);
-
-protected:
-    void showEvent(QShowEvent* event) override;
+    void shown_changed();
 
 private:
     EmojiChooser* chooser_;
-    QQuickWidget* quick_;
+    bool shown_ = false;
+    QPointF corner_;
+    bool from_right_ = false;
+    QPointer<QObject> receiver_;
+    Chosen chosen_;
 };
 
 } // namespace binguschat::ui

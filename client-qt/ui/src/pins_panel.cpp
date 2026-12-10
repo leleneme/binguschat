@@ -4,7 +4,6 @@
 #include "pins_panel.hpp"
 
 #include "message_list.hpp"
-#include "quick.hpp"
 
 #include "found_panel.hpp"
 #include "guild_store.hpp"
@@ -13,52 +12,28 @@
 
 #include <QGuiApplication>
 #include <QMenu>
-#include <QScreen>
-#include <QQmlError>
-#include <QQuickWidget>
-#include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace binguschat::ui {
 
 namespace {
 
-    constexpr int WIDTH = 440;
-    constexpr int MAX_HEIGHT = 560;
     constexpr int ICON = 16;
 
 } // namespace
 
-PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QWidget* parent)
-    : QWidget { parent, Qt::Popup }
+PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, ToScreen to_screen, QObject* parent)
+    : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
     , panel_ { new FoundPanel { tr("Pinned Messages"), QStringLiteral("pin"), true, this } }
-    , view_ { new MessageView { [this](QPointF point) { return quick_->mapToGlobal(point.toPoint()); }, true, this } }
-    , quick_ { new QQuickWidget { &quick_engine(), this } }
+    , view_ { new MessageView { std::move(to_screen), true, this } }
 {
-    setObjectName("pins_panel");
-    setAttribute(Qt::WA_TranslucentBackground);
-
-    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    quick_->setClearColor(Qt::transparent);
-    quick_->setFocusPolicy(Qt::StrongFocus);
-    quick_->setInitialProperties({ { QStringLiteral("list"), QVariant::fromValue(view_->list()) }, { QStringLiteral("panel"), QVariant::fromValue(panel_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("FoundView"));
-
-    for (const QQmlError& error : quick_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
-
-    setFocusProxy(quick_);
     view_->set_avatars(&avatars);
 
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    connect(panel_, &FoundPanel::close_requested, this, &QWidget::hide);
+    connect(panel_, &FoundPanel::close_requested, this, [this] { set_shown(false); });
     connect(view_, &MessageView::message_chosen, this, &PinsPanel::choose);
     connect(view_, &MessageView::menu_requested, this, [this](const QString& key, const QString&, QPoint global) {
         if (key.startsWith(QStringLiteral("m:"))) {
@@ -67,7 +42,7 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
     });
 
     connect(view_, &MessageView::newer_requested, this, [this] {
-        if (isVisible() && more_ && pending_ == 0 && failure_.isEmpty()) {
+        if (shown_ && more_ && pending_ == 0 && failure_.isEmpty()) {
             request();
         }
     });
@@ -117,10 +92,11 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
     });
 }
 
-void PinsPanel::open(const QString& origin, const QString& channel_id, QPoint corner)
+void PinsPanel::open(const QString& origin, const QString& channel_id, QPointF corner)
 {
     origin_ = origin;
     channel_id_ = channel_id;
+    corner_ = corner;
     pending_ = 0;
     more_ = false;
     loaded_ = false;
@@ -132,26 +108,29 @@ void PinsPanel::open(const QString& origin, const QString& channel_id, QPoint co
     view_->clear_messages();
     view_->set_guild(guild ? guild->state : nullptr);
 
-    QScreen* screen = QGuiApplication::screenAt(corner);
-    QRect available = screen != nullptr ? screen->availableGeometry() : QRect { };
-    corner.ry() += 4;
-    int height = MAX_HEIGHT;
-
-    if (available.isValid()) {
-        height = std::min(MAX_HEIGHT, available.height() - 80);
-    }
-
-    resize(WIDTH, std::max(200, height));
-    QPoint top_left { corner.x() - width(), corner.y() };
-
-    if (available.isValid()) {
-        top_left.setX(std::clamp(top_left.x(), available.left(), std::max(available.left(), available.right() - width())));
-    }
-
-    move(top_left);
     request();
-    show();
-    quick_->setFocus();
+    shown_ = true;
+    emit shown_changed();
+}
+
+void PinsPanel::set_shown(bool shown)
+{
+    if (shown == shown_) {
+        return;
+    }
+
+    shown_ = shown;
+
+    if (!shown) {
+        pending_ = 0;
+    }
+
+    emit shown_changed();
+}
+
+MessageList* PinsPanel::list() const
+{
+    return view_->list();
 }
 
 QString PinsPanel::origin() const
@@ -172,12 +151,6 @@ QString PinsPanel::status_text() const
 int PinsPanel::pin_count() const
 {
     return static_cast<int>(pins_.size());
-}
-
-void PinsPanel::hideEvent(QHideEvent* event)
-{
-    pending_ = 0;
-    QWidget::hideEvent(event);
 }
 
 void PinsPanel::request()
@@ -225,23 +198,24 @@ void PinsPanel::choose(const QString& message_id)
     }
 
     QString cursor = found->cursor;
-    hide();
+    set_shown(false);
     emit message_chosen(origin_, channel_id_, message_id, cursor);
 }
 
 void PinsPanel::show_pin_menu(const QString& message_id, QPoint global)
 {
-    QMenu menu { this };
-    QColor muted = palette().color(QPalette::PlaceholderText);
+    QMenu menu;
+    QColor muted = QGuiApplication::palette().color(QPalette::PlaceholderText);
+    qreal ratio = qApp->devicePixelRatio();
 
-    menu.addAction(feather_icon(QStringLiteral("pin"), ICON, muted, devicePixelRatioF()), tr("&Jump to Message"), this,
+    menu.addAction(feather_icon(QStringLiteral("pin"), ICON, muted, ratio), tr("&Jump to Message"), this,
         [this, message_id] { choose(message_id); });
 
     const GuildEntry* guild = store_.find(origin_);
     const core::Channel* channel = find_channel(guild, channel_id_);
 
     if (channel != nullptr && channel->permissions.manage_messages) {
-        menu.addAction(feather_icon(QStringLiteral("pin-off"), ICON, muted, devicePixelRatioF()), tr("&Unpin Message"), this,
+        menu.addAction(feather_icon(QStringLiteral("pin-off"), ICON, muted, ratio), tr("&Unpin Message"), this,
             [this, message_id] { bridge_.pin_message(origin_, channel_id_, message_id, false); });
     }
 
@@ -262,13 +236,6 @@ void PinsPanel::refresh()
 
     panel_->set_status(status);
     view_->set_found(pins_, more_);
-}
-
-// The view's items let go of the panel before it goes.
-PinsPanel::~PinsPanel()
-{
-    delete quick_;
-    delete view_;
 }
 
 } // namespace binguschat::ui

@@ -120,7 +120,7 @@ void TabNotice::act()
 }
 
 ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-    QWindow& host, ToScreen to_screen, QObject* parent)
+    EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
@@ -128,6 +128,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     , view_ { channels.next_view() }
     , host_ { host }
     , to_screen_ { std::move(to_screen) }
+    , emoji_ { emoji }
 {
     notice_ = new TabNotice { this };
 
@@ -138,7 +139,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
 
     scene_ = new CallScene { bridge_, store_, voice, avatars, view_, host_ };
 
-    composer_ = new Composer { to_screen_, this };
+    composer_ = new Composer { emoji_, this };
     composer_->set_paste_directory(bridge_.pasted_directory());
     composer_->set_avatars(&avatars);
 
@@ -794,7 +795,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         }
 
         if (!row.deleted && channel != nullptr && channel->permissions.send_messages && channel->permissions.read_history) {
-            menu.addAction(tr("Add Re&action…"), this, [this, id = row.id, global] { choose_reaction(id, global); });
+            menu.addAction(tr("Add Re&action…"), this, [this, id = row.id, global] { choose_reaction(id, host_.mapFromGlobal(QPointF { global })); });
         }
 
         if (row.own && !row.deleted && composing_) {
@@ -835,28 +836,20 @@ void ChannelTab::pin(const QString& message_id, bool pin)
     }
 }
 
-void ChannelTab::choose_reaction(const QString& message_id, QPoint global)
+void ChannelTab::choose_reaction(const QString& message_id, QPointF point)
 {
-    if (reaction_picker_ == nullptr) {
-        reaction_picker_ = new EmojiPanel { };
-        connect(this, &QObject::destroyed, reaction_picker_, &QObject::deleteLater);
+    // Choosing an emoji the user already reacted with takes the reaction back, as clicking its chip does.
+    emoji_.open(point, false, this, [this, message_id](const QString& text, bool) {
+        int index = message_view_->messages()->find(QStringLiteral("m:") + message_id);
 
-        // Choosing an emoji the user already reacted with takes the reaction back, as clicking its chip does.
-        connect(reaction_picker_, &EmojiPanel::chosen, this, [this](const QString& text, bool) {
-            int index = message_view_->messages()->find(QStringLiteral("m:") + reacting_to_);
+        if (index < 0) {
+            return;
+        }
 
-            if (index < 0) {
-                return;
-            }
-
-            const auto& reactions = message_view_->messages()->row(index).reactions;
-            auto chip = std::ranges::find(reactions, text, &ReactionChip::emoji);
-            react(reacting_to_, text, chip == reactions.end() || !chip->me);
-        });
-    }
-
-    reacting_to_ = message_id;
-    reaction_picker_->open_at(global);
+        const auto& reactions = message_view_->messages()->row(index).reactions;
+        auto chip = std::ranges::find(reactions, text, &ReactionChip::emoji);
+        react(message_id, text, chip == reactions.end() || !chip->me);
+    });
 }
 
 bool ChannelTab::drag_entered(const QList<QUrl>& urls)
