@@ -14,7 +14,6 @@
 #include <QActionGroup>
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QListView>
 #include <QMenu>
 
 #include <array>
@@ -89,14 +88,14 @@ void ClientPage::popup_guild_menu(const QString& origin, QPoint global_position)
     menu.exec(global_position);
 }
 
-void ClientPage::show_channel_menu(QPoint position)
+void ClientPage::show_channel_menu(int row, QPoint global_position)
 {
-    QModelIndex index = channels_->indexAt(position);
+    QModelIndex index = channel_model_->index(row, 0);
     QString channel_id = index.data(CHANNEL_ID).toString();
     int kind = index.data(CHANNEL_KIND).toInt();
 
     if (kind == VOICE_MEMBER) {
-        show_voice_member_menu(index, channels_->viewport()->mapToGlobal(position));
+        show_voice_member_menu(index, global_position);
         return;
     }
 
@@ -108,7 +107,7 @@ void ClientPage::show_channel_menu(QPoint position)
     menu.addAction(tr("Open in New &Tab"), this, [this, origin = origin_, channel_id] { open_in_new_tab(origin, channel_id); });
 
     if (notifications_ == nullptr) {
-        menu.exec(channels_->viewport()->mapToGlobal(position));
+        menu.exec(global_position);
         return;
     }
 
@@ -119,13 +118,12 @@ void ClientPage::show_channel_menu(QPoint position)
     menu.addSeparator();
     add_level_menu(menu, notifications_->channel_level(origin_, channel_id), inherited, tr("Like the &Guild (%1)"),
         [this, origin = origin_, channel_id](NotifyLevel level) { notifications_->set_channel_level(origin, channel_id, level); });
-    menu.exec(channels_->viewport()->mapToGlobal(position));
+    menu.exec(global_position);
 }
 
-void ClientPage::show_member_menu(QPoint position)
+void ClientPage::show_member_menu(int row, QPoint global_position)
 {
-    QModelIndex index = members_->indexAt(position);
-    QString member_id = index.data(MEMBER_ID).toString();
+    QString member_id = member_model_->index(row, 0).data(MEMBER_ID).toString();
 
     if (member_id.isEmpty()) {
         return;
@@ -144,7 +142,7 @@ void ClientPage::show_member_menu(QPoint position)
         }
     });
 
-    menu.exec(members_->viewport()->mapToGlobal(position));
+    menu.exec(global_position);
 }
 
 void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_position)

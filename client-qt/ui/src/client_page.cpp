@@ -36,7 +36,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListView>
 #include <QMenu>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -45,8 +44,6 @@
 #include <QTabBar>
 #include <QSplitter>
 #include <QStackedWidget>
-#include <QScrollBar>
-#include <QStandardItemModel>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -157,24 +154,11 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     guild_header_layout->setSpacing(0);
     guild_header_layout->addLayout(guild_title);
 
-    channel_model_ = new QStandardItemModel { this };
-    channels_ = new QListView { channel_column };
+    auto own_picture = [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; };
+
+    channel_model_ = new SideRows { *avatars_, own_picture, this };
+    channels_ = new SideListView { *channel_model_, QStringLiteral("ChannelList"), channel_column };
     channels_->setObjectName("channels");
-    channels_->setModel(channel_model_);
-    channels_->setFrameShape(QFrame::NoFrame);
-    channels_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    channels_->viewport()->installEventFilter(this);
-    sidebar_list(channels_);
-
-    channels_->setItemDelegate(new ChannelDelegate { *avatars_,
-        [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; }, channels_ });
-    connect(avatars_, &AvatarStore::changed, channels_->viewport(), qOverload<>(&QWidget::update));
-
-    channels_heading_ = muted_label({ }, channel_column);
-    channels_heading_->setObjectName("channels_heading");
-    channels_heading_->setText(tr("Text Channels").toUpper());
-    channels_heading_->setFont(bold_font(channels_heading_->font()));
-    channels_heading_->setContentsMargins(10, 10, 10, 3);
 
     auto* account = new QWidget { channel_column };
     account->setAttribute(Qt::WA_StyledBackground);
@@ -290,7 +274,6 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     channel_layout->addWidget(guild_strip);
     channel_layout->addWidget(separator(channel_column));
-    channel_layout->addWidget(channels_heading_);
     channel_layout->addWidget(channels_, 1);
     channel_layout->addWidget(separator(channel_column));
     channel_layout->addWidget(call_bar_);
@@ -388,42 +371,28 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     member_column_->setObjectName("member_column");
     member_column_->setAttribute(Qt::WA_StyledBackground);
 
-    member_model_ = new QStandardItemModel { this };
-    members_ = new QListView { member_column_ };
+    member_model_ = new SideRows { *avatars_, own_picture, this };
+    members_ = new SideListView { *member_model_, QStringLiteral("MemberList"), member_column_ };
     members_->setObjectName("members");
-    members_->setModel(member_model_);
-    members_->setFrameShape(QFrame::NoFrame);
-    members_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    members_->setSelectionMode(QAbstractItemView::NoSelection);
-    members_->setFocusPolicy(Qt::NoFocus);
-    members_->setUniformItemSizes(true);
-    sidebar_list(members_);
 
-    members_->setItemDelegate(new MemberDelegate { *avatars_,
-        [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; }, members_ });
-    members_->setIconSize({ MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE });
-    connect(avatars_, &AvatarStore::changed, members_->viewport(), qOverload<>(&QWidget::update));
-
-    members_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(members_, &QWidget::customContextMenuRequested, this, &ClientPage::show_member_menu);
+    connect(members_, &SideListView::menu_requested, this, &ClientPage::show_member_menu);
 
     // A click waits out the double-click interval, so a double click opens the window instead.
-    connect(members_, &QAbstractItemView::doubleClicked, this, [this](const QModelIndex& index) {
+    connect(members_, &SideListView::double_clicked, this, [this](int row) {
         ++member_click_;
 
-        if (QString member_id = index.data(MEMBER_ID).toString(); !member_id.isEmpty()) {
+        if (QString member_id = member_model_->index(row, 0).data(MEMBER_ID).toString(); !member_id.isEmpty()) {
             open_profile(origin_, member_id);
         }
     });
 
-    connect(members_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
-        QString member_id = index.data(MEMBER_ID).toString();
+    connect(members_, &SideListView::clicked, this, [this](int row, QPoint anchor) {
+        QString member_id = member_model_->index(row, 0).data(MEMBER_ID).toString();
 
         if (member_id.isEmpty()) {
             return;
         }
 
-        QPoint anchor = members_->viewport()->mapToGlobal(members_->visualRect(index).topLeft());
         quint64 click = ++member_click_;
 
         QTimer::singleShot(QApplication::doubleClickInterval(), this, [this, click, member_id, anchor] {
@@ -433,18 +402,10 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         });
     });
 
-    members_partial_ = muted_label({ }, member_column_);
-    members_partial_->setText(tr("Only some members are shown."));
-    members_partial_->setWordWrap(true);
-    members_partial_->setContentsMargins(10, 4, 10, 6);
-    members_partial_->hide();
-
     auto* member_layout = new QVBoxLayout { member_column_ };
     member_layout->setContentsMargins(0, 0, 0, 0);
     member_layout->setSpacing(0);
-    member_layout->addSpacing(6);
     member_layout->addWidget(members_, 1);
-    member_layout->addWidget(members_partial_);
 
     search_panel_ = new SearchPanel { bridge_, store_, *avatars_, content_splitter_ };
     search_panel_->hide();
@@ -546,13 +507,28 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(&bridge_, &Bridge::guild_action_done, this, [this](quint64 request) { moderation_requests_.remove(request); });
 
-    connect(channels_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
-        if (index.data(CHANNEL_KIND).toInt() == VOICE_CHANNEL) {
-            QString channel_id = index.data(CHANNEL_ID).toString();
+    connect(channels_, &SideListView::clicked, this, [this](int row) {
+        QModelIndex index = channel_model_->index(row, 0);
+        QString channel_id = index.data(CHANNEL_ID).toString();
+
+        switch (index.data(CHANNEL_KIND).toInt()) {
+        case TEXT_CHANNEL:
+            select_channel(channel_id);
+            break;
+        case VOICE_CHANNEL:
             voice_.join(origin_, channel_id);
             current_tab()->show_channel(origin_, channel_id);
             follow_tab();
             emit tabs_changed();
+            break;
+        default:
+            break;
+        }
+    });
+
+    connect(channels_, &SideListView::opened_apart, this, [this](int row) {
+        if (QModelIndex index = channel_model_->index(row, 0); index.data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
+            open_in_new_tab(origin_, index.data(CHANNEL_ID).toString());
         }
     });
 
@@ -672,15 +648,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         emit tabs_changed();
     });
 
-    connect(channels_->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& current) {
-        if (current.isValid() && current.data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
-            select_channel(current.data(CHANNEL_ID).toString());
-        }
-    });
-
-    channels_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(rail_, &GuildRail::menu_requested, this, &ClientPage::popup_guild_menu);
-    connect(channels_, &QWidget::customContextMenuRequested, this, &ClientPage::show_channel_menu);
+    connect(channels_, &SideListView::menu_requested, this, &ClientPage::show_channel_menu);
 
     add_tab({ }, { });
     follow_tab();
@@ -710,19 +679,10 @@ bool ClientPage::eventFilter(QObject* watched, QEvent* event)
         choose_presence();
         return true;
     }
-    bool middle = mouse->button() == Qt::MiddleButton;
-    bool control = mouse->button() == Qt::LeftButton && (mouse->modifiers() & Qt::ControlModifier);
 
-    if (watched == tab_bar_ && middle) {
+    if (watched == tab_bar_ && mouse->button() == Qt::MiddleButton) {
         if (int index = tab_bar_->tabAt(mouse->position().toPoint()); index >= 0) {
             close_tab(index);
-            return true;
-        }
-    }
-
-    if (watched == channels_->viewport() && (middle || control)) {
-        if (QModelIndex index = channels_->indexAt(mouse->position().toPoint()); index.isValid() && index.data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
-            open_in_new_tab(origin_, index.data(CHANNEL_ID).toString());
             return true;
         }
     }
@@ -743,7 +703,8 @@ void ClientPage::set_account(const AccountInfo& account)
         tab_at(index)->set_self_avatar(self_avatar_file_);
     }
 
-    members_->viewport()->update();
+    channel_model_->refresh_pictures();
+    member_model_->refresh_pictures();
 }
 
 bool ClientPage::member_list_shown() const
@@ -832,12 +793,12 @@ GuildRail* ClientPage::rail() const noexcept
     return rail_;
 }
 
-QListView* ClientPage::channels() const noexcept
+SideListView* ClientPage::channels() const noexcept
 {
     return channels_;
 }
 
-QListView* ClientPage::members() const noexcept
+SideListView* ClientPage::members() const noexcept
 {
     return members_;
 }
@@ -955,7 +916,7 @@ void ClientPage::reveal_message(const QString& origin, const QString& channel_id
 
     for (int row = 0; row < channel_model_->rowCount(); ++row) {
         if (channel_model_->item(row)->data(CHANNEL_ID).toString() == channel_id) {
-            channels_->setCurrentIndex(channel_model_->index(row, 0));
+            select_channel(channel_id);
             current_tab()->show_message(origin, channel_id, message_id, cursor);
             return;
         }
@@ -1008,7 +969,6 @@ void ClientPage::update_channel_badges()
 
         if (item->data(CHANNEL_UNREAD).toULongLong() != unread) {
             item->setData(unread, CHANNEL_UNREAD);
-            item->setFont(unread > 0 ? bold_font(channels_->font()) : channels_->font());
         }
     }
 }
@@ -1056,20 +1016,19 @@ void ClientPage::fill_channels()
     const GuildEntry* guild = store_.find(origin_);
 
     // The list is rebuilt whenever someone joins or leaves a call; the reader keeps their place.
-    int scrolled = channels_->verticalScrollBar()->value();
-
-    QSignalBlocker blocker { channels_->selectionModel() };
     channel_model_->clear();
+    channels_->list().set_current(channel_id_);
 
     bool any_text = guild != nullptr && guild->state
         && std::ranges::any_of(guild->state->channels, [](const core::Channel& channel) { return channel.type != "voice"; });
-    channels_heading_->setVisible(any_text);
+    channels_->list().set_heading(any_text ? tr("Text Channels") : QString { });
 
     if (guild == nullptr || !guild->state) {
+        channels_->list().refilled(false);
         return;
     }
 
-    QModelIndex selected;
+    bool selected = false;
 
     for (const auto& channel : guild->state->channels) {
         if (channel.type == "voice") {
@@ -1081,6 +1040,7 @@ void ClientPage::fill_channels()
         auto* row = new QStandardItem { QString::fromStdString(channel.name) };
 
         row->setData(id, CHANNEL_ID);
+        row->setData(TEXT_CHANNEL, CHANNEL_KIND);
         row->setData(unread, CHANNEL_UNREAD);
         row->setEditable(false);
 
@@ -1088,34 +1048,17 @@ void ClientPage::fill_channels()
             row->setToolTip(QString::fromStdString(*channel.topic));
         }
 
-        if (unread > 0) {
-            row->setFont(bold_font(channels_->font()));
-        }
-
         channel_model_->appendRow(row);
-
-        if (id == channel_id_) {
-            selected = row->index();
-        }
+        selected = selected || id == channel_id_;
     }
 
     fill_voice_channels(*guild->state);
+    channels_->list().refilled(true);
 
-    if (selected.isValid()) {
-        channels_->setCurrentIndex(selected);
-        channels_->verticalScrollBar()->setValue(scrolled);
-        return;
-    }
-
-    channels_->setCurrentIndex({ });
-
-    if (pick_first_channel_ && channel_model_->rowCount() > 0 && channel_model_->index(0, 0).data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
+    if (!selected && pick_first_channel_ && channel_model_->rowCount() > 0 && channel_model_->index(0, 0).data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
         pick_first_channel_ = false;
-        blocker.unblock();
-        channels_->setCurrentIndex(channel_model_->index(0, 0));
+        select_channel(channel_model_->index(0, 0).data(CHANNEL_ID).toString());
     }
-
-    channels_->verticalScrollBar()->setValue(scrolled);
 }
 
 void ClientPage::fill_voice_channels(const core::GuildState& state)
@@ -1336,15 +1279,16 @@ void ClientPage::choose_presence()
 
 void ClientPage::fill_members()
 {
-    int scrolled = members_origin_ == origin_ ? members_->verticalScrollBar()->value() : 0;
+    bool keep_place = members_origin_ == origin_;
     members_origin_ = origin_;
 
     member_model_->clear();
-    members_partial_->hide();
+    members_->list().set_note({ });
 
     const GuildEntry* guild = store_.find(origin_);
 
     if (guild == nullptr || !guild->state) {
+        members_->list().refilled(false);
         return;
     }
 
@@ -1369,10 +1313,6 @@ void ClientPage::fill_members()
         }
     }
 
-    QFont section_font = members_->font();
-    section_font = bold_font(section_font);
-    section_font = scaled_font(section_font, 0.85);
-
     auto add_group = [&](const QString& title, std::vector<const core::Member*>& members, bool dimmed) {
         if (members.empty()) {
             return;
@@ -1383,7 +1323,6 @@ void ClientPage::fill_members()
         });
 
         auto* section = new QStandardItem { QStringLiteral("%1 — %2").arg(title.toUpper()).arg(members.size()) };
-        section->setFont(section_font);
         section->setEditable(false);
         section->setSelectable(false);
         member_model_->appendRow(section);
@@ -1394,6 +1333,7 @@ void ClientPage::fill_members()
             row->setData(QString::fromStdString(member->issuer), MEMBER_ISSUER);
             row->setData(member->avatar ? QString::fromStdString(*member->avatar) : QString { }, MEMBER_AVATAR);
             row->setEditable(false);
+            row->setSelectable(false);
 
             if (with_presence) {
                 row->setData(static_cast<int>(status_of(*member)), MEMBER_PRESENCE);
@@ -1408,7 +1348,7 @@ void ClientPage::fill_members()
             row->setToolTip(tooltip);
 
             if (QColor color = role_color(&state, member); color.isValid() && !dimmed) {
-                row->setForeground(color);
+                row->setData(color.name(), MEMBER_COLOR);
             }
 
             member_model_->appendRow(row);
@@ -1418,11 +1358,11 @@ void ClientPage::fill_members()
     add_group(with_presence ? tr("Online") : tr("Members"), online, false);
     add_group(tr("Offline"), offline, true);
 
-    members_partial_->setVisible(!state.members_complete);
+    if (!state.members_complete) {
+        members_->list().set_note(tr("Only some members are shown."));
+    }
 
-    // The view lays the rows out later by itself; the scroll range is only right after that.
-    members_->doItemsLayout();
-    members_->verticalScrollBar()->setValue(scrolled);
+    members_->list().refilled(keep_place);
 }
 
 void ClientPage::select_channel(const QString& channel_id)
@@ -1433,6 +1373,7 @@ void ClientPage::select_channel(const QString& channel_id)
 
     current_tab()->show_channel(origin_, channel_id);
     channel_id_ = channel_id;
+    channels_->list().set_current(channel_id);
     store_.set_current(origin_, channel_id);
     emit title_changed(current_tab()->full_title());
     emit channel_shown(origin_, channel_id_);

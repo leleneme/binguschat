@@ -11,10 +11,10 @@
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "settings_dialog.hpp"
+#include "sidebar_lists.hpp"
 
 #include <QApplication>
 #include <QFile>
-#include <QListView>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -274,13 +274,13 @@ private slots:
 
         // New messages elsewhere mark the channel and the guild; the open channel stays read.
         emit bridge.guild_activity(origin, { { QStringLiteral("c1"), 3 }, { QStringLiteral("c2"), 2 } }, 1);
-        QCOMPARE(channels->model()->index(1, 0).data(ClientPage::CHANNEL_UNREAD).toInt(), 2);
-        QCOMPARE(channels->model()->index(0, 0).data(ClientPage::CHANNEL_UNREAD).toInt(), 0);
+        QCOMPARE(channels->model()->index(1, 0).data(binguschat::ui::CHANNEL_UNREAD).toInt(), 2);
+        QCOMPARE(channels->model()->index(0, 0).data(binguschat::ui::CHANNEL_UNREAD).toInt(), 0);
         QVERIFY(rail->model()->index(0, 0).data(GuildRail::UNREAD).toBool());
         QCOMPARE(rail->model()->index(0, 0).data(GuildRail::MENTIONS).toInt(), 1);
 
         // Opening it reads it, and with nothing else unread the mention goes too.
-        channels->setCurrentIndex(channels->model()->index(1, 0));
+        channels->click(1);
         QCOMPARE(client->current_channel(), QStringLiteral("c2"));
         QVERIFY(!rail->model()->index(0, 0).data(GuildRail::UNREAD).toBool());
         QCOMPARE(rail->model()->index(0, 0).data(GuildRail::MENTIONS).toInt(), 0);
@@ -383,7 +383,7 @@ private slots:
         QCOMPARE(inserted[0][2].toInt(), 1);
 
         // Another channel starts empty, until its messages come.
-        client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));
+        client->channels()->click(1);
         QCOMPARE(view->messages()->rowCount(), 0);
 
         // Messages for a channel no longer open are ignored.
@@ -429,10 +429,10 @@ private slots:
         QVERIFY(tabs->tabsClosable());
         QVERIFY(client->current_channel().isEmpty());
         QCOMPARE(client->notice_text(), QStringLiteral("Choose a channel."));
-        QVERIFY(!channels->currentIndex().isValid());
+        QVERIFY(channels->current().isEmpty());
 
         // Picking a channel changes this tab only.
-        channels->setCurrentIndex(channels->model()->index(1, 0));
+        channels->click(1);
         QCOMPARE(tabs->tabText(1), QStringLiteral("#random"));
         QCOMPARE(tabs->tabText(0), QStringLiteral("#general"));
         QVERIFY(client->messages() != general);
@@ -441,13 +441,12 @@ private slots:
         client->composer()->set_text(QStringLiteral("for random"));
         tabs->setCurrentIndex(0);
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
-        QCOMPARE(channels->currentIndex().row(), 0);
+        QCOMPARE(channels->current(), QStringLiteral("c1"));
         QCOMPARE(client->messages(), general);
         QVERIFY(client->composer()->text().isEmpty());
 
         // The same channel in another tab, by Ctrl+click: its own view, with its own window of history.
-        QRect row = channels->visualRect(channels->model()->index(0, 0));
-        QTest::mouseClick(channels->viewport(), Qt::LeftButton, Qt::ControlModifier, row.center());
+        channels->open_apart(0);
         QCOMPARE(tabs->count(), 3);
         QCOMPARE(tabs->currentIndex(), 2);
         QCOMPARE(client->current_channel(), QStringLiteral("c1"));
@@ -468,7 +467,7 @@ private slots:
 
         // The tabs are a setting, and come back.
         QTest::keyClick(&window, Qt::Key_T, Qt::ControlModifier);
-        channels->setCurrentIndex(channels->model()->index(1, 0));
+        channels->click(1);
         QString saved = client->saved_tabs();
 
         Bridge other;
@@ -560,7 +559,7 @@ private slots:
         QVERIFY(composer->files().isEmpty());
 
         // A channel the user cannot write in takes no text.
-        client->channels()->setCurrentIndex(client->channels()->model()->index(1, 0));
+        client->channels()->click(1);
         QVERIFY(!composer->can_send());
     }
 };

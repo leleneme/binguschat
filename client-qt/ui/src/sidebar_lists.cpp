@@ -4,332 +4,268 @@
 #include "sidebar_lists.hpp"
 
 #include "avatar.hpp"
-#include "client_page.hpp"
-#include "emoji.hpp"
-#include "emoji_image.hpp"
-#include "icons.hpp"
-#include "presence_store.hpp"
+#include "quick.hpp"
 #include "style.hpp"
 
-#include <QAbstractItemView>
-#include <QApplication>
-#include <QPainter>
-#include <QPixmapCache>
+#include <binguschat/core/guild_state.hpp>
 
-#include <algorithm>
-#include <array>
-#include <cmath>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QQmlError>
+#include <QQuickWidget>
+
 #include <utility>
 
 namespace binguschat::ui {
 
-QSize RowDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
-{
-    QSize size = QStyledItemDelegate::sizeHint(option, index);
-    return { size.width() + 12, size.height() + 6 };
-}
+namespace {
 
-ChannelDelegate::ChannelDelegate(AvatarStore& avatars, std::function<QString(const QString&)> own_picture, QObject* parent)
-    : RowDelegate { parent }
-    , avatars_ { avatars }
-    , own_picture_ { std::move(own_picture) }
-{
-}
-
-QSize ChannelDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
-{
-    QSize size = RowDelegate::sizeHint(option, index);
-
-    switch (index.data(CHANNEL_KIND).toInt()) {
-    case SECTION_HEADING:
-        return { size.width(), 28 };
-    case VOICE_MEMBER:
-        return { size.width(), VOICE_AVATAR_SIDE + 8 };
-    default:
-        return size;
-    }
-}
-
-void ChannelDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
-{
-    QStyleOptionViewItem item = option;
-    initStyleOption(&item, index);
-
-    QString name = item.text;
-    item.text.clear();
-
-    int kind = index.data(CHANNEL_KIND).toInt();
-
-    if (kind == SECTION_HEADING) {
-        paint_heading(painter, item, name);
-        return;
-    }
-
-    const QWidget* widget = item.widget;
-    QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
-    style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
-
-    if (kind == VOICE_MEMBER) {
-        paint_voice_member(painter, item, index, name);
-    } else {
-        paint_text(painter, item, index, name);
-    }
-}
-
-void ChannelDelegate::paint_heading(QPainter* painter, const QStyleOptionViewItem& item, const QString& name) const
-{
-    QFont font = bold_font(item.font);
-    font.setPixelSize(11);
-
-    painter->save();
-    painter->setFont(font);
-    painter->setPen(item.palette.color(QPalette::PlaceholderText));
-    painter->drawText(QRectF { item.rect }.adjusted(10, 0, -10, -3), Qt::AlignLeft | Qt::AlignBottom, name);
-    painter->restore();
-}
-
-void ChannelDelegate::paint_text(QPainter* painter, const QStyleOptionViewItem& item, const QModelIndex& index, const QString& name) const
-{
-    bool selected = item.state.testFlag(QStyle::State_Selected);
-    bool voice = index.data(CHANNEL_KIND).toInt() == VOICE_CHANNEL;
-    bool in_call = index.data(VOICE_FLAGS).toInt() & VOICE_IN_CALL;
-    QColor text = selected ? QColor { Qt::white } : item.palette.color(QPalette::Text);
-    QColor glyph_color = selected ? QColor { 255, 255, 255, 217 } : in_call ? online_color() : item.palette.color(QPalette::PlaceholderText);
-    QRectF area = QRectF { item.rect }.adjusted(10, 0, -8, 0);
-
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-
-    if (quint64 unread = index.data(ClientPage::CHANNEL_UNREAD).toULongLong(); unread > 0) {
-        QFont font = bold_font(item.font);
-        font.setPixelSize(10);
-
-        QString count = unread > 999 ? QStringLiteral("999+") : QString::number(unread);
-        qreal width = std::max(18.0, QFontMetricsF { font }.horizontalAdvance(count) + 10.0);
-        QRectF badge { area.right() - width, area.center().y() - 7.5, width, 15.0 };
-
-        bool dark = item.palette.color(QPalette::Window).lightness() < 128;
-        QColor fill = selected ? QColor { 255, 255, 255, 230 } : dark ? QColor { 255, 255, 255, 56 } : QColor { 0, 0, 0, 71 };
-
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(fill);
-        painter->drawRoundedRect(badge, 7.5, 7.5);
-        painter->setFont(font);
-        painter->setPen(selected ? item.palette.color(QPalette::Highlight) : QColor { Qt::white });
-        painter->drawText(badge, Qt::AlignCenter, count);
-
-        area.setRight(badge.left() - 6);
-    }
-
-    QRectF glyph { area.left(), area.top(), 14, area.height() };
-
-    if (voice) {
-        qreal ratio = item.widget != nullptr ? item.widget->devicePixelRatioF() : 1.0;
-        QRectF icon { 0, 0, 14, 14 };
-        icon.moveCenter(glyph.center());
-        painter->drawPixmap(icon.topLeft(), feather_pixmap(QStringLiteral("volume-2"), 14, glyph_color, ratio));
-    } else {
-        QFont regular = item.font;
-        regular.setWeight(QFont::Normal);
-        regular.setVariableAxis(QFont::Tag { "wght" }, 400.0F);
-        painter->setFont(regular);
-        painter->setPen(glyph_color);
-        painter->drawText(glyph, Qt::AlignCenter, QStringLiteral("#"));
-    }
-
-    area.setLeft(glyph.right() + 4);
-    painter->setFont(item.font);
-    painter->setPen(text);
-
-    QFontMetricsF metrics { item.font };
-    QString shown = emoji::elided_text(metrics, name, area.width());
-    emoji::draw_text(*painter, QPointF { area.left(), area.top() + (area.height() - metrics.height()) / 2 + metrics.ascent() }, shown);
-
-    painter->restore();
-}
-
-void ChannelDelegate::paint_voice_member(QPainter* painter, const QStyleOptionViewItem& item, const QModelIndex& index, const QString& name) const
-{
-    int flags = index.data(VOICE_FLAGS).toInt();
-    qreal ratio = item.widget != nullptr ? item.widget->devicePixelRatioF() : 1.0;
-    QRectF area = QRectF { item.rect }.adjusted(28, 0, -8, 0);
-
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-
-    // The icons, from the right.
-    struct Icon {
-        const char* name;
-        bool shown;
-        QColor color;
-    };
-
-    QColor muted = item.palette.color(QPalette::PlaceholderText);
-    const std::array<Icon, 4> icons { {
-        { "monitor", (flags & VOICE_SCREEN) != 0, muted },
-        { "video", (flags & VOICE_CAMERA) != 0, muted },
-        { "volume-x", (flags & VOICE_SELF_DEAF) != 0, muted },
-        { "mic-off", (flags & (VOICE_SELF_MUTE | VOICE_SERVER_MUTE)) != 0, (flags & VOICE_SERVER_MUTE) != 0 ? error_color() : muted },
-    } };
-
-    constexpr int ICON_SIDE = 14;
-
-    for (const Icon& icon : icons) {
-        if (!icon.shown) {
-            continue;
+    QString status_name(const QVariant& presence)
+    {
+        if (!presence.isValid()) {
+            return { };
         }
 
-        QRectF box { area.right() - ICON_SIDE, area.center().y() - ICON_SIDE / 2.0, ICON_SIDE, ICON_SIDE };
-        painter->drawPixmap(box.topLeft(), feather_pixmap(QString::fromLatin1(icon.name), ICON_SIDE, icon.color, ratio));
-        area.setRight(box.left() - 4);
+        switch (static_cast<core::PresenceStatus>(presence.toInt())) {
+        case core::PresenceStatus::ONLINE:
+            return QStringLiteral("online");
+        case core::PresenceStatus::IDLE:
+            return QStringLiteral("idle");
+        case core::PresenceStatus::DO_NOT_DISTURB:
+            return QStringLiteral("busy");
+        case core::PresenceStatus::INVISIBLE:
+        case core::PresenceStatus::OFFLINE:
+            break;
+        }
+
+        return QStringLiteral("offline");
     }
 
-    QString id = index.data(MEMBER_ID).toString();
-    QString file = own_picture_(id);
+} // namespace
 
-    if (file.isEmpty()) {
-        file = avatars_.file(index.data(MEMBER_ISSUER).toString(), index.data(MEMBER_AVATAR).toString());
-    }
-
-    QRectF avatar { area.left(), area.center().y() - VOICE_AVATAR_SIDE / 2.0, VOICE_AVATAR_SIDE, VOICE_AVATAR_SIDE };
-    paint_avatar(*painter, avatar, avatar_pixmap(file, VOICE_AVATAR_SIDE, ratio), name, id);
-
-    if ((flags & VOICE_SPEAKING) != 0) {
-        double radius = VOICE_AVATAR_SIDE * 0.25 + 1;
-        painter->setPen(QPen { online_color(), 2 });
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRoundedRect(avatar.adjusted(-1, -1, 1, 1), radius, radius);
-    }
-
-    area.setLeft(avatar.right() + 7);
-    painter->setFont(item.font);
-    painter->setPen(item.palette.color(QPalette::Text));
-
-    QFontMetricsF metrics { item.font };
-    QString shown = emoji::elided_text(metrics, name, area.width());
-    emoji::draw_text(*painter, QPointF { area.left(), area.top() + (area.height() - metrics.height()) / 2 + metrics.ascent() }, shown);
-
-    painter->restore();
-}
-
-MemberDelegate::MemberDelegate(AvatarStore& avatars, std::function<QString(const QString&)> own_picture, QObject* parent)
-    : RowDelegate { parent }
+SideRows::SideRows(AvatarStore& avatars, std::function<QString(const QString&)> own_picture, QObject* parent)
+    : QStandardItemModel { parent }
     , avatars_ { avatars }
     , own_picture_ { std::move(own_picture) }
 {
+    connect(&avatars_, &AvatarStore::changed, this, &SideRows::refresh_pictures);
 }
 
-QSize MemberDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
+QVariant SideRows::data(const QModelIndex& index, int role) const
 {
-    QSize size = RowDelegate::sizeHint(option, index);
-    return { size.width(), std::max(size.height(), MEMBER_AVATAR_SIDE + 10) };
-}
-
-void MemberDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
-{
-    QStyleOptionViewItem item = option;
-    initStyleOption(&item, index);
-
-    if (emoji::find_all(item.text).empty()) {
-        RowDelegate::paint(painter, option, index);
-        return;
+    if (role == MEMBER_STATUS) {
+        return status_name(QStandardItemModel::data(index, MEMBER_PRESENCE));
     }
 
-    const QWidget* widget = item.widget;
-    QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+    if (role != MEMBER_PICTURE) {
+        QVariant value = QStandardItemModel::data(index, role);
 
-    QRectF area = style->subElementRect(QStyle::SE_ItemViewItemText, &item, widget);
-    QString name = std::exchange(item.text, { });
-    style->drawControl(QStyle::CE_ItemViewItem, &item, painter, widget);
+        // QML wants a value of the role's type on every row.
+        if (!value.isValid()) {
+            switch (role) {
+            case Qt::ToolTipRole:
+            case CHANNEL_ID:
+            case MEMBER_ID:
+            case MEMBER_COLOR:
+                return QString { };
+            case CHANNEL_KIND:
+            case CHANNEL_UNREAD:
+            case VOICE_FLAGS:
+                return 0;
+            default:
+                break;
+            }
+        }
 
-    // The style keeps a margin at each side of the text.
-    int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &item, widget) + 1;
-    area.adjust(margin, 0, -margin, 0);
+        return value;
+    }
 
-    bool selected = item.state.testFlag(QStyle::State_Selected);
-    QFontMetricsF metrics { item.font };
-    QString shown = emoji::elided_text(metrics, name, area.width());
+    QString id = QStandardItemModel::data(index, MEMBER_ID).toString();
 
-    painter->save();
-    painter->setFont(item.font);
-    painter->setPen(item.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
-    emoji::draw_text(*painter, QPointF { area.left(), area.top() + (area.height() - metrics.height()) / 2 + metrics.ascent() }, shown);
-    painter->restore();
-}
-
-void MemberDelegate::initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const
-{
-    RowDelegate::initStyleOption(option, index);
-
-    QString id = index.data(MEMBER_ID).toString();
-
-    // A heading: muted, in the colors of the theme as it is now.
     if (id.isEmpty()) {
-        option->palette.setColor(QPalette::Text, option->palette.color(QPalette::PlaceholderText));
-        return;
+        return QString { };
     }
 
     QString file = own_picture_(id);
 
     if (file.isEmpty()) {
-        file = avatars_.file(index.data(MEMBER_ISSUER).toString(), index.data(MEMBER_AVATAR).toString());
+        file = avatars_.file(QStandardItemModel::data(index, MEMBER_ISSUER).toString(), QStandardItemModel::data(index, MEMBER_AVATAR).toString());
     }
 
-    // Offline members are dimmed, as in other chat apps; the others have a status dot.
-    QVariant presence = index.data(MEMBER_PRESENCE);
-    std::optional<core::PresenceStatus> status;
-
-    if (presence.isValid()) {
-        status = static_cast<core::PresenceStatus>(presence.toInt());
-    }
-
-    bool offline = status == core::PresenceStatus::OFFLINE;
-
-    if (offline) {
-        option->palette.setColor(QPalette::Text, option->palette.color(QPalette::PlaceholderText));
-    }
-
-    QColor ring = option->palette.color(QPalette::Window);
-    qreal ratio = option->widget != nullptr ? option->widget->devicePixelRatioF() : 1.0;
-    QString key = QStringLiteral("member-icon:%1:%2:%3:%4:%5:%6")
-                      .arg(ratio)
-                      .arg(id, file, option->text)
-                      .arg(presence.isValid() ? presence.toInt() : -1)
-                      .arg(ring.rgba());
-    QPixmap icon;
-
-    if (!QPixmapCache::find(key, &icon)) {
-        int pixels = static_cast<int>(std::lround(MEMBER_AVATAR_SIDE * ratio));
-        icon = QPixmap { pixels, pixels };
-        icon.setDevicePixelRatio(ratio);
-        icon.fill(Qt::transparent);
-
-        QPainter painter { &icon };
-        QRectF area { 0, 0, MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE };
-
-        if (offline) {
-            painter.setOpacity(0.45);
-        }
-
-        paint_avatar(painter, area, avatar_pixmap(file, MEMBER_AVATAR_SIDE, ratio), option->text, id);
-
-        if (status && !offline) {
-            paint_presence(painter, area, *status, ring);
-        }
-
-        painter.end();
-        QPixmapCache::insert(key, icon);
-    }
-
-    option->features |= QStyleOptionViewItem::HasDecoration;
-    option->icon = QIcon { icon };
-    option->decorationSize = { MEMBER_AVATAR_SIDE, MEMBER_AVATAR_SIDE };
+    return avatar_url(file, QStandardItemModel::data(index, Qt::DisplayRole).toString(), id);
 }
 
-void sidebar_list(QAbstractItemView* view)
+QHash<int, QByteArray> SideRows::roleNames() const
 {
-    view->viewport()->setBackgroundRole(QPalette::Window);
-    view->setItemDelegate(new RowDelegate { view });
+    return {
+        { Qt::DisplayRole, "name" },
+        { Qt::ToolTipRole, "tip" },
+        { CHANNEL_ID, "channel" },
+        { CHANNEL_KIND, "kind" },
+        { CHANNEL_UNREAD, "unread" },
+        { VOICE_FLAGS, "flags" },
+        { MEMBER_ID, "member" },
+        { MEMBER_COLOR, "tint" },
+        { MEMBER_PICTURE, "picture" },
+        { MEMBER_STATUS, "status" },
+    };
+}
+
+void SideRows::refresh_pictures()
+{
+    if (rowCount() > 0) {
+        emit dataChanged(index(0, 0), index(rowCount() - 1, 0), { MEMBER_PICTURE });
+    }
+}
+
+SideList::SideList(SideRows& rows, QObject* parent)
+    : QObject { parent }
+    , rows_ { rows }
+{
+    connect(&rows_, &QAbstractItemModel::modelAboutToBeReset, this, &SideList::refill_started);
+}
+
+QAbstractItemModel* SideList::rows() const noexcept
+{
+    return &rows_;
+}
+
+void SideList::set_current(const QString& key)
+{
+    if (key != current_) {
+        current_ = key;
+        emit current_changed();
+    }
+}
+
+void SideList::set_heading(const QString& heading)
+{
+    if (heading != heading_) {
+        heading_ = heading;
+        emit heading_changed();
+    }
+}
+
+void SideList::set_note(const QString& note)
+{
+    if (note != note_) {
+        note_ = note;
+        emit note_changed();
+    }
+}
+
+void SideList::click(int row, QPointF position)
+{
+    emit clicked(row, position);
+}
+
+void SideList::double_click(int row)
+{
+    emit double_clicked(row);
+}
+
+void SideList::open_apart(int row)
+{
+    emit opened_apart(row);
+}
+
+void SideList::request_menu(int row, QPointF position)
+{
+    emit menu_requested(row, position);
+}
+
+void SideList::move(int by)
+{
+    int count = rows_.rowCount();
+    int from = -1;
+
+    for (int row = 0; row < count; ++row) {
+        if (rows_.index(row, 0).data(CHANNEL_ID).toString() == current_ && rows_.item(row)->isSelectable()) {
+            from = row;
+            break;
+        }
+    }
+
+    int step = by < 0 ? -1 : 1;
+
+    for (int row = from < 0 && step < 0 ? count - 1 : from + step; row >= 0 && row < count; row += step) {
+        if (rows_.item(row)->isSelectable()) {
+            emit clicked(row, { });
+            return;
+        }
+    }
+}
+
+void SideList::refilled(bool keep_place)
+{
+    emit refill_done(keep_place);
+}
+
+SideListView::SideListView(SideRows& rows, const QString& component, QWidget* parent)
+    : QWidget { parent }
+    , rows_ { rows }
+    , list_ { new SideList { rows, this } }
+    , quick_ { new QQuickWidget { &quick_engine(), this } }
+{
+    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    quick_->setClearColor(theme_tokens().sidebar);
+    quick_->setInitialProperties({ { QStringLiteral("list"), QVariant::fromValue(list_) } });
+    quick_->loadFromModule(QStringLiteral("Binguschat"), component);
+
+    for (const QQmlError& error : quick_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
+    }
+
+    auto* layout = new QHBoxLayout { this };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(quick_);
+
+    auto global = [this](QPointF position) { return quick_->mapToGlobal(position.toPoint()); };
+
+    connect(list_, &SideList::clicked, this, [this, global](int row, QPointF position) { emit clicked(row, global(position)); });
+    connect(list_, &SideList::double_clicked, this, &SideListView::double_clicked);
+    connect(list_, &SideList::opened_apart, this, &SideListView::opened_apart);
+    connect(list_, &SideList::menu_requested, this, [this, global](int row, QPointF position) { emit menu_requested(row, global(position)); });
+}
+
+SideListView::~SideListView()
+{
+    // The view lets go of the list before it goes.
+    delete quick_;
+}
+
+SideRows* SideListView::model() const noexcept
+{
+    return &rows_;
+}
+
+SideList& SideListView::list() const noexcept
+{
+    return *list_;
+}
+
+const QString& SideListView::current() const noexcept
+{
+    return list_->current();
+}
+
+void SideListView::click(int row)
+{
+    list_->click(row, { });
+}
+
+void SideListView::open_apart(int row)
+{
+    list_->open_apart(row);
+}
+
+void SideListView::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() == QEvent::PaletteChange) {
+        quick_->setClearColor(theme_tokens().sidebar);
+    }
 }
 
 } // namespace binguschat::ui

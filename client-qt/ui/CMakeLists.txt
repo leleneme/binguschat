@@ -245,6 +245,7 @@ qt_add_qml_module(binguschat_ui
         qml/CallDock.qml
         qml/CallStage.qml
         qml/CallTile.qml
+        qml/ChannelList.qml
         qml/CompletionList.qml
         qml/ComposeArea.qml
         qml/ConfirmDialog.qml
@@ -268,6 +269,7 @@ qt_add_qml_module(binguschat_ui
         qml/ImageViewer.qml
         qml/JoinWindow.qml
         qml/LoginPage.qml
+        qml/MemberList.qml
         qml/MessageItem.qml
         qml/MessageStage.qml
         qml/NotificationsPage.qml
@@ -281,6 +283,7 @@ qt_add_qml_module(binguschat_ui
         qml/ScreenWindow.qml
         qml/SettingsPage.qml
         qml/SettingsWindow.qml
+        qml/SideListBody.qml
         qml/SwatchRow.qml
         qml/VoicePage.qml)
 

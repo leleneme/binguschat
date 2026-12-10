@@ -47,7 +47,7 @@ build/gcc-debug/ui/binguschat_design_gallery
 | Text and icons | `Label`, `SectionLabel` (a small upper-case heading over a group), `Icon` (Feather, by name, in one color) |
 | Actions | `Button` (primary, secondary, quiet, danger), `IconButton` (plain, alert, danger, overlay; `selected`) |
 | Fields and choices | `TextField`, `TextArea`, `CheckBox`, `RadioButton`, `Switch`, `Slider`, `LevelSlider` (a slider over a live level, like a microphone's), `ComboBox` (its chevron turns while open; the chosen entry is checked), `SegmentedControl` (a few short choices side by side, the chosen one sliding between them) |
-| Lists and people | `ListRow` (`selected`, `strong`, `danger`), `Table` (columns of text under a header, one row chosen), `Avatar` (with presence), `Badge`, `ScrollBar` |
+| Lists and people | `ListRow` (`selected`, `strong`, `danger`), `Table` (columns of text under a header, one row chosen), `Avatar` (with presence), `Badge` (calling, or `quiet`), `ScrollBar` |
 | Feedback | `Banner` (info, alert, with its fix on the same line), `Spinner`, `ToolTip` |
 | Navigation | `TabBar` with `TabButton` (tabs as wide as their names, the one shown underlined) |
 | Surfaces | `Card`, `Dialog` with `DialogButtons`, `Menu`, `MenuItem`, `MenuSeparator`, `Divider` |

@@ -87,10 +87,6 @@ QLabel#guild_dot[connection="disconnected"] {
     background: @offline;
 }
 
-QLabel#channels_heading {
-    font-size: 11px;
-}
-
 QFrame[frameShape="4"], QFrame[frameShape="5"] {
     background: @line;
     border: none;
@@ -146,33 +142,6 @@ QMenu::separator {
 
 #channel_column, #member_column, #search_panel {
     background: @sidebar;
-}
-
-QListView#channels, QListView#members {
-    background: @sidebar;
-    border: none;
-    outline: none;
-}
-
-QListView#channels::item {
-    padding: 0 10px;
-    border: none;
-}
-
-QListView#channels::item:hover:!selected, QListView#members::item:hover {
-    background: @hover;
-}
-
-QListView#channels::item:selected {
-    background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 @select-top, stop: 1 @select-bottom);
-    border-top: 1px solid rgba(255, 255, 255, 46);
-    border-bottom: 1px solid rgba(0, 0, 0, 46);
-    color: white;
-}
-
-QListView#members::item {
-    border: none;
-    padding: 0 6px;
 }
 
 /* Tabs, Safari-style: the current one lifted to the raised tone. */

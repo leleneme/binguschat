@@ -15,10 +15,8 @@
 class QAction;
 class QLabel;
 class QLineEdit;
-class QListView;
 class QSplitter;
 class QStackedWidget;
-class QStandardItemModel;
 class QTabBar;
 class QTimer;
 class QToolButton;
@@ -36,6 +34,8 @@ class MessageView;
 class NotificationCenter;
 class PinsPanel;
 class SearchPanel;
+class SideListView;
+class SideRows;
 class PresenceStore;
 class VoiceStore;
 
@@ -45,8 +45,6 @@ class ClientPage : public QWidget {
     Q_OBJECT
 
 public:
-    static constexpr int CHANNEL_UNREAD = Qt::UserRole + 5;
-
     ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget* parent = nullptr);
     ~ClientPage() override;
 
@@ -67,8 +65,8 @@ public:
     [[nodiscard]] QString current_channel() const;
 
     [[nodiscard]] GuildRail* rail() const noexcept;
-    [[nodiscard]] QListView* channels() const noexcept;
-    [[nodiscard]] QListView* members() const noexcept;
+    [[nodiscard]] SideListView* channels() const noexcept;
+    [[nodiscard]] SideListView* members() const noexcept;
     [[nodiscard]] MessageView* messages() const noexcept;
     [[nodiscard]] AvatarStore* avatars() const noexcept;
 
@@ -145,8 +143,8 @@ private:
     void choose_presence();
     void select_channel(const QString& channel_id);
     void popup_guild_menu(const QString& origin, QPoint global_position);
-    void show_channel_menu(QPoint position);
-    void show_member_menu(QPoint position);
+    void show_channel_menu(int row, QPoint global_position);
+    void show_member_menu(int row, QPoint global_position);
     void show_voice_member_menu(const QModelIndex& index, QPoint global_position);
 
     void update_call();
@@ -209,9 +207,8 @@ private:
 
     QLabel* guild_name_ = nullptr;
     QLabel* guild_dot_ = nullptr;
-    QLabel* channels_heading_ = nullptr;
-    QListView* channels_ = nullptr;
-    QStandardItemModel* channel_model_ = nullptr;
+    SideListView* channels_ = nullptr;
+    SideRows* channel_model_ = nullptr;
     QString account_id_;
     AvatarWidget* account_avatar_ = nullptr;
     QWidget* account_bar_ = nullptr;
@@ -234,12 +231,11 @@ private:
     bool member_list_ = true;
 
     QWidget* member_column_ = nullptr;
-    QListView* members_ = nullptr;
-    QStandardItemModel* member_model_ = nullptr;
+    SideListView* members_ = nullptr;
+    SideRows* member_model_ = nullptr;
 
     // Presence changes arrive one member at a time; the list is rebuilt once for a burst of them.
     QTimer* presence_refill_ = nullptr;
-    QLabel* members_partial_ = nullptr;
 
     AvatarStore* avatars_ = nullptr;
     NotificationCenter* notifications_ = nullptr;
