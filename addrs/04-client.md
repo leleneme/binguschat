@@ -2,7 +2,7 @@
 
 **Project:** Binguschat
 **Status:** Draft, version 0.3 — foundation implemented (build, actor primitives, core facade, Qt bridge)
-**Stack:** C++26 · Qt 6 Widgets (desktop UI only) · libcurl · Glaze · SQLite · CMake with FetchContent
+**Stack:** C++26 · Qt 6 Quick (desktop UI only) · libcurl · Glaze · SQLite · CMake with FetchContent
 **Scope:** The desktop client, and the native core it shares with future mobile apps.
 
 This draft proposes how clients are built. Protocol rules stay in
@@ -35,7 +35,7 @@ Non-goals for now:
 
 | Area | Decision | Rejected and why |
 | --- | --- | --- |
-| Desktop UI | Qt 6: Qt Quick (QML) views, moved over one at a time from Qt Widgets | GTK: GNOME-centric elsewhere. FLTK: dated. wxWidgets: inconsistent across platforms. Widgets alone: style sheets cannot animate or draw shadows, so every look of our own is painted by hand. QML costs a JavaScript engine and about 23 MB more. Web stacks: excluded by goal. |
+| Desktop UI | Qt 6: Qt Quick (QML) views, with no Qt Widgets | GTK: GNOME-centric elsewhere. FLTK: dated. wxWidgets: inconsistent across platforms. Widgets alone: style sheets cannot animate or draw shadows, so every look of our own is painted by hand. QML costs a JavaScript engine and about 23 MB more. Web stacks: excluded by goal. |
 | Language | C++26 for core and UI, built with GCC or Clang | Rust core: safer by construction, but adds a second language and an encoded FFI boundary on desktop. D: thin ecosystem, no maintained Qt binding, experimental iOS. |
 | Core dependencies | Standard library, our own types, and focused libraries for I/O and JSON | Qt in the core: would tie the core's types and threading to Qt and pull Qt into every future platform. |
 | Concurrency | `std::jthread` threads exchanging moved messages; no shared mutable state | Async runtimes and callback frameworks: harder to follow and to cancel, unnecessary for a few sockets and occasional requests. |
@@ -966,7 +966,7 @@ system or the Qt installer.
 
 ## 9. Desktop UI
 
-- Qt 6 (6.8 LTS or newer), Widgets, C++26. The UI holds view state only: what is
+- Qt 6 (6.8 LTS or newer), Qt Quick, C++26. The UI holds view state only: what is
   selected, scrolled, being typed.
 - **Message view** (implemented). A virtualized view: only the messages near
   the screen exist as items, and history loads as the user scrolls.
@@ -1077,7 +1077,7 @@ system or the Qt installer.
     message text, the composer, author names, channel names, the member list,
     tab titles, guild and member icons (an emoji at the start of a name stands
     for the name's initial), the profile card and search results. Tooltips and
-    menus are the platform's own widgets and show the platform's emoji. The
+    menus show plain text, with the platform's emoji. The
     data (`ui/src/emoji.*`, generated `emoji_data.*`) lists every emoji in Unicode order with its group, name,
     skin tone variants and shortcodes, and finds the longest emoji at a position
     of a text: ZWJ sequences, flags, keycaps and skin tones; a variation
@@ -1590,32 +1590,24 @@ system or the Qt installer.
   `image`, an avatar's bytes), and `Authorization` headers. Message contents are kept in memory. The
   desktop app turns capture on (it is off by default) and records only while
   the debug window is open.
-- **Look.** Qt's Fusion style under a style sheet (`ui/style/binguschat.qss`,
-  a resource). The sheet names colors as tokens (an at sign and a name) that
-  `style.cpp` fills in for light or dark, and the application palette comes
-  from the same tokens, so what the client paints itself matches. The look is
-  a trial: gradient chrome (menu bar, status line, the strips above the lists,
-  the account bar), a blue-gray sidebar, gradient selections, Safari-style
-  tabs, bordered gradient buttons and fields with a 5 px radius. Style sheets
-  have no shadows: depth comes from gradients and borders. Light or dark is
-  the color scheme Qt is asked for (`QStyleHints::setColorScheme`): the
-  system's until the user picks one. Text is Adwaita Sans at 14 pixels and
-  Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
-  client uses that sheet instead and applies it again whenever it is saved.
-- **Qt Quick views.** Views move from widgets to QML one at a time; the
-  windows, the floating panels, context menus, questions and file pickers are
-  done. Context menus and questions are built by the C++ controllers and shown
-  by the main window (`ContextMenu`, `Question`), the menus drawn with the
-  design `Menu`; a file to open or a place to save is asked with the system's
-  own dialog (QtQuick.Dialogs `FileDialog`, from `FileRequest`). Their QML files are
-  the `Binguschat` module (`ui/qml`). A window is a `QQuickView`, and a view
-  shown inside widgets is a `QQuickWidget`, all over one QML engine the whole
-  application shares. Video is a `QQuickRhiItem` that shares its drawing with
-  the widgets' video tiles and rounds the picture's corners in the shader.
+- **Look.** `style.cpp` holds the light and dark colors; the application
+  palette and the QML `Theme` (through `ThemeColors`) both come from them.
+  Light or dark is the color scheme Qt is asked for
+  (`QStyleHints::setColorScheme`): the system's until the user picks one. Text
+  is Adwaita Sans at 14 pixels and Adwaita Mono, both bundled.
+- **Qt Quick views.** Every view is QML; the application is a
+  `QGuiApplication` and links no Qt Widgets. The QML files are the `Binguschat`
+  module (`ui/qml`). A window is a `QQuickView`, all over one QML engine the
+  whole application shares. Context menus and questions are built by the C++
+  controllers and shown by the main window (`ContextMenu`, `Question`), the
+  menus drawn with the design `Menu`; a file to open or a place to save is
+  asked with the system's own dialog (QtQuick.Dialogs `FileDialog`, from
+  `FileRequest`). Video is a `QQuickRhiItem` that rounds the picture's corners
+  in the shader.
 - **Design system.** QML views take their look from `Binguschat.Design`
   (`ui/design`, its own library), not from a style sheet. `Theme` holds the
   tokens: colors with one job each, taken from the same light and dark tokens
-  as the widgets (the application hands them over through `ThemeColors`),
+  as the application palette (handed over through `ThemeColors`),
   plus spacing, corners, four text sizes, control sizes and motion. The
   components are built on Qt Quick Templates with no Qt Quick Controls style:
   labels and icons; buttons and icon buttons in variants; fields, check boxes,
@@ -1624,8 +1616,8 @@ system or the Qt installer.
   dialogs and menus. Rules they keep: one primary button per view; an action
   that can't be taken stays visible and says why in its tip; controls take
   focus by Tab, never by click, so typing keeps its focus. Icons are Feather
-  drawings colored as they are drawn (`image://icon`), avatars are drawn like
-  the widgets' (`image://avatar`). Both modules are compiled ahead of time and
+  drawings colored as they are drawn (`image://icon`), avatars are drawn by
+  the client (`image://avatar`). Both modules are compiled ahead of time and
   linked in as static plugins. `binguschat_design_gallery` shows every token
   and component in each state, light or dark, and can save a screenshot.
 - Platform integration: native notifications, tray icon, single instance.
@@ -1653,7 +1645,7 @@ client-qt/
   core/              project binguschat_core: protocol, state, threads, storage; no Qt
     tests/           doctest suites and fake servers
   voice/             Rust crate binguschat_voice: voice engine behind a C API (see 06)
-  ui/                project binguschat_ui: Qt 6 Widgets application
+  ui/                project binguschat_ui: Qt 6 Quick application
     tests/           QtTest suites, run headless
 ```
 
@@ -1711,7 +1703,7 @@ client-qt/
 
 - [ID Service and Guild Authentication](01-id-service.md): identity protocol, freshness and outage policy.
 - [Guild Service](03-guild-service.md): canonical origins, admission, messages and live events.
-- [Qt Widgets](https://doc.qt.io/qt-6/qtwidgets-index.html).
+- [Qt Quick](https://doc.qt.io/qt-6/qtquick-index.html).
 - [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) and [TDLib](https://github.com/tdlib/td): a Qt Widgets client and a shared C++ core.
 - [libcurl WebSocket API](https://curl.se/libcurl/c/libcurl-ws.html).
 - [Glaze](https://github.com/stephenberry/glaze).
