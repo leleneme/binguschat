@@ -369,11 +369,13 @@ Item {
                         }
                     }
 
+                    // A line of only emoji is shorter than the text's own; the emoji still sit where
+                    // the text would, reaching into the padding below.
                     TwemojiOverlay {
                         x: text.leftPadding
                         y: text.topPadding
                         width: text.contentWidth
-                        height: text.contentHeight
+                        height: text.contentHeight + text.bottomPadding
                         document: text.textDocument
                         font: text.font
                         selection_start: text.selectionStart
