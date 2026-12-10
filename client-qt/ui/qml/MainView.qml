@@ -310,6 +310,8 @@ Rectangle {
                 focus: visible
 
                 ClientView {
+                    id: client
+
                     anchors.fill: parent
                     focus: true
                     page: root.app.client
@@ -332,7 +334,7 @@ Rectangle {
                 id: status_text
 
                 anchors.left: parent.left
-                anchors.right: parent.right
+                anchors.right: grip.left
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: Theme.space_2
                 anchors.rightMargin: Theme.space_2
@@ -340,7 +342,59 @@ Rectangle {
                 quiet: true
                 text: root.app.status
             }
+
+            // Drag to resize the window from its corner.
+            Item {
+                id: grip
+
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                width: Theme.icon_small
+                height: Theme.icon_small
+
+                Repeater {
+                    // Dots in a triangle toward the corner.
+                    model: [[2, 0], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]]
+
+                    delegate: Rectangle {
+                        required property var modelData
+
+                        x: Theme.space_1 * modelData[0] + 2
+                        y: Theme.space_1 * modelData[1] + 2
+                        width: 2
+                        height: 2
+                        color: Theme.text_quiet
+                    }
+                }
+
+                HoverHandler {
+                    cursorShape: Qt.SizeFDiagCursor
+                }
+
+                DragHandler {
+                    target: null
+                    onActiveChanged: {
+                        if (active)
+                            root.Window.window.startSystemResize(Qt.RightEdge | Qt.BottomEdge);
+                    }
+                }
+            }
         }
+    }
+
+    // The client's columns at their narrowest, or the login card, with the bars above and below.
+    Binding {
+        target: root.Window.window
+        property: "minimumWidth"
+        value: root.signed_in ? client.minimum_width : Theme.dialog_width + 2 * Theme.space_6
+        when: root.Window.window !== null
+    }
+
+    Binding {
+        target: root.Window.window
+        property: "minimumHeight"
+        value: client.minimum_height + (bar.visible ? bar.implicitHeight : 0) + status_text.implicitHeight + 2 * Theme.space_1
+        when: root.Window.window !== null
     }
 
     // Menus and questions from the controllers.

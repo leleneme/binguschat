@@ -17,6 +17,23 @@ Rectangle {
 
     required property ClientPage page
 
+    readonly property int channels_minimum: 160
+    readonly property int messages_minimum: 240
+    readonly property int members_minimum: 150
+    readonly property int search_minimum: 240
+
+    // The member list or the search results, whichever is shown.
+    readonly property int side_minimum: page.search.shown ? search_minimum : page.member_list_shown ? members_minimum : 0
+
+    // Under the tab header, which needs room for its buttons, search and one tab.
+    readonly property int content_minimum: Math.max(messages_minimum + side_minimum + Theme.border_width, header.implicitWidth)
+
+    // Every column at its narrowest, with the lines between them.
+    readonly property int minimum_width: rail.width + 2 * Theme.border_width + channels_minimum + content_minimum
+
+    // The header, the tabs, the composer and a few lines of messages.
+    readonly property int minimum_height: 400
+
     color: Theme.surface_side
 
     Shortcut {
@@ -78,7 +95,7 @@ Rectangle {
 
         ColumnLayout {
             SplitView.preferredWidth: 220
-            SplitView.minimumWidth: 160
+            SplitView.minimumWidth: view.channels_minimum
             spacing: 0
 
             GuildTitleBar {
@@ -104,10 +121,12 @@ Rectangle {
 
         ColumnLayout {
             SplitView.fillWidth: true
-            SplitView.minimumWidth: 240
+            SplitView.minimumWidth: view.content_minimum
             spacing: 0
 
             TabHeader {
+                id: header
+
                 Layout.fillWidth: true
                 strip: view.page.strip
             }
@@ -122,7 +141,7 @@ Rectangle {
 
                 Item {
                     SplitView.fillWidth: true
-                    SplitView.minimumWidth: 240
+                    SplitView.minimumWidth: view.messages_minimum
 
                     Repeater {
                         model: view.page.strip.rows
@@ -136,14 +155,14 @@ Rectangle {
 
                 MemberList {
                     SplitView.preferredWidth: 200
-                    SplitView.minimumWidth: 150
+                    SplitView.minimumWidth: view.members_minimum
                     visible: view.page.member_list_shown && !view.page.search.shown
                     list: view.page.members
                 }
 
                 Rectangle {
                     SplitView.preferredWidth: 340
-                    SplitView.minimumWidth: 240
+                    SplitView.minimumWidth: view.search_minimum
                     visible: view.page.search.shown
                     color: Theme.surface_side
 
