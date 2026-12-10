@@ -116,8 +116,4 @@ private:
     QQuickWidget* quick_ = nullptr;
 };
 
-// A guild's icon: its initials on its color, in a rounded rectangle. `font` gives the family; the
-// size follows the icon's.
-void paint_guild_icon(QPainter& painter, const QRectF& icon, const QColor& fill, const QString& initials, QFont font);
-
 } // namespace binguschat::ui

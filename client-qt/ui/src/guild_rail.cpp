@@ -4,28 +4,22 @@
 #include "guild_rail.hpp"
 
 #include "emoji.hpp"
-#include "emoji_image.hpp"
 #include "guild_store.hpp"
 #include "quick.hpp"
 #include "style.hpp"
 
 #include <QEvent>
 #include <QHBoxLayout>
-#include <QPainter>
 #include <QQmlError>
 #include <QQuickWidget>
 #include <QRegularExpression>
 
 #include <algorithm>
-#include <cmath>
 #include <optional>
 
 namespace binguschat::ui {
 
 namespace {
-
-    // Corner radius as a share of the icon's size: a rounded rectangle, not a circle.
-    constexpr double CORNER = 0.25;
 
     QString tooltip(const GuildEntry& guild)
     {
@@ -266,27 +260,6 @@ void GuildRail::changeEvent(QEvent* event)
     if (event->type() == QEvent::PaletteChange) {
         quick_->setClearColor(theme_tokens().rail);
     }
-}
-
-void paint_guild_icon(QPainter& painter, const QRectF& icon, const QColor& fill, const QString& initials, QFont font)
-{
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    qreal radius = icon.width() * CORNER;
-    QLinearGradient gradient { icon.topLeft(), icon.bottomLeft() };
-    gradient.setColorAt(0, fill.lighter(110));
-    gradient.setColorAt(1, fill.darker(108));
-    painter.setPen(QPen { QColor { 0, 0, 0, 40 }, 1 });
-    painter.setBrush(gradient);
-    painter.drawRoundedRect(icon.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
-
-    font = bold_font(font);
-    font.setPixelSize(std::max(1, static_cast<int>(std::lround(icon.width() * 2 / 5))));
-    painter.setFont(font);
-    painter.setPen(Qt::white);
-    emoji::draw_text_centered(painter, icon, initials);
-    painter.restore();
 }
 
 } // namespace binguschat::ui
