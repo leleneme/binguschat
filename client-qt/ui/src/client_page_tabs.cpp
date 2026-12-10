@@ -11,7 +11,7 @@
 #include "side_panels.hpp"
 #include "tab_strip.hpp"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -79,7 +79,7 @@ void ClientPage::restore_tabs(const QString& saved)
 
 ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id)
 {
-    auto* tab = new ChannelTab { bridge_, store_, voice_, open_channels_, *drafts_, *avatars_, tab_stack_ };
+    auto* tab = new ChannelTab { bridge_, store_, voice_, open_channels_, *drafts_, *avatars_, host_, to_screen_, this };
     tab->set_self_avatar(self_avatar_file_);
     tab->show_channel(origin, channel_id);
 
@@ -108,9 +108,11 @@ ChannelTab* ClientPage::add_tab(const QString& origin, const QString& channel_id
         }
     });
 
-    tab_stack_->addWidget(tab);
-
     tabs_->add(tab, tab->title());
+
+    if (current_ == nullptr) {
+        set_current(tab);
+    }
     update_tab(tab);
 
     return tab;
@@ -136,15 +138,13 @@ void ClientPage::remove_tab(int index)
 {
     ChannelTab* tab = tab_at(index);
     tabs_->remove(index);
-    tab_stack_->removeWidget(tab);
-    tab->hide();
     tab->deleteLater();
 }
 
 void ClientPage::select_tab(int index)
 {
     tabs_->select_quietly(index);
-    tab_stack_->setCurrentWidget(tab_at(index));
+    set_current(tab_at(index));
 }
 
 void ClientPage::tab_selected(int index)
@@ -155,10 +155,28 @@ void ClientPage::tab_selected(int index)
         return;
     }
 
-    tab_stack_->setCurrentWidget(tab);
+    set_current(tab);
     composer_focus_wanted_ = true;
     follow_tab();
     emit tabs_changed();
+}
+
+void ClientPage::set_current(ChannelTab* tab)
+{
+    if (tab != current_) {
+        current_ = tab;
+        emit current_changed();
+    }
+}
+
+void ClientPage::step_tab(int by)
+{
+    tabs_->select((tabs_->current() + by + tabs_->count()) % tabs_->count());
+}
+
+void ClientPage::select_tab_number(int number)
+{
+    tabs_->select(number == 9 ? tabs_->count() - 1 : std::min(number - 1, tabs_->count() - 1));
 }
 
 void ClientPage::update_tab(ChannelTab* tab)
@@ -183,16 +201,14 @@ void ClientPage::focus_composer()
 
 void ClientPage::take_focus()
 {
-    QWidget* focus = QApplication::focusWidget();
-    Composer* composer = current_tab()->composer();
-    QWidget* editor = composer->editor();
+    ChannelTab* tab = current_tab();
 
-    if (!composer->can_send() || !editor->isVisible()) {
+    if (!tab->composing() || !tab->composer()->can_send()) {
         return;
     }
 
-    if (std::exchange(composer_focus_wanted_, false) || focus == nullptr || !focus->isVisible()) {
-        editor->setFocus();
+    if (std::exchange(composer_focus_wanted_, false) || QGuiApplication::focusObject() == nullptr) {
+        tab->composer()->focus_editor();
     }
 }
 
@@ -207,7 +223,7 @@ void ClientPage::refresh_tab(int index)
     }
 
     QString key = guild->state ? QString::fromStdString(guild->state->guild_id) : guild->origin;
-    tabs_->set(index, tab->title(), tab->full_title(), GuildRail::initials(guild->name()), GuildRail::color_for(key), !guild->state);
+    tabs_->set(index, tab->title(), tab->full_title(), GuildRailModel::initials(guild->name()), GuildRailModel::color_for(key), !guild->state);
 }
 
 void ClientPage::follow_tab()
@@ -225,7 +241,7 @@ void ClientPage::follow_tab()
     if (origin != origin_) {
         origin_ = origin;
         close_search();
-        rail_->show_selected(origin_);
+        show_selected_guild(origin_);
 
         if (origin_.isEmpty()) {
             view_timer_->stop();

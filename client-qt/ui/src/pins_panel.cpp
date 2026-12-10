@@ -3,6 +3,9 @@
 
 #include "pins_panel.hpp"
 
+#include "message_list.hpp"
+#include "quick.hpp"
+
 #include "found_panel.hpp"
 #include "guild_store.hpp"
 #include "icons.hpp"
@@ -11,6 +14,8 @@
 #include <QGuiApplication>
 #include <QMenu>
 #include <QScreen>
+#include <QQmlError>
+#include <QQuickWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -30,17 +35,28 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QW
     , bridge_ { bridge }
     , store_ { store }
     , panel_ { new FoundPanel { tr("Pinned Messages"), QStringLiteral("pin"), true, this } }
-    , view_ { new MessageView { QStringLiteral("FoundView"), panel_, this } }
+    , view_ { new MessageView { [this](QPointF point) { return quick_->mapToGlobal(point.toPoint()); }, true, this } }
+    , quick_ { new QQuickWidget { &quick_engine(), this } }
 {
     setObjectName("pins_panel");
     setAttribute(Qt::WA_TranslucentBackground);
-    setFocusProxy(view_);
 
+    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    quick_->setClearColor(Qt::transparent);
+    quick_->setFocusPolicy(Qt::StrongFocus);
+    quick_->setInitialProperties({ { QStringLiteral("list"), QVariant::fromValue(view_->list()) }, { QStringLiteral("panel"), QVariant::fromValue(panel_) } });
+    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("FoundView"));
+
+    for (const QQmlError& error : quick_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
+    }
+
+    setFocusProxy(quick_);
     view_->set_avatars(&avatars);
 
     auto* layout = new QVBoxLayout { this };
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(view_);
+    layout->addWidget(quick_);
 
     connect(panel_, &FoundPanel::close_requested, this, &QWidget::hide);
     connect(view_, &MessageView::message_chosen, this, &PinsPanel::choose);
@@ -135,7 +151,7 @@ void PinsPanel::open(const QString& origin, const QString& channel_id, QPoint co
     move(top_left);
     request();
     show();
-    view_->setFocus();
+    quick_->setFocus();
 }
 
 QString PinsPanel::origin() const
@@ -251,6 +267,7 @@ void PinsPanel::refresh()
 // The view's items let go of the panel before it goes.
 PinsPanel::~PinsPanel()
 {
+    delete quick_;
     delete view_;
 }
 

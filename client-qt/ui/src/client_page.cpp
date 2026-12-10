@@ -28,25 +28,16 @@
 #include "voice_store.hpp"
 
 #include <QActionGroup>
-#include <QApplication>
 #include <QClipboard>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QEvent>
-#include <QFrame>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QMenu>
-#include <QKeyEvent>
-#include <QMouseEvent>
 #include <QPainter>
-#include <QShortcut>
-#include <QSplitter>
-#include <QStackedWidget>
-#include <QStyle>
 #include <QTimer>
-#include <QVBoxLayout>
 
 #include <algorithm>
 #include <array>
@@ -66,62 +57,40 @@ namespace {
     // ViewGuild must come again within 10 minutes to keep the guild active; refresh well before.
     constexpr auto VIEW_INTERVAL = 4min;
 
-    constexpr int SEARCH_WIDTH = 340;
-
-    QFrame* separator(QWidget* parent)
-    {
-        auto* line = new QFrame { parent };
-        line->setFrameShape(QFrame::HLine);
-        line->setFrameShadow(QFrame::Sunken);
-        return line;
-    }
-
 } // namespace
 
-ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget* parent)
-    : QWidget { parent }
+ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget& host, ToScreen to_screen,
+    QObject* parent)
+    : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
     , voice_ { voice }
     , presence_ { presence }
+    , host_ { host }
+    , to_screen_ { std::move(to_screen) }
 {
     drafts_ = new DraftStore { bridge_, this };
     avatars_ = new AvatarStore { bridge_, this };
 
-    rail_ = new GuildRail { store_, this };
-    rail_->setObjectName("rail");
-
-    splitter_ = new QSplitter { Qt::Horizontal, this };
-    splitter_->setChildrenCollapsible(false);
-    splitter_->setHandleWidth(1);
-
-    auto* channel_column = new QWidget { splitter_ };
-    channel_column->setMinimumWidth(160);
-    channel_column->setObjectName("channel_column");
-    channel_column->setAttribute(Qt::WA_StyledBackground);
-
+    rail_ = new GuildRailModel { store_, this };
     guild_title_ = new GuildTitle { this };
-    auto* guild_title = new QuickPanel { QStringLiteral("GuildTitleBar"), { { QStringLiteral("title"), QVariant::fromValue(guild_title_) } }, channel_column };
 
-    connect(guild_title_, &GuildTitle::menu_requested, this,
-        [this, guild_title](QPointF position) { popup_guild_menu(origin_, guild_title->global(position)); });
+    connect(guild_title_, &GuildTitle::menu_requested, this, [this](QPointF position) { popup_guild_menu(origin_, to_screen_(position)); });
 
     auto own_picture = [this](const QString& member_id) { return member_id == self_member_id_ ? self_avatar_file_ : QString { }; };
 
     channel_model_ = new SideRows { *avatars_, own_picture, this };
-    channels_ = new SideListView { *channel_model_, QStringLiteral("ChannelList"), channel_column };
-    channels_->setObjectName("channels");
+    channels_ = new SideList { *channel_model_, this };
 
     account_panel_ = new AccountPanel { this };
-    account_box_ = new QuickPanel { QStringLiteral("AccountBar"), { { QStringLiteral("panel"), QVariant::fromValue(account_panel_) } }, channel_column };
 
     connect(account_panel_, &AccountPanel::settings_requested, this, &ClientPage::settings_requested);
     connect(account_panel_, &AccountPanel::mute_toggled, &voice_, &VoiceStore::toggle_muted);
     connect(account_panel_, &AccountPanel::deafen_toggled, &voice_, &VoiceStore::toggle_deafened);
     connect(account_panel_, &AccountPanel::leave_requested, &voice_, &VoiceStore::leave);
     connect(account_panel_, &AccountPanel::camera_toggled, &voice_, &VoiceStore::toggle_camera);
-    connect(account_panel_, &AccountPanel::screen_toggled, this, [this] { ScreenShareDialog::toggle(voice_, window()); });
-    connect(account_panel_, &AccountPanel::presence_requested, this, [this](QPointF position) { choose_presence(account_box_->global(position)); });
+    connect(account_panel_, &AccountPanel::screen_toggled, this, [this] { ScreenShareDialog::toggle(voice_, host_.window()); });
+    connect(account_panel_, &AccountPanel::presence_requested, this, [this](QPointF position) { choose_presence(to_screen_(position)); });
     connect(&voice_, &VoiceStore::camera_changed, this, &ClientPage::update_call);
     connect(&voice_, &VoiceStore::screen_changed, this, &ClientPage::update_call);
 
@@ -137,45 +106,20 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
             return;
         }
 
-        QMenu menu { this };
-        menu.addAction(tr("Copy User &ID"), this, [this] { QApplication::clipboard()->setText(account_id_); });
-        menu.exec(account_box_->global(position));
+        QMenu menu { &host_ };
+        menu.addAction(tr("Copy User &ID"), this, [this] { QGuiApplication::clipboard()->setText(account_id_); });
+        menu.exec(to_screen_(position));
     });
 
-    auto* channel_layout = new QVBoxLayout { channel_column };
-    channel_layout->setContentsMargins(0, 0, 0, 0);
-    channel_layout->setSpacing(0);
-
-    channel_layout->addWidget(guild_title);
-    channel_layout->addWidget(separator(channel_column));
-    channel_layout->addWidget(channels_, 1);
-    channel_layout->addWidget(account_box_);
-
-    auto* content_column = new QWidget { splitter_ };
-
-    // The header: history, the tabs and a new one, then the channel's tools.
-    tab_header_ = new TabHeader { content_column };
-    tabs_ = tab_header_->strip();
-
-    content_splitter_ = new QSplitter { Qt::Horizontal, content_column };
-    content_splitter_->setHandleWidth(1);
-
-    tab_stack_ = new QStackedWidget { content_splitter_ };
-    tab_stack_->setMinimumWidth(240);
-
-    member_column_ = new QWidget { content_splitter_ };
-    member_column_->setMinimumWidth(150);
-    member_column_->setObjectName("member_column");
-    member_column_->setAttribute(Qt::WA_StyledBackground);
+    tabs_ = new TabStrip { this };
 
     member_model_ = new SideRows { *avatars_, own_picture, this };
-    members_ = new SideListView { *member_model_, QStringLiteral("MemberList"), member_column_ };
-    members_->setObjectName("members");
+    members_ = new SideList { *member_model_, this };
 
-    connect(members_, &SideListView::menu_requested, this, &ClientPage::show_member_menu);
+    connect(members_, &SideList::menu_requested, this, [this](int row, QPointF position) { show_member_menu(row, to_screen_(position)); });
 
     // A click waits out the double-click interval, so a double click opens the window instead.
-    connect(members_, &SideListView::double_clicked, this, [this](int row) {
+    connect(members_, &SideList::double_clicked, this, [this](int row) {
         ++member_click_;
 
         if (QString member_id = member_model_->index(row, 0).data(MEMBER_ID).toString(); !member_id.isEmpty()) {
@@ -183,7 +127,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         }
     });
 
-    connect(members_, &SideListView::clicked, this, [this](int row, QPoint anchor) {
+    connect(members_, &SideList::clicked, this, [this](int row, QPointF position) {
         QString member_id = member_model_->index(row, 0).data(MEMBER_ID).toString();
 
         if (member_id.isEmpty()) {
@@ -191,66 +135,18 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         }
 
         quint64 click = ++member_click_;
+        QPoint anchor = to_screen_(position);
 
-        QTimer::singleShot(QApplication::doubleClickInterval(), this, [this, click, member_id, anchor] {
+        QTimer::singleShot(QGuiApplication::styleHints()->mouseDoubleClickInterval(), this, [this, click, member_id, anchor] {
             if (click == member_click_) {
                 show_profile(origin_, member_id, anchor, true);
             }
         });
     });
 
-    auto* member_layout = new QVBoxLayout { member_column_ };
-    member_layout->setContentsMargins(0, 0, 0, 0);
-    member_layout->setSpacing(0);
-    member_layout->addWidget(members_, 1);
+    search_panel_ = new SearchPanel { bridge_, store_, *avatars_, to_screen_, this };
 
-    search_panel_ = new SearchPanel { bridge_, store_, *avatars_, content_splitter_ };
-    search_panel_->hide();
-
-    content_splitter_->addWidget(tab_stack_);
-    content_splitter_->addWidget(member_column_);
-    content_splitter_->addWidget(search_panel_);
-    content_splitter_->setStretchFactor(0, 1);
-    content_splitter_->setStretchFactor(1, 0);
-    content_splitter_->setStretchFactor(2, 0);
-    content_splitter_->setCollapsible(0, false);
-    content_splitter_->setSizes({ 600, 200 });
-
-    auto* content_layout = new QVBoxLayout { content_column };
-    content_layout->setContentsMargins(0, 0, 0, 0);
-    content_layout->setSpacing(0);
-    content_layout->addWidget(tab_header_);
-    content_layout->addWidget(separator(content_column));
-    content_layout->addWidget(content_splitter_, 1);
-
-    splitter_->addWidget(channel_column);
-    splitter_->addWidget(content_column);
-    splitter_->setStretchFactor(0, 0);
-    splitter_->setStretchFactor(1, 1);
-    splitter_->setSizes({ 220, 800 });
-
-    connect(tabs_, &TabStrip::members_toggled, this, [this] {
-        set_member_list_shown(!member_list_);
-        emit member_list_toggled(member_list_);
-    });
-
-    connect(content_splitter_, &QSplitter::splitterMoved, this, [this] {
-        if (search_panel_->isHidden() && content_splitter_->sizes().value(1) == 0 && member_list_shown()) {
-            set_member_list_shown(false);
-            emit member_list_toggled(false);
-        }
-    });
-
-    auto* rail_line = new QFrame { this };
-    rail_line->setFrameShape(QFrame::VLine);
-    rail_line->setFrameShadow(QFrame::Sunken);
-
-    auto* layout = new QHBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(rail_);
-    layout->addWidget(rail_line);
-    layout->addWidget(splitter_, 1);
+    connect(tabs_, &TabStrip::members_toggled, this, [this] { set_member_list_shown(!member_list_); });
 
     view_timer_ = new QTimer { this };
     view_timer_->setInterval(VIEW_INTERVAL);
@@ -302,7 +198,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(&bridge_, &Bridge::guild_action_done, this, [this](quint64 request) { moderation_requests_.remove(request); });
 
-    connect(channels_, &SideListView::clicked, this, [this](int row) {
+    connect(channels_, &SideList::clicked, this, [this](int row) {
         QModelIndex index = channel_model_->index(row, 0);
         QString channel_id = index.data(CHANNEL_ID).toString();
 
@@ -321,7 +217,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         }
     });
 
-    connect(channels_, &SideListView::opened_apart, this, [this](int row) {
+    connect(channels_, &SideList::opened_apart, this, [this](int row) {
         if (QModelIndex index = channel_model_->index(row, 0); index.data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
             open_in_new_tab(origin_, index.data(CHANNEL_ID).toString());
         }
@@ -334,7 +230,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(search_panel_, &SearchPanel::message_chosen, this, &ClientPage::reveal_message);
 
-    pins_panel_ = new PinsPanel { bridge_, store_, *avatars_, this };
+    pins_panel_ = new PinsPanel { bridge_, store_, *avatars_, &host_ };
     pins_panel_->hide();
     connect(pins_panel_, &PinsPanel::message_chosen, this, &ClientPage::reveal_message);
     connect(tabs_, &TabStrip::pins_requested, this, &ClientPage::open_pins);
@@ -346,27 +242,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     connect(tabs_, &TabStrip::close_requested, this, &ClientPage::close_tab);
     connect(tabs_, &TabStrip::moved, this, &ClientPage::tabs_changed);
 
-    auto shortcut = [this](const QKeySequence& keys, auto action) {
-        auto* added = new QShortcut { keys, this };
-        added->setContext(Qt::WindowShortcut);
-        connect(added, &QShortcut::activated, this, action);
-    };
-
-    shortcut(QKeySequence { Qt::CTRL | Qt::Key_Tab }, [this] { tabs_->select((tabs_->current() + 1) % tabs_->count()); });
-    shortcut(QKeySequence { Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab },
-        [this] { tabs_->select((tabs_->current() + tabs_->count() - 1) % tabs_->count()); });
-
-    shortcut(QKeySequence { Qt::ALT | Qt::Key_Left }, &ClientPage::go_back);
-    shortcut(QKeySequence { Qt::ALT | Qt::Key_Right }, &ClientPage::go_forward);
-
-    for (int number = 1; number <= 9; ++number) {
-        shortcut(QKeySequence { Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + number) }, [this, number] {
-            tabs_->select(number == 9 ? tabs_->count() - 1 : std::min(number - 1, tabs_->count() - 1));
-        });
-    }
-
-    connect(rail_, &GuildRail::guild_selected, this, &ClientPage::show_guild);
-    connect(rail_, &GuildRail::add_requested, this, &ClientPage::join_requested);
+    connect(rail_, &GuildRailModel::chosen, this, &ClientPage::show_guild);
+    connect(rail_, &GuildRailModel::add_requested, this, &ClientPage::join_requested);
     connect(&store_, &GuildStore::guild_changed, this, &ClientPage::guild_changed);
     connect(&store_, &GuildStore::unread_changed, this, &ClientPage::unread_changed);
 
@@ -378,9 +255,9 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(&store_, &GuildStore::guild_added, this, [this](const QString& origin) {
         if (origin_.isEmpty()) {
-            rail_->select(origin);
+            rail_->choose(origin);
         } else if (origin == origin_) {
-            rail_->show_selected(origin);
+            show_selected_guild(origin);
         }
     });
 
@@ -409,7 +286,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         }
 
         if (origin_.isEmpty() && !store_.origins().isEmpty()) {
-            rail_->select(store_.origins().front());
+            rail_->choose(store_.origins().front());
         }
 
         emit tabs_changed();
@@ -433,8 +310,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         emit tabs_changed();
     });
 
-    connect(rail_, &GuildRail::menu_requested, this, &ClientPage::popup_guild_menu);
-    connect(channels_, &SideListView::menu_requested, this, &ClientPage::show_channel_menu);
+    connect(rail_, &GuildRailModel::menu_requested, this, [this](const QString& origin, QPointF position) { popup_guild_menu(origin, to_screen_(position)); });
+    connect(channels_, &SideList::menu_requested, this, [this](int row, QPointF position) { show_channel_menu(row, to_screen_(position)); });
 
     add_tab({ }, { });
     follow_tab();
@@ -444,7 +321,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 ClientPage::~ClientPage()
 {
     // Before the open channels and drafts they use, those closed but not yet deleted included.
-    qDeleteAll(findChildren<ChannelTab*>());
+    qDeleteAll(findChildren<ChannelTab*>(Qt::FindDirectChildrenOnly));
+    delete pins_panel_;
 }
 
 void ClientPage::set_account(const AccountInfo& account)
@@ -470,26 +348,13 @@ bool ClientPage::member_list_shown() const
 
 void ClientPage::set_member_list_shown(bool shown)
 {
-    member_list_ = shown;
-
-    tabs_->set_members_shown(shown);
-
-    update_side();
-}
-
-void ClientPage::update_side()
-{
-    bool searching = !search_panel_->isHidden();
-    member_column_->setVisible(member_list_ && !searching);
-
-    int total = content_splitter_->width();
-    QList<int> sizes = content_splitter_->sizes();
-
-    if (searching && sizes.value(2) == 0) {
-        content_splitter_->setSizes({ std::max(240, total - SEARCH_WIDTH), 0, SEARCH_WIDTH });
-    } else if (!searching && member_list_ && sizes.value(1) == 0) {
-        content_splitter_->setSizes({ std::max(240, total - 200), 200, 0 });
+    if (shown == member_list_) {
+        return;
     }
+
+    member_list_ = shown;
+    tabs_->set_members_shown(shown);
+    emit member_list_toggled(shown);
 }
 
 void ClientPage::run_search()
@@ -506,8 +371,7 @@ void ClientPage::run_search()
         return;
     }
 
-    search_panel_->show();
-    update_side();
+    search_panel_->set_shown(true);
 
     if (query.error.isEmpty()) {
         search_panel_->search(origin_, query);
@@ -520,16 +384,15 @@ void ClientPage::close_search()
 {
     tabs_->set_search_text({ });
     search_panel_->clear();
-    search_panel_->hide();
-    update_side();
+    search_panel_->set_shown(false);
 }
 
 void ClientPage::select_guild(const QString& origin)
 {
     if (store_.find(origin) != nullptr) {
-        rail_->select(origin);
+        rail_->choose(origin);
     } else if (!store_.origins().isEmpty()) {
-        rail_->select(store_.origins().front());
+        rail_->choose(store_.origins().front());
     }
 }
 
@@ -543,17 +406,23 @@ QString ClientPage::current_channel() const
     return channel_id_;
 }
 
-GuildRail* ClientPage::rail() const noexcept
+void ClientPage::show_selected_guild(const QString& origin)
+{
+    bool known = !rail_->match(rail_->index(0), GuildRailModel::ORIGIN, origin, 1, Qt::MatchExactly).isEmpty();
+    rail_->set_current(known ? origin : QString { });
+}
+
+GuildRailModel* ClientPage::rail() const noexcept
 {
     return rail_;
 }
 
-SideListView* ClientPage::channels() const noexcept
+SideList* ClientPage::channels() const noexcept
 {
     return channels_;
 }
 
-SideListView* ClientPage::members() const noexcept
+SideList* ClientPage::members() const noexcept
 {
     return members_;
 }
@@ -580,7 +449,7 @@ TabStrip* ClientPage::tabs() const noexcept
 
 ChannelTab* ClientPage::current_tab() const
 {
-    return static_cast<ChannelTab*>(tab_stack_->currentWidget());
+    return current_;
 }
 
 QString ClientPage::notice_text() const
@@ -664,7 +533,7 @@ void ClientPage::reveal_message(const QString& origin, const QString& channel_id
 void ClientPage::open_pins()
 {
     if (tabs_->pins_available()) {
-        pins_panel_->open(origin_, channel_id_, tab_header_->global(tabs_->pins_corner()));
+        pins_panel_->open(origin_, channel_id_, to_screen_(tabs_->pins_corner()));
     }
 }
 
@@ -747,14 +616,14 @@ void ClientPage::fill_channels()
 
     // The list is rebuilt whenever someone joins or leaves a call; the reader keeps their place.
     channel_model_->clear();
-    channels_->list().set_current(channel_id_);
+    channels_->set_current(channel_id_);
 
     bool any_text = guild != nullptr && guild->state
         && std::ranges::any_of(guild->state->channels, [](const core::Channel& channel) { return channel.type != "voice"; });
-    channels_->list().set_heading(any_text ? tr("Text Channels") : QString { });
+    channels_->set_heading(any_text ? tr("Text Channels") : QString { });
 
     if (guild == nullptr || !guild->state) {
-        channels_->list().refilled(false);
+        channels_->refilled(false);
         return;
     }
 
@@ -783,7 +652,7 @@ void ClientPage::fill_channels()
     }
 
     fill_voice_channels(*guild->state);
-    channels_->list().refilled(true);
+    channels_->refilled(true);
 
     if (!selected && pick_first_channel_ && channel_model_->rowCount() > 0 && channel_model_->index(0, 0).data(CHANNEL_KIND).toInt() == TEXT_CHANNEL) {
         pick_first_channel_ = false;
@@ -968,14 +837,14 @@ void ClientPage::show_presence()
 
 void ClientPage::choose_presence(QPoint corner)
 {
-    QMenu menu { this };
+    QMenu menu { &host_ };
     auto* group = new QActionGroup { &menu };
 
     constexpr std::array STATUSES { core::PresenceStatus::ONLINE, core::PresenceStatus::IDLE, core::PresenceStatus::DO_NOT_DISTURB,
         core::PresenceStatus::INVISIBLE };
 
     for (core::PresenceStatus status : STATUSES) {
-        qreal ratio = devicePixelRatioF();
+        qreal ratio = host_.devicePixelRatioF();
         QPixmap dot { static_cast<int>(std::lround(16 * ratio)), static_cast<int>(std::lround(16 * ratio)) };
         dot.setDevicePixelRatio(ratio);
         dot.fill(Qt::transparent);
@@ -1010,12 +879,12 @@ void ClientPage::fill_members()
     members_origin_ = origin_;
 
     member_model_->clear();
-    members_->list().set_note({ });
+    members_->set_note({ });
 
     const GuildEntry* guild = store_.find(origin_);
 
     if (guild == nullptr || !guild->state) {
-        members_->list().refilled(false);
+        members_->refilled(false);
         return;
     }
 
@@ -1086,10 +955,10 @@ void ClientPage::fill_members()
     add_group(tr("Offline"), offline, true);
 
     if (!state.members_complete) {
-        members_->list().set_note(tr("Only some members are shown."));
+        members_->set_note(tr("Only some members are shown."));
     }
 
-    members_->list().refilled(keep_place);
+    members_->refilled(keep_place);
 }
 
 void ClientPage::select_channel(const QString& channel_id)
@@ -1100,7 +969,7 @@ void ClientPage::select_channel(const QString& channel_id)
 
     current_tab()->show_channel(origin_, channel_id);
     channel_id_ = channel_id;
-    channels_->list().set_current(channel_id);
+    channels_->set_current(channel_id);
     store_.set_current(origin_, channel_id);
     emit title_changed(current_tab()->full_title());
     emit channel_shown(origin_, channel_id_);

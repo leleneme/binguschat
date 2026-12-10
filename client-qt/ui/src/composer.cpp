@@ -11,73 +11,28 @@
 
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QKeyEvent>
-#include <QQmlError>
-#include <QQuickItem>
-#include <QQuickWidget>
-#include <QVBoxLayout>
-#include <QtMath>
+
+#include <utility>
 
 namespace binguschat::ui {
 
-namespace {
-
-    QQuickWidget* make_view(QWidget* parent, ComposeBox* box, const QString& name)
-    {
-        auto* view = new QQuickWidget { &quick_engine(), parent };
-        view->setResizeMode(QQuickWidget::SizeRootObjectToView);
-        view->setInitialProperties({ { QStringLiteral("box"), QVariant::fromValue(box) } });
-        view->loadFromModule(QStringLiteral("Binguschat"), name);
-
-        for (const QQmlError& error : view->errors()) {
-            qWarning("%s", qPrintable(error.toString()));
-        }
-
-        return view;
-    }
-
-} // namespace
-
-Composer::Composer(QWidget* parent)
-    : QWidget { parent }
+Composer::Composer(ToScreen to_screen, QObject* parent)
+    : QObject { parent }
     , box_ { new ComposeBox { this } }
-    , quick_ { nullptr }
+    , to_screen_ { std::move(to_screen) }
 {
-    quick_ = make_view(this, box_, QStringLiteral("ComposeArea"));
-    quick_->setClearColor(theme_tokens().content);
-    quick_->setFocusPolicy(Qt::StrongFocus);
-    quick_->installEventFilter(this);
-    setFocusProxy(quick_);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    // As tall as what the QML shows: the field grows with its text.
-    if (QQuickItem* root = quick_->rootObject()) {
-        auto fit = [this, root] { quick_->setFixedHeight(qCeil(root->implicitHeight())); };
-        connect(root, &QQuickItem::implicitHeightChanged, this, fit);
-        fit();
-    }
-
     connect(box_, &ComposeBox::send_requested, this, &Composer::send_requested);
     connect(box_, &ComposeBox::edit_requested, this, &Composer::edit_requested);
     connect(box_, &ComposeBox::edit_last_requested, this, &Composer::edit_last_requested);
     connect(box_, &ComposeBox::draft_changed, this, &Composer::draft_changed);
     connect(box_, &ComposeBox::notice, this, &Composer::notice);
-    connect(box_, &ComposeBox::completions_changed, this, &Composer::update_completions);
     connect(box_, &ComposeBox::emoji_requested, this, &Composer::open_emoji_panel);
-    connect(box_, &ComposeBox::focus_requested, this, [this] { quick_->setFocus(); });
-
-    connect(box_, &ComposeBox::field_changed, this, [this] {
-        emit field_height_changed(field_height());
-        place_completions();
-    });
+    connect(box_, &ComposeBox::field_changed, this, [this] { emit field_height_changed(field_height()); });
 
     connect(box_, &ComposeBox::attach_requested, this, [this] {
-        QStringList paths = QFileDialog::getOpenFileNames(this, tr("Attach Files"));
+        QStringList paths = QFileDialog::getOpenFileNames(nullptr, tr("Attach Files"));
         box_->add_files(paths);
-        quick_->setFocus();
+        emit box_->focus_requested();
     });
 
     connect(box_, &ComposeBox::file_view_requested, this, [this](const QString& path) {
@@ -85,26 +40,13 @@ Composer::Composer(QWidget* parent)
     });
 }
 
-// The views go before the box they show.
-Composer::~Composer()
-{
-    delete completions_;
-    delete quick_;
-}
-
 void Composer::set_channel(const GuildStatePtr& state, const QString& channel_id)
 {
     box_->set_channel(state, channel_id);
 }
 
-QWidget* Composer::editor() const noexcept
-{
-    return quick_;
-}
-
 void Composer::focus_editor()
 {
-    quick_->setFocus();
     emit box_->focus_requested();
 }
 
@@ -121,11 +63,6 @@ void Composer::set_avatars(AvatarStore* avatars)
 void Composer::set_self_avatar(const QString& file)
 {
     box_->set_self_avatar(file);
-}
-
-QWidget* Composer::completions() const noexcept
-{
-    return completions_;
 }
 
 QString Composer::text() const
@@ -161,11 +98,6 @@ void Composer::add_files(const QStringList& paths)
 void Composer::set_paste_directory(const QString& directory)
 {
     box_->set_paste_directory(directory);
-}
-
-QStringList Composer::dropped_files(const QMimeData* data)
-{
-    return ComposeBox::local_files(data);
 }
 
 void Composer::set_dropping(bool dropping)
@@ -243,110 +175,23 @@ QString Composer::from_wire(const QString& content)
     return box_->from_wire(content);
 }
 
-bool Composer::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == quick_ && event->type() == QEvent::FocusOut) {
-        box_->hide_completions();
-    }
-
-    if (completions_ != nullptr && completions_->isVisible() && watched == completions_window_
-        && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
-        place_completions();
-    }
-
-    // Tab picks the suggestion highlighted, or moves on to the next widget.
-    if (watched == quick_ && event->type() == QEvent::KeyPress) {
-        auto* key = static_cast<QKeyEvent*>(event);
-
-        if ((key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
-            bool forward = key->key() == Qt::Key_Tab && !(key->modifiers() & Qt::ShiftModifier);
-
-            if (!(forward && box_->tab())) {
-                focusNextPrevChild(forward);
-            }
-
-            return true;
-        }
-    }
-
-    return QWidget::eventFilter(watched, event);
-}
-
-void Composer::hideEvent(QHideEvent* event)
-{
-    box_->hide_completions();
-    QWidget::hideEvent(event);
-}
-
-// Drawn inside the window, over the messages, so the text box keeps the keyboard.
-void Composer::update_completions()
-{
-    if (!box_->completing()) {
-        if (completions_ != nullptr) {
-            completions_->hide();
-        }
-
-        return;
-    }
-
-    QWidget* top = window();
-
-    if (completions_ == nullptr) {
-        completions_ = make_view(top, box_, QStringLiteral("CompletionList"));
-        completions_->setObjectName("completions");
-        completions_->setFocusPolicy(Qt::NoFocus);
-        completions_->setAttribute(Qt::WA_AlwaysStackOnTop);
-        completions_->setClearColor(Qt::transparent);
-
-        if (QQuickItem* root = completions_->rootObject()) {
-            connect(root, &QQuickItem::implicitHeightChanged, this, &Composer::place_completions);
-        }
-    }
-
-    if (completions_window_ != top) {
-        if (completions_window_ != nullptr) {
-            completions_window_->removeEventFilter(this);
-        }
-
-        completions_->setParent(top);
-        completions_window_ = top;
-        top->installEventFilter(this);
-    }
-
-    place_completions();
-    completions_->show();
-    completions_->raise();
-}
-
-void Composer::place_completions()
-{
-    if (completions_ == nullptr || completions_window_ == nullptr || !isVisible()) {
-        return;
-    }
-
-    QRectF field = box_->field_rect();
-    QPoint origin = quick_->mapTo(completions_window_, field.topLeft().toPoint());
-    int height = completions_->rootObject() != nullptr ? qCeil(completions_->rootObject()->implicitHeight()) : 0;
-
-    completions_->setGeometry(origin.x(), origin.y() - height, qCeil(field.width()), height);
-}
-
-void Composer::open_emoji_panel()
+void Composer::open_emoji_panel(QPointF corner)
 {
     if (emoji_panel_ == nullptr) {
-        emoji_panel_ = new EmojiPanel { this };
+        emoji_panel_ = new EmojiPanel { };
+        connect(this, &QObject::destroyed, emoji_panel_, &QObject::deleteLater);
 
         connect(emoji_panel_, &EmojiPanel::chosen, this, [this](const QString& text, bool keep_open) {
             box_->insert(text);
 
             if (!keep_open) {
-                quick_->setFocus();
+                emit box_->focus_requested();
             }
         });
     }
 
-    QRectF field = box_->field_rect();
-    emoji_panel_->open_at(quick_->mapToGlobal(QPoint { qCeil(field.right()) - emoji_panel_->width(), qFloor(field.top()) }));
+    QPoint screen = to_screen_(corner);
+    emoji_panel_->open_at(QPoint { screen.x() - emoji_panel_->width(), screen.y() });
 }
 
 } // namespace binguschat::ui

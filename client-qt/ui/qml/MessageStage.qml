@@ -66,6 +66,10 @@ Rectangle {
     // Browsing, the panel around the list draws its ground.
     color: list.browsing ? "transparent" : Theme.surface
     focus: true
+    activeFocusOnTab: true
+
+    // Coming in by the keyboard, the focus goes to a message.
+    Component.onCompleted: list.watch_focus(root)
 
     Accessible.role: Accessible.List
     Accessible.name: qsTr("Messages")
@@ -339,6 +343,13 @@ Rectangle {
         list.request_menu(focus_key, focused && focused.kind === "link" ? focused.url : "", control_point(item, focused));
     }
 
+    // A wheel notch scrolls by lines, a touchpad by its own distance. Only touchpads report a phase:
+    // a wheel's pixels are too few to scroll by.
+    function wheel(event) {
+        const gesture = event.phase !== Qt.NoScrollPhase && (event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0);
+        list.wheeled(gesture ? 0 : event.angleDelta.y / 120, gesture ? event.pixelDelta.y : 0);
+    }
+
     Connections {
         target: root.list
 
@@ -501,6 +512,11 @@ Rectangle {
         delegate: MessageItem {
             list: root.list
             stage: root
+        }
+
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => root.wheel(event)
         }
 
         footer: Item {
@@ -869,6 +885,12 @@ Rectangle {
     Keys.onPressed: event => {
         const page = Math.max(line, view.height - line * 2);
         const plain = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) === 0;
+
+        // The focused message's controls take Tab first, then the next item does.
+        if ((event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
+            event.accepted = list.tab(event.key === Qt.Key_Tab && !(event.modifiers & Qt.ShiftModifier));
+            return;
+        }
 
         if (event.matches(StandardKey.Copy)) {
             list.copy();

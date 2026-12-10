@@ -6,10 +6,6 @@
 #include "quick.hpp"
 #include "style.hpp"
 
-#include <QEvent>
-#include <QHBoxLayout>
-#include <QQmlError>
-#include <QQuickWidget>
 
 namespace binguschat::ui {
 
@@ -38,6 +34,8 @@ QVariant TabRows::data(const QModelIndex& index, int role) const
         return tab.color;
     case FADED:
         return tab.faded;
+    case TAB:
+        return QVariant::fromValue(tab.data);
     default:
         return { };
     }
@@ -51,6 +49,7 @@ QHash<int, QByteArray> TabRows::roleNames() const
         { INITIALS, "initials" },
         { COLOR, "color" },
         { FADED, "faded" },
+        { TAB, "tab" },
     };
 }
 
@@ -250,53 +249,6 @@ void TabStrip::set_pins_corner(QPointF corner)
 void TabStrip::open_pins()
 {
     emit pins_requested();
-}
-
-TabHeader::TabHeader(QWidget* parent)
-    : QWidget { parent }
-    , strip_ { new TabStrip { this } }
-    , quick_ { new QQuickWidget { &quick_engine(), this } }
-{
-    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    quick_->setClearColor(theme_tokens().content);
-    quick_->setInitialProperties({ { QStringLiteral("strip"), QVariant::fromValue(strip_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("TabHeader"));
-
-    for (const QQmlError& error : quick_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
-
-    auto* layout = new QHBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    setFixedHeight(quick_->initialSize().height());
-    setMinimumWidth(quick_->initialSize().width());
-}
-
-TabHeader::~TabHeader()
-{
-    // The view lets go of the strip before it goes.
-    delete quick_;
-}
-
-TabStrip* TabHeader::strip() const noexcept
-{
-    return strip_;
-}
-
-QPoint TabHeader::global(QPointF position) const
-{
-    return quick_->mapToGlobal(position.toPoint());
-}
-
-void TabHeader::changeEvent(QEvent* event)
-{
-    QWidget::changeEvent(event);
-
-    if (event->type() == QEvent::PaletteChange) {
-        quick_->setClearColor(theme_tokens().content);
-    }
 }
 
 } // namespace binguschat::ui

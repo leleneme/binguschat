@@ -7,43 +7,61 @@
 
 #include "channel_tab.hpp"
 
+#include "quick.hpp"
+
 #include <QHash>
 #include <QPointer>
 #include <QSet>
-#include <QWidget>
+#include <QtQmlIntegration>
 
-class QSplitter;
-class QStackedWidget;
 class QTimer;
+class QWidget;
 
 namespace binguschat::ui {
 
 class AccountPanel;
 class AvatarStore;
 class Composer;
-class GuildRail;
+class GuildRailModel;
 class GuildStore;
 class GuildTitle;
 struct GuildEntry;
 class MessageView;
 class NotificationCenter;
 class PinsPanel;
-class QuickPanel;
 class SearchPanel;
-class SideListView;
-class TabHeader;
+class SideList;
 class TabStrip;
 class SideRows;
 class PresenceStore;
 class VoiceStore;
 
 // The signed-in client: the guild rail, the selected guild's channels with the account at the
-// bottom, the message area, and the member list.
-class ClientPage : public QWidget {
+// bottom, the message area, and the member list. Drawn by ClientView.qml.
+class ClientPage : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by MainWindow")
+    Q_MOC_INCLUDE("guild_rail.hpp")
+    Q_MOC_INCLUDE("search_panel.hpp")
+    Q_MOC_INCLUDE("side_panels.hpp")
+    Q_MOC_INCLUDE("sidebar_lists.hpp")
+    Q_MOC_INCLUDE("tab_strip.hpp")
+
+    Q_PROPERTY(binguschat::ui::GuildRailModel* guilds READ rail CONSTANT)
+    Q_PROPERTY(binguschat::ui::GuildTitle* title READ guild_title CONSTANT)
+    Q_PROPERTY(binguschat::ui::SideList* channels READ channels CONSTANT)
+    Q_PROPERTY(binguschat::ui::SideList* members READ members CONSTANT)
+    Q_PROPERTY(binguschat::ui::AccountPanel* account READ account_panel CONSTANT)
+    Q_PROPERTY(binguschat::ui::TabStrip* strip READ tabs CONSTANT)
+    Q_PROPERTY(binguschat::ui::SearchPanel* search READ search CONSTANT)
+    Q_PROPERTY(binguschat::ui::ChannelTab* current READ current_tab NOTIFY current_changed)
+    Q_PROPERTY(bool member_list_shown READ member_list_shown NOTIFY member_list_toggled)
 
 public:
-    ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget* parent = nullptr);
+    // `host` is the widget the page is shown in, for the windows and menus it opens.
+    ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget& host, ToScreen to_screen,
+        QObject* parent = nullptr);
     ~ClientPage() override;
 
     ClientPage(const ClientPage&) = delete;
@@ -62,9 +80,12 @@ public:
     [[nodiscard]] QString current_origin() const;
     [[nodiscard]] QString current_channel() const;
 
-    [[nodiscard]] GuildRail* rail() const noexcept;
-    [[nodiscard]] SideListView* channels() const noexcept;
-    [[nodiscard]] SideListView* members() const noexcept;
+    [[nodiscard]] GuildRailModel* rail() const noexcept;
+    [[nodiscard]] GuildTitle* guild_title() const noexcept { return guild_title_; }
+    [[nodiscard]] SideList* channels() const noexcept;
+    [[nodiscard]] SideList* members() const noexcept;
+    [[nodiscard]] AccountPanel* account_panel() const noexcept { return account_panel_; }
+    [[nodiscard]] SearchPanel* search() const noexcept { return search_panel_; }
     [[nodiscard]] MessageView* messages() const noexcept;
     [[nodiscard]] AvatarStore* avatars() const noexcept;
 
@@ -75,6 +96,15 @@ public:
     void new_tab();
     void open_in_new_tab(const QString& origin, const QString& channel_id);
     void close_current_tab();
+
+    // Ctrl+Tab and the like.
+    Q_INVOKABLE void step_tab(int by);
+
+    // Ctrl+1 to Ctrl+8, and Ctrl+9 for the last.
+    Q_INVOKABLE void select_tab_number(int number);
+
+    Q_INVOKABLE void go_back();
+    Q_INVOKABLE void go_forward();
 
     [[nodiscard]] QString saved_tabs() const;
     void restore_tabs(const QString& saved);
@@ -100,8 +130,10 @@ signals:
 
     void leave_requested(const QString& origin);
 
-    // The user showed or hid the member list here (the header's button, or dragging it closed).
+    // The member list was shown or hidden.
     void member_list_toggled(bool shown);
+
+    void current_changed();
 
     // The window title should follow: "#channel — Guild", or empty.
     void title_changed(const QString& title);
@@ -114,8 +146,6 @@ signals:
 
     void status_message(const QString& message);
 
-protected:
-
 private:
     void show_guild(const QString& origin);
     void run_search();
@@ -126,7 +156,8 @@ private:
 
     // Shows a message found elsewhere (search, pins) in the current tab, selecting its channel.
     void reveal_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& cursor);
-    void update_side();
+    // Selects the guild in the rail, without choosing it.
+    void show_selected_guild(const QString& origin);
     void guild_changed(const QString& origin);
     void unread_changed(const QString& origin);
     void show_connection(const GuildEntry* guild);
@@ -161,12 +192,11 @@ private:
     void close_tab(int index);
     void remove_tab(int index);
     void select_tab(int index);
+    void set_current(ChannelTab* tab);
     void tab_selected(int index);
     void update_tab(ChannelTab* tab);
     void refresh_tab(int index);
 
-    void go_back();
-    void go_forward();
     void update_history();
 
     // Into the composer when asked for, or when the focus is nowhere the user can see (another tab).
@@ -189,21 +219,20 @@ private:
 
     bool composer_focus_wanted_ = false;
 
-    GuildRail* rail_ = nullptr;
-    QSplitter* splitter_ = nullptr;
-    QSplitter* content_splitter_ = nullptr;
-    TabHeader* tab_header_ = nullptr;
+    QWidget& host_;
+    ToScreen to_screen_;
+
+    GuildRailModel* rail_ = nullptr;
     TabStrip* tabs_ = nullptr;
-    QStackedWidget* tab_stack_ = nullptr;
+    ChannelTab* current_ = nullptr;
 
     GuildTitle* guild_title_ = nullptr;
-    SideListView* channels_ = nullptr;
+    SideList* channels_ = nullptr;
     SideRows* channel_model_ = nullptr;
     QString account_id_;
     QString account_name_;
     QString account_username_;
     AccountPanel* account_panel_ = nullptr;
-    QuickPanel* account_box_ = nullptr;
 
     // Guild actions a moderator asked for from the channel list.
     QSet<quint64> moderation_requests_;
@@ -212,8 +241,7 @@ private:
     PinsPanel* pins_panel_ = nullptr;
     bool member_list_ = true;
 
-    QWidget* member_column_ = nullptr;
-    SideListView* members_ = nullptr;
+    SideList* members_ = nullptr;
     SideRows* member_model_ = nullptr;
 
     // Presence changes arrive one member at a time; the list is rebuilt once for a burst of them.

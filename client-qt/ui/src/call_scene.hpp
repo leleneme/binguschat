@@ -107,7 +107,7 @@ private:
 class CallScene : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by CallView")
+    QML_UNCREATABLE("Made by ChannelTab")
 
     Q_PROPERTY(binguschat::ui::CallTiles* tiles READ tiles CONSTANT)
     Q_PROPERTY(QString channel_name READ channel_name NOTIFY controls_changed)
@@ -119,6 +119,9 @@ class CallScene : public QObject {
     Q_PROPERTY(bool sharing READ sharing NOTIFY controls_changed)
     Q_PROPERTY(bool share_allowed READ share_allowed NOTIFY controls_changed)
     Q_PROPERTY(QString pinned READ pinned NOTIFY pinned_changed)
+
+    // Whether anyone can see the scene: video is received only then. Set by the QML.
+    Q_PROPERTY(bool on_screen READ on_screen WRITE set_on_screen NOTIFY on_screen_changed)
 
 public:
     // `view` numbers this view's watches apart from other views of the same call. `host` is the
@@ -134,7 +137,7 @@ public:
     void show_channel(const QString& origin, const QString& channel_id);
     void refresh();
 
-    // Whether anyone can see the scene: video is received only then.
+    [[nodiscard]] bool on_screen() const noexcept { return on_screen_; }
     void set_on_screen(bool on_screen);
 
     [[nodiscard]] CallTiles* tiles() noexcept { return &tiles_; }
@@ -171,6 +174,7 @@ public:
 signals:
     void controls_changed();
     void pinned_changed();
+    void on_screen_changed();
 
 private:
     [[nodiscard]] QString self_id() const;

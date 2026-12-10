@@ -14,6 +14,8 @@ class QAction;
 class QKeyEvent;
 class QStackedWidget;
 
+class QQuickWidget;
+
 namespace binguschat::ui {
 
 class ClientPage;
@@ -36,6 +38,7 @@ class MainWindow : public QMainWindow {
 public:
     // `notifier` shows desktop notifications; without one, the desktop's own.
     explicit MainWindow(Bridge& bridge, QWidget* parent = nullptr, Notifier* notifier = nullptr);
+    ~MainWindow() override;
 
     [[nodiscard]] bool showing_login() const;
 
@@ -43,6 +46,9 @@ public:
     [[nodiscard]] QString account_text() const;
 
     [[nodiscard]] ClientPage* client() const noexcept;
+
+    // What shows the client page.
+    [[nodiscard]] QWidget* client_view() const noexcept;
     [[nodiscard]] GuildStore& guilds() const noexcept;
 
     // The developer console, a window of its own; F12 shows and hides it.
@@ -90,6 +96,7 @@ private:
     QWidget* starting_ = nullptr;
     LoginPage* login_ = nullptr;
     ClientPage* client_ = nullptr;
+    QQuickWidget* client_view_ = nullptr;
     DebugWindow* debug_ = nullptr;
     Notifier* notifier_ = nullptr;
     NotificationCenter* notifications_ = nullptr;

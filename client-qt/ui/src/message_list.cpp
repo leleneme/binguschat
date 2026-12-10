@@ -5,6 +5,8 @@
 
 #include "emoji_markup.hpp"
 
+#include <QFocusEvent>
+#include <QQuickItem>
 #include <QClipboard>
 #include <QFontMetricsF>
 #include <QGuiApplication>
@@ -639,6 +641,25 @@ bool MessageList::tab(bool forward)
     tab_kept_ = false;
     emit tab_pressed(forward);
     return tab_kept_;
+}
+
+void MessageList::watch_focus(QQuickItem* item)
+{
+    item->installEventFilter(this);
+}
+
+bool MessageList::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::FocusIn) {
+        Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+
+        // After the scene has the focus too, so the message can take it.
+        if (reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason) {
+            QMetaObject::invokeMethod(this, &MessageList::focus_entered, Qt::QueuedConnection);
+        }
+    }
+
+    return QObject::eventFilter(watched, event);
 }
 
 void MessageList::keep_tab()

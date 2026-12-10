@@ -47,6 +47,11 @@ Item {
         value: Qt.rect(column.x + field.x, column.y + field.y, field.width, field.height)
     }
 
+    // Tab out of the field, to the next item or the one before.
+    function leave(forward: bool) {
+        text.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+    }
+
     Connections {
         target: area.box
 
@@ -338,8 +343,18 @@ Item {
                     onSelectionStartChanged: area.box.set_cursor(cursorPosition, selectionStart, selectionEnd)
                     onSelectionEndChanged: area.box.set_cursor(cursorPosition, selectionStart, selectionEnd)
 
+                    // Tab picks the suggestion highlighted, or moves on to the next item.
+                    onActiveFocusChanged: if (!activeFocus) area.box.hide_completions()
+
                     Keys.onPressed: (event) => {
-                        if (event.matches(StandardKey.Paste)) {
+                        if ((event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
+                            const forward = event.key === Qt.Key_Tab && !(event.modifiers & Qt.ShiftModifier)
+
+                            if (!(forward && area.box.tab()))
+                                area.leave(forward)
+
+                            event.accepted = true
+                        } else if (event.matches(StandardKey.Paste)) {
                             event.accepted = area.box.paste()
                         } else {
                             event.accepted = area.box.key(event.key, event.modifiers)
@@ -392,7 +407,10 @@ Item {
                 size: "small"
                 icon_name: "smile"
                 tip: qsTr("Emoji")
-                onActivated: area.box.request_emoji()
+                onActivated: {
+                    const corner = field.mapToItem(null, field.width, 0)
+                    area.box.request_emoji(Qt.point(corner.x, corner.y))
+                }
             }
         }
     }

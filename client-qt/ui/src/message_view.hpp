@@ -5,12 +5,12 @@
 
 #include "bridge.hpp"
 #include "image_viewer.hpp"
+#include "quick.hpp"
 
+#include <QObject>
 #include <QPoint>
 #include <QRegularExpression>
-#include <QWidget>
-
-class QQuickWidget;
+#include <QtQmlIntegration>
 
 namespace binguschat::ui {
 
@@ -23,16 +23,19 @@ struct MessageRow;
 // The open channel's messages, newest at the bottom, drawn in QML. It stays at the bottom while
 // the user is there, keeps the first visible message in place when history loads above, and asks
 // for older or newer history when either end comes into view.
-class MessageView : public QWidget {
+class MessageView : public QObject {
     Q_OBJECT
+    Q_MOC_INCLUDE("message_list.hpp")
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by the views that show messages")
+
+    Q_PROPERTY(binguschat::ui::MessageList* list READ list CONSTANT)
 
 public:
-    explicit MessageView(QWidget* parent = nullptr);
+    // With `browsing`, messages found away from their channel; see MessageList::browsing.
+    explicit MessageView(ToScreen to_screen, bool browsing = false, QObject* parent = nullptr);
 
-    // Messages found away from their channel, in `component`, a view that shows a MessageStage
-    // with what `panel` holds around it; see MessageList::browsing.
-    MessageView(const QString& component, QObject* panel, QWidget* parent = nullptr);
-    ~MessageView() override;
+    [[nodiscard]] MessageList* list() const noexcept { return list_; }
 
     [[nodiscard]] MessageModel* messages() const noexcept;
 
@@ -107,14 +110,11 @@ signals:
     // While browsing, a message was clicked.
     void message_chosen(const QString& message_id);
 
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
 private:
     void open_link(const QString& url, bool masked);
 
     MessageList* list_;
-    QQuickWidget* quick_;
+    ToScreen to_screen_;
     AttachmentPreviews* previews_ = nullptr;
 };
 

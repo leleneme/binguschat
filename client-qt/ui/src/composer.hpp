@@ -6,12 +6,12 @@
 #include "bridge.hpp"
 #include "image_viewer.hpp"
 
-#include <QPointer>
+#include "quick.hpp"
+
+#include <QObject>
 #include <QStringList>
-#include <QWidget>
 
 class QMimeData;
-class QQuickWidget;
 
 namespace binguschat::ui {
 
@@ -19,30 +19,26 @@ class AvatarStore;
 class ComposeBox;
 class EmojiPanel;
 
-// Writes and edits messages at the bottom of the message area, drawn in QML; see ComposeBox. The
-// suggestions show over the messages, and the emoji button opens the emoji panel.
-class Composer : public QWidget {
+// Writes and edits messages at the bottom of the message area, drawn in QML (ComposeArea, with
+// CompletionList over the messages); see ComposeBox. The emoji button opens the emoji panel.
+class Composer : public QObject {
     Q_OBJECT
 
 public:
-    explicit Composer(QWidget* parent = nullptr);
-    ~Composer() override;
+    explicit Composer(ToScreen to_screen, QObject* parent = nullptr);
+
+    [[nodiscard]] ComposeBox* box() const noexcept { return box_; }
 
     // The channel messages go to: its name, whether the user may send there, and the guild's members
     // for mentions. Without send_messages, the composer says so instead.
     void set_channel(const GuildStatePtr& state, const QString& channel_id);
 
-    // What takes the keyboard focus.
-    [[nodiscard]] QWidget* editor() const noexcept;
     void focus_editor();
 
     [[nodiscard]] bool can_send() const noexcept;
 
     void set_avatars(AvatarStore* avatars);
     void set_self_avatar(const QString& file);
-
-    // The suggestions over the messages; null until first shown.
-    [[nodiscard]] QWidget* completions() const noexcept;
 
     // The text as typed; setting it is as if the user typed it.
     [[nodiscard]] QString text() const;
@@ -57,9 +53,6 @@ public:
     void add_files(const QStringList& paths);
 
     void set_paste_directory(const QString& directory);
-
-    // Local files in a drag, or none when it holds anything else.
-    [[nodiscard]] static QStringList dropped_files(const QMimeData* data);
 
     void set_dropping(bool dropping);
     void clear_files();
@@ -107,19 +100,11 @@ signals:
     // The view button on an attached picture: the page opens it in the image viewer.
     void picture_requested(const ViewedPicture& picture);
 
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
-    void hideEvent(QHideEvent* event) override;
-
 private:
-    void update_completions();
-    void place_completions();
-    void open_emoji_panel();
+    void open_emoji_panel(QPointF corner);
 
     ComposeBox* box_;
-    QQuickWidget* quick_;
-    QPointer<QQuickWidget> completions_;
-    QWidget* completions_window_ = nullptr;
+    ToScreen to_screen_;
     EmojiPanel* emoji_panel_ = nullptr;
 };
 

@@ -27,7 +27,8 @@ Rectangle {
     Binding {
         target: bar.strip
         property: "pins_corner"
-        value: Qt.point(tools.x + pins.x + pins.width, tools.y + pins.y + pins.height)
+        // In the scene; the header moves only when it is resized.
+        value: bar.width >= 0 && tools.x >= 0 ? pins.mapToItem(null, pins.width, pins.height) : Qt.point(0, 0)
     }
 
     Row {

@@ -4,26 +4,23 @@
 #pragma once
 
 #include "bridge.hpp"
+#include "quick.hpp"
 
 #include <QHash>
 #include <QPointer>
 #include <QSet>
-#include <QWidget>
+#include <QUrl>
 #include <QtQmlIntegration>
 
-class QDragEnterEvent;
-class QDragLeaveEvent;
-class QDragMoveEvent;
-class QDropEvent;
-class QQuickWidget;
-class QStackedWidget;
 class QTimer;
+class QWidget;
 
 namespace binguschat::ui {
 
 class AttachmentPreviews;
 class AvatarStore;
-class CallView;
+class CallScene;
+class ComposeBox;
 class Composer;
 class EmojiPanel;
 class GuildStore;
@@ -92,13 +89,28 @@ private:
     QString action_text_;
 };
 
-// One tab: a channel's messages and its composer, or a voice channel's call.
-class ChannelTab : public QWidget {
+// One tab: a channel's messages and its composer, or a voice channel's call. Drawn by ChannelPane.qml.
+class ChannelTab : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by ClientPage")
+    Q_MOC_INCLUDE("call_scene.hpp")
+    Q_MOC_INCLUDE("compose_box.hpp")
+    Q_MOC_INCLUDE("message_view.hpp")
+
+    Q_PROPERTY(binguschat::ui::TabNotice* notice READ notice CONSTANT)
+    Q_PROPERTY(binguschat::ui::MessageView* messages READ messages CONSTANT)
+    Q_PROPERTY(binguschat::ui::ComposeBox* box READ box CONSTANT)
+    Q_PROPERTY(binguschat::ui::CallScene* scene READ scene CONSTANT)
+
+    // "notice", "messages" or "call".
+    Q_PROPERTY(QString page READ page NOTIFY page_changed)
+    Q_PROPERTY(bool composing READ composing NOTIFY page_changed)
 
 public:
+    // `host` is the widget the tab is shown in, for the windows it opens.
     ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-        QWidget* parent = nullptr);
+        QWidget& host, ToScreen to_screen, QObject* parent = nullptr);
     ~ChannelTab() override;
 
     ChannelTab(const ChannelTab&) = delete;
@@ -133,6 +145,16 @@ public:
 
     [[nodiscard]] MessageView* messages() const noexcept;
     [[nodiscard]] Composer* composer() const noexcept;
+    [[nodiscard]] TabNotice* notice() const noexcept { return notice_; }
+    [[nodiscard]] ComposeBox* box() const;
+    [[nodiscard]] CallScene* scene() const noexcept { return scene_; }
+    [[nodiscard]] const QString& page() const noexcept { return page_; }
+    [[nodiscard]] bool composing() const noexcept { return composing_; }
+
+    // Files dragged over the tab, which go with the next message: whether they are taken.
+    Q_INVOKABLE bool drag_entered(const QList<QUrl>& urls);
+    Q_INVOKABLE void drag_left();
+    Q_INVOKABLE void dropped(const QList<QUrl>& urls);
     [[nodiscard]] QString notice_text() const;
     [[nodiscard]] QString message_status() const;
 
@@ -151,11 +173,7 @@ signals:
     // The channel's pinned messages were asked for.
     void pins_requested();
 
-protected:
-    void dragEnterEvent(QDragEnterEvent* event) override;
-    void dragMoveEvent(QDragMoveEvent* event) override;
-    void dragLeaveEvent(QDragLeaveEvent* event) override;
-    void dropEvent(QDropEvent* event) override;
+    void page_changed();
 
 private:
     struct Place {
@@ -167,6 +185,7 @@ private:
     [[nodiscard]] bool showing_call() const;
     void step(QList<Place>& from, QList<Place>& to);
 
+    void set_page(const QString& page);
     void update_notice();
     void update_composer();
     void open_channel();
@@ -225,11 +244,13 @@ private:
     QString reveal_;
     QString open_failure_;
 
-    QStackedWidget* message_stack_ = nullptr;
-    QQuickWidget* notice_page_ = nullptr;
+    QWidget& host_;
+    ToScreen to_screen_;
+    QString page_;
+    bool composing_ = false;
     TabNotice* notice_ = nullptr;
     MessageView* message_view_ = nullptr;
-    CallView* call_view_ = nullptr;
+    CallScene* scene_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
     QPointer<ImageViewer> viewer_;
     Composer* composer_ = nullptr;

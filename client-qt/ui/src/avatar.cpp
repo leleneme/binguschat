@@ -38,7 +38,7 @@ void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture,
         return;
     }
 
-    QColor fill = GuildRail::color_for(key);
+    QColor fill = GuildRailModel::color_for(key);
     QLinearGradient gradient { rect.topLeft(), rect.bottomLeft() };
     gradient.setColorAt(0, fill.lighter(110));
     gradient.setColorAt(1, fill.darker(108));
@@ -51,7 +51,7 @@ void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture,
     letters.setPixelSize(std::max(8, static_cast<int>(rect.height() * 0.4)));
     painter.setFont(letters);
     painter.setPen(Qt::white);
-    emoji::draw_text_centered(painter, rect, GuildRail::initials(name));
+    emoji::draw_text_centered(painter, rect, GuildRailModel::initials(name));
     painter.restore();
 }
 

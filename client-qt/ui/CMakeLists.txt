@@ -70,8 +70,6 @@ add_library(binguschat_ui STATIC
     src/bridge.hpp
     src/call_scene.cpp
     src/call_scene.hpp
-    src/call_view.cpp
-    src/call_view.hpp
     src/camera_capture.cpp
     src/camera_capture.hpp
     src/channel_tab.cpp
@@ -248,6 +246,8 @@ qt_add_qml_module(binguschat_ui
         qml/CallTile.qml
         qml/ChannelList.qml
         qml/ChannelNotice.qml
+        qml/ChannelPane.qml
+        qml/ClientView.qml
         qml/CompletionList.qml
         qml/ComposeArea.qml
         qml/ConfirmDialog.qml

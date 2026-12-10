@@ -377,13 +377,18 @@ void ComposeBox::clear_files()
 
 QStringList ComposeBox::local_files(const QMimeData* data)
 {
-    QStringList paths;
-
     if (data == nullptr || !data->hasUrls()) {
-        return paths;
+        return { };
     }
 
-    for (const QUrl& url : data->urls()) {
+    return local_files(data->urls());
+}
+
+QStringList ComposeBox::local_files(const QList<QUrl>& urls)
+{
+    QStringList paths;
+
+    for (const QUrl& url : urls) {
         if (!url.isLocalFile()) {
             return { };
         }
@@ -601,9 +606,9 @@ void ComposeBox::request_attach()
     emit attach_requested();
 }
 
-void ComposeBox::request_emoji()
+void ComposeBox::request_emoji(QPointF corner)
 {
-    emit emoji_requested();
+    emit emoji_requested(corner);
 }
 
 QString ComposeBox::to_wire(const QString& text) const

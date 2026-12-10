@@ -148,6 +148,7 @@ public:
 
     // Local files in a drag or paste, or none when it holds anything else.
     [[nodiscard]] static QStringList local_files(const QMimeData* data);
+    [[nodiscard]] static QStringList local_files(const QList<QUrl>& urls);
 
     // A key typed in the box; true when it was handled here.
     Q_INVOKABLE bool key(int key, int modifiers);
@@ -167,10 +168,11 @@ public:
     Q_INVOKABLE void cancel_edit();
     Q_INVOKABLE void cancel_reply();
     Q_INVOKABLE void request_attach();
-    Q_INVOKABLE void request_emoji();
+    // `corner` is the field's top right, in the scene.
+    Q_INVOKABLE void request_emoji(QPointF corner);
 
     // Tab, while suggestions show, picks the one highlighted; true when it did.
-    [[nodiscard]] bool tab();
+    Q_INVOKABLE bool tab();
 
 signals:
     void document_changed();
@@ -185,7 +187,7 @@ signals:
     void focus_requested();
 
     void attach_requested();
-    void emoji_requested();
+    void emoji_requested(QPointF corner);
     void file_view_requested(const QString& path);
 
     void send_requested(const QString& content, const QStringList& files, const QString& reply_to);

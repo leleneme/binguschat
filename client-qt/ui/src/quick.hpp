@@ -3,7 +3,11 @@
 
 #pragma once
 
+#include <QPoint>
+#include <QPointF>
 #include <QString>
+
+#include <functional>
 
 class QImage;
 class QQmlEngine;
@@ -14,6 +18,9 @@ namespace binguschat::ui {
 // image://icon/<name>?color=<color>, avatars as the URL avatar_url makes, and applications' icons
 // from the system's icon theme as the URL app_icon_url makes.
 [[nodiscard]] QQmlEngine& quick_engine();
+
+// A point in a view's scene, on the screen.
+using ToScreen = std::function<QPoint(QPointF)>;
 
 // A member's avatar: the picture in `file` when there is one, else the initials of `name` on the
 // color `key` picks, as paint_avatar draws them.

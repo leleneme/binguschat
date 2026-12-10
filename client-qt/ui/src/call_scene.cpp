@@ -323,6 +323,7 @@ void CallScene::set_on_screen(bool on_screen)
     if (on_screen_ != on_screen) {
         on_screen_ = on_screen;
         update_videos();
+        emit on_screen_changed();
     }
 }
 

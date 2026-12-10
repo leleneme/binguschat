@@ -6,7 +6,7 @@
 #include <QAbstractListModel>
 #include <QColor>
 #include <QPointF>
-#include <QWidget>
+#include <QObject>
 #include <QtQmlIntegration>
 
 class QQuickWidget;
@@ -20,11 +20,17 @@ class GuildStore;
 class GuildRailModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by GuildRail")
+    QML_UNCREATABLE("Made by ClientPage")
 
     Q_PROPERTY(QString current READ current NOTIFY current_changed)
 
 public:
+    // Two letters for a guild's name: the first letters of its first two words.
+    [[nodiscard]] static QString initials(const QString& name);
+
+    // A stable color for a guild, from its ID.
+    [[nodiscard]] static QColor color_for(const QString& key);
+
     enum Role {
         ORIGIN = Qt::UserRole + 1,
         NAME,
@@ -65,55 +71,6 @@ private:
     GuildStore& store_;
     QStringList origins_;
     QString current_;
-};
-
-// The column of guild icons on the left: each guild's initials on its color, a pill beside the
-// selected guild (a short one beside guilds with unread messages), a badge for mentions, and a "+"
-// at the end to join another guild.
-class GuildRail : public QWidget {
-    Q_OBJECT
-
-public:
-    using enum GuildRailModel::Role;
-
-    static constexpr int WIDTH = 64;
-
-    explicit GuildRail(GuildStore& store, QWidget* parent = nullptr);
-    ~GuildRail() override;
-
-    GuildRail(const GuildRail&) = delete;
-    GuildRail& operator=(const GuildRail&) = delete;
-    GuildRail(GuildRail&&) = delete;
-    GuildRail& operator=(GuildRail&&) = delete;
-
-    [[nodiscard]] QAbstractItemModel* model() const noexcept;
-
-    // The selected guild's origin; empty when none is.
-    [[nodiscard]] QString current_origin() const;
-    void select(const QString& origin);
-
-    // Like select, without guild_selected.
-    void show_selected(const QString& origin);
-
-    // Two letters for a guild's name: the first letters of its first two words.
-    [[nodiscard]] static QString initials(const QString& name);
-
-    // A stable color for a guild, from its ID.
-    [[nodiscard]] static QColor color_for(const QString& key);
-
-signals:
-    void guild_selected(const QString& origin);
-    void add_requested();
-
-    // `position` is global.
-    void menu_requested(const QString& origin, QPoint position);
-
-protected:
-    void changeEvent(QEvent* event) override;
-
-private:
-    GuildRailModel* model_ = nullptr;
-    QQuickWidget* quick_ = nullptr;
 };
 
 } // namespace binguschat::ui

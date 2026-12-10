@@ -21,6 +21,8 @@
 #include <memory>
 #include <optional>
 
+class QQuickItem;
+
 namespace binguschat::ui {
 
 // What the message list view shows and does, for its QML: the rows, the text laid out in them, the
@@ -158,7 +160,10 @@ public:
 
     // Tab was pressed in the view, which keeps it when the focused message has another control to
     // move to; otherwise focus moves on to the next widget.
-    [[nodiscard]] bool tab(bool forward);
+    Q_INVOKABLE bool tab(bool forward);
+
+    // Says focus_entered when `item` gets the focus from the keyboard.
+    Q_INVOKABLE void watch_focus(QQuickItem* item);
     Q_INVOKABLE void keep_tab();
 
     // The character boundary at `point` in a row's text, or -1. With `clamp`, points above or below
@@ -231,6 +236,9 @@ signals:
     void menu_requested(const QString& key, const QString& link, QPointF point);
     void link_opened(const QString& url, bool masked);
     void chosen(const QString& message_id);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     // A place in a message's text.

@@ -6,7 +6,7 @@
 #include <QPointF>
 #include <QStandardItemModel>
 #include <QString>
-#include <QWidget>
+#include <QObject>
 #include <QtQmlIntegration>
 
 #include <functional>
@@ -86,7 +86,7 @@ private:
 class SideList : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by SideListView")
+    QML_UNCREATABLE("Made by ClientPage")
 
     Q_PROPERTY(QAbstractItemModel* rows READ rows CONSTANT)
     Q_PROPERTY(QString current READ current NOTIFY current_changed)
@@ -117,6 +117,7 @@ public:
     explicit SideList(SideRows& rows, QObject* parent = nullptr);
 
     [[nodiscard]] QAbstractItemModel* rows() const noexcept;
+    [[nodiscard]] SideRows* model() const noexcept { return &rows_; }
 
     [[nodiscard]] const QString& current() const noexcept { return current_; }
     void set_current(const QString& key);
@@ -128,7 +129,7 @@ public:
     void set_note(const QString& note);
 
     // Positions are in the view's coordinates: for a click, the row's top left.
-    Q_INVOKABLE void click(int row, QPointF position);
+    Q_INVOKABLE void click(int row, QPointF position = { });
     Q_INVOKABLE void double_click(int row);
     Q_INVOKABLE void open_apart(int row);
     Q_INVOKABLE void request_menu(int row, QPointF position);
@@ -157,43 +158,6 @@ private:
     QString current_;
     QString heading_;
     QString note_;
-};
-
-// A list at the side of the window, drawn by a QML component (ChannelList or MemberList).
-class SideListView : public QWidget {
-    Q_OBJECT
-
-public:
-    SideListView(SideRows& rows, const QString& component, QWidget* parent = nullptr);
-    ~SideListView() override;
-
-    SideListView(const SideListView&) = delete;
-    SideListView& operator=(const SideListView&) = delete;
-    SideListView(SideListView&&) = delete;
-    SideListView& operator=(SideListView&&) = delete;
-
-    [[nodiscard]] SideRows* model() const noexcept;
-    [[nodiscard]] SideList& list() const noexcept;
-
-    [[nodiscard]] const QString& current() const noexcept;
-
-    // As the user would.
-    void click(int row);
-    void open_apart(int row);
-
-signals:
-    void clicked(int row, QPoint position);
-    void double_clicked(int row);
-    void opened_apart(int row);
-    void menu_requested(int row, QPoint position);
-
-protected:
-    void changeEvent(QEvent* event) override;
-
-private:
-    SideRows& rows_;
-    SideList* list_ = nullptr;
-    QQuickWidget* quick_ = nullptr;
 };
 
 } // namespace binguschat::ui

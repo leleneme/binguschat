@@ -6,7 +6,8 @@
 #include "attachment_previews.hpp"
 #include "attachment_save.hpp"
 #include "avatar.hpp"
-#include "call_view.hpp"
+#include "call_scene.hpp"
+#include "compose_box.hpp"
 #include "composer.hpp"
 #include "emoji_panel.hpp"
 #include "guild_store.hpp"
@@ -19,16 +20,11 @@
 #include "style.hpp"
 
 #include <QClipboard>
-#include <QDragEnterEvent>
 #include <QGuiApplication>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
-#include <QQmlError>
-#include <QQuickWidget>
-#include <QStackedWidget>
 #include <QTimer>
-#include <QVBoxLayout>
 
 #include <algorithm>
 #include <chrono>
@@ -123,55 +119,27 @@ void TabNotice::act()
 }
 
 ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-    QWidget* parent)
-    : QWidget { parent }
+    QWidget& host, ToScreen to_screen, QObject* parent)
+    : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
     , drafts_ { drafts }
     , view_ { channels.next_view() }
+    , host_ { host }
+    , to_screen_ { std::move(to_screen) }
 {
-    setAutoFillBackground(true);
-    setBackgroundRole(QPalette::Base);
+    notice_ = new TabNotice { this };
 
-    message_stack_ = new QStackedWidget { this };
-
-    // The notice goes with its view, after the view lets go of it.
-    notice_page_ = new QQuickWidget { &quick_engine(), message_stack_ };
-    notice_ = new TabNotice { notice_page_ };
-    notice_page_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    notice_page_->setClearColor(theme_tokens().content);
-    notice_page_->setInitialProperties({ { QStringLiteral("notice"), QVariant::fromValue(notice_) } });
-    notice_page_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("ChannelNotice"));
-
-    for (const QQmlError& error : notice_page_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
-
-    message_view_ = new MessageView { message_stack_ };
-    message_view_->setObjectName("messages");
+    message_view_ = new MessageView { to_screen_, false, this };
     message_view_->set_avatars(&avatars);
     previews_ = new AttachmentPreviews { bridge_, this };
     message_view_->set_previews(previews_);
 
-    call_view_ = new CallView { bridge_, store_, voice, avatars, view_, message_stack_ };
+    scene_ = new CallScene { bridge_, store_, voice, avatars, view_, host_ };
 
-    message_stack_->addWidget(notice_page_);
-    message_stack_->addWidget(message_view_);
-    message_stack_->addWidget(call_view_);
-
-    composer_ = new Composer { this };
+    composer_ = new Composer { to_screen_, this };
     composer_->set_paste_directory(bridge_.pasted_directory());
     composer_->set_avatars(&avatars);
-    composer_->hide();
-
-    // Files dropped anywhere on the channel go with the next message.
-    setAcceptDrops(true);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(message_stack_, 1);
-    layout->addWidget(composer_);
 
     draft_timer_ = new QTimer { this };
     draft_timer_->setSingleShot(true);
@@ -300,6 +268,12 @@ ChannelTab::~ChannelTab()
 {
     save_draft();
     close_channel();
+    delete scene_;
+}
+
+ComposeBox* ChannelTab::box() const
+{
+    return composer_->box();
 }
 
 QString ChannelTab::origin() const
@@ -468,7 +442,7 @@ void ChannelTab::guild_changed(const QString& origin)
         open_channel();
     }
 
-    call_view_->refresh();
+    scene_->refresh();
     update_composer();
     update_notice();
 }
@@ -491,7 +465,7 @@ Composer* ChannelTab::composer() const noexcept
 
 QString ChannelTab::notice_text() const
 {
-    return message_stack_->currentWidget() == notice_page_ ? notice_->text() : QString { };
+    return page_ == QStringLiteral("notice") ? notice_->text() : QString { };
 }
 
 QString ChannelTab::message_status() const
@@ -522,15 +496,10 @@ void ChannelTab::update_notice()
     }
 
     bool call = showing_call();
-    call_view_->show_channel(call ? origin_ : QString { }, call ? channel_id_ : QString { });
+    scene_->show_channel(call ? origin_ : QString { }, call ? channel_id_ : QString { });
 
     bool loaded = channel != nullptr && message_view_->messages()->messages() != nullptr;
-
-    if (call) {
-        message_stack_->setCurrentWidget(call_view_);
-    } else {
-        message_stack_->setCurrentWidget(loaded ? static_cast<QWidget*>(message_view_) : notice_page_);
-    }
+    set_page(call ? QStringLiteral("call") : loaded ? QStringLiteral("messages") : QStringLiteral("notice"));
 
     if (!loaded) {
         set_message_status({ });
@@ -550,7 +519,15 @@ void ChannelTab::update_composer()
         composer_->set_channel(state, channel_id_);
     }
 
-    composer_->setVisible(find_channel(guild, channel_id_) != nullptr && !showing_call());
+    if (bool composing = find_channel(guild, channel_id_) != nullptr && !showing_call(); composing != composing_) {
+        composing_ = composing;
+
+        if (!composing_) {
+            composer_->box()->hide_completions();
+        }
+
+        emit page_changed();
+    }
     update_typing();
 }
 
@@ -668,7 +645,7 @@ void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
     }
 
     // Shown before the rows go in, so they are laid out at the view's real size.
-    message_stack_->setCurrentWidget(message_view_);
+    set_page(QStringLiteral("messages"));
     message_view_->set_messages(messages, reveal);
     update_notice();
 
@@ -731,7 +708,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         return;
     }
 
-    QMenu menu { this };
+    QMenu menu { &host_ };
 
     if (message_view_->has_text_selection()) {
         menu.addAction(tr("&Copy"), QKeySequence::Copy, this, [this] { QGuiApplication::clipboard()->setText(message_view_->selected_text()); });
@@ -775,7 +752,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
             QString origin = open_origin_;
             QString channel_id = open_channel_;
 
-            if (ask(this, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+            if (ask(&host_, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
                 return;
             }
 
@@ -788,7 +765,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     // A pin entry: where it points, and removing it.
     if (row.kind == MessageRow::Kind::PIN) {
         if (row.reply && !row.reply->cursor.isEmpty()) {
-            menu.addAction(feather_icon(QStringLiteral("pin"), 16, palette().color(QPalette::PlaceholderText), devicePixelRatioF()),
+            menu.addAction(feather_icon(QStringLiteral("pin"), 16, host_.palette().color(QPalette::PlaceholderText), host_.devicePixelRatioF()),
                 tr("&Jump to Pinned Message"), this, [this, line = *row.reply] { show_message(open_origin_, open_channel_, line.id, line.cursor); });
         }
 
@@ -810,7 +787,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
 
         menu.addAction(tr("Copy Message &ID"), this, [id = row.id] { QGuiApplication::clipboard()->setText(id); });
 
-        if (!row.deleted && composer_->isVisible()) {
+        if (!row.deleted && composing_) {
             QAction* reply = menu.addAction(tr("&Reply"), this, [this, id = row.id] { reply_to(id); });
             reply->setEnabled(!composer_->editing());
         }
@@ -819,18 +796,18 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
             menu.addAction(tr("Add Re&action…"), this, [this, id = row.id, global] { choose_reaction(id, global); });
         }
 
-        if (row.own && !row.deleted && composer_->isVisible()) {
+        if (row.own && !row.deleted && composing_) {
             menu.addAction(tr("&Edit Message"), this, [this, id = row.id] { start_edit(id); });
         }
 
         if (!row.deleted && can_manage && channel->permissions.read_history) {
-            QColor muted = palette().color(QPalette::PlaceholderText);
+            QColor muted = host_.palette().color(QPalette::PlaceholderText);
 
             if (row.pinned) {
-                menu.addAction(feather_icon(QStringLiteral("pin-off"), 16, muted, devicePixelRatioF()), tr("U&npin Message"), this,
+                menu.addAction(feather_icon(QStringLiteral("pin-off"), 16, muted, host_.devicePixelRatioF()), tr("U&npin Message"), this,
                     [this, id = row.id] { pin(id, false); });
             } else {
-                menu.addAction(feather_icon(QStringLiteral("pin"), 16, muted, devicePixelRatioF()), tr("&Pin Message"), this,
+                menu.addAction(feather_icon(QStringLiteral("pin"), 16, muted, host_.devicePixelRatioF()), tr("&Pin Message"), this,
                     [this, id = row.id] { pin(id, true); });
             }
         }
@@ -860,7 +837,8 @@ void ChannelTab::pin(const QString& message_id, bool pin)
 void ChannelTab::choose_reaction(const QString& message_id, QPoint global)
 {
     if (reaction_picker_ == nullptr) {
-        reaction_picker_ = new EmojiPanel { this };
+        reaction_picker_ = new EmojiPanel { };
+        connect(this, &QObject::destroyed, reaction_picker_, &QObject::deleteLater);
 
         // Choosing an emoji the user already reacted with takes the reaction back, as clicking its chip does.
         connect(reaction_picker_, &EmojiPanel::chosen, this, [this](const QString& text, bool) {
@@ -880,34 +858,34 @@ void ChannelTab::choose_reaction(const QString& message_id, QPoint global)
     reaction_picker_->open_at(global);
 }
 
-void ChannelTab::dragEnterEvent(QDragEnterEvent* event)
+bool ChannelTab::drag_entered(const QList<QUrl>& urls)
 {
-    if (!composer_->isVisible() || composer_->editing() || Composer::dropped_files(event->mimeData()).isEmpty()) {
-        event->ignore();
-        return;
+    if (!composing_ || composer_->editing() || ComposeBox::local_files(urls).isEmpty()) {
+        return false;
     }
 
-    event->acceptProposedAction();
     composer_->set_dropping(true);
+    return true;
 }
 
-void ChannelTab::dragMoveEvent(QDragMoveEvent* event)
-{
-    event->acceptProposedAction();
-}
-
-void ChannelTab::dragLeaveEvent(QDragLeaveEvent* event)
+void ChannelTab::drag_left()
 {
     composer_->set_dropping(false);
-    event->accept();
 }
 
-void ChannelTab::dropEvent(QDropEvent* event)
+void ChannelTab::dropped(const QList<QUrl>& urls)
 {
     composer_->set_dropping(false);
-    composer_->add_files(Composer::dropped_files(event->mimeData()));
-    composer_->setFocus();
-    event->acceptProposedAction();
+    composer_->add_files(ComposeBox::local_files(urls));
+    composer_->focus_editor();
+}
+
+void ChannelTab::set_page(const QString& page)
+{
+    if (page != page_) {
+        page_ = page;
+        emit page_changed();
+    }
 }
 
 void ChannelTab::save_attachment(const QString& attachment_id, const QString& filename)
@@ -922,7 +900,7 @@ void ChannelTab::save_file(const QString& file, const QString& filename)
 {
     // The tab may close while the dialog is open.
     QPointer self { this };
-    QString notice = ui::save_attachment(this, file, filename).notice();
+    QString notice = ui::save_attachment(&host_, file, filename).notice();
 
     if (self && !notice.isEmpty()) {
         emit status_message(notice);
@@ -933,7 +911,7 @@ void ChannelTab::view_picture(const ViewedPicture& picture)
 {
     delete viewer_;
 
-    viewer_ = new ImageViewer { previews_, open_origin_, picture, window() };
+    viewer_ = new ImageViewer { previews_, open_origin_, picture, host_.window() };
     connect(viewer_, &ImageViewer::notice, this, &ChannelTab::status_message);
     viewer_->open();
 }

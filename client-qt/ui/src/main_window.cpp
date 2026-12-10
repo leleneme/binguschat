@@ -2,6 +2,7 @@
 // Copyright (c) 2026 leleneme
 
 #include "main_window.hpp"
+#include "quick.hpp"
 
 #include "bridge.hpp"
 #include "client_page.hpp"
@@ -24,6 +25,8 @@
 #include <QKeyEvent>
 #include <QTimer>
 #include <QMenuBar>
+#include <QQmlError>
+#include <QQuickWidget>
 #include <QMessageBox>
 #include <QRhiWidget>
 #include <QStackedWidget>
@@ -63,11 +66,23 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     login_ = new LoginPage { bridge_, pages_ };
     voice_ = new VoiceStore { bridge_, this };
     presence_ = new PresenceStore { bridge_, this };
-    client_ = new ClientPage { bridge_, *guilds_, *voice_, *presence_, pages_ };
+    client_ = new ClientPage { bridge_, *guilds_, *voice_, *presence_, *this,
+        [this](QPointF point) { return client_view_->mapToGlobal(point.toPoint()); }, this };
+
+    client_view_ = new QQuickWidget { &quick_engine(), pages_ };
+    client_view_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    client_view_->setClearColor(theme_tokens().sidebar);
+    client_view_->setFocusPolicy(Qt::StrongFocus);
+    client_view_->setInitialProperties({ { QStringLiteral("page"), QVariant::fromValue(client_) } });
+    client_view_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("ClientView"));
+
+    for (const QQmlError& error : client_view_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
+    }
 
     pages_->addWidget(starting_);
     pages_->addWidget(login_);
-    pages_->addWidget(client_);
+    pages_->addWidget(client_view_);
     setCentralWidget(pages_);
     resize(1100, 700);
 
@@ -92,7 +107,7 @@ MainWindow::MainWindow(Bridge& bridge, QWidget* parent, Notifier* notifier)
     });
 
     notifications_->set_visible_check([this](const QString& origin, const QString& channel_id) {
-        return isActiveWindow() && !isMinimized() && pages_->currentWidget() == client_ && client_->current_origin() == origin
+        return isActiveWindow() && !isMinimized() && pages_->currentWidget() == client_view_ && client_->current_origin() == origin
             && client_->current_channel() == channel_id;
     });
 
@@ -197,7 +212,7 @@ bool MainWindow::showing_login() const
 
 QString MainWindow::account_text() const
 {
-    if (pages_->currentWidget() != client_) {
+    if (pages_->currentWidget() != client_view_) {
         return { };
     }
 
@@ -212,6 +227,17 @@ ClientPage* MainWindow::client() const noexcept
 GuildStore& MainWindow::guilds() const noexcept
 {
     return *guilds_;
+}
+
+QWidget* MainWindow::client_view() const noexcept
+{
+    return client_view_;
+}
+
+MainWindow::~MainWindow()
+{
+    // The view lets go of the page before the page goes.
+    delete client_view_;
 }
 
 DebugWindow* MainWindow::debug_window() const noexcept
@@ -462,7 +488,7 @@ void MainWindow::show_signed_in()
     join_action_->setEnabled(true);
     settings_action_->setEnabled(true);
     sign_out_action_->setEnabled(true);
-    pages_->setCurrentWidget(client_);
+    pages_->setCurrentWidget(client_view_);
     client_->focus_composer();
 }
 
@@ -478,7 +504,7 @@ void MainWindow::set_account(const AccountInfo& account)
 
 void MainWindow::open_settings()
 {
-    if (pages_->currentWidget() != client_) {
+    if (pages_->currentWidget() != client_view_) {
         return;
     }
 
@@ -499,7 +525,7 @@ void MainWindow::open_settings()
 
 void MainWindow::open_guild_settings(const QString& origin)
 {
-    if (pages_->currentWidget() != client_ || guilds_->find(origin) == nullptr || client_->avatars() == nullptr) {
+    if (pages_->currentWidget() != client_view_ || guilds_->find(origin) == nullptr || client_->avatars() == nullptr) {
         return;
     }
 
@@ -558,7 +584,7 @@ void MainWindow::changeEvent(QEvent* event)
         hide_menu_bar_unless_kept();
     }
 
-    if (event->type() == QEvent::ActivationChange && isActiveWindow() && pages_->currentWidget() == client_) {
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() && pages_->currentWidget() == client_view_) {
         bridge_.refresh_account();
 
         if (!client_->current_channel().isEmpty()) {

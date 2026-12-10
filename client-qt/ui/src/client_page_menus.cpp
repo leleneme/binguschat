@@ -73,7 +73,7 @@ void ClientPage::popup_guild_menu(const QString& origin, QPoint global_position)
         return;
     }
 
-    QMenu menu { this };
+    QMenu menu { &host_ };
     menu.addAction(tr("Guild &Settings…"), this, [this, origin] { emit guild_settings_requested(origin); });
     menu.addSeparator();
     add_level_menu(menu, notifications_->guild_level(origin), notifications_->default_level(), tr("&Default (%1)"),
@@ -103,7 +103,7 @@ void ClientPage::show_channel_menu(int row, QPoint global_position)
         return;
     }
 
-    QMenu menu { this };
+    QMenu menu { &host_ };
     menu.addAction(tr("Open in New &Tab"), this, [this, origin = origin_, channel_id] { open_in_new_tab(origin, channel_id); });
 
     if (notifications_ == nullptr) {
@@ -130,7 +130,7 @@ void ClientPage::show_member_menu(int row, QPoint global_position)
     }
 
     // The guild may change while the menu is open: actions go to the one it was opened for.
-    QMenu menu { this };
+    QMenu menu { &host_ };
     menu.addAction(tr("View &Profile"), this, [this, origin = origin_, member_id] { open_profile(origin, member_id); });
 
     menu.addAction(tr("&Copy User ID"), this, [this, origin = origin_, member_id] {
@@ -156,7 +156,7 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
     const core::Member* member = find_member(state, member_id.toStdString());
 
     // The guild may change while the menu is open: actions go to the one it was opened for.
-    QMenu menu { this };
+    QMenu menu { &host_ };
     menu.addAction(tr("View &Profile"), this, [this, origin = origin_, member_id] { open_profile(origin, member_id); });
 
     bool moderate = state != nullptr && member != nullptr && state->permissions.moderate_voice && member_id.toStdString() != state->self.id
@@ -190,7 +190,7 @@ void ClientPage::show_profile(const QString& origin, const QString& member_id, Q
 
     QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
 
-    auto* card = new ProfileCard { guild->state, member_id, *avatars_, own_picture, this };
+    auto* card = new ProfileCard { guild->state, member_id, *avatars_, own_picture, &host_ };
     connect(card, &ProfileCard::profile_requested, this, [this, origin](const QString& id) { open_profile(origin, id); });
     card->popup(anchor, left);
 }
@@ -214,7 +214,7 @@ void ClientPage::open_profile(const QString& origin, const QString& member_id)
 
     QString own_picture = member_id.toStdString() == guild->state->self.id ? self_avatar_file_ : QString { };
 
-    auto* window = new ProfileWindow { bridge_, guild->state, member_id, *avatars_, own_picture, this };
+    auto* window = new ProfileWindow { bridge_, guild->state, member_id, *avatars_, own_picture, &host_ };
     profile_windows_.insert(key, window);
     window->show();
 }

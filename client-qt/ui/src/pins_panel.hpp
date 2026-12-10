@@ -7,6 +7,8 @@
 
 #include <QWidget>
 
+class QQuickWidget;
+
 namespace binguschat::ui {
 
 class AvatarStore;
@@ -60,6 +62,7 @@ private:
 
     FoundPanel* panel_;
     MessageView* view_;
+    QQuickWidget* quick_;
 };
 
 } // namespace binguschat::ui

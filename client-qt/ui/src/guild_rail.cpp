@@ -8,10 +8,6 @@
 #include "quick.hpp"
 #include "style.hpp"
 
-#include <QEvent>
-#include <QHBoxLayout>
-#include <QQmlError>
-#include <QQuickWidget>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -26,7 +22,7 @@ namespace {
         QString text = guild.name() + QStringLiteral("\n") + guild.origin;
 
         if (guild.status == GuildEntry::Status::LOADING) {
-            text += QStringLiteral("\n") + GuildRail::tr("Loading…");
+            text += QStringLiteral("\n") + GuildRailModel::tr("Loading…");
         } else if (!guild.failure.isEmpty()) {
             text += QStringLiteral("\n") + guild.failure;
         }
@@ -88,9 +84,9 @@ QVariant GuildRailModel::data(const QModelIndex& index, int role) const
     case NAME:
         return guild->name();
     case INITIALS:
-        return GuildRail::initials(guild->name());
+        return GuildRailModel::initials(guild->name());
     case COLOR:
-        return GuildRail::color_for(guild->state ? QString::fromStdString(guild->state->guild_id) : origin);
+        return GuildRailModel::color_for(guild->state ? QString::fromStdString(guild->state->guild_id) : origin);
     case UNREAD:
         return guild->has_unread();
     case MENTIONS:
@@ -169,61 +165,7 @@ int GuildRailModel::row_of(const QString& origin) const
     return origin.isEmpty() ? -1 : static_cast<int>(origins_.indexOf(origin));
 }
 
-GuildRail::GuildRail(GuildStore& store, QWidget* parent)
-    : QWidget { parent }
-    , model_ { new GuildRailModel { store, this } }
-    , quick_ { new QQuickWidget { &quick_engine(), this } }
-{
-    setFixedWidth(WIDTH);
-
-    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    quick_->setClearColor(theme_tokens().rail);
-    quick_->setInitialProperties({ { QStringLiteral("guilds"), QVariant::fromValue(model_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("GuildRail"));
-
-    for (const QQmlError& error : quick_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
-
-    auto* layout = new QHBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    connect(model_, &GuildRailModel::chosen, this, &GuildRail::guild_selected);
-    connect(model_, &GuildRailModel::add_requested, this, &GuildRail::add_requested);
-
-    connect(model_, &GuildRailModel::menu_requested, this, [this](const QString& origin, QPointF position) {
-        emit menu_requested(origin, quick_->mapToGlobal(position.toPoint()));
-    });
-}
-
-GuildRail::~GuildRail()
-{
-    // The view lets go of the model before it goes.
-    delete quick_;
-}
-
-QAbstractItemModel* GuildRail::model() const noexcept
-{
-    return model_;
-}
-
-QString GuildRail::current_origin() const
-{
-    return model_->current();
-}
-
-void GuildRail::select(const QString& origin)
-{
-    model_->choose(origin);
-}
-
-void GuildRail::show_selected(const QString& origin)
-{
-    model_->set_current(model_->match(model_->index(0), GuildRailModel::ORIGIN, origin, 1, Qt::MatchExactly).isEmpty() ? QString { } : origin);
-}
-
-QString GuildRail::initials(const QString& name)
+QString GuildRailModel::initials(const QString& name)
 {
     static const QRegularExpression SEPARATORS { QStringLiteral("[\\s._-]+") };
     QStringList words = name.split(SEPARATORS, Qt::SkipEmptyParts);
@@ -246,20 +188,11 @@ QString GuildRail::initials(const QString& name)
     return letters.isEmpty() ? QStringLiteral("?") : letters;
 }
 
-QColor GuildRail::color_for(const QString& key)
+QColor GuildRailModel::color_for(const QString& key)
 {
     // Spread hues; keep saturation and value where white text stays readable in both themes.
     int hue = static_cast<int>(qHash(key) % 360U);
     return QColor::fromHsv(hue, 120, 165);
-}
-
-void GuildRail::changeEvent(QEvent* event)
-{
-    QWidget::changeEvent(event);
-
-    if (event->type() == QEvent::PaletteChange) {
-        quick_->setClearColor(theme_tokens().rail);
-    }
 }
 
 } // namespace binguschat::ui

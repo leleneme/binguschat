@@ -9,10 +9,6 @@
 
 #include <binguschat/core/guild_state.hpp>
 
-#include <QEvent>
-#include <QHBoxLayout>
-#include <QQmlError>
-#include <QQuickWidget>
 
 #include <utility>
 
@@ -199,73 +195,6 @@ void SideList::move(int by)
 void SideList::refilled(bool keep_place)
 {
     emit refill_done(keep_place);
-}
-
-SideListView::SideListView(SideRows& rows, const QString& component, QWidget* parent)
-    : QWidget { parent }
-    , rows_ { rows }
-    , list_ { new SideList { rows, this } }
-    , quick_ { new QQuickWidget { &quick_engine(), this } }
-{
-    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    quick_->setClearColor(theme_tokens().sidebar);
-    quick_->setInitialProperties({ { QStringLiteral("list"), QVariant::fromValue(list_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), component);
-
-    for (const QQmlError& error : quick_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
-
-    auto* layout = new QHBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    auto global = [this](QPointF position) { return quick_->mapToGlobal(position.toPoint()); };
-
-    connect(list_, &SideList::clicked, this, [this, global](int row, QPointF position) { emit clicked(row, global(position)); });
-    connect(list_, &SideList::double_clicked, this, &SideListView::double_clicked);
-    connect(list_, &SideList::opened_apart, this, &SideListView::opened_apart);
-    connect(list_, &SideList::menu_requested, this, [this, global](int row, QPointF position) { emit menu_requested(row, global(position)); });
-}
-
-SideListView::~SideListView()
-{
-    // The view lets go of the list before it goes.
-    delete quick_;
-}
-
-SideRows* SideListView::model() const noexcept
-{
-    return &rows_;
-}
-
-SideList& SideListView::list() const noexcept
-{
-    return *list_;
-}
-
-const QString& SideListView::current() const noexcept
-{
-    return list_->current();
-}
-
-void SideListView::click(int row)
-{
-    list_->click(row, { });
-}
-
-void SideListView::open_apart(int row)
-{
-    list_->open_apart(row);
-}
-
-void SideListView::changeEvent(QEvent* event)
-{
-    QWidget::changeEvent(event);
-
-    if (event->type() == QEvent::PaletteChange) {
-        quick_->setClearColor(theme_tokens().sidebar);
-    }
 }
 
 } // namespace binguschat::ui

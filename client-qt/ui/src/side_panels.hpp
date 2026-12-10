@@ -5,35 +5,12 @@
 
 #include <QPointF>
 #include <QVariantMap>
-#include <QWidget>
+#include <QObject>
 #include <QtQmlIntegration>
 
 class QQuickWidget;
 
 namespace binguschat::ui {
-
-// A QML component in a widget layout, as tall as the component wants and as wide as its place.
-class QuickPanel : public QWidget {
-    Q_OBJECT
-
-public:
-    QuickPanel(const QString& component, const QVariantMap& properties, QWidget* parent = nullptr);
-    ~QuickPanel() override;
-
-    QuickPanel(const QuickPanel&) = delete;
-    QuickPanel& operator=(const QuickPanel&) = delete;
-    QuickPanel(QuickPanel&&) = delete;
-    QuickPanel& operator=(QuickPanel&&) = delete;
-
-    // A point in the component, on the screen.
-    [[nodiscard]] QPoint global(QPointF position) const;
-
-protected:
-    void changeEvent(QEvent* event) override;
-
-private:
-    QQuickWidget* quick_ = nullptr;
-};
 
 // The guild's name over its channels, with a dot for its connection. Drawn by GuildTitleBar.qml.
 class GuildTitle : public QObject {

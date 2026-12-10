@@ -3,6 +3,7 @@
 
 #include "bridge.hpp"
 #include "client_page.hpp"
+#include "compose_box.hpp"
 #include "composer.hpp"
 #include "guild_rail.hpp"
 #include "guild_store.hpp"
@@ -31,7 +32,7 @@ Q_IMPORT_QML_PLUGIN(Binguschat_DesignPlugin)
 using binguschat::ui::Bridge;
 using binguschat::ui::ClientPage;
 using binguschat::ui::LoginPage;
-using binguschat::ui::GuildRail;
+using binguschat::ui::GuildRailModel;
 using binguschat::ui::MainWindow;
 using binguschat::ui::MessageRow;
 
@@ -230,7 +231,7 @@ private slots:
 
         QTRY_VERIFY_WITH_TIMEOUT(window.showing_login(), 5000);
         QVERIFY(window.guilds().origins().isEmpty());
-        QVERIFY(window.client()->rail()->current_origin().isEmpty());
+        QVERIFY(window.client()->rail()->current().isEmpty());
         QTRY_VERIFY(!settings);
     }
 
@@ -248,13 +249,13 @@ private slots:
         auto* rail = client->rail();
 
         // The new guild, selected and still loading.
-        QCOMPARE(rail->model()->rowCount(), 1);
+        QCOMPARE(rail->rowCount(), 1);
         QCOMPARE(client->current_origin(), origin);
-        QVERIFY(rail->model()->index(0, 0).data(GuildRail::UNAVAILABLE).toBool());
+        QVERIFY(rail->index(0, 0).data(GuildRailModel::UNAVAILABLE).toBool());
 
         emit bridge.guild_state_changed(origin, fake_state(origin));
 
-        QVERIFY(!rail->model()->index(0, 0).data(GuildRail::UNAVAILABLE).toBool());
+        QVERIFY(!rail->index(0, 0).data(GuildRailModel::UNAVAILABLE).toBool());
 
         // Channels in order, the first selected.
         auto* channels = client->channels();
@@ -276,18 +277,18 @@ private slots:
         emit bridge.guild_activity(origin, { { QStringLiteral("c1"), 3 }, { QStringLiteral("c2"), 2 } }, 1);
         QCOMPARE(channels->model()->index(1, 0).data(binguschat::ui::CHANNEL_UNREAD).toInt(), 2);
         QCOMPARE(channels->model()->index(0, 0).data(binguschat::ui::CHANNEL_UNREAD).toInt(), 0);
-        QVERIFY(rail->model()->index(0, 0).data(GuildRail::UNREAD).toBool());
-        QCOMPARE(rail->model()->index(0, 0).data(GuildRail::MENTIONS).toInt(), 1);
+        QVERIFY(rail->index(0, 0).data(GuildRailModel::UNREAD).toBool());
+        QCOMPARE(rail->index(0, 0).data(GuildRailModel::MENTIONS).toInt(), 1);
 
         // Opening it reads it, and with nothing else unread the mention goes too.
         channels->click(1);
         QCOMPARE(client->current_channel(), QStringLiteral("c2"));
-        QVERIFY(!rail->model()->index(0, 0).data(GuildRail::UNREAD).toBool());
-        QCOMPARE(rail->model()->index(0, 0).data(GuildRail::MENTIONS).toInt(), 0);
+        QVERIFY(!rail->index(0, 0).data(GuildRailModel::UNREAD).toBool());
+        QCOMPARE(rail->index(0, 0).data(GuildRailModel::MENTIONS).toInt(), 0);
 
         // A lost session takes the guild away and says why.
         emit bridge.guild_session_lost(origin, QStringLiteral("You were banned."));
-        QCOMPARE(rail->model()->rowCount(), 0);
+        QCOMPARE(rail->rowCount(), 0);
         QVERIFY(client->current_origin().isEmpty());
     }
 
@@ -501,13 +502,14 @@ private slots:
 
         auto* client = window.client();
         auto* composer = client->composer();
-        auto* editor = composer->editor();
+        QWidget* editor = window.client_view();
         QSignalSpy sends { composer, &binguschat::ui::Composer::send_requested };
 
         // "@" and a few letters offer the members; Enter picks one, a second Enter sends.
         editor->setFocus();
+        composer->focus_editor();
         QTest::keyClicks(editor, QStringLiteral("hi @Hen"));
-        QTRY_VERIFY(composer->completions() != nullptr && composer->completions()->isVisible());
+        QTRY_VERIFY(composer->box()->completing());
         QTest::keyClick(editor, Qt::Key_Return);
         QCOMPARE(composer->text(), QStringLiteral("hi @Henrique "));
         QCOMPARE(sends.size(), 0);

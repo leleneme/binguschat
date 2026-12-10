@@ -6,7 +6,7 @@
 #include <QAbstractListModel>
 #include <QColor>
 #include <QPointF>
-#include <QWidget>
+#include <QObject>
 #include <QtQmlIntegration>
 
 class QQuickWidget;
@@ -26,6 +26,9 @@ public:
         INITIALS,
         COLOR,
         FADED,
+
+        // The object the tab stands for.
+        TAB,
     };
 
     struct Tab {
@@ -149,31 +152,6 @@ private:
     QString search_hint_;
     QString search_text_;
     QPointF pins_corner_;
-};
-
-// Hosts TabHeader.qml.
-class TabHeader : public QWidget {
-    Q_OBJECT
-
-public:
-    explicit TabHeader(QWidget* parent = nullptr);
-    ~TabHeader() override;
-
-    TabHeader(const TabHeader&) = delete;
-    TabHeader& operator=(const TabHeader&) = delete;
-    TabHeader(TabHeader&&) = delete;
-    TabHeader& operator=(TabHeader&&) = delete;
-
-    [[nodiscard]] TabStrip* strip() const noexcept;
-
-    [[nodiscard]] QPoint global(QPointF position) const;
-
-protected:
-    void changeEvent(QEvent* event) override;
-
-private:
-    TabStrip* strip_ = nullptr;
-    QQuickWidget* quick_ = nullptr;
 };
 
 } // namespace binguschat::ui

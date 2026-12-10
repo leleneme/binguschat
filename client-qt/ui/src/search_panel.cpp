@@ -7,9 +7,9 @@
 #include "guild_store.hpp"
 #include "message_view.hpp"
 
-#include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace binguschat::ui {
 
@@ -28,22 +28,14 @@ namespace {
 
 } // namespace
 
-SearchPanel::SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, QWidget* parent)
-    : QWidget { parent }
+SearchPanel::SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, ToScreen to_screen, QObject* parent)
+    : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
     , panel_ { new FoundPanel { tr("Search Results"), QStringLiteral("search"), false, this } }
-    , view_ { new MessageView { QStringLiteral("FoundView"), panel_, this } }
+    , view_ { new MessageView { std::move(to_screen), true, this } }
 {
-    setObjectName("search_panel");
-    setMinimumWidth(240);
-    setFocusProxy(view_);
-
     view_->set_avatars(&avatars);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(view_);
 
     connect(panel_, &FoundPanel::close_requested, this, &SearchPanel::close_requested);
     connect(view_, &MessageView::newer_requested, this, &SearchPanel::load_more);
@@ -167,6 +159,19 @@ void SearchPanel::refresh()
 }
 
 // The view's items let go of the panel before it goes.
+MessageList* SearchPanel::list() const
+{
+    return view_->list();
+}
+
+void SearchPanel::set_shown(bool shown)
+{
+    if (shown != shown_) {
+        shown_ = shown;
+        emit shown_changed();
+    }
+}
+
 SearchPanel::~SearchPanel()
 {
     delete view_;
