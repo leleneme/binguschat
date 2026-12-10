@@ -81,6 +81,10 @@ public:
     [[nodiscard]] int field_height() const;
     void set_bottom_margin(int margin);
 
+    // Who else is typing, as styled text: shown over the field.
+    void set_typing(const QString& typing);
+    [[nodiscard]] QString typing() const;
+
     // Writes a mention to the member as @Name; sent as <@member-id>.
     [[nodiscard]] QString to_wire(const QString& text) const;
     [[nodiscard]] QString from_wire(const QString& content);

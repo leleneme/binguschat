@@ -275,6 +275,14 @@ void ComposeBox::set_bottom_margin(int margin)
     }
 }
 
+void ComposeBox::set_typing(const QString& typing)
+{
+    if (typing != typing_) {
+        typing_ = typing;
+        emit typing_changed();
+    }
+}
+
 void ComposeBox::set_channel(const GuildStatePtr& state, const QString& channel_id)
 {
     const core::Channel* channel = find_channel(state.get(), channel_id);

@@ -244,6 +244,7 @@ qt_add_qml_module(binguschat_ui
         qml/CallStage.qml
         qml/CallTile.qml
         qml/ChannelList.qml
+        qml/ChannelNotice.qml
         qml/CompletionList.qml
         qml/ComposeArea.qml
         qml/ConfirmDialog.qml

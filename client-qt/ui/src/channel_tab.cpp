@@ -14,17 +14,18 @@
 #include "image_viewer.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
+#include "quick.hpp"
 #include "settings_common.hpp"
 #include "style.hpp"
 
 #include <QClipboard>
 #include <QDragEnterEvent>
 #include <QGuiApplication>
-#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
-#include <QPushButton>
+#include <QQmlError>
+#include <QQuickWidget>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -107,6 +108,20 @@ void DraftStore::save(const QString& origin, const QString& channel_id, const QS
     bridge_.save_draft(origin, channel_id, text);
 }
 
+void TabNotice::set(const QString& text, const QString& action_text)
+{
+    if (text != text_ || action_text != action_text_) {
+        text_ = text;
+        action_text_ = action_text;
+        emit changed();
+    }
+}
+
+void TabNotice::act()
+{
+    emit acted();
+}
+
 ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
     QWidget* parent)
     : QWidget { parent }
@@ -118,29 +133,19 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     setAutoFillBackground(true);
     setBackgroundRole(QPalette::Base);
 
-    message_status_ = muted_label({ }, this);
-    message_status_->setObjectName("message_status");
-    message_status_->setWordWrap(true);
-    message_status_->setContentsMargins(16, 4, 16, 4);
-    message_status_->hide();
-
     message_stack_ = new QStackedWidget { this };
 
-    notice_page_ = new QWidget { message_stack_ };
-    notice_ = muted_label({ }, notice_page_);
-    notice_->setObjectName("notice");
-    notice_->setAlignment(Qt::AlignCenter);
-    notice_->setWordWrap(true);
+    // The notice goes with its view, after the view lets go of it.
+    notice_page_ = new QQuickWidget { &quick_engine(), message_stack_ };
+    notice_ = new TabNotice { notice_page_ };
+    notice_page_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    notice_page_->setClearColor(theme_tokens().content);
+    notice_page_->setInitialProperties({ { QStringLiteral("notice"), QVariant::fromValue(notice_) } });
+    notice_page_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("ChannelNotice"));
 
-    notice_button_ = new QPushButton { notice_page_ };
-    notice_button_->setObjectName("notice_button");
-    notice_button_->hide();
-
-    auto* notice_layout = new QVBoxLayout { notice_page_ };
-    notice_layout->addStretch();
-    notice_layout->addWidget(notice_);
-    notice_layout->addWidget(notice_button_, 0, Qt::AlignCenter);
-    notice_layout->addStretch();
+    for (const QQmlError& error : notice_page_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
+    }
 
     message_view_ = new MessageView { message_stack_ };
     message_view_->setObjectName("messages");
@@ -165,18 +170,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     auto* layout = new QVBoxLayout { this };
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(message_status_);
     layout->addWidget(message_stack_, 1);
-
-    // Above the composer, its height kept while nobody types so the messages do not jump.
-    typing_ = muted_label({ }, this);
-    typing_->setObjectName("typing");
-    typing_->setTextFormat(Qt::RichText);
-    typing_->setContentsMargins(16, 2, 16, 0);
-    typing_->setFont(scaled_font(typing_->font(), 0.85));
-    typing_->setFixedHeight(typing_->fontMetrics().height() + 2);
-    typing_->hide();
-    layout->addWidget(typing_);
     layout->addWidget(composer_);
 
     draft_timer_ = new QTimer { this };
@@ -223,7 +217,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
         composer_->clear_files();
     });
 
-    connect(notice_button_, &QPushButton::clicked, this, [this] {
+    connect(notice_, &TabNotice::acted, this, [this] {
         if (origin_.isEmpty()) {
             emit join_requested();
         } else if (!open_failure_.isEmpty()) {
@@ -502,7 +496,7 @@ QString ChannelTab::notice_text() const
 
 QString ChannelTab::message_status() const
 {
-    return message_status_->isHidden() ? QString { } : message_status_->text();
+    return message_view_->status();
 }
 
 void ChannelTab::update_notice()
@@ -510,28 +504,21 @@ void ChannelTab::update_notice()
     const GuildEntry* guild = store_.find(origin_);
     const core::Channel* channel = find_channel(guild, channel_id_);
 
-    notice_button_->hide();
-
     if (origin_.isEmpty()) {
-        notice_->setText(store_.origins().isEmpty() ? tr("You have not joined any guild yet.") : QString { });
-        notice_button_->setText(tr("Join a Guild…"));
-        notice_button_->setVisible(store_.origins().isEmpty());
+        bool none = store_.origins().isEmpty();
+        notice_->set(none ? tr("You have not joined any guild yet.") : QString { }, none ? tr("Join a Guild…") : QString { });
     } else if (guild != nullptr && !guild->state && guild->status == GuildEntry::Status::FAILED) {
-        notice_->setText(tr("Could not load %1.\n%2").arg(guild->name(), guild->failure));
-        notice_button_->setText(tr("Try Again"));
-        notice_button_->show();
+        notice_->set(tr("Could not load %1.\n%2").arg(guild->name(), guild->failure), tr("Try Again"));
     } else if (guild == nullptr || !guild->state) {
-        notice_->setText(guild != nullptr ? tr("Loading %1…").arg(guild->name()) : tr("Loading…"));
+        notice_->set(guild != nullptr ? tr("Loading %1…").arg(guild->name()) : tr("Loading…"));
     } else if (guild->state->channels.empty()) {
-        notice_->setText(tr("There are no channels you can see in this guild."));
+        notice_->set(tr("There are no channels you can see in this guild."));
     } else if (channel != nullptr && !open_failure_.isEmpty()) {
-        notice_->setText(tr("Could not load messages.\n%1").arg(open_failure_));
-        notice_button_->setText(tr("Try Again"));
-        notice_button_->show();
+        notice_->set(tr("Could not load messages.\n%1").arg(open_failure_), tr("Try Again"));
     } else if (channel != nullptr) {
-        notice_->setText(tr("Loading messages…"));
+        notice_->set(tr("Loading messages…"));
     } else {
-        notice_->setText(tr("Choose a channel."));
+        notice_->set(tr("Choose a channel."));
     }
 
     bool call = showing_call();
@@ -696,13 +683,13 @@ void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& o
 
     if (request != 0 && request == older_request_) {
         older_request_ = 0;
-        set_message_status(tr("Could not load older messages: %1").arg(message));
+        set_message_status(tr("Could not load older messages: %1").arg(message), true);
         return;
     }
 
     if (request != 0 && request == newer_request_) {
         newer_request_ = 0;
-        set_message_status(tr("Could not load newer messages: %1").arg(message));
+        set_message_status(tr("Could not load newer messages: %1").arg(message), true);
         return;
     }
 
@@ -713,22 +700,21 @@ void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& o
     if (request != 0 && request == around_request_) {
         around_request_ = 0;
         reveal_.clear();
-        set_message_status(tr("Could not load the message: %1").arg(message));
+        set_message_status(tr("Could not load the message: %1").arg(message), true);
         return;
     }
 
     if (message_view_->messages()->messages()) {
-        set_message_status(tr("Could not load new messages: %1").arg(message));
+        set_message_status(tr("Could not load new messages: %1").arg(message), true);
     } else {
         open_failure_ = message;
         update_notice();
     }
 }
 
-void ChannelTab::set_message_status(const QString& text)
+void ChannelTab::set_message_status(const QString& text, bool failed)
 {
-    message_status_->setText(text);
-    message_status_->setVisible(!text.isEmpty());
+    message_view_->set_status(text, failed);
 }
 
 void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoint global)
@@ -1054,8 +1040,6 @@ void ChannelTab::edit_last()
 
 void ChannelTab::update_typing()
 {
-    typing_->setVisible(composer_->isVisible());
-
     QStringList ids = typists_.value({ origin_, channel_id_ });
     const GuildEntry* guild = store_.find(origin_);
     QStringList names;
@@ -1086,7 +1070,7 @@ void ChannelTab::update_typing()
         text = tr("Several people are typing…");
     }
 
-    typing_->setText(text);
+    composer_->set_typing(text);
 }
 
 } // namespace binguschat::ui

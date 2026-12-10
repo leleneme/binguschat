@@ -58,6 +58,10 @@ class MessageList : public QObject {
     // on a message chooses it.
     Q_PROPERTY(bool browsing READ browsing CONSTANT)
 
+    // A line over the messages about loading them, or empty; `status_failed` when it is a failure.
+    Q_PROPERTY(QString status READ status NOTIFY status_changed)
+    Q_PROPERTY(bool status_failed READ status_failed NOTIFY status_changed)
+
     Q_PROPERTY(int double_click_interval READ double_click_interval CONSTANT)
     Q_PROPERTY(int drag_distance READ drag_distance CONSTANT)
     Q_PROPERTY(int wheel_lines READ wheel_lines CONSTANT)
@@ -75,6 +79,10 @@ public:
     void set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight = { });
 
     [[nodiscard]] bool browsing() const noexcept { return browsing_; }
+
+    [[nodiscard]] const QString& status() const noexcept { return status_; }
+    [[nodiscard]] bool status_failed() const noexcept { return status_failed_; }
+    void set_status(const QString& status, bool failed);
 
     // Scrolls to a loaded message: to the middle, highlighted for a moment; or just into view.
     void reveal(const QString& key);
@@ -186,6 +194,7 @@ public:
     Q_INVOKABLE void choose(const QString& key);
 
 signals:
+    void status_changed();
     void texts_changed();
     void selection_changed();
     void current_key_changed();
@@ -258,6 +267,8 @@ private:
 
     MessageModel* model_;
     bool browsing_ = false;
+    QString status_;
+    bool status_failed_ = false;
     QTimer flash_timer_;
 
     int text_width_ = 400;

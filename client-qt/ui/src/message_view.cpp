@@ -149,6 +149,16 @@ void MessageView::set_previews(AttachmentPreviews* previews)
     list_->model()->set_previews(previews);
 }
 
+void MessageView::set_status(const QString& status, bool failed)
+{
+    list_->set_status(status, failed);
+}
+
+QString MessageView::status() const
+{
+    return list_->status();
+}
+
 void MessageView::scroll_to_bottom()
 {
     list_->scroll_to_bottom();

@@ -58,6 +58,10 @@ public:
 
     void scroll_to_bottom();
 
+    // A line over the messages about loading them; `failed` when something went wrong.
+    void set_status(const QString& status, bool failed = false);
+    [[nodiscard]] QString status() const;
+
     // A message's text and the names of its attachments.
     [[nodiscard]] static QString plain_text(const MessageRow& row);
 

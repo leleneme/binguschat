@@ -469,11 +469,24 @@ Rectangle {
         }
     }
 
+    Banner {
+        id: status
+
+        anchors.left: parent.left
+        anchors.right: bar.left
+        anchors.top: parent.top
+        anchors.margins: Theme.space_2
+        visible: root.list.status !== ""
+        kind: root.list.status_failed ? "alert" : "info"
+        text: root.list.status
+    }
+
     ListView {
         id: view
 
         anchors.left: parent.left
-        anchors.top: parent.top
+        anchors.top: status.visible ? status.bottom : parent.top
+        anchors.topMargin: status.visible ? Theme.space_2 : 0
         anchors.bottom: parent.bottom
         anchors.right: bar.left
         model: root.list.model

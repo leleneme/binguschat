@@ -21,7 +21,7 @@ Item {
     readonly property real field_padding: Theme.space_1
     readonly property real one_line: Theme.control_large
 
-    implicitHeight: column.implicitHeight + Theme.space_1 + area.box.bottom_margin
+    implicitHeight: column.y + column.implicitHeight + area.box.bottom_margin
 
     FontMetrics {
         id: metrics
@@ -59,11 +59,31 @@ Item {
         }
     }
 
+    // Who else is typing. The line keeps its height while nobody is, so the messages do not move.
+    Label {
+        id: typing
+
+        x: Theme.space_4
+        width: area.width - 2 * Theme.space_4
+        height: Math.ceil(small_metrics.height) + Theme.space_1
+        verticalAlignment: Text.AlignBottom
+        size: "small"
+        quiet: true
+        textFormat: Text.StyledText
+        text: area.box.typing
+    }
+
+    FontMetrics {
+        id: small_metrics
+
+        font.pixelSize: Theme.text_small
+    }
+
     Column {
         id: column
 
         x: Theme.space_4
-        y: Theme.space_1
+        y: typing.height + Theme.space_1
         width: area.width - 2 * Theme.space_4
         spacing: Theme.space_1
 

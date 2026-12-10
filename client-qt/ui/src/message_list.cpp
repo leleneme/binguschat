@@ -115,6 +115,15 @@ void MessageList::choose(const QString& key)
     }
 }
 
+void MessageList::set_status(const QString& status, bool failed)
+{
+    if (status != status_ || failed != status_failed_) {
+        status_ = status;
+        status_failed_ = failed;
+        emit status_changed();
+    }
+}
+
 void MessageList::reveal(const QString& key)
 {
     if (model_->find(key) < 0) {

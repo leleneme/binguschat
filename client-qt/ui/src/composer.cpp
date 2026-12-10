@@ -223,6 +223,16 @@ void Composer::set_bottom_margin(int margin)
     box_->set_bottom_margin(margin);
 }
 
+void Composer::set_typing(const QString& typing)
+{
+    box_->set_typing(typing);
+}
+
+QString Composer::typing() const
+{
+    return box_->typing();
+}
+
 QString Composer::to_wire(const QString& text) const
 {
     return box_->to_wire(text);

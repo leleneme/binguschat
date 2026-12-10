@@ -9,13 +9,13 @@
 #include <QPointer>
 #include <QSet>
 #include <QWidget>
+#include <QtQmlIntegration>
 
 class QDragEnterEvent;
 class QDragLeaveEvent;
 class QDragMoveEvent;
 class QDropEvent;
-class QLabel;
-class QPushButton;
+class QQuickWidget;
 class QStackedWidget;
 class QTimer;
 
@@ -60,6 +60,36 @@ private:
     Bridge& bridge_;
     QHash<QString, QString> texts_;
     QHash<QString, QStringList> files_;
+};
+
+// What a tab shows in place of messages: why there are none, and what fixes it. Drawn by
+// ChannelNotice.qml.
+class TabNotice : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by ChannelTab")
+
+    Q_PROPERTY(QString text READ text NOTIFY changed)
+    Q_PROPERTY(QString action_text READ action_text NOTIFY changed)
+
+public:
+    using QObject::QObject;
+
+    [[nodiscard]] const QString& text() const noexcept { return text_; }
+    [[nodiscard]] const QString& action_text() const noexcept { return action_text_; }
+
+    // Without an action, no button.
+    void set(const QString& text, const QString& action_text = { });
+
+    Q_INVOKABLE void act();
+
+signals:
+    void changed();
+    void acted();
+
+private:
+    QString text_;
+    QString action_text_;
 };
 
 // One tab: a channel's messages and its composer, or a voice channel's call.
@@ -146,7 +176,8 @@ private:
     void request_latest();
     void messages_changed(const ChannelMessagesPtr& messages);
     void messages_failed(quint64 request, quint64 view, const QString& origin, const QString& channel_id, const QString& message);
-    void set_message_status(const QString& text);
+    // `failed` when something went wrong.
+    void set_message_status(const QString& text, bool failed = false);
     void show_message_menu(const QString& key, const QString& link, QPoint global);
     void save_attachment(const QString& attachment_id, const QString& filename);
     void save_file(const QString& file, const QString& filename);
@@ -194,17 +225,14 @@ private:
     QString reveal_;
     QString open_failure_;
 
-    QLabel* message_status_ = nullptr;
     QStackedWidget* message_stack_ = nullptr;
-    QWidget* notice_page_ = nullptr;
-    QLabel* notice_ = nullptr;
-    QPushButton* notice_button_ = nullptr;
+    QQuickWidget* notice_page_ = nullptr;
+    TabNotice* notice_ = nullptr;
     MessageView* message_view_ = nullptr;
     CallView* call_view_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
     QPointer<ImageViewer> viewer_;
     Composer* composer_ = nullptr;
-    QLabel* typing_ = nullptr;
     QTimer* draft_timer_ = nullptr;
     EmojiPanel* reaction_picker_ = nullptr;
 

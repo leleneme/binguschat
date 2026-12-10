@@ -70,6 +70,9 @@ class ComposeBox : public QObject {
     Q_PROPERTY(QString drop_text READ drop_text NOTIFY changed)
     Q_PROPERTY(int bottom_margin READ bottom_margin NOTIFY changed)
 
+    // Who else is typing in the channel, as styled text, or empty.
+    Q_PROPERTY(QString typing READ typing NOTIFY typing_changed)
+
     // Suggestions: members (name, detail, avatar) or emoji (name, detail, picture), under a caption.
     Q_PROPERTY(bool completing READ completing NOTIFY completions_changed)
     Q_PROPERTY(QString completion_caption READ completion_caption NOTIFY completions_changed)
@@ -107,6 +110,7 @@ public:
     [[nodiscard]] bool dropping() const noexcept { return dropping_; }
     [[nodiscard]] QString drop_text() const;
     [[nodiscard]] int bottom_margin() const noexcept { return bottom_margin_; }
+    [[nodiscard]] const QString& typing() const noexcept { return typing_; }
     [[nodiscard]] bool completing() const noexcept;
     [[nodiscard]] QString completion_caption() const { return caption_; }
     [[nodiscard]] QVariantList completion_list() const;
@@ -118,6 +122,7 @@ public:
     void set_paste_directory(const QString& directory);
     void set_dropping(bool dropping);
     void set_bottom_margin(int margin);
+    void set_typing(const QString& typing);
 
     // The text in the box, as typed.
     [[nodiscard]] QString text() const;
@@ -171,6 +176,7 @@ signals:
     void document_changed();
     void field_changed();
     void changed();
+    void typing_changed();
     void completions_changed();
     void files_changed();
 
@@ -239,6 +245,7 @@ private:
     QString channel_name_;
     bool dropping_ = false;
     int bottom_margin_ = 12;
+    QString typing_;
 
     int cursor_position_ = 0;
     int selection_start_ = 0;
