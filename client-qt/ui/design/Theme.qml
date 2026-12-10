@@ -17,7 +17,7 @@ QtObject {
     readonly property color surface_raised: Colors.raised
 
     // Where text is typed.
-    readonly property color field: Colors.dark ? Qt.alpha("white", 0.04) : Colors.content
+    readonly property color field: Colors.dark ? Qt.tint(Colors.content, Qt.alpha("white", 0.04)) : Colors.content
 
     readonly property color border: Colors.line_soft
     readonly property color border_strong: Qt.alpha(Colors.text, 0.22)
