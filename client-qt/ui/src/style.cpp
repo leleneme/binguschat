@@ -3,12 +3,9 @@
 
 #include "style.hpp"
 
-#include <QApplication>
-#include <QFile>
-#include <QFileSystemWatcher>
 #include <QFontDatabase>
+#include <QGuiApplication>
 #include <QPalette>
-#include <QStyleFactory>
 #include <QStyleHints>
 
 #include <algorithm>
@@ -18,35 +15,6 @@
 namespace binguschat::ui {
 
 namespace {
-
-    // Every class Qt gives a platform theme font (QApplication's widget font hash).
-    constexpr std::array THEMED_CLASSES {
-        "QAbstractButton",
-        "QAbstractItemView",
-        "QCheckBox",
-        "QComboBox",
-        "QComboLineEdit",
-        "QComboMenuItem",
-        "QDockWidgetTitle",
-        "QGroupBox",
-        "QHeaderView",
-        "QLabel",
-        "QListView",
-        "QMdiSubWindowTitleBar",
-        "QMenu",
-        "QMenuBar",
-        "QMenuItem",
-        "QMessageBox",
-        "QMiniFont",
-        "QPushButton",
-        "QRadioButton",
-        "QSmallFont",
-        "QStatusBar",
-        "QTabBar",
-        "QTipLabel",
-        "QToolButton",
-    };
-
 
     constexpr int FONT_PIXELS = 14;
 
@@ -169,64 +137,8 @@ namespace {
         return palette;
     }
 
-    QString css(const QColor& color)
-    {
-        return QStringLiteral("rgba(%1, %2, %3, %4)").arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha());
-    }
-
-    QString fill_in(QString sheet, const Tokens& tokens)
-    {
-        // Longest names first, so @text-2 is not taken for @text.
-        const std::array<std::pair<const char*, QColor>, 24> names = { {
-            { "@control-bottom", tokens.control_bottom },
-            { "@select-bottom", tokens.select_bottom },
-            { "@chrome-bottom", tokens.chrome_bottom },
-            { "@control-line", tokens.control_line },
-            { "@control-top", tokens.control_top },
-            { "@select-top", tokens.select_top },
-            { "@chrome-top", tokens.chrome_top },
-            { "@tab-bottom", tokens.tab_bottom },
-            { "@line-soft", tokens.line_soft },
-            { "@tab-hover", tokens.tab_hover },
-            { "@sidebar", tokens.sidebar },
-            { "@content", tokens.content },
-            { "@raised", tokens.raised },
-            { "@accent", tokens.accent },
-            { "@text-2", tokens.text_2 },
-            { "@scroll", tokens.scroll },
-            { "@error", tokens.error },
-            { "@badge", tokens.badge },
-            { "@online", tokens.online },
-            { "@offline", tokens.offline },
-            { "@hover", tokens.hover },
-            { "@rail", tokens.rail },
-            { "@line", tokens.line },
-            { "@text", tokens.text },
-        } };
-
-        for (const auto& [name, color] : names) {
-            sheet.replace(QLatin1StringView { name }, css(color));
-        }
-
-        return sheet;
-    }
-
-    // BINGUSCHAT_STYLE_SHEET names a file to use instead of the built-in sheet, reloaded on save.
-    QString sheet_path()
-    {
-        QString path = qEnvironmentVariable("BINGUSCHAT_STYLE_SHEET");
-        return path.isEmpty() ? QStringLiteral(":/style/binguschat.qss") : path;
-    }
-
-    QString read_sheet()
-    {
-        QFile file { sheet_path() };
-        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString { };
-    }
-
     bool installed = false;
     ThemeMode current_mode = ThemeMode::SYSTEM;
-    QString sheet;
 
     bool dark()
     {
@@ -254,33 +166,23 @@ namespace {
 
         const Tokens& tokens = dark() ? DARK : LIGHT;
         ThemeColors::set(tokens, dark());
-        QApplication::setPalette(palette_for(tokens));
-        qApp->setStyleSheet(fill_in(sheet, tokens));
-
-        // Setting a style sheet reloads the platform theme's fonts for each widget class (GTK's
-        // makes buttons bold), and those win over the application font.
-        QFont font { SANS_FAMILY };
-        font.setPixelSize(FONT_PIXELS);
-        QApplication::setFont(font);
-
-        for (const char* name : THEMED_CLASSES) {
-            QApplication::setFont(font, name);
-        }
+        QGuiApplication::setPalette(palette_for(tokens));
     }
 
 } // namespace
 
-void install_style(QApplication& application)
+void install_style(QGuiApplication& application)
 {
-    QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
-
     for (const char* file : FONT_FILES) {
         QFontDatabase::addApplicationFont(QString::fromLatin1(file));
     }
 
+    QFont font { SANS_FAMILY };
+    font.setPixelSize(FONT_PIXELS);
+    QGuiApplication::setFont(font);
+
     installed = true;
     current_mode = ThemeMode::SYSTEM;
-    sheet = read_sheet();
     apply_theme();
 
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &application, [] {
@@ -288,20 +190,6 @@ void install_style(QApplication& application)
             apply_theme();
         }
     });
-
-    if (!sheet_path().startsWith(u':')) {
-        auto* watcher = new QFileSystemWatcher { { sheet_path() }, &application };
-
-        QObject::connect(watcher, &QFileSystemWatcher::fileChanged, &application, [watcher](const QString& path) {
-            // Editors replace the file on save; watch the new one.
-            if (!watcher->files().contains(path)) {
-                watcher->addPath(path);
-            }
-
-            sheet = read_sheet();
-            apply_theme();
-        });
-    }
 }
 
 void set_theme_mode(ThemeMode mode)
@@ -313,32 +201,6 @@ void set_theme_mode(ThemeMode mode)
 ThemeMode theme_mode() noexcept
 {
     return current_mode;
-}
-
-ControlColors control_colors()
-{
-    const Tokens& tokens = dark() ? DARK : LIGHT;
-    return { tokens.control_top, tokens.control_bottom, tokens.control_line, tokens.line, tokens.accent };
-}
-
-QColor error_color()
-{
-    return (dark() ? DARK : LIGHT).error;
-}
-
-QColor online_color()
-{
-    return (dark() ? DARK : LIGHT).online;
-}
-
-QColor caution_color()
-{
-    return (dark() ? DARK : LIGHT).caution;
-}
-
-QColor badge_color()
-{
-    return (dark() ? DARK : LIGHT).badge;
 }
 
 const ThemeTokens& theme_tokens()

@@ -5,14 +5,14 @@ cmake_minimum_required(VERSION 3.31)
 
 project(binguschat_ui
     VERSION 0.1.0
-    DESCRIPTION "Binguschat Qt Widgets desktop application"
+    DESCRIPTION "Binguschat Qt Quick desktop application"
     LANGUAGES CXX)
 
 # Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
 # Video tiles draw with QRhi, whose headers come with the private Gui module: the application is
 # then tied to the Qt version it was built with, which a shipped build bundles anyway.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Gui GuiPrivate Multimedia Qml Quick QuickWidgets ShaderTools Svg Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Gui GuiPrivate Multimedia Qml Quick ShaderTools Svg)
 
 # Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
 if(UNIX AND NOT APPLE)
@@ -223,13 +223,6 @@ target_link_libraries(binguschat_twemoji PRIVATE Qt6::Core)
 target_link_libraries(binguschat_ui INTERFACE "$<TARGET_OBJECTS:binguschat_twemoji>")
 add_dependencies(binguschat_ui binguschat_twemoji)
 
-qt_add_resources(binguschat_ui "style"
-    PREFIX "/style"
-    BASE style
-    FILES
-        style/binguschat.qss
-        style/check.svg)
-
 # The views written in QML, and the C++ types they use. They are built from Binguschat.Design's
 # components. The application imports both modules' plugins.
 qt_add_qml_module(binguschat_ui
@@ -367,7 +360,7 @@ qt_add_resources(binguschat_ui "lucide-icons"
 target_include_directories(binguschat_ui PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(binguschat_ui
-    PUBLIC binguschat::core binguschat_design Qt6::Multimedia Qt6::Quick Qt6::QuickWidgets Qt6::Svg Qt6::Widgets
+    PUBLIC binguschat::core binguschat_design Qt6::Multimedia Qt6::Quick Qt6::Svg
     PRIVATE binguschat::options Qt6::GuiPrivate)
 
 if(TARGET Qt6::DBus)
@@ -387,14 +380,6 @@ if(WIN32)
 
     include(WindowsBundle)
     binguschat_windows_bundle(binguschat)
-endif()
-
-# Development aid: a gallery of widgets with a light/dark switcher, for checking the style.
-option(BINGUSCHAT_BUILD_STYLE_PREVIEW "Build the widget style preview tool" ON)
-
-if(BINGUSCHAT_BUILD_STYLE_PREVIEW)
-    qt_add_executable(binguschat_style_preview tools/style_preview.cpp)
-    target_link_libraries(binguschat_style_preview PRIVATE binguschat_ui binguschat::options)
 endif()
 
 # Development aid: every token and component of the QML design system, light or dark.

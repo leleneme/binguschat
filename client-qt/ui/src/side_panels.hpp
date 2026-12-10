@@ -8,7 +8,6 @@
 #include <QObject>
 #include <QtQmlIntegration>
 
-class QQuickWidget;
 
 namespace binguschat::ui {
 

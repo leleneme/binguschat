@@ -15,7 +15,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QStackedWidget>
 #include <QTimer>
 
 #include <algorithm>

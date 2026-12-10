@@ -8,7 +8,6 @@
 #include <QImageReader>
 #include <QMovie>
 #include <QPixmapCache>
-#include <QWidget>
 
 namespace binguschat::ui {
 
@@ -67,66 +66,6 @@ QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio)
     pixmap.setDevicePixelRatio(ratio);
     QPixmapCache::insert(key, pixmap);
     return pixmap;
-}
-
-PreviewAnimations::PreviewAnimations(QWidget* viewport, QObject* parent)
-    : QObject { parent }
-    , viewport_ { viewport }
-{
-    sweep_.setInterval(IDLE_MS);
-    connect(&sweep_, &QTimer::timeout, this, [this] { sweep(); });
-}
-
-QPixmap PreviewAnimations::frame(const QString& path, QSize pixels, qreal ratio)
-{
-    if (path.isEmpty() || stills_.contains(path)) {
-        return { };
-    }
-
-    QString key = QStringLiteral("%1:%2x%3").arg(path).arg(pixels.width()).arg(pixels.height());
-    auto found = movies_.find(key);
-
-    if (found == movies_.end()) {
-        QImageReader reader { path };
-
-        if (!reader.supportsAnimation() || reader.imageCount() == 1 || !reader.size().isValid()) {
-            stills_.insert(path);
-            return { };
-        }
-
-        auto* movie = new QMovie { path, { }, this };
-        movie->setScaledSize(reader.size().scaled(pixels, Qt::KeepAspectRatio));
-        connect(movie, &QMovie::frameChanged, viewport_, qOverload<>(&QWidget::update));
-        movie->start();
-
-        found = movies_.insert(key, Playing { movie, { } });
-
-        if (!sweep_.isActive()) {
-            sweep_.start();
-        }
-    }
-
-    found->drawn.start();
-
-    QPixmap frame = found->movie->currentPixmap();
-    frame.setDevicePixelRatio(ratio);
-    return frame;
-}
-
-void PreviewAnimations::sweep()
-{
-    for (auto it = movies_.begin(); it != movies_.end();) {
-        if (it->drawn.elapsed() > IDLE_MS) {
-            delete it->movie;
-            it = movies_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-
-    if (movies_.isEmpty()) {
-        sweep_.stop();
-    }
 }
 
 } // namespace binguschat::ui

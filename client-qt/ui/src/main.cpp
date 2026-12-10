@@ -7,7 +7,7 @@
 
 #include <binguschat/core/paths.hpp>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QCommandLineParser>
 #include <QPixmapCache>
 #include <QtQml/qqmlextensionplugin.h>
@@ -18,29 +18,29 @@ Q_IMPORT_QML_PLUGIN(Binguschat_DesignPlugin)
 
 int main(int argc, char* argv[])
 {
-    QApplication application { argc, argv };
-    QApplication::setApplicationName("Binguschat");
-    QApplication::setOrganizationName("Binguschat");
-    QApplication::setApplicationVersion(BINGUSCHAT_VERSION);
+    QGuiApplication application { argc, argv };
+    QGuiApplication::setApplicationName("Binguschat");
+    QGuiApplication::setOrganizationName("Binguschat");
+    QGuiApplication::setApplicationVersion(BINGUSCHAT_VERSION);
 
     // Qt's 10 MB would hold barely one screen of picture previews, which then decode again on every paint.
     QPixmapCache::setCacheLimit(64 * 1024);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QApplication::translate("main", "Binguschat desktop client"));
+    parser.setApplicationDescription(QGuiApplication::translate("main", "Binguschat desktop client"));
     parser.addHelpOption();
     parser.addVersionOption();
 
     QCommandLineOption data_dir { "data-dir",
-        QApplication::translate("main", "Keep the account, guilds, settings and cache in <directory> instead of the user's "
+        QGuiApplication::translate("main", "Keep the account, guilds, settings and cache in <directory> instead of the user's "
                                         "directories, so another account can run at the same time."),
-        QApplication::translate("main", "directory") };
+        QGuiApplication::translate("main", "directory") };
     parser.addOption(data_dir);
     parser.process(application);
 
     if (parser.isSet(data_dir) && parser.value(data_dir).isEmpty()) {
         parser.showMessageAndExit(QCommandLineParser::MessageType::Error,
-            QApplication::translate("main", "--data-dir needs a directory."), 2);
+            QGuiApplication::translate("main", "--data-dir needs a directory."), 2);
     }
 
     binguschat::ui::install_style(application);
@@ -66,5 +66,5 @@ int main(int argc, char* argv[])
     binguschat::ui::MainWindow window { bridge };
     window.show();
 
-    return QApplication::exec();
+    return QGuiApplication::exec();
 }

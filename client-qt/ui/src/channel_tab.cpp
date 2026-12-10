@@ -23,7 +23,6 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QWindow>
-#include <QMessageBox>
 #include <QPointer>
 #include <QTimer>
 

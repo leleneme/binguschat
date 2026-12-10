@@ -13,7 +13,6 @@
 #include <QTimer>
 
 class QMovie;
-class QWidget;
 
 namespace binguschat::ui {
 
@@ -28,31 +27,5 @@ constexpr qint64 MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
 // The picture in a file fitted in `size`, decoded at that size and cached; null when it cannot be
 // decoded.
 [[nodiscard]] QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio);
-
-// Animated pictures play while they are drawn. One not drawn for a second (scrolled away, or the
-// window hidden) stops, and starts over when it comes back.
-class PreviewAnimations : public QObject {
-public:
-    // `viewport` is repainted on every frame.
-    PreviewAnimations(QWidget* viewport, QObject* parent);
-
-    // The current frame fitted in `pixels`, or a null pixmap when the file is not animated.
-    [[nodiscard]] QPixmap frame(const QString& path, QSize pixels, qreal ratio);
-
-private:
-    static constexpr int IDLE_MS = 1000;
-
-    struct Playing {
-        QMovie* movie = nullptr;
-        QElapsedTimer drawn;
-    };
-
-    void sweep();
-
-    QWidget* viewport_;
-    QHash<QString, Playing> movies_;
-    QSet<QString> stills_;
-    QTimer sweep_;
-};
 
 } // namespace binguschat::ui

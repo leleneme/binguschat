@@ -6,7 +6,7 @@
 #include "quick.hpp"
 #include "style.hpp"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QCommandLineParser>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -39,7 +39,7 @@ public:
 
 int main(int argc, char* argv[])
 {
-    QApplication application { argc, argv };
+    QGuiApplication application { argc, argv };
 
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -74,11 +74,11 @@ int main(int argc, char* argv[])
 
         QTimer::singleShot(800, &view, [&view, file] {
             view.grabWindow().save(file);
-            QApplication::quit();
+            QGuiApplication::quit();
         });
     }
 
-    return QApplication::exec();
+    return QGuiApplication::exec();
 }
 
 #include "design_gallery.moc"

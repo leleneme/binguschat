@@ -15,7 +15,7 @@
 #include "sidebar_lists.hpp"
 #include "tab_strip.hpp"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QFile>
 #include <QPointer>
 #include <QQuickItem>

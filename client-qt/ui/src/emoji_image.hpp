@@ -11,7 +11,6 @@
 #include <QString>
 
 class QFontMetricsF;
-class QLabel;
 class QPainter;
 
 namespace binguschat::ui::emoji {
@@ -40,8 +39,5 @@ void draw_text_centered(QPainter& painter, const QRectF& target, const QString& 
 
 // `html` (rich text, escaped) with every emoji turned into an inline Twemoji picture `size` pixels high.
 [[nodiscard]] QString with_images(const QString& html, int size);
-
-// Sets a label's text, which is plain text, with its emoji drawn as Twemoji.
-void set_label_text(QLabel* label, const QString& text);
 
 } // namespace binguschat::ui::emoji

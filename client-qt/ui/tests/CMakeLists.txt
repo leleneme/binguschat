@@ -10,7 +10,7 @@ foreach(suite bridge_tests emoji_tests main_window_tests markdown_tests)
     target_link_libraries(${suite} PRIVATE binguschat_ui binguschat_uiplugin binguschat_designplugin binguschat::options Qt6::Test)
     add_test(NAME ${suite} COMMAND ${suite})
 
-    # Widgets render without a display, so tests run headless and in CI.
+    # Tests run without a display, headless and in CI.
     set_tests_properties(${suite} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
 

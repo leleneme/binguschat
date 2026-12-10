@@ -11,7 +11,6 @@
 
 #include <functional>
 
-class QQuickWidget;
 
 namespace binguschat::ui {
 

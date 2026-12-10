@@ -8,7 +8,7 @@
 #include <QColor>
 #include <QFont>
 
-class QApplication;
+class QGuiApplication;
 
 namespace binguschat::ui {
 
@@ -18,37 +18,15 @@ enum class ThemeMode {
     DARK,
 };
 
-void install_style(QApplication& application);
+void install_style(QGuiApplication& application);
 
 // Does nothing before install_style.
 void set_theme_mode(ThemeMode mode);
 
 ThemeMode theme_mode() noexcept;
 
-// Text that reports a failure, in the current theme.
-[[nodiscard]] QColor error_color();
-
-// Speaking, connected: green.
-[[nodiscard]] QColor online_color();
-[[nodiscard]] QColor caution_color();
-
-// The fill of unread and mention counts, which carry white text.
-[[nodiscard]] QColor badge_color();
-
 // The current theme's colors. The application's palette changes with them, and so does ThemeColors.
 [[nodiscard]] const ThemeTokens& theme_tokens();
-
-// Raised controls, such as the composer's buttons, in the current theme: a gradient from `top` to
-// `bottom` inside `line`, which turns `hover_line` under the pointer.
-struct ControlColors {
-    QColor top;
-    QColor bottom;
-    QColor line;
-    QColor hover_line;
-    QColor accent;
-};
-
-[[nodiscard]] ControlColors control_colors();
 
 // Adwaita Mono, at the application's text size.
 [[nodiscard]] QFont monospace_font();

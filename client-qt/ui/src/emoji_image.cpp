@@ -7,7 +7,6 @@
 #include <QFile>
 #include <QFontMetricsF>
 #include <QImage>
-#include <QLabel>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QString>
@@ -201,21 +200,6 @@ QString with_images(const QString& html, int size)
     }
 
     return out + QStringView { html }.sliced(copied);
-}
-
-void set_label_text(QLabel* label, const QString& text)
-{
-    if (find_all(text).empty()) {
-        label->setTextFormat(Qt::PlainText);
-        label->setText(text);
-        return;
-    }
-
-    QString html = text.toHtmlEscaped();
-    html.replace(u'\n', QStringLiteral("<br>"));
-
-    label->setTextFormat(Qt::RichText);
-    label->setText(with_images(html, static_cast<int>(std::lround(QFontMetricsF { label->font() }.height()))));
 }
 
 } // namespace binguschat::ui::emoji

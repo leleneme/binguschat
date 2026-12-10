@@ -52,7 +52,6 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo",
                 "BINGUSCHAT_BUILD_TESTS": "OFF",
-                "BINGUSCHAT_BUILD_STYLE_PREVIEW": "OFF",
                 "BINGUSCHAT_LINK_COMPILE_COMMANDS": "OFF",
                 "Rust_CARGO_TARGET": "x86_64-pc-windows-msvc"
             }

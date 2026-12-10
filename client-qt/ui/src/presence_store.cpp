@@ -3,7 +3,7 @@
 
 #include "presence_store.hpp"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QColor>
 #include <QEvent>
 #include <QPainter>
