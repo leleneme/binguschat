@@ -1603,8 +1603,11 @@ system or the Qt installer.
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
 - **Qt Quick views.** Views move from widgets to QML one at a time; the
-  windows and the floating panels are done, while context menus, message
-  boxes and file pickers are still widgets. Their QML files are
+  windows, the floating panels, context menus, questions and file pickers are
+  done. Context menus and questions are built by the C++ controllers and shown
+  by the main window (`ContextMenu`, `Question`), the menus drawn with the
+  design `Menu`; a file to open or a place to save is asked with the system's
+  own dialog (QtQuick.Dialogs `FileDialog`, from `FileRequest`). Their QML files are
   the `Binguschat` module (`ui/qml`). A window is a `QQuickView`, and a view
   shown inside widgets is a `QQuickWidget`, all over one QML engine the whole
   application shares. Video is a `QQuickRhiItem` that shares its drawing with
