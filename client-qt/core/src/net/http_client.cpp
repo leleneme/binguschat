@@ -8,6 +8,7 @@
 
 #include "debug_log.hpp"
 #include "path_text.hpp"
+#include "private_files.hpp"
 
 #include "binguschat/core/actor.hpp"
 #include "binguschat/core/fatal.hpp"
@@ -24,17 +25,11 @@
 #include <cstdint>
 #include <format>
 #include <ranges>
-#include <stdexcept>
 #include <vector>
 #include <limits>
 #include <string_view>
 #include <unordered_map>
 #include <variant>
-
-#if !defined(_WIN32)
-    #include <fcntl.h>
-    #include <unistd.h>
-#endif
 
 namespace binguschat::core::net {
 
@@ -57,15 +52,6 @@ namespace {
 
     using NetworkMessage = std::variant<StartRequest, CancelRequest>;
 
-    struct FileCloser {
-        void operator()(std::FILE* file) const noexcept
-        {
-            std::fclose(file);
-        }
-    };
-
-    using File = std::unique_ptr<std::FILE, FileCloser>;
-
     // Two downloads of the same file at once each write their own, and the last to finish wins.
     std::filesystem::path partial_path(const std::filesystem::path& path)
     {
@@ -76,46 +62,14 @@ namespace {
         return partial;
     }
 
-    // Opens a new owner-only file for writing, replacing any file of that name; creates its
-    // directory owner-only. Null on failure.
+    // A new owner-only file, replacing any of that name, in owner-only folders. Null on failure.
     File create_private_file(const std::filesystem::path& path)
     {
-        namespace fs = std::filesystem;
-        std::error_code error;
-
-        // Every folder made here is owner-only, not just the innermost one.
-        std::vector<fs::path> missing;
-
-        for (fs::path folder = path.parent_path(); !folder.empty() && !fs::exists(folder, error); folder = folder.parent_path()) {
-            missing.push_back(folder);
-
-            if (folder == folder.parent_path()) {
-                break;
-            }
-        }
-
-#if defined(_WIN32)
-        throw std::logic_error { "not implemented on Windows: owner-only downloads" };
-#else
-        for (const auto& folder : missing | std::views::reverse) {
-            fs::create_directory(folder, error);
-            fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace, error);
-        }
-
-        int descriptor = ::open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
-
-        if (descriptor < 0) {
+        if (!create_private_directories(path.parent_path())) {
             return nullptr;
         }
 
-        File file { ::fdopen(descriptor, "wb") };
-
-        if (!file) {
-            ::close(descriptor);
-        }
-
-        return file;
-#endif
+        return open_private_file(path, true);
     }
 
     // One exchange in flight. Heap-allocated so the addresses curl keeps (body, error buffer,

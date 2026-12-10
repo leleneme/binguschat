@@ -4,19 +4,13 @@
 #include "storage/sqlite.hpp"
 
 #include "path_text.hpp"
+#include "private_files.hpp"
 
 #include <sqlite3.h>
 
 #include <format>
 #include <limits>
-#include <stdexcept>
-#include <system_error>
 #include <utility>
-
-#if !defined(_WIN32)
-    #include <fcntl.h>
-    #include <unistd.h>
-#endif
 
 namespace binguschat::core::storage {
 
@@ -48,43 +42,17 @@ namespace {
         return { };
     }
 
-    // Creates the directory and the file with owner-only permissions before SQLite opens it, so the
-    // file is never readable by others. SQLite gives its -wal and -shm files the same permissions as
-    // the database.
+    // Creates the folder and the file owner-only before SQLite opens it, so the file is never
+    // readable by others. SQLite makes its -wal and -shm files owner-only too.
     DbResult<void> prepare_file(const std::filesystem::path& path)
     {
-        namespace fs = std::filesystem;
-        std::error_code error;
-
-        if (path.has_parent_path() && !fs::exists(path.parent_path(), error)) {
-            fs::create_directories(path.parent_path(), error);
-
-            if (error) {
-                return std::unexpected { DbError { SQLITE_CANTOPEN,
-                    std::format("cannot create {}: {}", path_text(path.parent_path()), error.message()) } };
-            }
-
-#if defined(_WIN32)
-            throw std::logic_error { "not implemented on Windows: owner-only database folder" };
-#else
-            fs::permissions(path.parent_path(), fs::perms::owner_all, fs::perm_options::replace, error);
-#endif
+        if (path.has_parent_path() && !create_private_directories(path.parent_path())) {
+            return std::unexpected { DbError { SQLITE_CANTOPEN, std::format("cannot create {}", path_text(path.parent_path())) } };
         }
 
-#if !defined(_WIN32)
-        int descriptor = ::open(path.c_str(), O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
-
-        if (descriptor < 0) {
+        if (!open_private_file(path, false)) {
             return std::unexpected { DbError { SQLITE_CANTOPEN, std::format("cannot create {}", path_text(path)) } };
         }
-
-        ::close(descriptor);
-
-        // An existing file from an older build may have looser permissions.
-        fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, error);
-#else
-        throw std::logic_error { "not implemented on Windows: owner-only database file" };
-#endif
 
         return { };
     }

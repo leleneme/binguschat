@@ -141,6 +141,7 @@ add_library(binguschat_core
     src/outgoing_queue.cpp
     src/fatal.cpp
     src/paths.cpp
+    src/private_files.cpp
     src/net/api.cpp
     src/net/curl.cpp
     src/net/http.cpp
@@ -164,7 +165,7 @@ target_link_libraries(binguschat_core
     PRIVATE CURL::libcurl_static glaze::glaze SQLite::SQLite3 binguschat::options)
 
 if(WIN32)
-    target_link_libraries(binguschat_core PRIVATE shell32 ole32)
+    target_link_libraries(binguschat_core PRIVATE shell32 ole32 advapi32)
 endif()
 
 # Without the voice engine, voice commands are answered with an error (voice_unsupported).

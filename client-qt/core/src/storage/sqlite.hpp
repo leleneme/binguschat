@@ -76,8 +76,8 @@ private:
 
 class Database {
 public:
-    // Opens or creates a database file, creating its directory as needed. On POSIX systems the
-    // directory is made owner-only (0700) and the file owner-only (0600): it holds session secrets.
+    // Opens or creates a database file, creating its directory as needed. The folders it makes and
+    // the file are owner-only: it holds session secrets.
     static DbResult<Database> open(const std::filesystem::path& path);
 
     // A private database that disappears when closed. For tests and as a fallback.
