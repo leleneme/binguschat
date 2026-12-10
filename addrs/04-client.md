@@ -1279,11 +1279,12 @@ system or the Qt installer.
     or why it failed. Right-click opens the guild's menu. After a divider, a
     "+" tile (Join a Guild) opens Join a Guild.
   - Tabs, like a browser's, in place of a channel header across the messages
-    and the member list, in one row: back and forward; the tabs (one fills the
-    width, several share it) and a + for a new tab; pinned messages; the
-    members button, which collapses and expands the list (as do View → Member
-    List, Ctrl+U, and dragging the divider closed); and search. The pinned
-    messages button (a pin) works in text channels the user can read.
+    and the member list, in one row (QML, `TabHeader.qml`): back and forward;
+    the tabs (one fills the width, several share it) and a + for a new tab;
+    pinned messages; the members button, shown on while the list is, which
+    collapses and expands the list (as do View → Member List, Ctrl+U, and
+    dragging the divider closed); and search. The pinned messages button (a
+    pin) works in text channels the user can read.
   - Pinned messages open in a popup under the pin button (also from a pin
     entry's "pinned messages"), 440 wide and at most 560 tall: a "Pinned
     Messages" heading with the pin icon, then the channel's pins newest first,
@@ -1308,21 +1309,23 @@ system or the Qt installer.
     middle-click on a channel, or Open in New Tab in its menu, opens it in a
     new tab. A channel may be open in several tabs, at different places in its
     history; each tab has its own view in the core, closed with the tab.
-  - Tabs close with their button, a middle-click or Ctrl+W (the last one
-    stays); Ctrl+Tab and Ctrl+Shift+Tab cycle them, Ctrl+1…8 pick one and
-    Ctrl+9 the last; they can be dragged to reorder. Tabs that no longer fit
-    shrink to a minimum (titles elided), then scroll: a thin bar over the
-    strip's bottom edge, the wheel over them, or dragging a tab to either
-    edge (faster nearer it). The current tab is kept in view.
-    Each tab shows its guild's icon (22 pixels) beside the label. Labels are `#channel`
-    (or "New Tab"), with "#channel — Guild" as the tooltip and window title.
+  - Tabs close with their cross (at the left, on the current tab and the one
+    under the pointer), a middle-click or Ctrl+W (the last one stays);
+    Ctrl+Tab and Ctrl+Shift+Tab cycle them, Ctrl+1…8 pick one and Ctrl+9 the
+    last; they can be dragged to reorder. Tabs that no longer fit shrink to a
+    minimum (titles elided), then scroll: a thin bar over the strip's bottom
+    edge, the wheel over them, or dragging a tab to either edge (faster nearer
+    it). The current tab is kept in view and drawn on the messages' ground.
+    Each tab shows its guild's icon (20 pixels) beside the label. Labels are
+    `#channel` (or "New Tab"), with "#channel — Guild" as the tooltip and
+    window title.
   - The tabs and the current one are saved (`ui.tabs`) and restored at
     startup; a tab waits for its guild's state before opening its channel.
     Signing out on purpose leaves one empty tab.
   - Drafts are per channel and shared by the tabs showing it.
   - The window cannot be made narrower than its columns need: the header row
     and the messages with the member list beside them (less while the list is
-    hidden). Search shrinks from 200 to 120 pixels first.
+    hidden). Search is 200 pixels wide, 120 in a narrow window.
   - Text is 14 pixels throughout, chat included. Bold is Adwaita Sans's
     semibold, set on the font's weight axis: Qt draws the font's named weights
     with the regular outlines, and thickens them itself from 700 up. The
@@ -1409,8 +1412,9 @@ system or the Qt installer.
     Guilds without presence (older servers) list everyone under "Members — N".
 - **Search** (implemented). The box in the header searches the current guild:
   Enter searches, Escape clears the box and closes the results, and switching
-  guilds closes them too. The box says "Search <guild>", and its tooltip lists
-  the syntax. Results show in a panel in the member list's place (the list
+  guilds closes them too. The box says "Search <guild>", and its tooltip (while
+  the box is not being typed in) lists the syntax. At its right end a
+  magnifier, or a cross while there is text, which closes the search. Results show in a panel in the member list's place (the list
   returns when the panel closes), headed "Searching…", "N results" ("25+" while
   more exist), "No results" or the failure, with a close button.
   - Filters are written in the box and resolved in the UI against the guild's
