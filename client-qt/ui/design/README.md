@@ -21,8 +21,8 @@ build/gcc-debug/ui/binguschat_design_gallery
   - `speaking`: who is talking.
   - `link` and `text_selection`: links in text, and text selected in it.
   - `mention`: a message that mentions the user, as a bar over `mention_tint`.
-  - `surface`, `surface_side` and `surface_raised`: grounds, from the view, through the lists
-    beside it, to what floats over them.
+  - `surface`, `surface_side`, `surface_rail` and `surface_raised`: grounds, from the view,
+    through the lists beside it and the guild rail at the window's edge, to what floats over them.
 
   A color is never used for a second job. The colors follow the application's light or dark
   theme. The application hands them over through `ThemeColors::set`, from the same tokens as the

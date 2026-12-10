@@ -255,10 +255,12 @@ qt_add_qml_module(binguschat_ui
         qml/GuildAuditPage.qml
         qml/GuildBansPage.qml
         qml/GuildChannelsPage.qml
+        qml/GuildIcon.qml
         qml/GuildInvitesPage.qml
         qml/GuildMembersPage.qml
         qml/GuildOverviewPage.qml
         qml/GuildPage.qml
+        qml/GuildRail.qml
         qml/GuildRolesPage.qml
         qml/GuildSettingsWindow.qml
         qml/GuildTablePage.qml

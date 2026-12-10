@@ -2,18 +2,19 @@
 // Copyright (c) 2026 leleneme
 
 #include "guild_rail.hpp"
-#include "style.hpp"
 
 #include "emoji.hpp"
 #include "emoji_image.hpp"
 #include "guild_store.hpp"
-#include "icons.hpp"
+#include "quick.hpp"
+#include "style.hpp"
 
 #include <QEvent>
+#include <QHBoxLayout>
 #include <QPainter>
-#include <QPainterPath>
+#include <QQmlError>
+#include <QQuickWidget>
 #include <QRegularExpression>
-#include <QStandardItemModel>
 
 #include <algorithm>
 #include <cmath>
@@ -25,11 +26,6 @@ namespace {
 
     // Corner radius as a share of the icon's size: a rounded rectangle, not a circle.
     constexpr double CORNER = 0.25;
-
-    constexpr int ROW_HEIGHT = GuildRail::ICON + 8;
-
-    // Above the add button, after the guilds: a short line with room around it.
-    constexpr int SEPARATOR = 9;
 
     QString tooltip(const GuildEntry& guild)
     {
@@ -46,101 +42,191 @@ namespace {
 
 } // namespace
 
-GuildRail::GuildRail(GuildStore& store, QWidget* parent)
-    : QListView { parent }
+GuildRailModel::GuildRailModel(GuildStore& store, QObject* parent)
+    : QAbstractListModel { parent }
     , store_ { store }
 {
-    model_ = new QStandardItemModel { this };
-    setModel(model_);
-    setItemDelegate(new GuildRailDelegate { this });
-
-    setFixedWidth(WIDTH);
-    setFrameShape(QFrame::NoFrame);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setSelectionMode(QAbstractItemView::SingleSelection);
-    setEditTriggers(QAbstractItemView::NoEditTriggers);
-    setMouseTracking(true);
-    setSpacing(0);
-    apply_background();
-
-    // The add button is always last.
-    auto* add = new QStandardItem { };
-    add->setData(true, ADD_BUTTON);
-    add->setToolTip(tr("Join a guild"));
-    add->setEditable(false);
-    model_->appendRow(add);
-
     for (const QString& origin : store_.origins()) {
         update_guild(origin);
     }
 
-    connect(&store_, &GuildStore::guild_added, this, &GuildRail::update_guild);
-    connect(&store_, &GuildStore::guild_changed, this, &GuildRail::update_guild);
-    connect(&store_, &GuildStore::unread_changed, this, &GuildRail::update_guild);
-    connect(&store_, &GuildStore::connection_changed, this, &GuildRail::update_guild);
+    connect(&store_, &GuildStore::guild_added, this, &GuildRailModel::update_guild);
+    connect(&store_, &GuildStore::guild_changed, this, &GuildRailModel::update_guild);
+    connect(&store_, &GuildStore::unread_changed, this, &GuildRailModel::update_guild);
+    connect(&store_, &GuildStore::connection_changed, this, &GuildRailModel::update_guild);
 
     connect(&store_, &GuildStore::guild_removed, this, [this](const QString& origin) {
-        if (QStandardItem* found = item(origin)) {
-            model_->removeRow(found->row());
+        if (int row = row_of(origin); row >= 0) {
+            beginRemoveRows({ }, row, row);
+            origins_.removeAt(row);
+            endRemoveRows();
         }
 
         if (current_ == origin) {
-            current_.clear();
-            emit guild_selected({ });
+            set_current({ });
+            emit chosen({ });
         }
     });
+}
 
-    connect(this, &QListView::clicked, this, [this](const QModelIndex& index) {
-        if (index.data(ADD_BUTTON).toBool()) {
-            // The add button never stays selected.
-            select(current_);
-            emit add_requested();
-            return;
-        }
+int GuildRailModel::rowCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : static_cast<int>(origins_.size());
+}
 
-        QString origin = index.data(ORIGIN).toString();
+QVariant GuildRailModel::data(const QModelIndex& index, int role) const
+{
+    if (!index.isValid() || index.row() >= origins_.size()) {
+        return { };
+    }
 
-        if (origin != current_) {
-            current_ = origin;
-            emit guild_selected(origin);
-        }
+    const QString& origin = origins_.at(index.row());
+    const GuildEntry* guild = store_.find(origin);
+
+    if (guild == nullptr) {
+        return { };
+    }
+
+    switch (role) {
+    case ORIGIN:
+        return origin;
+    case Qt::DisplayRole:
+    case NAME:
+        return guild->name();
+    case INITIALS:
+        return GuildRail::initials(guild->name());
+    case COLOR:
+        return GuildRail::color_for(guild->state ? QString::fromStdString(guild->state->guild_id) : origin);
+    case UNREAD:
+        return guild->has_unread();
+    case MENTIONS:
+        return guild->mentions;
+    case UNAVAILABLE:
+        return !guild->state;
+    case Qt::ToolTipRole:
+    case TIP:
+        return tooltip(*guild);
+    default:
+        return { };
+    }
+}
+
+QHash<int, QByteArray> GuildRailModel::roleNames() const
+{
+    return {
+        { ORIGIN, "origin" },
+        { NAME, "name" },
+        { INITIALS, "initials" },
+        { COLOR, "color" },
+        { UNREAD, "unread" },
+        { MENTIONS, "mentions" },
+        { UNAVAILABLE, "unavailable" },
+        { TIP, "tip" },
+    };
+}
+
+void GuildRailModel::set_current(const QString& origin)
+{
+    if (origin != current_) {
+        current_ = origin;
+        emit current_changed();
+    }
+}
+
+void GuildRailModel::choose(const QString& origin)
+{
+    if (origin != current_ && row_of(origin) >= 0) {
+        set_current(origin);
+        emit chosen(origin);
+    }
+}
+
+void GuildRailModel::add()
+{
+    emit add_requested();
+}
+
+void GuildRailModel::request_menu(const QString& origin, QPointF position)
+{
+    emit menu_requested(origin, position);
+}
+
+void GuildRailModel::update_guild(const QString& origin)
+{
+    if (store_.find(origin) == nullptr) {
+        return;
+    }
+
+    int row = row_of(origin);
+
+    if (row < 0) {
+        row = static_cast<int>(origins_.size());
+        beginInsertRows({ }, row, row);
+        origins_.append(origin);
+        endInsertRows();
+        return;
+    }
+
+    emit dataChanged(index(row), index(row));
+}
+
+int GuildRailModel::row_of(const QString& origin) const
+{
+    return origin.isEmpty() ? -1 : static_cast<int>(origins_.indexOf(origin));
+}
+
+GuildRail::GuildRail(GuildStore& store, QWidget* parent)
+    : QWidget { parent }
+    , model_ { new GuildRailModel { store, this } }
+    , quick_ { new QQuickWidget { &quick_engine(), this } }
+{
+    setFixedWidth(WIDTH);
+
+    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    quick_->setClearColor(theme_tokens().rail);
+    quick_->setInitialProperties({ { QStringLiteral("guilds"), QVariant::fromValue(model_) } });
+    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("GuildRail"));
+
+    for (const QQmlError& error : quick_->errors()) {
+        qWarning("%s", qPrintable(error.toString()));
+    }
+
+    auto* layout = new QHBoxLayout { this };
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(quick_);
+
+    connect(model_, &GuildRailModel::chosen, this, &GuildRail::guild_selected);
+    connect(model_, &GuildRailModel::add_requested, this, &GuildRail::add_requested);
+
+    connect(model_, &GuildRailModel::menu_requested, this, [this](const QString& origin, QPointF position) {
+        emit menu_requested(origin, quick_->mapToGlobal(position.toPoint()));
     });
+}
+
+GuildRail::~GuildRail()
+{
+    // The view lets go of the model before it goes.
+    delete quick_;
+}
+
+QAbstractItemModel* GuildRail::model() const noexcept
+{
+    return model_;
 }
 
 QString GuildRail::current_origin() const
 {
-    return current_;
+    return model_->current();
 }
 
 void GuildRail::select(const QString& origin)
 {
-    QStandardItem* found = item(origin);
-
-    if (found == nullptr) {
-        clearSelection();
-        return;
-    }
-
-    setCurrentIndex(found->index());
-
-    if (origin != current_) {
-        current_ = origin;
-        emit guild_selected(origin);
-    }
+    model_->choose(origin);
 }
 
 void GuildRail::show_selected(const QString& origin)
 {
-    QStandardItem* found = item(origin);
-    current_ = found != nullptr ? origin : QString { };
-
-    if (found == nullptr) {
-        clearSelection();
-        return;
-    }
-
-    setCurrentIndex(found->index());
+    model_->set_current(model_->match(model_->index(0), GuildRailModel::ORIGIN, origin, 1, Qt::MatchExactly).isEmpty() ? QString { } : origin);
 }
 
 QString GuildRail::initials(const QString& name)
@@ -175,65 +261,11 @@ QColor GuildRail::color_for(const QString& key)
 
 void GuildRail::changeEvent(QEvent* event)
 {
-    QListView::changeEvent(event);
+    QWidget::changeEvent(event);
 
     if (event->type() == QEvent::PaletteChange) {
-        apply_background();
+        quick_->setClearColor(theme_tokens().rail);
     }
-}
-
-void GuildRail::update_guild(const QString& origin)
-{
-    const GuildEntry* guild = store_.find(origin);
-
-    if (guild == nullptr) {
-        return;
-    }
-
-    QStandardItem* row = item(origin);
-
-    if (row == nullptr) {
-        row = new QStandardItem { };
-        row->setEditable(false);
-        row->setData(origin, ORIGIN);
-        model_->insertRow(model_->rowCount() - 1, row);
-    }
-
-    QString key = guild->state ? QString::fromStdString(guild->state->guild_id) : origin;
-
-    row->setData(guild->name(), Qt::DisplayRole);
-    row->setData(initials(guild->name()), INITIALS);
-    row->setData(color_for(key), COLOR);
-    row->setData(guild->has_unread(), UNREAD);
-    row->setData(guild->mentions, MENTIONS);
-    row->setData(!guild->state, UNAVAILABLE);
-    row->setToolTip(tooltip(*guild));
-}
-
-void GuildRail::apply_background()
-{
-    // A shade darker than the window, like a sidebar.
-    QPalette colors = palette();
-    QColor window = colors.color(QPalette::Window);
-    colors.setColor(QPalette::Base, window.lightness() > 128 ? window.darker(108) : window.darker(125));
-
-    // Set only on the viewport, so changing it does not trigger another palette change here.
-    viewport()->setPalette(colors);
-    viewport()->setAutoFillBackground(true);
-    viewport()->setBackgroundRole(QPalette::Base);
-}
-
-QStandardItem* GuildRail::item(const QString& origin) const
-{
-    for (int row = 0; row < model_->rowCount(); ++row) {
-        QStandardItem* found = model_->item(row);
-
-        if (found->data(ORIGIN).toString() == origin && !origin.isEmpty()) {
-            return found;
-        }
-    }
-
-    return nullptr;
 }
 
 void paint_guild_icon(QPainter& painter, const QRectF& icon, const QColor& fill, const QString& initials, QFont font)
@@ -255,93 +287,6 @@ void paint_guild_icon(QPainter& painter, const QRectF& icon, const QColor& fill,
     painter.setPen(Qt::white);
     emoji::draw_text_centered(painter, icon, initials);
     painter.restore();
-}
-
-void GuildRailDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
-{
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-
-    const QPalette& palette = option.palette;
-    QRect cell = option.rect;
-    QRectF icon { cell.center().x() - GuildRail::ICON / 2.0 + 2, cell.center().y() - GuildRail::ICON / 2.0, GuildRail::ICON, GuildRail::ICON };
-    double radius = GuildRail::ICON * CORNER;
-    bool selected = option.state.testFlag(QStyle::State_Selected);
-    bool hovered = option.state.testFlag(QStyle::State_MouseOver);
-
-    // The pill on the left edge: tall when selected, short for unread, medium on hover.
-    int pill = selected ? 24 : index.data(GuildRail::UNREAD).toBool() ? 8 : hovered ? 14 : 0;
-
-    if (pill > 0 && !index.data(GuildRail::ADD_BUTTON).toBool()) {
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(palette.color(QPalette::WindowText));
-        painter->drawRoundedRect(QRectF { static_cast<double>(cell.left()) - 2, cell.center().y() - pill / 2.0, 5, static_cast<double>(pill) }, 2.5, 2.5);
-    }
-
-    if (index.data(GuildRail::ADD_BUTTON).toBool()) {
-        if (index.row() > 0) {
-            QPointF middle { icon.center().x(), cell.top() + SEPARATOR / 2.0 };
-            QColor line = palette.color(QPalette::PlaceholderText);
-            line.setAlpha(70);
-            painter->setPen(QPen { line, 1 });
-            painter->drawLine(middle - QPointF { 14, 0 }, middle + QPointF { 14, 0 });
-            icon.translate(0, SEPARATOR / 2.0);
-        }
-
-        QColor color = palette.color(hovered ? QPalette::ButtonText : QPalette::PlaceholderText);
-        QPen dashes { color, 1 };
-        dashes.setDashPattern({ 3, 3 });
-        painter->setPen(dashes);
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRoundedRect(icon.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
-
-        QRectF plus { 0, 0, 18, 18 };
-        plus.moveCenter(icon.center());
-        painter->drawPixmap(plus, feather_pixmap(QStringLiteral("plus"), 18, color, painter->device()->devicePixelRatioF()), { });
-        painter->restore();
-        return;
-    }
-
-    if (index.data(GuildRail::UNAVAILABLE).toBool()) {
-        painter->setOpacity(0.45);
-    }
-
-    QColor fill = index.data(GuildRail::COLOR).value<QColor>();
-
-    if (selected || hovered) {
-        fill = fill.lighter(112);
-    }
-
-    paint_guild_icon(*painter, icon, fill, index.data(GuildRail::INITIALS).toString(), option.font);
-    painter->setOpacity(1.0);
-
-    // Mentions: a red badge on the bottom-right corner.
-    int mentions = index.data(GuildRail::MENTIONS).toInt();
-
-    if (mentions > 0) {
-        QString count = mentions > 99 ? QStringLiteral("99+") : QString::number(mentions);
-        QFont small = option.font;
-        small = bold_font(small);
-        small.setPixelSize(10);
-        QFontMetrics metrics { small };
-        double width = std::max(16.0, metrics.horizontalAdvance(count) + 8.0);
-        QRectF badge { icon.right() - width + 4, icon.bottom() - 12, width, 16 };
-
-        painter->setPen(QPen { palette.color(QPalette::Base), 2 });
-        painter->setBrush(badge_color());
-        painter->drawRoundedRect(badge, 8, 8);
-        painter->setFont(small);
-        painter->setPen(Qt::white);
-        painter->drawText(badge, Qt::AlignCenter, count);
-    }
-
-    painter->restore();
-}
-
-QSize GuildRailDelegate::sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const
-{
-    bool separated = index.data(GuildRail::ADD_BUTTON).toBool() && index.row() > 0;
-    return { GuildRail::WIDTH, ROW_HEIGHT + (separated ? SEPARATOR : 0) };
 }
 
 } // namespace binguschat::ui

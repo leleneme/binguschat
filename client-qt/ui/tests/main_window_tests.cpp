@@ -14,6 +14,7 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QListView>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -246,11 +247,10 @@ private slots:
         auto* client = window.client();
         auto* rail = client->rail();
 
-        // The new guild, then the add button; the first guild is selected and still loading.
-        QCOMPARE(rail->model()->rowCount(), 2);
+        // The new guild, selected and still loading.
+        QCOMPARE(rail->model()->rowCount(), 1);
         QCOMPARE(client->current_origin(), origin);
         QVERIFY(rail->model()->index(0, 0).data(GuildRail::UNAVAILABLE).toBool());
-        QVERIFY(rail->model()->index(1, 0).data(GuildRail::ADD_BUTTON).toBool());
 
         emit bridge.guild_state_changed(origin, fake_state(origin));
 
@@ -287,7 +287,7 @@ private slots:
 
         // A lost session takes the guild away and says why.
         emit bridge.guild_session_lost(origin, QStringLiteral("You were banned."));
-        QCOMPARE(rail->model()->rowCount(), 1);
+        QCOMPARE(rail->model()->rowCount(), 0);
         QVERIFY(client->current_origin().isEmpty());
     }
 

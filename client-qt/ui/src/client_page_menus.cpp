@@ -68,12 +68,6 @@ namespace {
 
 } // namespace
 
-void ClientPage::show_guild_menu(QPoint position)
-{
-    QModelIndex index = rail_->indexAt(position);
-    popup_guild_menu(index.data(GuildRail::ORIGIN).toString(), rail_->viewport()->mapToGlobal(position));
-}
-
 void ClientPage::popup_guild_menu(const QString& origin, QPoint global_position)
 {
     if (origin.isEmpty() || notifications_ == nullptr) {

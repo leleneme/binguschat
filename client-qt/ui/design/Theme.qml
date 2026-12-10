@@ -9,9 +9,11 @@ import Binguschat.Design
 // The design tokens every component and view takes its looks from. Nothing else names a color, a
 // size or a duration. Colors follow the application's light or dark theme; each has one job.
 QtObject {
-    // Grounds: a view, the lists beside it, and what floats over them (cards, menus, tips).
+    // Grounds: a view, the lists beside it, the guild rail at the edge, and what floats over them
+    // (cards, menus, tips).
     readonly property color surface: Colors.content
     readonly property color surface_side: Colors.sidebar
+    readonly property color surface_rail: Colors.rail
     readonly property color surface_raised: Colors.raised
 
     // Where text is typed.

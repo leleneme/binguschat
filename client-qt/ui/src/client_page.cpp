@@ -678,9 +678,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         }
     });
 
-    rail_->setContextMenuPolicy(Qt::CustomContextMenu);
     channels_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(rail_, &QWidget::customContextMenuRequested, this, &ClientPage::show_guild_menu);
+    connect(rail_, &GuildRail::menu_requested, this, &ClientPage::popup_guild_menu);
     connect(channels_, &QWidget::customContextMenuRequested, this, &ClientPage::show_channel_menu);
 
     add_tab({ }, { });
