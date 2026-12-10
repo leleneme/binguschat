@@ -1090,8 +1090,9 @@ system or the Qt installer.
     (`TwemojiOverlay`, over the QML text box's document). Pictures are
     rendered from the SVG at the display's pixel ratio and cached.
   - The composer's emoji button (a Feather smile at the right end of the box)
-    opens the emoji panel, a fixed-size popup drawn in QML (`EmojiPanel.qml`
-    over `EmojiChooser`) that the reaction picker shares. A row of tabs at its
+    opens the emoji panel, a fixed-size popup in the window (`EmojiPanel.qml`
+    over `EmojiChooser`, one `EmojiPicker` per window) that the reaction picker
+    shares, kept inside the client page. A row of tabs at its
     top names what it offers; only Emoji for now, with room for GIFs and
     stickers. Under them, a search field (names and shortcodes, best match
     first) and beside it one button showing the current skin tone's hand that
@@ -1156,7 +1157,8 @@ system or the Qt installer.
     server's host, About Me, the roles as chips (highest first, not
     @everyone), the date they joined, View Profile and Copy User ID (the
     account ID at their ID server; it closes the card). Card and window are one
-    QML view (`Profile.qml` over `ProfileView`), the card smaller and floating.
+    QML view (`Profile.qml` over `ProfileView`), the card smaller and a popup in
+    the window, kept inside the client page.
     A click waits out the system's double-click
     interval before the card opens, so a double click can open the profile
     window instead. The list's right-click menu has View Profile (the window)
@@ -1292,7 +1294,8 @@ system or the Qt installer.
     search. The pinned messages button (a
     pin) works in text channels the user can read.
   - Pinned messages open in a popup under the pin button (also from a pin
-    entry's "pinned messages"), 440 wide and at most 560 tall: a "Pinned
+    entry's "pinned messages"), 440 wide and at most 560 tall, less in a short
+    window: a "Pinned
     Messages" heading with the pin icon, then the channel's pins newest first,
     drawn like the results of a search (below). Nothing is asked for until it
     opens, and each opening starts from the first page; the next page loads as
@@ -1599,9 +1602,9 @@ system or the Qt installer.
   system's until the user picks one. Text is Adwaita Sans at 14 pixels and
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
-- **Qt Quick views.** Views move from widgets to QML one at a time; the main
-  window and the other windows are done, while context menus, message boxes,
-  file pickers and the floating panels are still widgets. Their QML files are
+- **Qt Quick views.** Views move from widgets to QML one at a time; the
+  windows and the floating panels are done, while context menus, message
+  boxes and file pickers are still widgets. Their QML files are
   the `Binguschat` module (`ui/qml`). A window is a `QQuickView`, and a view
   shown inside widgets is a `QQuickWidget`, all over one QML engine the whole
   application shares. Video is a `QQuickRhiItem` that shares its drawing with
