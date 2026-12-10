@@ -368,6 +368,11 @@ if(TARGET Qt6::DBus)
     target_compile_definitions(binguschat_ui PRIVATE BINGUSCHAT_DBUS_NOTIFICATIONS)
 endif()
 
+if(WIN32)
+    target_sources(binguschat_ui PRIVATE src/notifications_windows.cpp)
+    target_link_libraries(binguschat_ui PRIVATE WindowsApp)
+endif()
+
 qt_add_executable(binguschat WIN32 src/main.cpp)
 target_link_libraries(binguschat PRIVATE binguschat_ui binguschat_uiplugin binguschat_designplugin binguschat::options)
 target_compile_definitions(binguschat PRIVATE BINGUSCHAT_VERSION="${PROJECT_VERSION}")

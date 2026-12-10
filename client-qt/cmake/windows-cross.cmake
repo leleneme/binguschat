@@ -24,7 +24,7 @@ set(CMAKE_TRY_COMPILE_CONFIGURATION Release)
 
 set(binguschat_includes "")
 
-foreach(directory crt/include sdk/include/ucrt sdk/include/um sdk/include/shared sdk/include/winrt)
+foreach(directory crt/include sdk/include/ucrt sdk/include/um sdk/include/shared sdk/include/winrt sdk/include/cppwinrt)
     string(APPEND binguschat_includes " /imsvc ${binguschat_xwin}/${directory}")
 endforeach()
 

@@ -231,10 +231,17 @@ namespace {
 
 } // namespace
 
+#if defined(_WIN32)
+// Windows' toasts, in notifications_windows.cpp.
+std::unique_ptr<Notifier> make_windows_notifier(QObject* parent);
+#endif
+
 std::unique_ptr<Notifier> make_desktop_notifier(QObject* parent)
 {
 #if defined(BINGUSCHAT_DBUS_NOTIFICATIONS)
     return std::make_unique<DBusNotifier>(parent);
+#elif defined(_WIN32)
+    return make_windows_notifier(parent);
 #else
     return std::make_unique<NoNotifier>(parent);
 #endif

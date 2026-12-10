@@ -47,7 +47,7 @@ signals:
 };
 
 // The desktop's own notifications: org.freedesktop.Notifications over D-Bus where there is one
-// (Linux and the BSDs); elsewhere, none yet.
+// (Linux and the BSDs), toasts on Windows; elsewhere, none yet.
 [[nodiscard]] std::unique_ptr<Notifier> make_desktop_notifier(QObject* parent = nullptr);
 
 // How much of a guild or channel to be told about. DEFAULT defers: a channel to its guild, a guild to
