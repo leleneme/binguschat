@@ -16,6 +16,13 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#if defined(Q_OS_WIN)
+    #include <QDir>
+
+    #include <shlobj.h>
+    #include <windows.h>
+#endif
+
 #include <algorithm>
 
 namespace binguschat::ui {
@@ -107,6 +114,23 @@ namespace {
         }
     };
 
+#if defined(Q_OS_WIN)
+    // On Windows an application is named by its program's path, and the icon is the program's own.
+    QPixmap program_icon(const QString& path, int side)
+    {
+        HICON icon = nullptr;
+        auto native = QDir::toNativeSeparators(path).toStdWString();
+
+        if (FAILED(SHDefExtractIconW(native.c_str(), 0, 0, &icon, nullptr, static_cast<UINT>(side))) || icon == nullptr) {
+            return { };
+        }
+
+        QPixmap pixmap = QPixmap::fromImage(QImage::fromHICON(icon));
+        DestroyIcon(icon);
+        return pixmap;
+    }
+#endif
+
     class AppIconProvider : public QQuickImageProvider {
     public:
         AppIconProvider()
@@ -117,14 +141,19 @@ namespace {
         QPixmap requestPixmap(const QString& id, QSize* size, const QSize& requested) override
         {
             QString name = QUrl::fromPercentEncoding(id.toUtf8());
+            int side = side_of(requested);
+
+#if defined(Q_OS_WIN)
+            QPixmap pixmap = name.isEmpty() ? QPixmap { } : program_icon(name, side);
+#else
             QIcon icon = name.isEmpty() ? QIcon { } : QIcon::fromTheme(name.toLower());
 
             if (icon.isNull()) {
                 icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
             }
 
-            int side = side_of(requested);
             QPixmap pixmap = icon.pixmap(side, side);
+#endif
 
             if (pixmap.isNull()) {
                 pixmap = QPixmap { side, side };

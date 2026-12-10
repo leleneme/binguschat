@@ -18,6 +18,21 @@ futures-util = { version = "=0.3.34", default-features = false }
 livekit = { version = "=0.12.1", default-features = false, features = ["glib-main-loop"] }
 pipewire = { version = "=0.10.1", features = ["v0_3_44"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+] }
+# Named by the code #[implement] writes.
+windows-core = "=0.62.2"
+
 # Patched upstream crates; each BINGUSCHAT.md says what changed.
 [patch.crates-io]
 libwebrtc = { path = "vendor/libwebrtc" }

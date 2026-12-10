@@ -10,6 +10,7 @@
 #include "voice_store.hpp"
 
 #include <QGuiApplication>
+#include <QOperatingSystemVersion>
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickView>
@@ -264,8 +265,11 @@ int ScreenShareDialog::max_kbps() noexcept
 
 bool ScreenShareDialog::audio_available() noexcept
 {
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX)
     return true;
+#elif defined(Q_OS_WIN)
+    // Process loopback capture arrived in Windows 10 version 2004.
+    return QOperatingSystemVersion::current() >= QOperatingSystemVersion::Windows10_2004;
 #else
     return false;
 #endif

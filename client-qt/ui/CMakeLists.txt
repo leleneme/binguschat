@@ -370,7 +370,7 @@ endif()
 
 if(WIN32)
     target_sources(binguschat_ui PRIVATE src/notifications_windows.cpp)
-    target_link_libraries(binguschat_ui PRIVATE WindowsApp)
+    target_link_libraries(binguschat_ui PRIVATE WindowsApp shell32)
 endif()
 
 qt_add_executable(binguschat WIN32 src/main.cpp)
