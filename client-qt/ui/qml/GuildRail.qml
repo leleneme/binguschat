@@ -49,7 +49,7 @@ Rectangle {
                 x: -width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: Theme.space_2
-                height: guild.chosen ? Theme.control_large * 0.6 : pointer.containsMouse ? Theme.control_large * 0.35 : guild.unread ? Theme.space_2 : 0
+                height: guild.chosen ? Theme.control_large * 0.6 : pointer_hover.hovered ? Theme.control_large * 0.35 : guild.unread ? Theme.space_2 : 0
                 radius: width / 2
                 color: Theme.text
                 visible: height > 0
@@ -70,7 +70,7 @@ Rectangle {
                 Tint {
                     radius: parent.radius
                     ink: Theme.on_accent
-                    hovered: pointer.containsMouse && !guild.chosen
+                    hovered: pointer_hover.hovered && !guild.chosen
                     pressed: pointer.pressed
                 }
             }
@@ -83,6 +83,11 @@ Rectangle {
                 count: guild.mentions
                 border.width: Theme.focus_width
                 border.color: rail.color
+            }
+
+            // Sees the pointer over text that takes hover events itself.
+            HoverHandler {
+                id: pointer_hover
             }
 
             MouseArea {
@@ -103,7 +108,7 @@ Rectangle {
 
             RailTip {
                 text: guild.tip
-                visible: pointer.containsMouse
+                visible: pointer_hover.hovered
             }
         }
 
@@ -127,7 +132,7 @@ Rectangle {
                 width: Theme.control_large
                 height: width
                 radius: width / 4
-                color: add_pointer.containsMouse ? Theme.accent : Theme.tile
+                color: add_pointer_hover.hovered ? Theme.accent : Theme.tile
 
                 Behavior on color {
                     ColorAnimation { duration: Theme.quick }
@@ -137,7 +142,12 @@ Rectangle {
                     anchors.centerIn: parent
                     name: "plus"
                     size: Theme.icon_medium
-                    color: add_pointer.containsMouse ? Theme.on_accent : Theme.text_quiet
+                    color: add_pointer_hover.hovered ? Theme.on_accent : Theme.text_quiet
+                }
+
+                // Sees the pointer over text that takes hover events itself.
+                HoverHandler {
+                    id: add_pointer_hover
                 }
 
                 MouseArea {
@@ -151,7 +161,7 @@ Rectangle {
 
                 RailTip {
                     text: qsTr("Join a Guild")
-                    visible: add_pointer.containsMouse
+                    visible: add_pointer_hover.hovered
                 }
             }
         }

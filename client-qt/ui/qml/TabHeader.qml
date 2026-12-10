@@ -124,7 +124,7 @@ Rectangle {
                 color: tab.current ? Theme.surface : "transparent"
 
                 Tint {
-                    hovered: pointer.containsMouse && !tab.current
+                    hovered: pointer_hover.hovered && !tab.current
                 }
             }
 
@@ -134,6 +134,11 @@ Rectangle {
                 vertical: true
                 height: parent.height - Theme.space_3
                 visible: !tab.current && tab.index + 1 !== bar.strip.current && tab.index + 1 < tabs.count
+            }
+
+            // Sees the pointer over text that takes hover events itself.
+            HoverHandler {
+                id: pointer_hover
             }
 
             MouseArea {
@@ -190,7 +195,7 @@ Rectangle {
                 icon_name: "x"
                 size: "small"
                 tip: qsTr("Close Tab (Ctrl+W)")
-                visible: bar.strip.closable && (tab.current || pointer.containsMouse || hovered)
+                visible: bar.strip.closable && (tab.current || pointer_hover.hovered || hovered)
                 onActivated: bar.strip.close(tab.index)
             }
 
@@ -224,7 +229,7 @@ Rectangle {
 
             ToolTip {
                 text: tab.tip
-                visible: pointer.containsMouse && !close.hovered && tab.tip !== ""
+                visible: pointer_hover.hovered && !close.hovered && tab.tip !== ""
                 y: parent.height + Theme.space_1
                 popupType: T.Popup.Window
             }

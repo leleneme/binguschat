@@ -85,10 +85,15 @@ Rectangle {
         required property int index
         required property string tip
 
-        readonly property alias hovered: pointer.containsMouse
+        readonly property alias hovered: pointer_hover.hovered
         readonly property alias pressed: pointer.pressed
 
         width: ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin
+
+        // Sees the pointer over text that takes hover events itself.
+        HoverHandler {
+            id: pointer_hover
+        }
 
         MouseArea {
             id: pointer

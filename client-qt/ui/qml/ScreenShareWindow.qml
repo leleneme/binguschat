@@ -385,6 +385,13 @@ Rectangle {
         implicitHeight: Theme.row_height
         opacity: available ? 1 : Theme.unavailable_opacity
 
+        // Sees the pointer over text that takes hover events itself.
+        HoverHandler {
+            id: area_hover
+
+            enabled: row.available
+        }
+
         MouseArea {
             id: area
 
@@ -398,7 +405,7 @@ Rectangle {
             anchors.fill: parent
             radius: Theme.radius_small
             color: Theme.text
-            opacity: area.containsMouse ? Theme.hover_tint : 0
+            opacity: area_hover.hovered ? Theme.hover_tint : 0
         }
 
         RowLayout {
@@ -435,7 +442,7 @@ Rectangle {
         }
 
         ToolTip {
-            visible: row.note !== "" && area.containsMouse
+            visible: row.note !== "" && area_hover.hovered
             text: row.note
         }
     }

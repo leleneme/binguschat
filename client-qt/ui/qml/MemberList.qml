@@ -51,7 +51,7 @@ Rectangle {
 
             Tint {
                 radius: Theme.radius_small
-                hovered: pointer.containsMouse && !row.heading
+                hovered: pointer_hover.hovered && !row.heading
                 pressed: pointer.pressed && !row.heading
             }
 
@@ -82,6 +82,13 @@ Rectangle {
                 color: row.offline ? Theme.text_quiet : row.tint !== "" ? row.tint : Theme.text
             }
 
+            // Sees the pointer over text that takes hover events itself.
+            HoverHandler {
+                id: pointer_hover
+
+                enabled: !row.heading
+            }
+
             MouseArea {
                 id: pointer
 
@@ -105,7 +112,7 @@ Rectangle {
 
             ToolTip {
                 text: row.tip
-                visible: pointer.containsMouse && row.tip !== ""
+                visible: pointer_hover.hovered && row.tip !== ""
                 x: -implicitWidth - Theme.space_2
                 y: (parent.height - implicitHeight) / 2
                 popupType: T.Popup.Window
