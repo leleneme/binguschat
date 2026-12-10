@@ -1634,8 +1634,7 @@ system or the Qt installer.
   row. Icons are Feather
   drawings colored as they are drawn (`image://icon`), avatars are drawn by
   the client (`image://avatar`). Both modules are compiled ahead of time and
-  linked in as static plugins. `binguschat_design_gallery` shows every token
-  and component in each state, light or dark, and can save a screenshot.
+  linked in as static plugins.
 - Platform integration: native notifications, tray icon, single instance.
 - Targets: Linux (Wayland and X11), Windows and macOS.
 - On Wayland the scene is drawn on the GUI thread (Qt's basic render loop)
