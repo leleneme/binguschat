@@ -1342,7 +1342,8 @@ system or the Qt installer.
   - The composer's attach button (a plus) and emoji button (a smile, at the
     right end) are one line of text tall and share the text's top, so they line
     up with the first line; the box has even room around them.
-  - The guild's name heads the channel list, with a dot after it for its
+  - The guild's name heads the channel list (QML, `GuildTitleBar.qml`; a
+    right click opens the guild's menu), with a dot after it for its
     connection: green when connected, gray while connecting, red while
     disconnected and retrying. Its tooltip says the same in words, followed by
     why the guild is not up to date: an offline copy being updated, or the last
@@ -1363,8 +1364,10 @@ system or the Qt installer.
     does nothing if already in it); it is never the open channel. Right-clicking
     a member there offers View Profile and, with Moderate Voice and a higher
     rank, Server Mute or Unmute and Disconnect.
-  - A call bar above the account box shows while a call exists: Connecting…,
-    Voice Connected or Reconnecting…, the channel and guild, and Disconnect.
+  - A call bar above the account box (both QML, `AccountBar.qml`) shows while
+    a call exists: Connecting…, Voice Connected (green) or Reconnecting…, the
+    channel and guild, and camera, screen (faded, with the reason as the tip,
+    where the channel does not allow them) and Disconnect.
     The account box has mute and deafen toggles (red while on) that also work
     outside calls and last until the app closes; deafening shows muted too.
     While in a call, the view timer repeats ViewGuild for the call's guild as
@@ -1381,9 +1384,10 @@ system or the Qt installer.
     closing the window) and Continue. Once joined the window closes and the
     guild is selected.
   - The theme, the member list and the tabs are saved as settings.
-  - The account at the bottom of the channels shows the avatar (24 pixels, a
+  - The account at the bottom of the channels shows the avatar (28 pixels, a
     rounded rectangle, initials until it is downloaded), the name and
-    @username in small type, and a gear that opens the settings. The composer's
+    @username in small type, and a gear that opens the settings. A right click
+    offers Copy User ID. The composer's
     room below its field is set so the field's top lines up with the top of the
     account. The user's own messages show the avatar too.
   - Avatars are made the size they are shown at, in device pixels, before they
@@ -1407,8 +1411,8 @@ system or the Qt installer.
   is saved (`presence.status`). While it is Online, ten minutes without a key,
   click, wheel or mouse movement in the app reports Idle until the next one.
   - The account's avatar has a dot in the status's color (green, yellow, red,
-    hollow gray for invisible); its tooltip says the status, and "(away)" when
-    idle on its own.
+    gray for invisible); its tooltip says the status, and "(away)" when idle on
+    its own.
   - In guilds that report presence, the member list has "Online — N", with a
     dot on each avatar, then "Offline — N", dimmed and without role colors.
     Guilds without presence (older servers) list everyone under "Members — N".
