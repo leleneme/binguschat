@@ -1,7 +1,7 @@
 # Voice Client
 
 **Project:** Binguschat
-**Status:** Voice engine crate built and used by the client core and the UI; camera and screen sharing in the core and the UI (§5), with application audio on Linux
+**Status:** Voice engine crate built and used by the client core and the UI; camera and screen sharing in the core and the UI (§5), with application audio on Linux and Windows
 **Stack:** LiveKit Rust SDK (`livekit`) in our own C-API crate · Corrosion · prebuilt libwebrtc · Qt Multimedia for the camera and screen
 **Scope:** How the desktop client joins voice channels and sends and receives audio, camera and screen. The protocol is in [Voice and Video](05-voice.md).
 
@@ -51,7 +51,7 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++, owns BvEngine*)
 | Microphone check (level and listening) | The crate: two connections in the process carry the microphone, and the capture step reports its level | webrtc processes the microphone only while something sends it, so the level the gate sees is measured there, in a call or not (§5). |
 | Camera | Qt (`QCamera` → `QVideoSink`), frames pushed through the C API | The SDK has no camera capture. Prefer a raw format (YUYV, NV12, I420) at 720p or less; MJPEG needs a decode. Conversion to I420 happens in Rust (libyuv). |
 | Screen | Qt (`QScreenCapture`, `QWindowCapture`), frames pushed like the camera's | Qt handles the system picker and permissions (the xdg-desktop-portal and PipeWire on Wayland, where Qt lists no windows). Verified on GNOME Wayland: 1920x1080 BGRX frames. libwebrtc's `DesktopCapturer` was verified there too but is not used. |
-| Application audio | The crate, through PipeWire (`pipewire` crate), mixed and pushed to a `NativeAudioSource` | Neither Qt nor the screen portal captures sound. Linux only so far. |
+| Application audio | The crate, through PipeWire (`pipewire` crate) on Linux and WASAPI process loopback (`windows` crate) on Windows, mixed and pushed to a `NativeAudioSource` | Neither Qt nor the screen portal captures sound. Not on macOS yet. |
 | Remote video | Rust hands over the decoded I420 frame itself; the UI uploads its planes | Subscribe only while a tile is visible. Viewers start on a lower simulcast layer and step up. |
 
 Mute is muting the published microphone track. Deafen disables the remote
@@ -255,7 +255,14 @@ Decided before building it (camera first; screen sharing follows the same path):
   floats; they are mixed into 10 ms frames once every stream still playing has
   one (a stream silent for 200 ms is no longer waited for, and one lagging by
   100 ms is filled with silence). "All applications" also takes those that start
-  later; streams that come back are captured again. The mix goes to a
+  later; streams that come back are captured again. On Windows (10 version
+  2004 and later, where process loopback exists) the list is the audio sessions
+  of every output device, one entry per program file, named by the program's
+  description and shown with its icon; a chosen application is each of its
+  processes with a session, captured with its child processes; "All
+  applications" is one capture of everything but this process and its
+  children. The engine converts each to 48 kHz stereo floats, mixed as above;
+  the sessions are looked at again every second. Not yet run on Windows. The mix goes to a
   `NativeAudioSource` without echo cancellation, noise suppression or gain
   control, published as the `screen_share_audio` source with the screen (Opus,
   128 kbps by default, no DTX). It needs the channel's `stream` permission; if it
@@ -314,8 +321,7 @@ Decided before building it (camera first; screen sharing follows the same path):
   selects the default devices and each stop terminates the audio device, so
   the patched `webrtc-sys` keeps the chosen devices across a start and ignores
   the stop; the device lives as long as the engine.
-- **Later:** application audio on Windows (process
-  loopback) and macOS (ScreenCaptureKit); an FFmpeg-backed encoder factory in a
+- **Later:** application audio on macOS (ScreenCaptureKit); an FFmpeg-backed encoder factory in a
   `webrtc-sys` fork (NVENC, AMF, QuickSync, Media Foundation on Windows, VA-API
   on Linux) keeps simulcast and gives Windows hardware encoding. Until then
   encoding is software (OpenH264), so 1440p or the screen's own size at 60 fps
