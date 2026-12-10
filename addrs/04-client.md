@@ -980,8 +980,10 @@ system or the Qt installer.
     across messages and the revealed spoilers, and reports clicks to the tab.
   - Each tab has one view (its own number) for as long as it lives. Selecting a channel opens it (`OpenChannel`) and closes the previous one;
     "Loading messages…" shows until its first snapshot. Saved messages show at
-    once with a note above them until the guild's own arrive. A failure with
-    nothing shown offers Try Again; with messages shown, it is a note above them.
+    once with a note above them (a banner) until the guild's own arrive. A
+    failure with nothing shown offers Try Again (QML, `ChannelNotice.qml`, which
+    also says "Choose a channel." and the like); with messages shown, it is an
+    alert banner above them.
     Lost events (`EventsDropped`) reopen the channel.
   - Rows: the channel's start ("Welcome to #channel") when nothing older exists,
     else "Loading older messages…", which loads the previous page as it comes
@@ -1394,7 +1396,7 @@ system or the Qt installer.
     so a long member list fetches only what is scrolled into view; each
     picture is asked for once per run.
   - Not yet: the tray icon (and closing to it).
-- **Typing** (implemented). Above the composer, a line says who else is typing
+- **Typing** (implemented). Above the composer's field (in its QML), a line says who else is typing
   in the channel: "Lena is typing…", "Lena and João are typing…", "Lena, João
   and Emily are typing…", or "Several people are typing…" for more. The line
   keeps its height while empty, so the messages do not move. Editing a draft
