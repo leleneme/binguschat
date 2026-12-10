@@ -1337,11 +1337,6 @@ system or the Qt installer.
   - The composer's attach button (a plus) and emoji button (a smile, at the
     right end) are one line of text tall and share the text's top, so they line
     up with the first line; the box has even room around them.
-  - Guild icons are rounded rectangles (not circles) with the guild's initials on
-    a color taken from its ID; faded until the guild has a state. A pill beside an
-    icon marks the selected guild (tall) or unread messages (short); a red badge
-    counts mentions. The last item, "+" in a dashed outline after a
-    separator, opens Join Guild.
   - The guild's name heads the channel list, with a dot after it for its
     connection: green when connected, gray while connecting, red while
     disconnected and retrying. Its tooltip says the same in words, followed by
