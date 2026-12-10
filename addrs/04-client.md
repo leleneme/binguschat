@@ -1246,7 +1246,8 @@ system or the Qt installer.
     quitting may be lost, as the core drops queued commands when it stops.
   - Sends, edits and deletes the core refuses outright are reported in the
     status bar; a send's own failures show on the unsent message.
-- Member and channel lists use item models over core snapshots.
+- Member and channel lists use item models over core snapshots, drawn in QML
+  (`ChannelList.qml`, `MemberList.qml`).
 - **Login** (implemented). Shown when no account is signed in, or after one is
   signed out (with the reason). The form is a card in the middle of the window
   (QML, `LoginPage.qml`): "Sign in to Binguschat", "With your account on" and the
@@ -1348,9 +1349,11 @@ system or the Qt installer.
     failure.
   - Channels are listed under a Text Channels heading (the guild service has
     no categories yet), each with a muted #. Unread channels are semibold with
-    their count in a badge, like folders in a mail client; the open channel is
-    always read. Counts come from background polls and live
-    events and are kept in memory only.
+    their count in a quiet gray badge, like folders in a mail client; the open
+    channel is always read. Counts come from background polls and live
+    events and are kept in memory only. The Up and Down arrows move between
+    text channels; a channel's topic is its tip. When the list is filled again
+    (a call starts or ends, the guild changes) it keeps its place.
   - Voice channels (implemented, audio only) follow under a Voice Channels
     heading, with a speaker instead of #; the Text Channels heading stays above
     the list. Under each, the members in it (from `VoiceStatesChanged`) with a
@@ -1368,7 +1371,9 @@ system or the Qt installer.
     well, or the core would drop its voice states after ten minutes.
     `VoiceFailed` and the disconnect reasons that need words (removed,
     joined from another device, connection lost) show in the status bar.
-  - Members are listed by name, in the color of their highest role.
+  - Members are listed by name, in the color of their highest role, with
+    their avatar. A guild that has not sent every member ends the list with
+    "Only some members are shown."
   - Join Guild opens a small window-modal window (QML, `JoinWindow.qml`) with
     an address and an optional invite code, and explains refusals in plain
     words in an alert banner. When the guild says its address changed, the
@@ -1387,7 +1392,7 @@ system or the Qt installer.
     patterns into noise. Each size is made once and kept in memory (the pixmap
     cache); the files on disk are only the ID server's.
   - Members' avatars show beside their messages and in the member list (24
-    pixels), initials until they arrive. Views ask for them while painting,
+    pixels), initials until they arrive. Views ask for them as rows are shown,
     so a long member list fetches only what is scrolled into view; each
     picture is asked for once per run.
   - Not yet: the tray icon (and closing to it).
