@@ -971,7 +971,7 @@ system or the Qt installer.
 - **Message view** (implemented). A virtualized view: only the messages near
   the screen exist as items, and history loads as the user scrolls.
   - A QML `ListView` (`MessageStage`, one `MessageItem` per row) over a model of
-    the open channel's snapshot, in a `QQuickWidget`. Each snapshot replaces the
+    the open channel's snapshot, in the tab's QML. Each snapshot replaces the
     rows, but only the range that changed (matched by message or client message
     ID) is removed and inserted, so selection and scrolling survive updates. The
     rows are laid out in QML on the design system's tokens; the formatted text
@@ -1202,7 +1202,7 @@ system or the Qt installer.
 - **Composer** (implemented). Below the messages of the selected channel, shown
   as soon as a channel is, so the user can write while it loads. Drawn in QML
   (`ComposeArea.qml`, with the suggestions in `CompletionList.qml`) over
-  `ComposeBox`, which holds what it does; `Composer` hosts it among the widgets.
+  `ComposeBox`, which holds what it does; `Composer` ties it to the tab.
   - A plain text box that grows to ten lines, then scrolls. Enter sends,
     Shift+Enter starts a new line; trailing blanks are dropped and blank text
     sends nothing. Near the 4000 code point limit a counter shows what is left;
@@ -1273,6 +1273,9 @@ system or the Qt installer.
   Bar keeps it shown (`ui.menu_bar`). Menu shortcuts work either way. Where
   the menu bar is the system's (macOS), it stays. Left to right: the guild rail, the selected guild's channels with
   the account at the bottom, the message area, and the member list (hideable).
+  The whole page is one QML view (`ClientView.qml` over `ClientPage`); lines
+  between the columns resize them, and each tab is a `ChannelPane.qml` over its
+  `ChannelTab`, kept while the tab is open so it keeps its place.
   - The guild rail (QML, `GuildRail.qml`): each guild as its initials (or
     emoji) on a color from its ID, in a rounded square, faded until it loads.
     A pill on the edge marks the guild shown (tall) or one with unread
@@ -1284,8 +1287,8 @@ system or the Qt installer.
     and the member list, in one row (QML, `TabHeader.qml`): back and forward;
     the tabs (one fills the width, several share it) and a + for a new tab;
     pinned messages; the members button, shown on while the list is, which
-    collapses and expands the list (as do View → Member List, Ctrl+U, and
-    dragging the divider closed); and search. The pinned messages button (a
+    collapses and expands the list (as do View → Member List and Ctrl+U); and
+    search. The pinned messages button (a
     pin) works in text channels the user can read.
   - Pinned messages open in a popup under the pin button (also from a pin
     entry's "pinned messages"), 440 wide and at most 560 tall: a "Pinned
@@ -1327,7 +1330,7 @@ system or the Qt installer.
   - Drafts are per channel and shared by the tabs showing it.
   - The window cannot be made narrower than its columns need: the header row
     and the messages with the member list beside them (less while the list is
-    hidden). Search is 200 pixels wide, 120 in a narrow window.
+    hidden). Search results take 340 pixels at the right, at least 240.
   - Text is 14 pixels throughout, chat included. Bold is Adwaita Sans's
     semibold, set on the font's weight axis: Qt draws the font's named weights
     with the regular outlines, and thickens them itself from 700 up. The
@@ -1595,8 +1598,8 @@ system or the Qt installer.
   system's until the user picks one. Text is Adwaita Sans at 14 pixels and
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
-- **Qt Quick views.** Views move from widgets to QML one at a time; the call
-  view, the settings window and the message list are done. Their QML files are the `Binguschat`
+- **Qt Quick views.** Views move from widgets to QML one at a time; the client
+  page, the settings and the other windows are done. Their QML files are the `Binguschat`
   module (`ui/qml`). A view shown inside widgets is a `QQuickWidget`, and a
   window of its own is a `QQuickView`, both over one QML engine the whole
   application shares. Video is a `QQuickRhiItem` that shares its drawing with
