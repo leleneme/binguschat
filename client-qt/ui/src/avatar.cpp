@@ -2,7 +2,6 @@
 // Copyright (c) 2026 leleneme
 
 #include "avatar.hpp"
-#include "presence_store.hpp"
 #include "style.hpp"
 
 #include "bridge.hpp"
@@ -185,43 +184,6 @@ QString AvatarStore::file(const QString& issuer, const QString& url)
     }
 
     return { };
-}
-
-AvatarWidget::AvatarWidget(int size, QWidget* parent)
-    : QWidget { parent }
-{
-    setFixedSize(size, size);
-}
-
-void AvatarWidget::set_avatar(const QString& file, const QString& name, const QString& key)
-{
-    file_ = avatar_readable(file) ? file : QString { };
-    name_ = name;
-    key_ = key;
-    update();
-}
-
-bool AvatarWidget::has_picture() const
-{
-    return !file_.isEmpty();
-}
-
-void AvatarWidget::set_presence(std::optional<core::PresenceStatus> status)
-{
-    if (presence_ != status) {
-        presence_ = status;
-        update();
-    }
-}
-
-void AvatarWidget::paintEvent(QPaintEvent*)
-{
-    QPainter painter { this };
-    paint_avatar(painter, QRectF { rect() }, avatar_pixmap(file_, width(), devicePixelRatioF()), name_, key_);
-
-    if (presence_) {
-        paint_presence(painter, QRectF { rect() }, *presence_, palette().color(backgroundRole()));
-    }
 }
 
 } // namespace binguschat::ui
