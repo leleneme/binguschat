@@ -48,8 +48,9 @@ class MessageList : public QObject {
     // What rows measure besides their text, from the tokens and the QML's own labels, for height_of().
     Q_PROPERTY(QVariantMap row_metrics READ row_metrics WRITE set_row_metrics NOTIFY texts_changed)
 
-    // Raised whenever texts are laid out again, and with them the rows' heights.
-    Q_PROPERTY(qint64 layout_generation READ layout_generation NOTIFY texts_changed)
+    // Raised when the rows' heights change. While the width keeps changing, as when the window is
+    // resized, only once it holds still: rows off the view keep their old heights until then.
+    Q_PROPERTY(qint64 layout_generation READ layout_generation NOTIFY heights_changed)
 
     // The row the user is acting on (a menu, an edit), and the one highlighted for a moment.
     Q_PROPERTY(QString current_key READ current_key WRITE set_current_key NOTIFY current_key_changed)
@@ -201,6 +202,7 @@ public:
 signals:
     void status_changed();
     void texts_changed();
+    void heights_changed();
     void selection_changed();
     void current_key_changed();
     void flash_key_changed();
@@ -270,6 +272,7 @@ private:
     [[nodiscard]] int measure(const MessageRow& row) const;
     [[nodiscard]] int metric(const char* name) const;
     void texts_invalid();
+    void heights_invalid();
     void change(QColor& field, const QColor& color);
     void sync_selection();
 
@@ -291,6 +294,8 @@ private:
 
     // Raised whenever the width, font or colors change, which lays every text out again.
     quint64 generation_ = 1;
+    quint64 height_generation_ = 1;
+    QTimer width_settled_;
     mutable QCache<QString, Laid> texts_ { MAX_LAID_TEXTS };
     mutable QHash<QString, Height> heights_;
     QVariantMap row_metrics_;

@@ -28,6 +28,9 @@ namespace {
     // How long a message shown from elsewhere (a search result) stays highlighted.
     constexpr std::chrono::milliseconds FLASH_TIME { 2000 };
 
+    // How long the width holds still before rows off the view measure again.
+    constexpr std::chrono::milliseconds WIDTH_SETTLE_TIME { 150 };
+
     bool is_message(const MessageRow& row)
     {
         return row.kind == MessageRow::Kind::MESSAGE || row.kind == MessageRow::Kind::PENDING;
@@ -47,6 +50,10 @@ MessageList::MessageList(QObject* parent, bool browsing)
 {
     flash_timer_.setSingleShot(true);
     flash_timer_.setInterval(FLASH_TIME);
+
+    width_settled_.setSingleShot(true);
+    width_settled_.setInterval(WIDTH_SETTLE_TIME);
+    connect(&width_settled_, &QTimer::timeout, this, &MessageList::heights_invalid);
 
     connect(&flash_timer_, &QTimer::timeout, this, [this] {
         flash_key_.clear();
@@ -158,7 +165,10 @@ void MessageList::set_text_width(int width)
 {
     if (width != text_width_) {
         text_width_ = width;
-        texts_invalid();
+        ++generation_;
+        heights_.clear();
+        emit texts_changed();
+        width_settled_.start();
     }
 }
 
@@ -190,7 +200,7 @@ void MessageList::set_row_metrics(const QVariantMap& metrics)
 
 qint64 MessageList::layout_generation() const noexcept
 {
-    return static_cast<qint64>(generation_);
+    return static_cast<qint64>(height_generation_);
 }
 
 int MessageList::metric(const char* name) const
@@ -264,6 +274,14 @@ void MessageList::texts_invalid()
     ++generation_;
     heights_.clear();
     emit texts_changed();
+    heights_invalid();
+}
+
+void MessageList::heights_invalid()
+{
+    width_settled_.stop();
+    ++height_generation_;
+    emit heights_changed();
 }
 
 const MessageRow* MessageList::row_of(const QString& key) const
@@ -801,6 +819,7 @@ void MessageList::reveal_spoiler(const QString& key, int spoiler)
 {
     revealed_[key].insert(spoiler);
     emit texts_changed();
+    heights_invalid();
 }
 
 void MessageList::open_link(const QString& url, bool masked)
