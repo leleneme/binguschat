@@ -13,6 +13,9 @@ T.TabBar {
     spacing: Theme.space_1
 
     contentItem: ListView {
+        // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+        highlightFollowsCurrentItem: false
+
         model: bar.contentModel
         currentIndex: bar.currentIndex
         orientation: ListView.Horizontal

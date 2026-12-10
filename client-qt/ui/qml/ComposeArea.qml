@@ -156,6 +156,9 @@ Item {
         ListView {
             id: files
 
+            // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+            highlightFollowsCurrentItem: false
+
             readonly property int picture: 120
 
             width: parent.width

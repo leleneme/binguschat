@@ -82,6 +82,9 @@ Rectangle {
     component Records: ListView {
         id: records
 
+        // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+        highlightFollowsCurrentItem: false
+
         property bool following: true
 
         function follow() {
@@ -191,6 +194,9 @@ Rectangle {
         }
 
         ListView {
+            // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+            highlightFollowsCurrentItem: false
+
             Layout.fillWidth: true
             Layout.leftMargin: Theme.space_3
             Layout.preferredHeight: Math.min(contentHeight, details.height / 3)

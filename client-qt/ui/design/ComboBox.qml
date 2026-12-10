@@ -83,6 +83,9 @@ T.ComboBox {
         transformOrigin: T.Popup.Top
 
         contentItem: ListView {
+            // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+            highlightFollowsCurrentItem: false
+
             implicitHeight: contentHeight
             model: combo.delegateModel
             currentIndex: combo.highlightedIndex

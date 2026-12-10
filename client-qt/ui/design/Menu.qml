@@ -17,6 +17,9 @@ T.Menu {
     delegate: MenuItem { }
 
     contentItem: ListView {
+        // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+        highlightFollowsCurrentItem: false
+
         // As wide as the widest item.
         implicitWidth: {
             let widest = 0;

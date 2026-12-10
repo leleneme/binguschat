@@ -12,6 +12,9 @@ import Binguschat.Design
 ListView {
     id: view
 
+    // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+    highlightFollowsCurrentItem: false
+
     required property SideList list
 
     property real kept_place: 0

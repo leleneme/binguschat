@@ -48,6 +48,9 @@ Rectangle {
         ListView {
             id: list
 
+            // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+            highlightFollowsCurrentItem: false
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

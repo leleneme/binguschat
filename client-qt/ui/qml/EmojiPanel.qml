@@ -202,6 +202,9 @@ Item {
     ListView {
         id: list
 
+        // Nothing is drawn as a highlight; without this its empty item glides after the current row.
+        highlightFollowsCurrentItem: false
+
         anchors.top: search_row.bottom
         anchors.topMargin: Theme.space_2
         anchors.left: categories.right
