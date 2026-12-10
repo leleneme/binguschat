@@ -10,14 +10,14 @@
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickView>
-#include <QWidget>
+#include <QWindow>
 #include <QtMath>
 
 #include <utility>
 
 namespace binguschat::ui {
 
-JoinDialog::JoinDialog(Bridge& bridge, QWidget* parent)
+JoinDialog::JoinDialog(Bridge& bridge, QWindow* parent)
     : QObject { parent }
     , bridge_ { bridge }
     , view_ { new QQuickView { &quick_engine(), nullptr } }
@@ -27,8 +27,8 @@ JoinDialog::JoinDialog(Bridge& bridge, QWidget* parent)
     view_->setColor(theme_tokens().content);
     view_->setModality(Qt::WindowModal);
 
-    if (parent != nullptr && parent->window()->windowHandle() != nullptr) {
-        view_->setTransientParent(parent->window()->windowHandle());
+    if (parent != nullptr) {
+        view_->setTransientParent(parent);
     }
 
     view_->setInitialProperties({ { QStringLiteral("dialog"), QVariant::fromValue(this) } });

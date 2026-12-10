@@ -11,7 +11,7 @@
 
 #include <QQmlError>
 #include <QQuickView>
-#include <QWidget>
+#include <QWindow>
 
 #include <algorithm>
 #include <cmath>
@@ -36,7 +36,7 @@ namespace {
 } // namespace
 
 SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
-    QWidget* parent)
+    QWindow* parent)
     : QObject { parent }
     , bridge_ { bridge }
     , voice_ { voice }
@@ -58,8 +58,8 @@ SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountI
     view_->resize(INITIAL_SIZE);
     view_->setModality(Qt::WindowModal);
 
-    if (parent != nullptr && parent->windowHandle() != nullptr) {
-        view_->setTransientParent(parent->windowHandle());
+    if (parent != nullptr) {
+        view_->setTransientParent(parent);
     }
 
     view_->setInitialProperties({ { QStringLiteral("settings"), QVariant::fromValue(this) } });

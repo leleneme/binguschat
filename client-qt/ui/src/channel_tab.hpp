@@ -13,7 +13,7 @@
 #include <QtQmlIntegration>
 
 class QTimer;
-class QWidget;
+class QWindow;
 
 namespace binguschat::ui {
 
@@ -24,7 +24,7 @@ class ComposeBox;
 class Composer;
 class EmojiPanel;
 class GuildStore;
-class ImageViewer;
+class PictureView;
 class MessageView;
 class VoiceStore;
 struct ViewedPicture;
@@ -95,6 +95,7 @@ class ChannelTab : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("Made by ClientPage")
     Q_MOC_INCLUDE("call_scene.hpp")
+    Q_MOC_INCLUDE("image_viewer.hpp")
     Q_MOC_INCLUDE("compose_box.hpp")
     Q_MOC_INCLUDE("message_view.hpp")
 
@@ -107,10 +108,13 @@ class ChannelTab : public QObject {
     Q_PROPERTY(QString page READ page NOTIFY page_changed)
     Q_PROPERTY(bool composing READ composing NOTIFY page_changed)
 
+    // The picture shown over the window, or null.
+    Q_PROPERTY(binguschat::ui::PictureView* picture READ picture NOTIFY picture_changed)
+
 public:
-    // `host` is the widget the tab is shown in, for the windows it opens.
+    // `host` is the window the tab is shown in, for the windows it opens.
     ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-        QWidget& host, ToScreen to_screen, QObject* parent = nullptr);
+        QWindow& host, ToScreen to_screen, QObject* parent = nullptr);
     ~ChannelTab() override;
 
     ChannelTab(const ChannelTab&) = delete;
@@ -147,6 +151,7 @@ public:
     [[nodiscard]] Composer* composer() const noexcept;
     [[nodiscard]] TabNotice* notice() const noexcept { return notice_; }
     [[nodiscard]] ComposeBox* box() const;
+    [[nodiscard]] PictureView* picture() const;
     [[nodiscard]] CallScene* scene() const noexcept { return scene_; }
     [[nodiscard]] const QString& page() const noexcept { return page_; }
     [[nodiscard]] bool composing() const noexcept { return composing_; }
@@ -174,6 +179,7 @@ signals:
     void pins_requested();
 
     void page_changed();
+    void picture_changed();
 
 private:
     struct Place {
@@ -244,7 +250,7 @@ private:
     QString reveal_;
     QString open_failure_;
 
-    QWidget& host_;
+    QWindow& host_;
     ToScreen to_screen_;
     QString page_;
     bool composing_ = false;
@@ -252,7 +258,7 @@ private:
     MessageView* message_view_ = nullptr;
     CallScene* scene_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
-    QPointer<ImageViewer> viewer_;
+    QPointer<PictureView> picture_;
     Composer* composer_ = nullptr;
     QTimer* draft_timer_ = nullptr;
     EmojiPanel* reaction_picker_ = nullptr;

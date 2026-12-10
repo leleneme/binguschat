@@ -15,7 +15,6 @@
 #include <QQuickView>
 #include <QScreen>
 #include <QUrl>
-#include <QWidget>
 #include <QWindowCapture>
 #include <QtMath>
 
@@ -43,7 +42,7 @@ namespace {
 
 } // namespace
 
-void ScreenShareDialog::toggle(VoiceStore& voice, QWidget* parent)
+void ScreenShareDialog::toggle(VoiceStore& voice, QWindow* parent)
 {
     if (voice.screen() != core::LocalVideoState::OFF) {
         voice.stop_screen();
@@ -59,7 +58,7 @@ void ScreenShareDialog::toggle(VoiceStore& voice, QWidget* parent)
     open_dialog = new ScreenShareDialog { voice, parent };
 }
 
-ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWidget* parent)
+ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent)
     : QObject { parent }
     , voice_ { voice }
     , view_ { new QQuickView { &quick_engine(), nullptr } }
@@ -87,8 +86,8 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWidget* parent)
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     view_->setColor(theme_tokens().content);
 
-    if (parent != nullptr && parent->window()->windowHandle() != nullptr) {
-        view_->setTransientParent(parent->window()->windowHandle());
+    if (parent != nullptr) {
+        view_->setTransientParent(parent);
     }
 
     view_->setInitialProperties({ { QStringLiteral("dialog"), QVariant::fromValue(this) } });

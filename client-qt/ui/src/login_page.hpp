@@ -4,10 +4,7 @@
 #pragma once
 
 #include <QObject>
-#include <QWidget>
 #include <QtQmlIntegration>
-
-class QQuickWidget;
 
 namespace binguschat::ui {
 
@@ -72,29 +69,6 @@ private:
     QString password_;
     QString issuer_;
     QString message_;
-};
-
-// The page the window shows while signed out: the sign-in form on a card in its middle.
-class LoginPage : public QWidget {
-    Q_OBJECT
-
-public:
-    explicit LoginPage(Bridge& bridge, QWidget* parent = nullptr);
-    ~LoginPage() override;
-
-    // Shows a message above the form, such as why the user was signed out.
-    void show_message(const QString& message);
-
-    [[nodiscard]] QString message() const;
-
-    // The ID server a sign-in would use now.
-    [[nodiscard]] QString issuer() const;
-
-    [[nodiscard]] LoginForm* form() const noexcept { return form_; }
-
-private:
-    LoginForm* form_;
-    QQuickWidget* quick_;
 };
 
 } // namespace binguschat::ui

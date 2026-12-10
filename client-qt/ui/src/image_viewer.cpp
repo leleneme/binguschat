@@ -4,17 +4,13 @@
 #include "image_viewer.hpp"
 
 #include "attachment_previews.hpp"
-#include "attachment_save.hpp"
 #include "icons.hpp"
-#include "quick.hpp"
 
-#include <QApplication>
 #include <QImageReader>
 #include <QPainter>
-#include <QQmlError>
-#include <QQuickWidget>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QUrl>
-#include <QVBoxLayout>
 
 #include <utility>
 
@@ -133,116 +129,26 @@ void PictureView::close()
     emit close_requested();
 }
 
-ImageViewer::ImageViewer(AttachmentPreviews* previews, const QString& origin, ViewedPicture picture, QWidget* window)
-    : QWidget { window }
-    , view_ { new PictureView { previews, origin, std::move(picture), this } }
-    , quick_ { new QQuickWidget { &quick_engine(), this } }
+void PictureView::watch_cursor(QQuickItem* item)
 {
-    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    quick_->setClearColor(Qt::transparent);
-    quick_->setAttribute(Qt::WA_AlwaysStackOnTop);
-    quick_->setFocusPolicy(Qt::StrongFocus);
-    quick_->setInitialProperties({ { QStringLiteral("view"), QVariant::fromValue(view_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("ImageViewer"));
+    cursor_item_ = item;
 
-    for (const QQmlError& error : quick_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
+    // What the pointer is over is drawn by the platform, not by the QML: a magnifier needs a cursor
+    // of its own.
+    connect(this, &PictureView::pointer_changed, item, [this] {
+        if (cursor_item_ == nullptr) {
+            return;
+        }
 
-    setFocusProxy(quick_);
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    window->installEventFilter(this);
-
-    connect(view_, &PictureView::save_requested, this, &ImageViewer::save);
-    connect(view_, &PictureView::close_requested, this, &ImageViewer::dismiss);
-    connect(view_, &PictureView::pointer_changed, this, &ImageViewer::update_cursor);
-}
-
-// The view goes before the picture it shows.
-ImageViewer::~ImageViewer()
-{
-    delete quick_;
-}
-
-void ImageViewer::open()
-{
-    previous_focus_ = QApplication::focusWidget();
-
-    setGeometry(parentWidget()->rect());
-    raise();
-    show();
-    quick_->setFocus();
-}
-
-bool ImageViewer::loaded() const noexcept
-{
-    return view_->loaded();
-}
-
-bool ImageViewer::zoomed() const noexcept
-{
-    return view_->zoomed();
-}
-
-qreal ImageViewer::scale() const noexcept
-{
-    return view_->scale();
-}
-
-bool ImageViewer::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == parentWidget() && event->type() == QEvent::Resize) {
-        setGeometry(parentWidget()->rect());
-    }
-
-    return QWidget::eventFilter(watched, event);
-}
-
-// What the pointer is over is drawn by the platform, not by the QML: a magnifier needs a cursor of
-// its own.
-void ImageViewer::update_cursor()
-{
-    const QString& pointer = view_->pointer();
-
-    if (pointer == QStringLiteral("drag")) {
-        quick_->setCursor(Qt::ClosedHandCursor);
-    } else if (pointer == QStringLiteral("zoom-in") || pointer == QStringLiteral("zoom-out")) {
-        quick_->setCursor(zoom_cursor(pointer, devicePixelRatioF()));
-    } else {
-        quick_->unsetCursor();
-    }
-}
-
-void ImageViewer::dismiss()
-{
-    if (std::exchange(closing_, true)) {
-        return;
-    }
-
-    hide();
-
-    if (previous_focus_ != nullptr) {
-        previous_focus_->setFocus();
-    }
-
-    deleteLater();
-}
-
-void ImageViewer::save()
-{
-    SaveResult result = save_attachment(this, view_->file(), view_->filename());
-    QString text = result.notice();
-
-    quick_->setFocus();
-
-    if (!text.isEmpty()) {
-        view_->show_toast(text);
-        emit notice(text);
-    }
+        if (pointer_ == QStringLiteral("drag")) {
+            cursor_item_->setCursor(Qt::ClosedHandCursor);
+        } else if (pointer_ == QStringLiteral("zoom-in") || pointer_ == QStringLiteral("zoom-out")) {
+            qreal ratio = cursor_item_->window() != nullptr ? cursor_item_->window()->devicePixelRatio() : 1;
+            cursor_item_->setCursor(zoom_cursor(pointer_, ratio));
+        } else {
+            cursor_item_->unsetCursor();
+        }
+    });
 }
 
 } // namespace binguschat::ui

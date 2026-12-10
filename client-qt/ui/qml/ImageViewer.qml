@@ -272,6 +272,8 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
 
+        Component.onCompleted: root.view.watch_cursor(pointer)
+
         function hover(point) {
             root.view.pointer = dragged ? "drag"
                 : root.ready && root.on_picture(point) ? (root.zoomed ? "zoom-out" : "zoom-in")

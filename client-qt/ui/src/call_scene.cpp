@@ -16,7 +16,7 @@
 #include "video_item.hpp"
 #include "voice_store.hpp"
 
-#include <QWidget>
+#include <QWindow>
 
 #include <utility>
 
@@ -190,7 +190,7 @@ qsizetype CallTiles::row_of(const QString& key) const
     return -1;
 }
 
-CallScene::CallScene(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarStore& avatars, quint64 view, QWidget& host)
+CallScene::CallScene(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarStore& avatars, quint64 view, QWindow& host)
     : QObject { &host }
     , bridge_ { bridge }
     , store_ { store }
@@ -387,7 +387,7 @@ void CallScene::toggle_camera()
 
 void CallScene::share_screen()
 {
-    ScreenShareDialog::toggle(voice_, host_.window());
+    ScreenShareDialog::toggle(voice_, &host_);
 }
 
 void CallScene::leave()

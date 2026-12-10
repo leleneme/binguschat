@@ -8,10 +8,9 @@
 #include <QSize>
 #include <QString>
 #include <QTimer>
-#include <QWidget>
 #include <QtQmlIntegration>
 
-class QQuickWidget;
+class QQuickItem;
 
 namespace binguschat::ui {
 
@@ -36,7 +35,7 @@ struct ViewedPicture {
 class PictureView : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by ImageViewer")
+    QML_UNCREATABLE("Made by ChannelTab")
 
     Q_PROPERTY(QString source READ source NOTIFY changed)
     Q_PROPERTY(bool animated READ animated NOTIFY changed)
@@ -83,6 +82,9 @@ public:
     // The QML ends its closing animation by calling this.
     Q_INVOKABLE void close();
 
+    // `item` shows the pointer for what it is over.
+    Q_INVOKABLE void watch_cursor(QQuickItem* item);
+
 signals:
     void changed();
     void toast_changed();
@@ -106,41 +108,7 @@ private:
     bool zoomed_ = false;
     qreal scale_ = 1;
     QString pointer_;
-};
-
-// A picture shown over the whole window on a dark backdrop: fitted, zoomed to actual size by a click
-// (or step by step with Ctrl and the wheel, or a pinch), panned by dragging or the wheel while
-// zoomed, with the zoom and the opening and closing animated. Escape, the close button or a click
-// outside the picture closes it.
-class ImageViewer : public QWidget {
-    Q_OBJECT
-
-public:
-    ImageViewer(AttachmentPreviews* previews, const QString& origin, ViewedPicture picture, QWidget* window);
-    ~ImageViewer() override;
-
-    // Shows it over its window and takes the keyboard focus.
-    void open();
-
-    [[nodiscard]] bool loaded() const noexcept;
-    [[nodiscard]] bool zoomed() const noexcept;
-    [[nodiscard]] qreal scale() const noexcept;
-
-signals:
-    void notice(const QString& message);
-
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
-private:
-    void dismiss();
-    void save();
-    void update_cursor();
-
-    PictureView* view_;
-    QQuickWidget* quick_;
-    QPointer<QWidget> previous_focus_;
-    bool closing_ = false;
+    QPointer<QQuickItem> cursor_item_;
 };
 
 } // namespace binguschat::ui

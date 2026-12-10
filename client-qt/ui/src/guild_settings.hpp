@@ -13,7 +13,7 @@
 #include <functional>
 
 class QQuickView;
-class QWidget;
+class QWindow;
 
 namespace binguschat::ui {
 
@@ -48,7 +48,7 @@ public:
 
     // `own_avatar` gives the account's picture for the user's own member.
     GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& avatars, std::function<QString()> own_avatar, const QString& origin,
-        QWidget* parent);
+        QWindow* parent);
     ~GuildSettings() override;
 
     GuildSettings(const GuildSettings&) = delete;

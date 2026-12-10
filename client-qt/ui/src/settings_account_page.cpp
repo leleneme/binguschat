@@ -6,7 +6,7 @@
 
 #include <QQuickView>
 #include <QRegularExpression>
-#include <QWidget>
+#include <QWindow>
 #include <QWindow>
 
 namespace binguschat::ui {
@@ -127,7 +127,7 @@ void SettingsDialog::finish_form(const QString& recovery_code, bool email_sent)
     // The main window shows the login page next; the code stays above it until closed.
     if (form_ == Form::PASSWORD) {
         QObject* owner = parent_ != nullptr ? static_cast<QObject*>(parent_.data()) : this;
-        QWindow* over = parent_ != nullptr ? parent_->windowHandle() : view_;
+        QWindow* over = parent_ != nullptr ? parent_.data() : view_;
         show_recovery_code(owner, over, recovery_code, tr("Your password was changed, and with it your recovery code."));
     } else if (form_ == Form::RECOVERY_CODE) {
         show_recovery_code(this, view_, recovery_code, tr("This replaces your previous recovery code."));

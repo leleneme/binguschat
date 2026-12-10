@@ -17,6 +17,19 @@ T.Menu {
     delegate: MenuItem { }
 
     contentItem: ListView {
+        // As wide as the widest item.
+        implicitWidth: {
+            let widest = 0;
+
+            for (let index = 0; index < menu.count; ++index) {
+                const entry = menu.itemAt(index);
+
+                if (entry)
+                    widest = Math.max(widest, entry.implicitWidth);
+            }
+
+            return widest;
+        }
         implicitHeight: contentHeight
         model: menu.contentModel
         interactive: contentHeight > height

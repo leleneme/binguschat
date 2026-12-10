@@ -22,6 +22,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMenu>
+#include <QWindow>
 #include <QMessageBox>
 #include <QPointer>
 #include <QTimer>
@@ -119,7 +120,7 @@ void TabNotice::act()
 }
 
 ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-    QWidget& host, ToScreen to_screen, QObject* parent)
+    QWindow& host, ToScreen to_screen, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
@@ -708,7 +709,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         return;
     }
 
-    QMenu menu { &host_ };
+    QMenu menu;
 
     if (message_view_->has_text_selection()) {
         menu.addAction(tr("&Copy"), QKeySequence::Copy, this, [this] { QGuiApplication::clipboard()->setText(message_view_->selected_text()); });
@@ -752,7 +753,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
             QString origin = open_origin_;
             QString channel_id = open_channel_;
 
-            if (ask(&host_, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+            if (ask(nullptr, tr("Delete Message"), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
                 return;
             }
 
@@ -765,7 +766,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     // A pin entry: where it points, and removing it.
     if (row.kind == MessageRow::Kind::PIN) {
         if (row.reply && !row.reply->cursor.isEmpty()) {
-            menu.addAction(feather_icon(QStringLiteral("pin"), 16, host_.palette().color(QPalette::PlaceholderText), host_.devicePixelRatioF()),
+            menu.addAction(feather_icon(QStringLiteral("pin"), 16, QGuiApplication::palette().color(QPalette::PlaceholderText), host_.devicePixelRatio()),
                 tr("&Jump to Pinned Message"), this, [this, line = *row.reply] { show_message(open_origin_, open_channel_, line.id, line.cursor); });
         }
 
@@ -801,13 +802,13 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         }
 
         if (!row.deleted && can_manage && channel->permissions.read_history) {
-            QColor muted = host_.palette().color(QPalette::PlaceholderText);
+            QColor muted = QGuiApplication::palette().color(QPalette::PlaceholderText);
 
             if (row.pinned) {
-                menu.addAction(feather_icon(QStringLiteral("pin-off"), 16, muted, host_.devicePixelRatioF()), tr("U&npin Message"), this,
+                menu.addAction(feather_icon(QStringLiteral("pin-off"), 16, muted, host_.devicePixelRatio()), tr("U&npin Message"), this,
                     [this, id = row.id] { pin(id, false); });
             } else {
-                menu.addAction(feather_icon(QStringLiteral("pin"), 16, muted, host_.devicePixelRatioF()), tr("&Pin Message"), this,
+                menu.addAction(feather_icon(QStringLiteral("pin"), 16, muted, host_.devicePixelRatio()), tr("&Pin Message"), this,
                     [this, id = row.id] { pin(id, true); });
             }
         }
@@ -900,7 +901,7 @@ void ChannelTab::save_file(const QString& file, const QString& filename)
 {
     // The tab may close while the dialog is open.
     QPointer self { this };
-    QString notice = ui::save_attachment(&host_, file, filename).notice();
+    QString notice = ui::save_attachment(nullptr, file, filename).notice();
 
     if (self && !notice.isEmpty()) {
         emit status_message(notice);
@@ -909,11 +910,30 @@ void ChannelTab::save_file(const QString& file, const QString& filename)
 
 void ChannelTab::view_picture(const ViewedPicture& picture)
 {
-    delete viewer_;
+    delete picture_;
+    picture_ = new PictureView { previews_, open_origin_, picture, this };
 
-    viewer_ = new ImageViewer { previews_, open_origin_, picture, host_.window() };
-    connect(viewer_, &ImageViewer::notice, this, &ChannelTab::status_message);
-    viewer_->open();
+    connect(picture_, &PictureView::save_requested, this, [this, view = picture_.data()] {
+        QString text = ui::save_attachment(nullptr, view->file(), view->filename()).notice();
+
+        if (!text.isEmpty()) {
+            view->show_toast(text);
+            emit status_message(text);
+        }
+    });
+
+    connect(picture_, &PictureView::close_requested, this, [this, view = picture_.data()] {
+        view->deleteLater();
+        picture_ = nullptr;
+        emit picture_changed();
+    });
+
+    emit picture_changed();
+}
+
+PictureView* ChannelTab::picture() const
+{
+    return picture_;
 }
 
 void ChannelTab::save_draft()

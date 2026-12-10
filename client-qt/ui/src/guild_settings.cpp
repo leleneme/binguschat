@@ -10,7 +10,7 @@
 #include <QCoreApplication>
 #include <QQmlError>
 #include <QQuickView>
-#include <QWidget>
+#include <QWindow>
 
 #include <array>
 
@@ -52,7 +52,7 @@ namespace {
 } // namespace
 
 GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& avatars, std::function<QString()> own_avatar, const QString& origin,
-    QWidget* parent)
+    QWindow* parent)
     : QObject { parent }
     , store_ { store }
     , origin_ { origin }
@@ -80,8 +80,8 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     view_->setMinimumSize(MINIMUM_SIZE);
     view_->resize(INITIAL_SIZE);
 
-    if (parent != nullptr && parent->window()->windowHandle() != nullptr) {
-        view_->setTransientParent(parent->window()->windowHandle());
+    if (parent != nullptr) {
+        view_->setTransientParent(parent);
     }
 
     view_->setTitle(tr("%1 — Guild Settings").arg(name()));

@@ -5,13 +5,8 @@
 
 #include "bridge.hpp"
 #include "build_config.hpp"
-#include "quick.hpp"
-#include "style.hpp"
 
-#include <QQmlError>
-#include <QQuickWidget>
 #include <QUrl>
-#include <QVBoxLayout>
 
 namespace binguschat::ui {
 
@@ -111,49 +106,6 @@ void LoginForm::submit()
 
     request_ = request;
     emit changed();
-}
-
-LoginPage::LoginPage(Bridge& bridge, QWidget* parent)
-    : QWidget { parent }
-    , form_ { new LoginForm { bridge, this } }
-    , quick_ { new QQuickWidget { &quick_engine(), this } }
-{
-    quick_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    quick_->setClearColor(theme_tokens().content);
-    quick_->setFocusPolicy(Qt::StrongFocus);
-    quick_->setInitialProperties({ { QStringLiteral("form"), QVariant::fromValue(form_) } });
-    quick_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("LoginPage"));
-
-    for (const QQmlError& error : quick_->errors()) {
-        qWarning("%s", qPrintable(error.toString()));
-    }
-
-    auto* layout = new QVBoxLayout { this };
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(quick_);
-
-    setFocusProxy(quick_);
-}
-
-// The view goes before the form it shows.
-LoginPage::~LoginPage()
-{
-    delete quick_;
-}
-
-void LoginPage::show_message(const QString& message)
-{
-    form_->show_message(message);
-}
-
-QString LoginPage::message() const
-{
-    return form_->message();
-}
-
-QString LoginPage::issuer() const
-{
-    return form_->issuer();
 }
 
 } // namespace binguschat::ui

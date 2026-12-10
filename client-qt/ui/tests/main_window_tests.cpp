@@ -31,7 +31,7 @@ Q_IMPORT_QML_PLUGIN(Binguschat_DesignPlugin)
 
 using binguschat::ui::Bridge;
 using binguschat::ui::ClientPage;
-using binguschat::ui::LoginPage;
+using binguschat::ui::LoginForm;
 using binguschat::ui::GuildRailModel;
 using binguschat::ui::MainWindow;
 using binguschat::ui::MessageRow;
@@ -140,6 +140,14 @@ QList<MessageRow> rows_of(const binguschat::ui::MessageModel& model)
     return rows;
 }
 
+    // Types `text` into what has the focus in `window`.
+    void type(QWindow* window, const QString& text)
+    {
+        for (QChar letter : text) {
+            QTest::keyClick(window, letter.toLatin1());
+        }
+    }
+
 } // namespace
 
 class MainWindowTests : public QObject {
@@ -168,10 +176,8 @@ private slots:
     void a_failed_sign_in_says_why_and_lets_the_user_try_again()
     {
         Bridge bridge;
-        LoginPage page { bridge };
-        page.show();
-
-        binguschat::ui::LoginForm* form = page.form();
+        LoginForm login { bridge };
+        LoginForm* form = &login;
 
         // Nothing listens on port 1: the connection is refused at once.
         form->set_issuer(QStringLiteral("https://127.0.0.1:1"));
@@ -183,8 +189,8 @@ private slots:
         QVERIFY(form->busy());
         QVERIFY(!form->can_submit());
 
-        QTRY_VERIFY_WITH_TIMEOUT(!page.message().isEmpty(), 10000);
-        QVERIFY(page.message().contains(QStringLiteral("Could not reach")));
+        QTRY_VERIFY_WITH_TIMEOUT(!form->message().isEmpty(), 10000);
+        QVERIFY(form->message().contains(QStringLiteral("Could not reach")));
         QVERIFY(!form->busy());
         QVERIFY(form->can_submit());
         QCOMPARE(form->password(), QStringLiteral("secret"));
@@ -397,6 +403,7 @@ private slots:
         Bridge bridge;
         MainWindow window { bridge };
         window.show();
+        wait_for_core(bridge);
 
         const QString origin = QStringLiteral("https://guild.example.org");
         emit bridge.account_changed(account("lena", "Lena"));
@@ -409,7 +416,7 @@ private slots:
         auto* channels = client->channels();
 
         // Shortcuts reach only the active window.
-        window.activateWindow();
+        window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
 
         // One tab, as before tabs: the first channel, and nothing to close.
@@ -491,7 +498,7 @@ private slots:
         Bridge bridge;
         MainWindow window { bridge };
         window.show();
-        window.activateWindow();
+        window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
 
         const QString origin = QStringLiteral("https://guild.example.org");
@@ -502,19 +509,18 @@ private slots:
 
         auto* client = window.client();
         auto* composer = client->composer();
-        QWidget* editor = window.client_view();
+        QWindow* editor = &window;
         QSignalSpy sends { composer, &binguschat::ui::Composer::send_requested };
 
         // "@" and a few letters offer the members; Enter picks one, a second Enter sends.
-        editor->setFocus();
         composer->focus_editor();
-        QTest::keyClicks(editor, QStringLiteral("hi @Hen"));
+        type(editor, QStringLiteral("hi @Hen"));
         QTRY_VERIFY(composer->box()->completing());
         QTest::keyClick(editor, Qt::Key_Return);
         QCOMPARE(composer->text(), QStringLiteral("hi @Henrique "));
         QCOMPARE(sends.size(), 0);
 
-        QTest::keyClicks(editor, QStringLiteral("there"));
+        type(editor, QStringLiteral("there"));
         QTest::keyClick(editor, Qt::Key_Return);
         QCOMPARE(sends.size(), 1);
         QCOMPARE(sends[0][0].toString(), QStringLiteral("hi <@m2> there"));
@@ -522,9 +528,9 @@ private slots:
         QVERIFY(composer->text().isEmpty());
 
         // Shift+Enter is a new line; a name typed out in full is a mention too, but not inside a word.
-        QTest::keyClicks(editor, QStringLiteral("@Emily look"));
+        type(editor, QStringLiteral("@Emily look"));
         QTest::keyClick(editor, Qt::Key_Return, Qt::ShiftModifier);
-        QTest::keyClicks(editor, QStringLiteral("lena@Emilyx"));
+        type(editor, QStringLiteral("lena@Emilyx"));
         QTest::keyClick(editor, Qt::Key_Escape);
         QCOMPARE(composer->text(), QStringLiteral("@Emily look\nlena@Emilyx"));
         QTest::keyClick(editor, Qt::Key_Return);
@@ -532,7 +538,7 @@ private slots:
         QCOMPARE(sends[1][0].toString(), QStringLiteral("<@m3> look\nlena@Emilyx"));
 
         // Blank text sends nothing.
-        QTest::keyClicks(editor, QStringLiteral("   "));
+        type(editor, QStringLiteral("   "));
         QTest::keyClick(editor, Qt::Key_Return);
         QCOMPARE(sends.size(), 2);
         composer->set_text({ });

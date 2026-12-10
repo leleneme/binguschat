@@ -15,6 +15,7 @@
 #include <QtQmlIntegration>
 
 class QTimer;
+class QWindow;
 class QWidget;
 
 namespace binguschat::ui {
@@ -59,8 +60,8 @@ class ClientPage : public QObject {
     Q_PROPERTY(bool member_list_shown READ member_list_shown NOTIFY member_list_toggled)
 
 public:
-    // `host` is the widget the page is shown in, for the windows and menus it opens.
-    ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget& host, ToScreen to_screen,
+    // `host` is the window the page is shown in, for the windows and menus it opens.
+    ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWindow& host, ToScreen to_screen,
         QObject* parent = nullptr);
     ~ClientPage() override;
 
@@ -93,9 +94,9 @@ public:
 
     [[nodiscard]] TabStrip* tabs() const noexcept;
     [[nodiscard]] ChannelTab* current_tab() const;
-    void new_tab();
+    Q_INVOKABLE void new_tab();
     void open_in_new_tab(const QString& origin, const QString& channel_id);
-    void close_current_tab();
+    Q_INVOKABLE void close_current_tab();
 
     // Ctrl+Tab and the like.
     Q_INVOKABLE void step_tab(int by);
@@ -219,7 +220,7 @@ private:
 
     bool composer_focus_wanted_ = false;
 
-    QWidget& host_;
+    QWindow& host_;
     ToScreen to_screen_;
 
     GuildRailModel* rail_ = nullptr;

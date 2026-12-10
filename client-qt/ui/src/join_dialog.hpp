@@ -7,7 +7,7 @@
 #include <QtQmlIntegration>
 
 class QQuickView;
-class QWidget;
+class QWindow;
 
 namespace binguschat::ui {
 
@@ -33,7 +33,7 @@ class JoinDialog : public QObject {
     Q_PROPERTY(QString moved_to READ moved_to NOTIFY changed)
 
 public:
-    explicit JoinDialog(Bridge& bridge, QWidget* parent = nullptr);
+    explicit JoinDialog(Bridge& bridge, QWindow* parent = nullptr);
     ~JoinDialog() override;
 
     void open();

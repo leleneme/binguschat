@@ -19,7 +19,6 @@
 #include <expected>
 
 class QQuickView;
-class QWidget;
 class QWindow;
 
 namespace binguschat::ui {
@@ -45,9 +44,6 @@ struct PreparedAvatar {
 
 // "l••••@example.com": enough to recognize the address, not enough to read it over a shoulder.
 [[nodiscard]] QString masked_email(const QString& email);
-
-// Asks before signing out on purpose; true to go ahead.
-[[nodiscard]] bool ask_to_sign_out(QWidget* parent);
 
 // Shows a new recovery code once, with a way to copy it, in a window of its own over `transient_for`
 // so that it outlives the window that asked. `owner` takes the window down with it.
@@ -150,7 +146,7 @@ public:
     // Without `notifications`, the Notifications page only says they are not available. `parent` is
     // the main window, which the settings window is modal to.
     SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountInfo& account, ThemeMode theme, bool member_list, NotificationCenter* notifications,
-        QWidget* parent);
+        QWindow* parent);
     ~SettingsDialog() override;
 
     SettingsDialog(const SettingsDialog&) = delete;
@@ -321,7 +317,7 @@ private:
     Bridge& bridge_;
     VoiceStore& voice_;
     NotificationCenter* notifications_ = nullptr;
-    QPointer<QWidget> parent_;
+    QPointer<QWindow> parent_;
     AccountInfo account_;
     Page page_ = Page::ACCOUNT;
     QQuickView* view_ = nullptr;

@@ -273,6 +273,7 @@ qt_add_qml_module(binguschat_ui
         qml/ImageViewer.qml
         qml/JoinWindow.qml
         qml/LoginPage.qml
+        qml/MainView.qml
         qml/MemberList.qml
         qml/MessageItem.qml
         qml/MessageStage.qml

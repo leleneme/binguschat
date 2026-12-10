@@ -41,6 +41,8 @@ qt_add_qml_module(binguschat_design
         LevelSlider.qml
         ListRow.qml
         Menu.qml
+        MenuBar.qml
+        MenuBarItem.qml
         MenuItem.qml
         MenuSeparator.qml
         RadioButton.qml

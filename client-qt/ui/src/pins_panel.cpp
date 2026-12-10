@@ -137,8 +137,8 @@ void PinsPanel::open(const QString& origin, const QString& channel_id, QPoint co
     corner.ry() += 4;
     int height = MAX_HEIGHT;
 
-    if (QWidget* window = parentWidget() != nullptr ? parentWidget()->window() : nullptr) {
-        height = std::min(MAX_HEIGHT, window->height() - 80);
+    if (available.isValid()) {
+        height = std::min(MAX_HEIGHT, available.height() - 80);
     }
 
     resize(WIDTH, std::max(200, height));

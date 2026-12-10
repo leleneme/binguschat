@@ -11,7 +11,7 @@
 #include <QString>
 #include <QtQmlIntegration>
 
-class QWidget;
+class QWindow;
 
 namespace binguschat::ui {
 
@@ -67,7 +67,7 @@ class ScreenWindow : public QQuickView {
 public:
     // Shows the member's screen in its window, opening one if there is none, on the screen `near` is
     // on. The window closes with `near`'s.
-    static void show_screen(Bridge& bridge, VoiceStore& voice, const QString& member_id, const QString& title, bool full_screen, QWidget* near);
+    static void show_screen(Bridge& bridge, VoiceStore& voice, const QString& member_id, const QString& title, bool full_screen, QWindow* near);
 
     // Brings the member's window to the front, if it is open.
     static void raise_screen(const QString& member_id);

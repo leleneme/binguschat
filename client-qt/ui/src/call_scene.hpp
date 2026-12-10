@@ -15,6 +15,8 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+class QWindow;
+
 namespace binguschat::ui {
 
 class AvatarStore;
@@ -125,8 +127,8 @@ class CallScene : public QObject {
 
 public:
     // `view` numbers this view's watches apart from other views of the same call. `host` is the
-    // widget the scene is shown in, for the windows it opens.
-    CallScene(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarStore& avatars, quint64 view, QWidget& host);
+    // window the scene is shown in, for the windows it opens.
+    CallScene(Bridge& bridge, GuildStore& store, VoiceStore& voice, AvatarStore& avatars, quint64 view, QWindow& host);
     ~CallScene() override;
 
     CallScene(const CallScene&) = delete;
@@ -192,7 +194,7 @@ private:
     AvatarStore& avatars_;
     QPointer<VideoFeeds> feeds_;
     quint64 view_;
-    QWidget& host_;
+    QWindow& host_;
     bool on_screen_ = false;
 
     QString origin_;

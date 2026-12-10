@@ -18,7 +18,7 @@
 #include <vector>
 
 class QQuickView;
-class QWidget;
+class QWindow;
 
 namespace binguschat::ui {
 
@@ -66,9 +66,9 @@ class ScreenShareDialog : public QObject {
 
 public:
     // Stops sharing, or opens the window to start, raising the one already open.
-    static void toggle(VoiceStore& voice, QWidget* parent);
+    static void toggle(VoiceStore& voice, QWindow* parent);
 
-    ScreenShareDialog(VoiceStore& voice, QWidget* parent);
+    ScreenShareDialog(VoiceStore& voice, QWindow* parent);
     ~ScreenShareDialog() override;
 
     ScreenShareDialog(const ScreenShareDialog&) = delete;

@@ -155,4 +155,29 @@ Rectangle {
             }
         }
     }
+
+    // A picture over the whole view; the focus goes back where it was once it closes.
+    Loader {
+        id: overlay
+
+        readonly property PictureView picture: view.page.current ? view.page.current.picture : null
+        property Item returns_to
+
+        anchors.fill: parent
+        active: picture !== null
+
+        sourceComponent: ImageViewer {
+            view: overlay.picture
+        }
+
+        onLoaded: {
+            returns_to = Window.activeFocusItem;
+            (item as Item).forceActiveFocus();
+        }
+
+        onActiveChanged: {
+            if (!active && returns_to)
+                returns_to.forceActiveFocus();
+        }
+    }
 }

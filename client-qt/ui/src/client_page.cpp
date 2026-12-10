@@ -36,6 +36,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
+#include <QWindow>
 #include <QPainter>
 #include <QTimer>
 
@@ -59,7 +60,7 @@ namespace {
 
 } // namespace
 
-ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWidget& host, ToScreen to_screen,
+ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, PresenceStore& presence, QWindow& host, ToScreen to_screen,
     QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
@@ -89,7 +90,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     connect(account_panel_, &AccountPanel::deafen_toggled, &voice_, &VoiceStore::toggle_deafened);
     connect(account_panel_, &AccountPanel::leave_requested, &voice_, &VoiceStore::leave);
     connect(account_panel_, &AccountPanel::camera_toggled, &voice_, &VoiceStore::toggle_camera);
-    connect(account_panel_, &AccountPanel::screen_toggled, this, [this] { ScreenShareDialog::toggle(voice_, host_.window()); });
+    connect(account_panel_, &AccountPanel::screen_toggled, this, [this] { ScreenShareDialog::toggle(voice_, &host_); });
     connect(account_panel_, &AccountPanel::presence_requested, this, [this](QPointF position) { choose_presence(to_screen_(position)); });
     connect(&voice_, &VoiceStore::camera_changed, this, &ClientPage::update_call);
     connect(&voice_, &VoiceStore::screen_changed, this, &ClientPage::update_call);
@@ -106,7 +107,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
             return;
         }
 
-        QMenu menu { &host_ };
+        QMenu menu;
         menu.addAction(tr("Copy User &ID"), this, [this] { QGuiApplication::clipboard()->setText(account_id_); });
         menu.exec(to_screen_(position));
     });
@@ -230,7 +231,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
 
     connect(search_panel_, &SearchPanel::message_chosen, this, &ClientPage::reveal_message);
 
-    pins_panel_ = new PinsPanel { bridge_, store_, *avatars_, &host_ };
+    pins_panel_ = new PinsPanel { bridge_, store_, *avatars_ };
     pins_panel_->hide();
     connect(pins_panel_, &PinsPanel::message_chosen, this, &ClientPage::reveal_message);
     connect(tabs_, &TabStrip::pins_requested, this, &ClientPage::open_pins);
@@ -323,6 +324,10 @@ ClientPage::~ClientPage()
     // Before the open channels and drafts they use, those closed but not yet deleted included.
     qDeleteAll(findChildren<ChannelTab*>(Qt::FindDirectChildrenOnly));
     delete pins_panel_;
+
+    for (const QPointer<QWidget>& window : std::as_const(profile_windows_)) {
+        delete window;
+    }
 }
 
 void ClientPage::set_account(const AccountInfo& account)
@@ -837,14 +842,14 @@ void ClientPage::show_presence()
 
 void ClientPage::choose_presence(QPoint corner)
 {
-    QMenu menu { &host_ };
+    QMenu menu;
     auto* group = new QActionGroup { &menu };
 
     constexpr std::array STATUSES { core::PresenceStatus::ONLINE, core::PresenceStatus::IDLE, core::PresenceStatus::DO_NOT_DISTURB,
         core::PresenceStatus::INVISIBLE };
 
     for (core::PresenceStatus status : STATUSES) {
-        qreal ratio = host_.devicePixelRatioF();
+        qreal ratio = host_.devicePixelRatio();
         QPixmap dot { static_cast<int>(std::lround(16 * ratio)), static_cast<int>(std::lround(16 * ratio)) };
         dot.setDevicePixelRatio(ratio);
         dot.fill(Qt::transparent);

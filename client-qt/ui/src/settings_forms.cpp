@@ -6,8 +6,6 @@
 
 #include "quick.hpp"
 
-#include <QMessageBox>
-#include <QPushButton>
 #include <QQmlError>
 #include <QQuickView>
 #include <QWindow>
@@ -23,19 +21,6 @@ QString SettingsDialog::sign_out_detail()
 {
     return tr("You leave every guild on this device too. Your guilds keep your membership: sign in and "
               "join them again to come back. Unsent messages and drafts on this device are deleted.");
-}
-
-bool ask_to_sign_out(QWidget* parent)
-{
-    Child box { new QMessageBox { QMessageBox::Question, SettingsDialog::tr("Log Out"), SettingsDialog::sign_out_question(), QMessageBox::Cancel, parent } };
-    box->setObjectName("confirm_sign_out");
-    box->setInformativeText(SettingsDialog::sign_out_detail());
-
-    QPushButton* confirm = box->addButton(SettingsDialog::tr("Log Out"), QMessageBox::DestructiveRole);
-    confirm->setObjectName("confirm_sign_out_button");
-    box->setDefaultButton(QMessageBox::Cancel);
-
-    return box.exec() && box->clickedButton() == confirm;
 }
 
 void show_recovery_code(QObject* owner, QWindow* transient_for, const QString& code, const QString& intro)

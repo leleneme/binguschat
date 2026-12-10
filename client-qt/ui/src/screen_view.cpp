@@ -13,7 +13,6 @@
 #include <QQmlError>
 #include <QScreen>
 #include <QTimer>
-#include <QWidget>
 
 #include <utility>
 
@@ -103,7 +102,7 @@ void ScreenWatch::leave_full_screen()
     }
 }
 
-void ScreenWindow::show_screen(Bridge& bridge, VoiceStore& voice, const QString& member_id, const QString& title, bool full_screen, QWidget* near)
+void ScreenWindow::show_screen(Bridge& bridge, VoiceStore& voice, const QString& member_id, const QString& title, bool full_screen, QWindow* near)
 {
     ScreenWindow* window = windows.value(member_id);
     QScreen* screen = near->screen();
@@ -115,7 +114,7 @@ void ScreenWindow::show_screen(Bridge& bridge, VoiceStore& voice, const QString&
         windows.insert(member_id, window);
 
         // It goes with the window it was opened from.
-        QObject::connect(near->window(), &QObject::destroyed, window, [window] { window->close(); });
+        QObject::connect(near, &QObject::destroyed, window, [window] { window->close(); });
 
         if (full_screen) {
             window->setGeometry(screen->geometry());
