@@ -1206,7 +1206,7 @@ system or the Qt installer.
   - A plain text box that grows to ten lines, then scrolls. Enter sends,
     Shift+Enter starts a new line; trailing blanks are dropped and blank text
     sends nothing. Near the 4000 code point limit a counter shows what is left;
-    over it, nothing is sent and the status bar says why.
+    over it, nothing is sent and the status line says why.
   - Mentions are written as @Name and sent as `<@member-id>`. "@" at the start of
     a word offers the guild's members, the user included: those whose display
     name or username starts with what follows come first (display names before
@@ -1247,7 +1247,7 @@ system or the Qt installer.
     kept per channel in memory only. A draft typed in the last second before
     quitting may be lost, as the core drops queued commands when it stops.
   - Sends, edits and deletes the core refuses outright are reported in the
-    status bar; a send's own failures show on the unsent message.
+    status line; a send's own failures show on the unsent message.
 - Member and channel lists use item models over core snapshots, drawn in QML
   (`ChannelList.qml`, `MemberList.qml`).
 - **Login** (implemented). Shown when no account is signed in, or after one is
@@ -1266,12 +1266,13 @@ system or the Qt installer.
 - **Main window** (implemented: layout, guilds, channels, members). Laid out like
   Discord, kept compact and traditional: a menu bar (File: Join Guild…,
   Settings… (Ctrl+,), Log Out…, Quit; View: Member List, Menu Bar, Theme, Debug Console;
-  Guild: Refresh; Help) and a status bar
+  Guild: Refresh; Help) and a status line
   for notices. As in Firefox, the menu bar is hidden: tapping Alt shows it
   until Alt is tapped again, Escape, a click elsewhere, a menu closing or the
   window losing focus; Alt and a menu's letter opens that menu. View → Menu
-  Bar keeps it shown (`ui.menu_bar`). Menu shortcuts work either way. Where
-  the menu bar is the system's (macOS), it stays. Left to right: the guild rail, the selected guild's channels with
+  Bar keeps it shown (`ui.menu_bar`). Menu shortcuts work either way. The
+  window is one QML scene (`MainView.qml` over `MainWindow`, a `QQuickView`):
+  the menu bar, the page, and the status line. Left to right: the guild rail, the selected guild's channels with
   the account at the bottom, the message area, and the member list (hideable).
   The whole page is one QML view (`ClientView.qml` over `ClientPage`); lines
   between the columns resize them, and each tab is a `ChannelPane.qml` over its
@@ -1376,7 +1377,7 @@ system or the Qt installer.
     While in a call, the view timer repeats ViewGuild for the call's guild as
     well, or the core would drop its voice states after ten minutes.
     `VoiceFailed` and the disconnect reasons that need words (removed,
-    joined from another device, connection lost) show in the status bar.
+    joined from another device, connection lost) show in the status line.
   - Members are listed by name, in the color of their highest role, with
     their avatar. A guild that has not sent every member ends the list with
     "Only some members are shown."
@@ -1559,7 +1560,7 @@ system or the Qt installer.
 - **Leave Guild** (implemented). Guild → Leave Guild… and the guild list's
   context menu ask first ("You will need to join again, and an invite if the
   guild requires one"). Then the guild disappears like a removed one, with no
-  notice; a failure shows in the status bar, for the owner as "Transfer
+  notice; a failure shows in the status line, for the owner as "Transfer
   ownership before leaving."
 - **Debug window** (implemented). F12 shows and hides a separate window, a
   developer console with two tabs: **Network** (HTTP requests and responses,
@@ -1590,7 +1591,7 @@ system or the Qt installer.
   a resource). The sheet names colors as tokens (an at sign and a name) that
   `style.cpp` fills in for light or dark, and the application palette comes
   from the same tokens, so what the client paints itself matches. The look is
-  a trial: gradient chrome (menu bar, status bar, the strips above the lists,
+  a trial: gradient chrome (menu bar, status line, the strips above the lists,
   the account bar), a blue-gray sidebar, gradient selections, Safari-style
   tabs, bordered gradient buttons and fields with a 5 px radius. Style sheets
   have no shadows: depth comes from gradients and borders. Light or dark is
@@ -1598,10 +1599,11 @@ system or the Qt installer.
   system's until the user picks one. Text is Adwaita Sans at 14 pixels and
   Adwaita Mono, both bundled. With `BINGUSCHAT_STYLE_SHEET` set to a file, the
   client uses that sheet instead and applies it again whenever it is saved.
-- **Qt Quick views.** Views move from widgets to QML one at a time; the client
-  page, the settings and the other windows are done. Their QML files are the `Binguschat`
-  module (`ui/qml`). A view shown inside widgets is a `QQuickWidget`, and a
-  window of its own is a `QQuickView`, both over one QML engine the whole
+- **Qt Quick views.** Views move from widgets to QML one at a time; the main
+  window and the other windows are done, while context menus, message boxes,
+  file pickers and the floating panels are still widgets. Their QML files are
+  the `Binguschat` module (`ui/qml`). A window is a `QQuickView`, and a view
+  shown inside widgets is a `QQuickWidget`, all over one QML engine the whole
   application shares. Video is a `QQuickRhiItem` that shares its drawing with
   the widgets' video tiles and rounds the picture's corners in the shader.
 - **Design system.** QML views take their look from `Binguschat.Design`
