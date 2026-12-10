@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include <QAbstractTableModel>
+#include <QAbstractListModel>
 #include <QDateTime>
 #include <QList>
 #include <QPair>
@@ -29,21 +29,24 @@ struct DebugRecord {
 };
 
 // The records of one tab, oldest first, keeping at most MAX_ROWS.
-class DebugModel : public QAbstractTableModel {
+class DebugModel : public QAbstractListModel {
     Q_OBJECT
 
 public:
-    enum Column {
-        DIRECTION,
+    enum Role {
+        RECORD_ID = Qt::UserRole + 1,
+        SENT,
         TIME,
         KIND,
         SUMMARY,
-        COLUMN_COUNT,
+
+        // Kind and summary together, for the filter.
+        TEXT,
     };
 
     static constexpr int MAX_ROWS = 5000;
 
-    using QAbstractTableModel::QAbstractTableModel;
+    using QAbstractListModel::QAbstractListModel;
 
     void append(std::vector<DebugRecord> records);
     void clear();
@@ -54,9 +57,8 @@ public:
     [[nodiscard]] const DebugRecord* find(quint64 id) const;
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = { }) const override;
-    [[nodiscard]] int columnCount(const QModelIndex& parent = { }) const override;
-    [[nodiscard]] QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
-    [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
 private:
     std::vector<DebugRecord> records_;

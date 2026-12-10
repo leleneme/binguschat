@@ -5,87 +5,99 @@
 
 #include "debug_model.hpp"
 
-#include <QWidget>
+#include <QObject>
+#include <QVariantMap>
+#include <QtQmlIntegration>
 
-#include <vector>
-
-class QLabel;
-class QLineEdit;
-class QPlainTextEdit;
+class QAbstractItemModel;
+class QQuickView;
 class QSortFilterProxyModel;
-class QTableView;
-class QTabWidget;
 class QTimer;
-class QTreeWidget;
+class QWindow;
 
 namespace binguschat::ui {
 
 class Bridge;
 
-// One tab of the debug window: the list of messages, and a details panel for the selected one
-// (metadata, then the raw data).
-class DebugTab : public QWidget {
+// A developer console for what the client sends and receives: network traffic in one tab, the UI's
+// commands and the core's events in the other, each with the details of the chosen record. A window
+// of its own (DebugConsole.qml), shown and hidden with F12.
+class DebugWindow : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by MainWindow")
+
+    Q_PROPERTY(QAbstractItemModel* network READ network CONSTANT)
+    Q_PROPERTY(QAbstractItemModel* core READ core CONSTANT)
+
+    // 0 for network, 1 for core.
+    Q_PROPERTY(int tab READ tab WRITE set_tab NOTIFY tab_changed)
+    Q_PROPERTY(QString filter READ filter WRITE set_filter NOTIFY filter_changed)
+
+    // The chosen record of the tab, by its record_id; empty for none.
+    Q_PROPERTY(QString chosen READ chosen NOTIFY details_changed)
+
+    // title, fields (a list of { name, value }) and raw; empty with nothing chosen.
+    Q_PROPERTY(QVariantMap details READ details NOTIFY details_changed)
 
 public:
-    explicit DebugTab(QWidget* parent = nullptr);
+    explicit DebugWindow(Bridge& bridge, QObject* parent = nullptr);
+    ~DebugWindow() override;
 
-    [[nodiscard]] DebugModel& model() noexcept;
-    [[nodiscard]] QTableView* view() const noexcept;
+    DebugWindow(const DebugWindow&) = delete;
+    DebugWindow& operator=(const DebugWindow&) = delete;
+    DebugWindow(DebugWindow&&) = delete;
+    DebugWindow& operator=(DebugWindow&&) = delete;
 
+    [[nodiscard]] QAbstractItemModel* network() const noexcept;
+    [[nodiscard]] QAbstractItemModel* core() const noexcept;
+
+    [[nodiscard]] int tab() const noexcept { return tab_; }
+    void set_tab(int tab);
+
+    [[nodiscard]] const QString& filter() const noexcept { return filter_text_; }
     void set_filter(const QString& text);
 
-    // Adds new records, following them if the list was scrolled to the bottom.
-    void append(std::vector<DebugRecord> records);
-    void clear();
+    [[nodiscard]] QString chosen() const;
+    [[nodiscard]] QVariantMap details() const;
 
-    [[nodiscard]] bool details_shown() const;
-    [[nodiscard]] QString details_raw() const;
-    [[nodiscard]] QStringList details_fields() const;
-
-private:
-    void show_details(const QModelIndex& index);
-    void hide_details();
-
-    DebugModel* model_ = nullptr;
-    QSortFilterProxyModel* filter_ = nullptr;
-    QTableView* view_ = nullptr;
-    QWidget* details_ = nullptr;
-    QLabel* title_ = nullptr;
-    QTreeWidget* metadata_ = nullptr;
-    QPlainTextEdit* raw_ = nullptr;
-};
-
-// A developer console for what the client sends and receives: network traffic in one tab, the UI's
-// commands and the core's events in the other. A window of its own, shown and hidden with F12.
-class DebugWindow : public QWidget {
-    Q_OBJECT
-
-public:
-    explicit DebugWindow(Bridge& bridge, QWidget* parent = nullptr);
-
-    [[nodiscard]] DebugTab* network() const noexcept;
-    [[nodiscard]] DebugTab* core() const noexcept;
+    [[nodiscard]] QWindow* window() const;
 
     // Fetches what the core recorded since the last fetch. Runs on a timer while the window is shown.
     void refresh();
 
-    void toggle();
+    Q_INVOKABLE void toggle();
 
-protected:
-    void showEvent(QShowEvent* event) override;
-    void hideEvent(QHideEvent* event) override;
+    // `row` is a row of the tab's list as shown.
+    Q_INVOKABLE void choose(int row);
+    Q_INVOKABLE void close_details();
+
+    // Only what is shown; the core keeps its own log, and new records keep coming.
+    Q_INVOKABLE void clear();
+
+signals:
+    void tab_changed();
+    void filter_changed();
+    void details_changed();
 
 private:
-    void clear();
+    struct Tab {
+        DebugModel* model = nullptr;
+        QSortFilterProxyModel* shown = nullptr;
+        quint64 chosen = 0;
+    };
+
+    void opened(bool open);
+    [[nodiscard]] const Tab& current() const;
 
     Bridge& bridge_;
     quint64 last_id_ = 0;
-    QTabWidget* tabs_ = nullptr;
-    DebugTab* network_ = nullptr;
-    DebugTab* core_ = nullptr;
-    QLineEdit* filter_ = nullptr;
+    Tab network_;
+    Tab core_;
+    int tab_ = 0;
+    QString filter_text_;
     QTimer* timer_ = nullptr;
+    QQuickView* view_ = nullptr;
 };
 
 } // namespace binguschat::ui

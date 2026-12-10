@@ -2,11 +2,6 @@
 // Copyright (c) 2026 leleneme
 
 #include "debug_model.hpp"
-#include "style.hpp"
-
-#include <QApplication>
-#include <QFont>
-#include <QPalette>
 
 #include <utility>
 
@@ -68,11 +63,6 @@ int DebugModel::rowCount(const QModelIndex& parent) const
     return parent.isValid() ? 0 : static_cast<int>(records_.size());
 }
 
-int DebugModel::columnCount(const QModelIndex& parent) const
-{
-    return parent.isValid() ? 0 : COLUMN_COUNT;
-}
-
 QVariant DebugModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid()) {
@@ -81,65 +71,33 @@ QVariant DebugModel::data(const QModelIndex& index, int role) const
 
     const DebugRecord& entry = record(index.row());
 
-    if (role == Qt::DisplayRole) {
-        switch (index.column()) {
-        case DIRECTION:
-            return entry.sent ? QStringLiteral("→") : QStringLiteral("←");
-        case TIME:
-            return entry.at.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"));
-        case KIND:
-            return entry.kind;
-        case SUMMARY:
-            return entry.summary;
-        default:
-            return { };
-        }
-    }
-
-    if (role == Qt::ToolTipRole && index.column() == DIRECTION) {
-        return entry.sent ? tr("Sent") : tr("Received");
-    }
-
-    // Sent arrows in the accent color, so the two directions tell apart at a glance.
-    if (role == Qt::ForegroundRole && index.column() == DIRECTION && entry.sent) {
-        return QApplication::palette().color(QPalette::Highlight);
-    }
-
-    if (role == Qt::FontRole && index.column() == DIRECTION) {
-        QFont font = QApplication::font();
-        font = bold_font(font);
-        return font;
-    }
-
-    if (role == Qt::FontRole && index.column() == TIME) {
-        return monospace_font();
-    }
-
-    if (role == Qt::TextAlignmentRole && index.column() == DIRECTION) {
-        return Qt::AlignCenter;
-    }
-
-    return { };
-}
-
-QVariant DebugModel::headerData(int section, Qt::Orientation orientation, int role) const
-{
-    if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
-        return { };
-    }
-
-    switch (section) {
-    case DIRECTION:
-        return QString { };
+    switch (role) {
+    case RECORD_ID:
+        return QString::number(entry.id);
+    case SENT:
+        return entry.sent;
     case TIME:
-        return tr("Time");
+        return entry.at.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"));
     case KIND:
-        return tr("Kind");
+        return entry.kind;
     case SUMMARY:
-        return tr("Message");
+        return entry.summary;
+    case TEXT:
+        return entry.kind + QLatin1Char { ' ' } + entry.summary;
     default:
         return { };
     }
+}
+
+QHash<int, QByteArray> DebugModel::roleNames() const
+{
+    return {
+        { RECORD_ID, "record_id" },
+        { SENT, "sent" },
+        { TIME, "time" },
+        { KIND, "kind" },
+        { SUMMARY, "summary" },
+    };
 }
 
 } // namespace binguschat::ui

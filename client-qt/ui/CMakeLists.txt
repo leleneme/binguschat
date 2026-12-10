@@ -251,6 +251,7 @@ qt_add_qml_module(binguschat_ui
         qml/CompletionList.qml
         qml/ComposeArea.qml
         qml/ConfirmDialog.qml
+        qml/DebugConsole.qml
         qml/DevicesPage.qml
         qml/EditFooter.qml
         qml/EmojiPanel.qml

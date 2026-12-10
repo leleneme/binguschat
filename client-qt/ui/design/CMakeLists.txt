@@ -47,6 +47,7 @@ qt_add_qml_module(binguschat_design
         ScrollBar.qml
         SectionLabel.qml
         SegmentedControl.qml
+        SplitView.qml
         Slider.qml
         Spinner.qml
         Switch.qml
