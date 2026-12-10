@@ -171,9 +171,14 @@ Rectangle {
             }
         }
 
-        ToolTip {
-            text: row.section.tip
-            visible: row.hovered && !row.section.allowed
+        Loader {
+            active: row.hovered && !row.section.allowed
+
+            sourceComponent: ToolTip {
+                parent: row
+                visible: true
+                text: row.section.tip
+            }
         }
     }
 }

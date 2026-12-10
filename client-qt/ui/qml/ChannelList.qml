@@ -99,7 +99,6 @@ Rectangle {
             id: pointer
 
             anchors.fill: parent
-            hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             onClicked: mouse => {
                 const position = mapToItem(null, mouse.x, mouse.y)
@@ -114,12 +113,17 @@ Rectangle {
             }
         }
 
-        ToolTip {
-            text: pointable.tip
-            visible: pointable.hovered && pointable.tip !== ""
-            x: parent.width + Theme.space_2
-            y: (parent.height - implicitHeight) / 2
-            popupType: T.Popup.Window
+        Loader {
+            active: pointable.hovered && pointable.tip !== ""
+
+            sourceComponent: ToolTip {
+                parent: pointable
+                visible: true
+                text: pointable.tip
+                x: parent.width + Theme.space_2
+                y: (parent.height - implicitHeight) / 2
+                popupType: T.Popup.Window
+            }
         }
     }
 

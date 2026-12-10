@@ -227,11 +227,16 @@ Rectangle {
                 }
             }
 
-            ToolTip {
-                text: tab.tip
-                visible: pointer_hover.hovered && !close.hovered && tab.tip !== ""
-                y: parent.height + Theme.space_1
-                popupType: T.Popup.Window
+            Loader {
+                active: pointer_hover.hovered && !close.hovered && tab.tip !== ""
+
+                sourceComponent: ToolTip {
+                    parent: tab
+                    visible: true
+                    text: tab.tip
+                    y: parent.height + Theme.space_1
+                    popupType: T.Popup.Window
+                }
             }
         }
     }

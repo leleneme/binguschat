@@ -264,9 +264,14 @@ Item {
                     text: card.modelData.name
                 }
 
-                ToolTip {
-                    text: card.modelData.tip
-                    visible: card_hover.hovered
+                Loader {
+                    active: card_hover.hovered
+
+                    sourceComponent: ToolTip {
+                        parent: card
+                        visible: true
+                        text: card.modelData.tip
+                    }
                 }
             }
         }

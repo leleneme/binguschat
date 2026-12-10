@@ -444,9 +444,14 @@ Rectangle {
             }
         }
 
-        ToolTip {
-            visible: row.note !== "" && area_hover.hovered
-            text: row.note
+        Loader {
+            active: row.note !== "" && area_hover.hovered
+
+            sourceComponent: ToolTip {
+                parent: row
+                visible: true
+                text: row.note
+            }
         }
     }
 }

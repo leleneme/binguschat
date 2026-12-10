@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Templates as T
 
@@ -70,8 +72,13 @@ T.AbstractButton {
         }
     }
 
-    ToolTip {
-        text: button.tip
-        visible: button.hovered && button.tip !== ""
+    Loader {
+        active: button.hovered && button.tip !== ""
+
+        sourceComponent: ToolTip {
+            parent: button
+            visible: true
+            text: button.tip
+        }
     }
 }
