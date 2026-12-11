@@ -47,6 +47,9 @@ has not run on Windows yet. Statements about Windows behavior that were not trie
     (`SHDefExtractIconW` in `ui/src/quick.cpp`).
   - Process loopback needs Windows 10 version 2004 (build 19041) or newer. On older builds the
     screen share dialog shows the option as unavailable.
+- **Hardware video** goes through FFmpeg (`voice/vendor/webrtc-sys/src/ffmpeg`), loaded at runtime
+  from the `avcodec-63.dll` and `avutil-61.dll` Qt ships: H.264 encoding with `h264_mf` (Media
+  Foundation) and decoding with D3D11VA. Without a usable GPU, libwebrtc's software H.264 is used.
 - **Desktop notifications** are WinRT toasts (`ui/src/notifications_windows.cpp`). The app
   registers its AppUserModelID under `HKCU\Software\Classes\AppUserModelId\Binguschat`, so it
   needs no Start Menu shortcut. A toast shows the sender's avatar, and clicking it opens the
@@ -62,10 +65,9 @@ has not run on Windows yet. Statements about Windows behavior that were not trie
 - **An icon.** The repository has none yet. Once it does, add an `ICON` line to
   `ui/src/binguschat.rc.in` (a `.ico` with 16 to 256 px sizes), so Explorer, the taskbar, Alt-Tab
   and toasts show it.
-- **Hardware video encoding.** The pinned `webrtc-sys` has hardware encoders only on Linux
-  (VA-API, NVIDIA). On Windows, encoding is OpenH264 in software, so 1440p or 60 fps screen sharing
-  may be heavy. The plan in `addrs/06-voice-client.md` stands: an FFmpeg-backed encoder factory in a
-  `webrtc-sys` fork, with NVENC, AMF, QuickSync and Media Foundation on Windows.
+- **NVENC, AMF and Quick Sync on Windows.** Qt's FFmpeg has only Media Foundation for encoding, so
+  quality and latency depend on the GPU vendor's Media Foundation encoder. An FFmpeg build of our own
+  with NVENC and AMF would fix that.
 - **Preselecting a shared window's audio**, as Discord does: when a window is shared, select its
   process's audio (`GetWindowThreadProcessId` on the captured window).
 - **Toast clicks when the app is closed.** They would need a COM activator, which fits better once
@@ -248,5 +250,5 @@ Two goals:
 2. A first run on Windows that starts and logs in; an icon.
 3. Testing on Windows: voice, devices, camera, screen sharing, application audio, notifications,
    high DPI.
-4. Later: hardware encoding, then an installer and updater (Velopack; its default install folder
+4. Later: an installer and updater (Velopack; its default install folder
    `%LOCALAPPDATA%\<pack id>` must not be `Binguschat`, which holds the user's data).
