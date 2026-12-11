@@ -63,11 +63,13 @@ function(binguschat_windows_bundle target)
         set(reader "")
     endif()
 
-    # Qt's QML modules the QML in ui/ imports, found by qmlimportscanner, each with its plugin.
+    get_target_property(sources ${target} SOURCE_DIR)
+
+    # Qt's QML modules the target's QML imports, found by qmlimportscanner, each with its plugin.
     install(CODE "
         execute_process(
             COMMAND \"$<TARGET_FILE:Qt6::qmlimportscanner>\"
-                -rootPath \"${PROJECT_SOURCE_DIR}/ui\" -importPath \"${qt}/qml\"
+                -rootPath \"${sources}\" -importPath \"${qt}/qml\"
             OUTPUT_VARIABLE imports
             COMMAND_ERROR_IS_FATAL ANY)
 
