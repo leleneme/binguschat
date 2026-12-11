@@ -69,7 +69,6 @@ public static class ControlClient
         ["channels", "create", var name, .. var flags] when TryChannelOptions(name, flags, out var channel) =>
             new(HttpMethod.Post, "control/channels", channel),
         ["channels", "deleted"] => new(HttpMethod.Get, "control/channels/deleted"),
-        // Permanent: requires the explicit flag.
         ["channels", "purge", var channel, "--confirm"] when IsId(channel, out var id) =>
             new(HttpMethod.Post, $"control/channels/{id}/purge"),
         ["invites", "list"] => new(HttpMethod.Get, "control/invites"),
@@ -194,7 +193,7 @@ public static class ControlClient
         return true;
     }
 
-    // Same flags as the ID server's ctl. Uses: 1–1000, default 1; days: 1–30, default 7 (checked by the server).
+    // Same flags as the ID server's ctl. Limits are checked by the server.
     private static bool TryInviteOptions(string[] flags, out CreateInviteRequest request)
     {
         int uses = InviteService.DefaultUses;

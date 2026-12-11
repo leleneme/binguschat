@@ -16,7 +16,7 @@ namespace Binguschat.Guild.Services.Events;
 /// <summary>
 /// The durable event log and the write path around it. Every durable change runs in a transaction that
 /// first locks the single event-head row, so writes are serialized and events get gap-free,
-/// commit-ordered sequence numbers (guild spec §6). Because writers run one at a time, every check made
+/// commit-ordered sequence numbers (guild spec §9). Because writers run one at a time, every check made
 /// after taking the lock sees all earlier commits, including permission revocations.
 /// </summary>
 public sealed class EventLog(GuildDbContext db, EventSignal signal)

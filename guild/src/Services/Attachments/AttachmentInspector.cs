@@ -15,10 +15,9 @@ public sealed record InspectedFile(string ContentType, int? Width, int? Height)
 }
 
 /// <summary>
-/// Decides how a file may be served, from its bytes alone. Only PNG, JPEG, GIF and WebP whose dimensions
-/// can be read from the header count as images; everything else (SVG and HTML included, whatever the
-/// upload claimed) is application/octet-stream and is only ever served as a download. Images are not
-/// decoded here: only header fields are read.
+/// Decides how a file may be served, from its bytes alone. Only PNG, JPEG, GIF and WebP with readable
+/// dimensions count as images; everything else, SVG and HTML included, is application/octet-stream and only
+/// ever served as a download.
 /// </summary>
 public static class AttachmentInspector
 {
@@ -90,7 +89,6 @@ public static class AttachmentInspector
         static int Read24(ReadOnlySpan<byte> bytes) => bytes[0] | (bytes[1] << 8) | (bytes[2] << 16);
     }
 
-    // Walks JPEG segments to the first start-of-frame marker, which holds the dimensions.
     private static (int, int)? Jpeg(ReadOnlySpan<byte> data)
     {
         if (data.Length < 4 || data[0] != 0xFF || data[1] != 0xD8)

@@ -11,10 +11,8 @@ namespace Binguschat.Guild.Services.Attachments;
 public sealed class AttachmentTooLargeException() : Exception("Attachment exceeds the upload limit");
 
 /// <summary>
-/// Stores attachment files on the local filesystem. File paths derive only from the attachment's random
-/// ID, never from anything the uploader sent. Directories are owner-only on Unix, and symbolic links
-/// inside the storage tree are refused. Adapted from the ID service's FileSystemBlobStorage; the two
-/// projects keep separate copies for now.
+/// File paths derive only from the attachment's random ID, never from anything the uploader sent.
+/// Symbolic links inside the storage tree are refused.
 /// </summary>
 public sealed class AttachmentStorage
 {
@@ -148,7 +146,6 @@ public sealed class AttachmentStorage
         return Path.Combine(root, name[..2], name[2..4], name);
     }
 
-    // Refuses any symbolic link (or other reparse point) between the storage root and the path.
     private void EnsureNoLinks(string path)
     {
         var current = root;

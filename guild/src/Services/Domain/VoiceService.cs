@@ -89,7 +89,6 @@ public sealed class VoiceService(
         return Outcome<VoiceJoinResponse>.Success(new VoiceJoinResponse(config.Voice.Url, token.Token, token.ExpiresAt));
     }
 
-    /// <summary>The voice states of the channels the member can view.</summary>
     public async Task<Outcome<IReadOnlyList<VoiceStateResponse>>> ListAsync(Guid memberId, CancellationToken cancellationToken)
     {
         if (await administration.LoadActorAsync(memberId, cancellationToken) is null)

@@ -18,9 +18,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Guild.Services.Events;
 
 /// <summary>
-/// Reads committed events from PostgreSQL in sequence order and delivers them to open connections.
-/// The database is the source of truth: the signal only shortens the wait, and every batch is rebuilt
-/// from current state and current permissions. Also closes connections whose sessions became invalid.
+/// Delivers committed events to open connections in sequence order, rebuilding every batch from current
+/// state and permissions. Also closes connections whose sessions became invalid.
 /// </summary>
 public sealed class EventDispatcher(
     IServiceScopeFactory scopes,
@@ -96,7 +95,6 @@ public sealed class EventDispatcher(
         }
     }
 
-    /// <summary>Delivers every committed event after the cursor, in batches.</summary>
     public async Task DispatchPendingAsync(CancellationToken cancellationToken)
     {
         while (true)

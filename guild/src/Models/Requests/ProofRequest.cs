@@ -9,7 +9,6 @@ using FluentValidation;
 
 namespace Binguschat.Guild.Models.Requests;
 
-/// <summary>An admission proof, for creating or revalidating a guild session.</summary>
 public sealed record ProofRequest(string? Proof)
 {
     public override string ToString() => "ProofRequest[credentials redacted]";

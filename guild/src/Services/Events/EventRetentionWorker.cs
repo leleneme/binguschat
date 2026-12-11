@@ -41,7 +41,6 @@ public sealed class EventRetentionWorker(
         }
     }
 
-    /// <summary>Deletes delivered events created before <paramref name="cutoff"/>.</summary>
     public async Task PruneAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();

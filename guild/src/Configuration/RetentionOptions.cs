@@ -8,6 +8,6 @@ namespace Binguschat.Guild.Configuration;
 
 public sealed class RetentionOptions : ConfigSection
 {
-    // Moderation audit entries are kept this long, independently of messages.
+    // Independent of message retention.
     public int AuditDays { get; set; } = 180;
 }

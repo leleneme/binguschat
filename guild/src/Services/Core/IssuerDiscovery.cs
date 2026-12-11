@@ -115,7 +115,7 @@ public sealed class IssuerDiscovery : IDisposable
         {
             var now = time.GetUtcNow();
 
-            // Another caller refreshed while this one waited: share its result instead of fetching again.
+            // Another caller refreshed while this one waited.
             if (entry.Keys is { } current && !ReferenceEquals(current, seen) && now - current.FetchedAt < CacheLifetime)
             {
                 return current;

@@ -26,7 +26,6 @@ public sealed partial class MessageService(
 {
     public const int MaxPageSize = 100;
 
-    // Every member, in every channel: at most BurstMessages within BurstWindow.
     public const int BurstMessages = 10;
     public static readonly TimeSpan BurstWindow = TimeSpan.FromSeconds(5);
 
@@ -41,7 +40,6 @@ public sealed partial class MessageService(
     public static readonly ApiFailure TooManyReactions = new(422, "too_many_reactions",
         $"A message can have at most {MessageReactionRules.MaxEmojisPerMessage} different reactions");
 
-    // Every member, adding and removing reactions anywhere: at most BurstReactions within BurstWindow.
     public const int BurstReactions = 20;
 
     public const int MaxMentions = 50;
@@ -462,8 +460,8 @@ public sealed partial class MessageService(
     }
 
     /// <summary>
-    /// Builds responses with attachments, mentions, reply previews, reactions and pins, loaded in six queries for
-    /// the whole list. <c>Me</c> in reactions is <paramref name="viewerId"/>'s; without one it is always false.
+    /// Builds responses with attachments, mentions, reply previews, reactions and pins. <c>Me</c> in reactions
+    /// is <paramref name="viewerId"/>'s; without one it is always false.
     /// </summary>
     public async Task<IReadOnlyList<MessageResponse>> DescribeAsync(
         IReadOnlyList<Message> messages, Guid? viewerId, CancellationToken cancellationToken)
@@ -501,7 +499,7 @@ public sealed partial class MessageService(
 
     /// <summary>
     /// Each message's reactions, in the order each emoji was first added, with <c>Me</c> for the member paired
-    /// with it (none: always false). Two queries, both by primary-key prefix, for any number of pairs.
+    /// with it (none: always false).
     /// </summary>
     public async Task<Dictionary<(Guid MessageId, Guid? MemberId), IReadOnlyList<ReactionResponse>>> ReactionsAsync(
         IReadOnlyCollection<(Guid MessageId, Guid? MemberId)> pairs, CancellationToken cancellationToken)

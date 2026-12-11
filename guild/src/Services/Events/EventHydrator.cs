@@ -83,7 +83,6 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
         return data;
     }
 
-    /// <summary>The frame for <paramref name="item"/>, with data from <see cref="HydrateAsync"/>.</summary>
     public static EventFrames.Event Describe(GuildEvent item, Dictionary<long, object?> data) =>
         new(EventFrames.Version, "event", item.Sequence.ToString(CultureInfo.InvariantCulture), item.Type,
             item.ChannelId, item.ResourceId, item.Revision, data.GetValueOrDefault(item.Sequence));

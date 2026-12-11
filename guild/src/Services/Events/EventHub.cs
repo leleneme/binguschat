@@ -34,7 +34,6 @@ public sealed class EventHub
     /// </summary>
     public Task NextDelivery => Volatile.Read(ref delivered).Task;
 
-    /// <summary>Called by the dispatcher after each delivered batch; wakes held polls.</summary>
     public void Delivered()
     {
         var previous = Interlocked.Exchange(ref delivered, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));

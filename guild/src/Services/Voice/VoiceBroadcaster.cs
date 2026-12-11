@@ -11,13 +11,9 @@ using Binguschat.Guild.Services.Events;
 
 namespace Binguschat.Guild.Services.Voice;
 
-/// <summary>A voice frame and the channel whose viewers receive it.</summary>
 public sealed record VoiceChange(EventFrames.Voice Frame, Guid ChannelId);
 
-/// <summary>
-/// Sends voice frames to connected members who can view the channel, in the order the changes happened.
-/// Frames are ephemeral: not logged, and lost for sockets that are not connected.
-/// </summary>
+/// <summary>Voice frames are ephemeral: not logged, and lost for sockets that are not connected.</summary>
 public sealed class VoiceBroadcaster(IServiceScopeFactory scopes, EventHub hub, ILogger<VoiceBroadcaster> logger) : BackgroundService
 {
     private readonly Channel<VoiceChange> changes = Channel.CreateUnbounded<VoiceChange>(new UnboundedChannelOptions { SingleReader = true });

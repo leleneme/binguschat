@@ -155,7 +155,7 @@ public sealed class AttachmentService(
 
         var uploads = await db.Attachments.Where(item => ids.Contains(item.Id)).ToListAsync(cancellationToken);
 
-        // Keep the caller's order, which is the order the sender chose.
+        // Keep the order the sender chose.
         return ids.Select(id => uploads.Single(item => item.Id == id)).ToList();
     }
 

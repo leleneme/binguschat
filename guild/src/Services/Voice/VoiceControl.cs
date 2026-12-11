@@ -10,10 +10,7 @@ using Binguschat.Guild.Services.Core;
 
 namespace Binguschat.Guild.Services.Voice;
 
-/// <summary>
-/// Changes what a connected participant may do in LiveKit and keeps the voice state in step with the result.
-/// A participant LiveKit does not know is no longer in the channel, so their state is dropped.
-/// </summary>
+/// <summary>A participant LiveKit does not know has left the channel, so their state is dropped.</summary>
 public sealed class VoiceControl(GuildIdentity identity, LiveKitRooms rooms, VoiceStates states)
 {
     public async Task<Outcome<bool>> DisconnectAsync(Guid memberId, Guid channelId, CancellationToken cancellationToken)

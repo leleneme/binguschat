@@ -29,7 +29,6 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
         Guid actorId, Func<Actor, DateTimeOffset, Task<Outcome<T>>> action, CancellationToken cancellationToken) =>
         events.RunAsync<T>(async now =>
         {
-            // Read after the event-head lock, so the actor's permissions reflect every earlier commit.
             if (await LoadActorAsync(actorId, cancellationToken) is not { } actor)
             {
                 return Outcome<T>.Fail(GuildSessionService.InvalidSession);
@@ -49,7 +48,6 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
         var rank = await RankOfAsync(memberId, cancellationToken);
         var roles = await RolesOf(memberId).ToListAsync(cancellationToken);
 
-        // Grants combine by union; the owner has every permission regardless of roles.
         var permissions = rank.IsOwner
             ? PermissionSet.All
             : roles.Aggregate(PermissionSet.None, (combined, role) => combined.Union(PermissionSet.Of(role)));
@@ -65,7 +63,6 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
         return new Rank(ownerId == memberId, top);
     }
 
-    /// <summary>Appends a durable event to the current write; see <see cref="EventLog.AppendAsync"/>.</summary>
     public Task<long> EmitAsync(string type, DateTimeOffset now, CancellationToken cancellationToken,
         Guid? channelId = null, Guid? memberId = null, Guid? resourceId = null, int? revision = null) =>
         events.AppendAsync(type, now, cancellationToken, channelId, memberId, resourceId, revision);
@@ -103,7 +100,7 @@ public sealed class GuildAdministration(GuildDbContext db, EventLog events)
             CreatedAt = now
         });
 
-    // The everyone role (position 0) applies to every member, plus any roles assigned to them.
+    // The everyone role (position 0) applies to every member.
     private IQueryable<Role> RolesOf(Guid memberId) => db.Roles.Where(role =>
         role.Position == 0 || db.MemberRoles.Any(item => item.MemberId == memberId && item.RoleId == role.Id));
 }

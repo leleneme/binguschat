@@ -35,7 +35,7 @@ public sealed class LiveKitTokens(AppConfig config)
 
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    /// <summary>A token for a participant: identity is the member ID.</summary>
+    /// <summary>Identity is the member ID.</summary>
     public VoiceToken ForParticipant(string identity, string name, VideoGrant grant, DateTimeOffset now) =>
         Sign(identity, name, grant, now, VoiceLimits.TokenLifetime);
 

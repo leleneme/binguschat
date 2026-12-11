@@ -11,10 +11,7 @@ namespace Binguschat.Guild.Services.Domain;
 /// <summary>A member's rank: the owner, or the position of their highest role (0 when they only have everyone).</summary>
 public sealed record Rank(bool IsOwner, int TopPosition)
 {
-    /// <summary>
-    /// Strictly higher rank. Equal ranks cannot act on each other, and nobody outranks the owner,
-    /// who outranks everyone else.
-    /// </summary>
+    /// <summary>Strictly higher rank. Equal ranks cannot act on each other; the owner outranks everyone.</summary>
     public bool Outranks(Rank other) => !other.IsOwner && (IsOwner || TopPosition > other.TopPosition);
 
     /// <summary>Roles strictly below the actor's highest role can be edited, assigned and removed.</summary>

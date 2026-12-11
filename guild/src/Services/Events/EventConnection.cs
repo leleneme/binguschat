@@ -20,9 +20,8 @@ public static class EventCloseCodes
 }
 
 /// <summary>
-/// One event socket. Frames are queued without blocking the dispatcher and written in order by a single
-/// writer; a client that falls more than <see cref="MaxQueuedFrames"/> frames or <see cref="MaxQueuedBytes"/>
-/// behind is disconnected and should reconnect.
+/// One event socket. A client that falls more than <see cref="MaxQueuedFrames"/> frames or
+/// <see cref="MaxQueuedBytes"/> behind is disconnected and should reconnect.
 /// </summary>
 public sealed class EventConnection(WebSocket socket, Guid memberId, Guid sessionId)
 {
@@ -68,7 +67,6 @@ public sealed class EventConnection(WebSocket socket, Guid memberId, Guid sessio
         _ = CloseSocketAsync(code, reason);
     }
 
-    /// <summary>Runs until the socket closes: one task writes queued frames, the other reads (and discards) client frames.</summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopping.Token);

@@ -15,7 +15,6 @@ namespace Binguschat.Guild.Controllers;
 [Route("api/v1/guild")]
 public sealed class GuildController(GuildService guild) : MemberControllerBase
 {
-    /// <summary>Guild name, membership mode and owner.</summary>
     [HttpGet]
     public Task<GuildResponse> GetAsync(CancellationToken cancellationToken) => guild.GetAsync(cancellationToken);
 

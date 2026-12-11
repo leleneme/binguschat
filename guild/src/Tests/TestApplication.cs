@@ -262,7 +262,7 @@ public sealed class TestApplication : IAsyncDisposable
         return await client.PostAsync($"/api/v1/attachments?filename={Uri.EscapeDataString(filename)}", body);
     }
 
-    /// <summary>A minimal PNG header: signature and IHDR with the given size. Enough for type detection.</summary>
+    /// <summary>A minimal PNG header, enough for type detection.</summary>
     public static byte[] Png(int width, int height)
     {
         var bytes = new List<byte> { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13 };

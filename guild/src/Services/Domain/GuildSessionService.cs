@@ -198,7 +198,6 @@ public sealed class GuildSessionService(
             item.Id == currentSessionId)).ToList();
     }
 
-    /// <summary>Revokes one of the member's own sessions. Revoking the current session logs out.</summary>
     public async Task<bool> RevokeAsync(Guid memberId, Guid sessionId, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
@@ -245,7 +244,6 @@ public sealed class GuildSessionService(
         return member;
     }
 
-    // Checks ban and generation, then records the proof's generation and (if newer) profile on the member.
     private async Task<ApiFailure?> AdmitAsync(
         Member member, AdmissionProof proof, DateTimeOffset now, CancellationToken cancellationToken, bool joining = false)
     {

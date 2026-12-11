@@ -16,11 +16,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Guild.Services.Voice;
 
 /// <summary>
-/// Keeps connected participants within their rights. After a change that could alter them, callers ask for a
-/// re-check once it is committed; the work runs in the background, so LiveKit being slow or down never fails the
-/// change. Everyone in voice is also re-checked periodically, which ends the voice of members whose sessions
-/// expired and repeats what failed. A participant who may no longer connect is disconnected; any other
-/// gets the grants a joining member would get now.
+/// Keeps connected participants within their rights. Re-checks run in the background, so LiveKit being slow or
+/// down never fails the change that asked for them; a periodic pass ends expired sessions and retries failures.
 /// </summary>
 public sealed class VoiceEnforcement(
     IServiceScopeFactory scopes,
@@ -37,16 +34,13 @@ public sealed class VoiceEnforcement(
 
     private readonly Channel<Request> requests = Channel.CreateUnbounded<Request>(new UnboundedChannelOptions { SingleReader = true });
 
-    // Only used by the worker: the grants last applied to each member's participant, so unchanged ones are not
-    // sent again, and rooms of deleted channels that could not be closed yet. A new participant, as when the member
-    // reconnects with an older token, gets its grants again.
+    // Worker-only. Grants are remembered per participant so unchanged ones are not sent again.
     private readonly Dictionary<Guid, Applied> applied = [];
     private readonly HashSet<Guid> unclosed = [];
 
     /// <summary>Re-checks these members once the change that may affect them is committed.</summary>
     public void Recheck(IEnumerable<Guid> memberIds) => Enqueue(new Request(memberIds.ToList(), null));
 
-    /// <summary>Re-checks everyone in voice.</summary>
     public void RecheckAll() => Enqueue(new Request(null, null));
 
     /// <summary>Closes the room of a deleted channel and drops its states.</summary>
@@ -84,7 +78,7 @@ public sealed class VoiceEnforcement(
         }
     }
 
-    // Waits for requests, or the interval, and merges what is pending into one pass.
+    // Merges everything pending into one pass.
     private async Task<Pass> NextAsync(CancellationToken cancellationToken)
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

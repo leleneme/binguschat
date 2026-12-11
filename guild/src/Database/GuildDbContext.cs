@@ -118,8 +118,6 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         mentions.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
         mentions.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
 
-        // Toggles hit the primary key. A message's summary reads its counts by primary-key prefix, and the
-        // viewer's own reactions by (message, member), so neither scans the message's reactions.
         var reactions = model.Entity<MessageReaction>();
         reactions.HasKey(item => new { item.MessageId, item.MemberId, item.Emoji });
         reactions.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxEmojiLength);
@@ -132,7 +130,6 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         reactionCounts.ToTable(table => table.HasCheckConstraint("ck_message_reaction_counts_positive", "count > 0"));
         reactionCounts.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
 
-        // A channel's pins page newest first by (channel, sequence), however many it has.
         var pins = model.Entity<MessagePin>();
         pins.HasKey(item => item.MessageId);
         pins.HasIndex(item => new { item.ChannelId, item.Sequence }).IsUnique();

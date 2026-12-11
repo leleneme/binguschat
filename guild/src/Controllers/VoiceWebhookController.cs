@@ -60,7 +60,7 @@ public sealed class VoiceWebhookController(
             return ApiResults.Failure(HttpContext, InvalidBody);
         }
 
-        // A copy sent again, as by someone who captured it, was already handled.
+        // A replayed copy was already handled.
         if (!verifier.TryClaim(body, expires, now))
         {
             return NoContent();
@@ -79,7 +79,6 @@ public sealed class VoiceWebhookController(
         {
             verifier.Release(body);
 
-            // LiveKit retries a webhook that fails.
             logger.LogWarning("Handling the {Event} webhook failed ({Type}); LiveKit retries it", webhook.Event, error.GetType().Name);
             return ApiResults.Failure(HttpContext, NotHandled);
         }

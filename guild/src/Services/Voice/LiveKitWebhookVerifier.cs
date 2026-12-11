@@ -14,9 +14,8 @@ using Jose;
 namespace Binguschat.Guild.Services.Voice;
 
 /// <summary>
-/// Checks that a webhook came from the guild's LiveKit server: the Authorization header is a token signed with
-/// the API secret (HS256) by the API key, carrying the SHA-256 of the request body. A webhook is handled once:
-/// a copy sent again while its signature is valid is recognized.
+/// Checks that a webhook came from the guild's LiveKit server and recognizes a copy sent again while its
+/// signature is valid.
 /// </summary>
 public sealed class LiveKitWebhookVerifier(AppConfig config)
 {

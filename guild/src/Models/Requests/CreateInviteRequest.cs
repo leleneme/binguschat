@@ -17,7 +17,6 @@ public sealed class CreateInviteRequestValidator : AbstractValidator<CreateInvit
     {
         RuleFor(request => request.MaxUses).InclusiveBetween(1, 1000);
 
-        // Five minutes to thirty days.
         RuleFor(request => request.ExpiresInSeconds).InclusiveBetween(300, InviteService.MaxLifetimeDays * 24 * 3600);
     }
 }

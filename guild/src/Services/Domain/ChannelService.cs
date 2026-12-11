@@ -244,7 +244,6 @@ public sealed class ChannelService(GuildDbContext db, GuildAdministration admini
         Guid actorId, Guid channelId, Guid roleId, CancellationToken cancellationToken) =>
         SetOverrideAsync(actorId, channelId, roleId, new ChannelOverrideRequest(null, null, null, null), cancellationToken);
 
-    // A channel the actor can see and manage: needs manage_channels and view access to that channel.
     private async Task<(Channel? Channel, ChannelPermissions? Permissions, ApiFailure? Failure)> ManagedChannelAsync(
         Actor actor, Guid channelId, CancellationToken cancellationToken)
     {

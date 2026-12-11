@@ -186,7 +186,6 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
-    // Custom roles from lowest to highest rank.
     private Task<List<Role>> CustomRolesAsync(CancellationToken cancellationToken) =>
         db.Roles.Where(role => role.Position != 0).OrderBy(role => role.Position).ToListAsync(cancellationToken);
 

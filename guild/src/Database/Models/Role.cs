@@ -8,7 +8,7 @@ namespace Binguschat.Guild.Database.Models;
 
 /// <summary>
 /// A guild role. Higher <see cref="Position"/> ranks higher; the everyone role has position 0 and the
-/// guild's ID as its own. Each permission is its own column, so adding one is an ordinary migration.
+/// guild's ID as its own.
 /// </summary>
 public sealed class Role
 {

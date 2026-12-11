@@ -17,7 +17,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Guild.Services.Events;
 
 /// <summary>
-/// Background polling (guild spec §6): for guilds a client is not actively in, the events that concern
+/// Background polling (guild spec §10): for guilds a client is not actively in, the events that concern
 /// the caller in full, and only counts for everything else. Reads the durable log directly, so it works
 /// from any retained cursor; the dispatcher only wakes held polls.
 /// </summary>

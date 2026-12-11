@@ -8,11 +8,7 @@ using Binguschat.Guild.Database.Models;
 
 namespace Binguschat.Guild.Models;
 
-/// <summary>
-/// Guild-wide permissions, one flag per role column. Adding a permission means a column on
-/// <see cref="Role"/> plus a line in each member below. The channel permissions here are the
-/// guild-wide values channels inherit unless a channel overrides them.
-/// </summary>
+/// <summary>Guild-wide permissions; channels inherit them unless a channel overrides them.</summary>
 public sealed record PermissionSet(
     bool ManageGuild,
     bool ManageRoles,
@@ -33,7 +29,6 @@ public sealed record PermissionSet(
     public static readonly PermissionSet None = new(false, false, false, false, false, false, false, false, false, false, false, false, false, false, false);
     public static readonly PermissionSet All = new(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true);
 
-    /// <summary>What a new role has before any permissions are set.</summary>
     public static readonly PermissionSet NewRole = None with { Connect = true, Speak = true };
 
     public static PermissionSet Of(Role role) => new(
@@ -132,7 +127,6 @@ public sealed record PermissionPatch(
         Stream ?? current.Stream);
 }
 
-/// <summary>A member's effective permissions in one channel, after overrides.</summary>
 public sealed record ChannelPermissions(
     bool ViewChannel,
     bool ReadHistory,

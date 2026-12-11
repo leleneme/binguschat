@@ -19,7 +19,6 @@ public sealed record VoiceState(
     bool Camera,
     bool Screen);
 
-/// <summary>A participant as LiveKit reports it, to be merged into <see cref="VoiceStates"/>.</summary>
 public sealed record VoiceParticipant(Guid MemberId, string? Sid, bool Camera, bool Screen)
 {
     public static VoiceParticipant? From(LiveKitParticipant participant) =>
@@ -134,7 +133,6 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
         }
     }
 
-    /// <summary>Drops everyone in the channel, as when its room closes.</summary>
     public IReadOnlyList<VoiceState> RemoveChannel(Guid channelId)
     {
         lock (gate)
@@ -211,7 +209,7 @@ public sealed class VoiceStates(VoiceBroadcaster broadcaster)
         }
     }
 
-    // Stores the next state and tells viewers of the channel what changed. Callers hold the lock.
+    // Callers hold the lock.
     private void Store(VoiceState? previous, VoiceState next)
     {
         byMember[next.MemberId] = next;

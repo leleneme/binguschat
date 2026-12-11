@@ -13,8 +13,7 @@ namespace Binguschat.Guild.Services.Domain;
 
 /// <summary>
 /// Removes data that can no longer be used: dead sessions, expired challenges, finished invites and old
-/// audit entries. Also carries out channel purges an operator requested for deleted channels. Every pass
-/// works in bounded batches, so a large backlog is spread over several runs.
+/// audit entries. Also carries out channel purges an operator requested for deleted channels.
 /// </summary>
 public sealed class RetentionWorker(
     IServiceScopeFactory scopes, AttachmentStorage storage, AppConfig config, ILogger<RetentionWorker> logger) : BackgroundService

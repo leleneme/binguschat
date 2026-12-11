@@ -19,7 +19,6 @@ public sealed record MemberResponse(
     bool IsOwner,
     IReadOnlyList<Guid> RoleIds);
 
-/// <summary>The current member, with their effective permissions and rank.</summary>
 public sealed record SelfResponse(MemberResponse Member, PermissionSet Permissions, int TopRolePosition);
 
 public sealed record RoleResponse(Guid Id, string Name, int Color, int Position, bool IsEveryone, PermissionSet Permissions);

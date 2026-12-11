@@ -10,9 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Guild.Services.Attachments;
 
 /// <summary>
-/// Expires uploads that were never attached and removes the files of deleted attachments. Rows are marked
-/// deleted first (in the same transaction as the message deletion), so files are removed here, after commit,
-/// and a crash only delays removal.
+/// Rows are marked deleted in the message deletion's transaction and files are removed here after commit,
+/// so a crash only delays removal.
 /// </summary>
 public sealed class AttachmentCleanupWorker(
     IServiceScopeFactory scopes, AttachmentStorage storage, ILogger<AttachmentCleanupWorker> logger) : BackgroundService

@@ -61,5 +61,4 @@ public sealed record MessageReactionsEventData(Guid MessageId, Guid MemberId, IR
 /// </summary>
 public sealed record PinResponse(string Cursor, Guid PinnedByMemberId, DateTimeOffset PinnedAt, MessageResponse Message);
 
-/// <summary>The data of a <c>message.unpinned</c> event.</summary>
 public sealed record MessageUnpinnedEventData(Guid MessageId);

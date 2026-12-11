@@ -74,7 +74,6 @@ public sealed class BanService(GuildDbContext db, GuildAdministration administra
             return Outcome<bool>.Success(true);
         }, cancellationToken);
 
-    /// <summary>Lifts a ban. The identity can then rejoin under the guild's current membership rules.</summary>
     public Task<Outcome<bool>> UnbanAsync(Guid actorId, Guid targetId, CancellationToken cancellationToken) =>
         administration.RunAsync<bool>(actorId, async (actor, now) =>
         {

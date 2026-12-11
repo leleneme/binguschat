@@ -8,7 +8,6 @@ using Binguschat.Guild.Services.Voice;
 
 namespace Binguschat.Guild.Models.Responses;
 
-/// <summary>What a client needs to connect to a voice channel's room.</summary>
 public sealed record VoiceJoinResponse(string Url, string Token, DateTimeOffset ExpiresAt);
 
 /// <summary>A member in a voice channel, as in the <c>voice</c> frame.</summary>

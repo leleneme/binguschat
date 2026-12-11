@@ -24,14 +24,12 @@ public sealed class ChannelAccess(GuildDbContext db)
         Guid memberId, CancellationToken cancellationToken, Guid? channelId = null) =>
         (await ForMembersAsync([memberId], channelId, cancellationToken))[memberId];
 
-    /// <summary>The live channels each member can view.</summary>
     public async Task<Dictionary<Guid, HashSet<Guid>>> VisibleChannelsAsync(
         IReadOnlyCollection<Guid> memberIds, CancellationToken cancellationToken) =>
         (await ForMembersAsync(memberIds, null, cancellationToken)).ToDictionary(
             member => member.Key,
             member => member.Value.Where(channel => channel.Value.ViewChannel).Select(channel => channel.Key).ToHashSet());
 
-    /// <summary>The members, of those given, who can view the channel.</summary>
     public async Task<HashSet<Guid>> ViewersAsync(IReadOnlyCollection<Guid> memberIds, Guid channelId, CancellationToken cancellationToken) =>
         (await ForMembersAsync(memberIds, channelId, cancellationToken))
             .Where(member => member.Value.TryGetValue(channelId, out var permissions) && permissions.ViewChannel)

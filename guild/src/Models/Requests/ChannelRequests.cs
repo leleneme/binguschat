@@ -51,7 +51,7 @@ public sealed class UpdateChannelRequestValidator : AbstractValidator<UpdateChan
 
 public static class ChannelRules
 {
-    // Six hours, the longest useful pause between messages.
+    // Six hours.
     public const int MaxSlowmodeSeconds = 21600;
 
     public static bool ValidTopic(string? topic) =>
