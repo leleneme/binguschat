@@ -78,7 +78,6 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage, IBlo
         return false;
     }
 
-    /// <summary>Enumerates one avatar shard without following symbolic links.</summary>
     public IEnumerator<string> EnumerateAvatarShard(int shard)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(shard);
@@ -160,7 +159,6 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage, IBlo
         }
         catch (DirectoryNotFoundException)
         {
-            // Missing blobs are already deleted.
         }
 
         return Task.CompletedTask;
@@ -194,7 +192,6 @@ public sealed class FileSystemBlobStorage(AppConfig config) : IBlobStorage, IBlo
         }
     }
 
-    /// <summary>Returns the absolute path to an existing blob, or null when it does not exist.</summary>
     public string? GetPhysicalPath(string pool, string id)
     {
         var path = GetPath(pool, id);

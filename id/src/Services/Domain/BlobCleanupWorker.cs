@@ -33,7 +33,6 @@ public sealed class BlobCleanupWorker(IServiceScopeFactory scopes, ILogger<BlobC
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Host shutdown.
         }
     }
 }

@@ -155,9 +155,8 @@ public static class Program
 
         if (!app.Environment.IsDevelopment())
         {
-            // Kestrel only listens on plain HTTP and the issuer must be HTTPS, so production traffic always
-            // arrives through a TLS-terminating proxy. Take the scheme from the configured issuer rather than
-            // trusting X-Forwarded-Proto, so secure cookies and antiforgery work without a proxy allowlist.
+            // Production always sits behind a TLS-terminating proxy. Forcing HTTPS instead of trusting
+            // X-Forwarded-Proto keeps secure cookies and antiforgery working without a proxy allowlist.
             app.Use((context, next) =>
             {
                 context.Request.Scheme = Uri.UriSchemeHttps;

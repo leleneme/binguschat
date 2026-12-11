@@ -10,10 +10,7 @@ namespace Binguschat.Id.Database;
 
 public static class CredentialRevocation
 {
-    /// <summary>
-    /// Invalidates everything issued to the user: bumps the security generation and deletes
-    /// sessions, account tokens and pending email changes. Must run inside the caller's transaction.
-    /// </summary>
+    /// <summary>Invalidates every credential issued to the user. Must run inside the caller's transaction.</summary>
     public static async Task RevokeCredentialsAsync(
         this IdDbContext db, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
     {

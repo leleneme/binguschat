@@ -60,7 +60,6 @@ public sealed class VerificationResends(
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    // Host shutdown cancels in-flight work.
                 }
                 catch (Exception error)
                 {
@@ -74,7 +73,6 @@ public sealed class VerificationResends(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Host shutdown also cancels workers waiting for another request.
         }
     }
 

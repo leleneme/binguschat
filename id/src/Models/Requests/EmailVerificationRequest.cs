@@ -9,7 +9,6 @@ using FluentValidation;
 
 namespace Binguschat.Id.Models.Requests;
 
-/// <summary>An email address and the code sent to its inbox.</summary>
 /// <param name="Email">The address awaiting verification.</param>
 /// <param name="Code">Eight decimal digits, sent as a string to preserve leading zeros.</param>
 public sealed record EmailVerificationRequest(string? Email, string? Code)

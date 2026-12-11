@@ -40,7 +40,7 @@ mode = "open" # open or allowlist; an empty allowlist denies all destinations
 allowed_guilds = [] # Used only in allowlist mode; exact canonical HTTPS origins
 blocked_guilds = [] # Always takes precedence, including over allowed_guilds
 
-# General retention cleanup. Existing avatar/export workers run independently.
+# General retention cleanup. Avatar and export workers run independently.
 [retention]
 enabled = true
 interval_seconds = 300
@@ -63,7 +63,7 @@ fallback_port = 9841 # Always 127.0.0.1; used only when Unix sockets are unavail
 # Optional custom directory; relative paths resolve against this TOML file.
 # directory = "/run/binguschat-id/control"
 
-# Optional browser account UI, enabled by default. Native JSON APIs are unchanged.
+# Optional browser account UI, enabled by default.
 [web]
 enabled = true
 # Persist and protect this directory across deployments; share it across replicas.

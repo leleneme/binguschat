@@ -65,8 +65,6 @@ public sealed class RegistrationService(
             DisplayName = username,
             PasswordHash = passwordHash,
             Email = request.Email?.ToLowerInvariant(),
-
-            // Without an email there is nothing to verify: the account is active at once.
             ActivationPending = request.Email is not null,
             RecoveryCodeHash = Secrets.Hash(recoveryCode)
         };
