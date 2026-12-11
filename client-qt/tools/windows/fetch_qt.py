@@ -32,7 +32,7 @@ WANTED = [
     (
         f"windows_x86/desktop/qt6_{VERSION}/qt6_{VERSION}_msvc2022_64",
         {
-            f"qt.qt6.{VERSION}.win64_msvc2022_64": ["qtbase-", "qtsvg-"],
+            f"qt.qt6.{VERSION}.win64_msvc2022_64": ["qtbase-", "qtsvg-", "qtdeclarative-"],
             f"qt.qt6.{VERSION}.addons.qtmultimedia.win64_msvc2022_64": ["qtmultimedia-"],
             f"qt.qt6.{VERSION}.addons.qtshadertools.win64_msvc2022_64": ["qtshadertools-"],
         },
@@ -40,7 +40,7 @@ WANTED = [
     (
         f"linux_x64/desktop/qt6_{VERSION}/qt6_{VERSION}",
         {
-            f"qt.qt6.{VERSION}.linux_gcc_64": ["qtbase-", "icu-"],
+            f"qt.qt6.{VERSION}.linux_gcc_64": ["qtbase-", "qtdeclarative-", "icu-"],
             f"qt.qt6.{VERSION}.addons.qtshadertools.linux_gcc_64": ["qtshadertools-"],
         },
     ),

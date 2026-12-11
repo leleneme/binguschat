@@ -166,7 +166,7 @@ in `build/windows-cross-release` and prints their SHA-256. The build folder take
 `tools/windows/Containerfile`, built on first use as
 `localhost/binguschat-windows-cross:<tag>`. The tag is a hash of the Containerfile, `fetch_qt.py`
 and `qt.lock`, so changing any of them builds a new image, which then replaces the old one. The
-image takes about 4 GB.
+image takes about 6 GB.
 
 Everything in it is pinned:
 
@@ -177,8 +177,9 @@ Everything in it is pinned:
   manifest, CRT and SDK versions, in `/opt/xwin`.
 - **Microsoft's C++ runtime DLLs** (`Microsoft.VC143.CRT`, the same version as xwin's CRT) from
   Visual Studio's package, checked by SHA-256, in `/opt/vcredist`.
-- **Qt 6.12.1**: the MSVC build (Qt Base, SVG, Multimedia, Shader Tools) and a Linux build for the
-  host tools (`moc`, `rcc`, `uic`, `qsb`), fetched by `tools/windows/fetch_qt.py` from Qt's
+- **Qt 6.12.1**: the MSVC build (Qt Base, SVG, Declarative, Multimedia, Shader Tools) and a Linux
+  build for the host tools (`moc`, `rcc`, `uic`, `qsb`, `qmlcachegen`, `qmltyperegistrar`,
+  `qmlimportscanner`), fetched by `tools/windows/fetch_qt.py` from Qt's
   repository and checked against `tools/windows/qt.lock`. Debug files are deleted. (`aqtinstall`
   can't read the new layout of Qt's repository.) After changing the Qt version, run
   `fetch_qt.py lock qt.lock` to write the lock again.
