@@ -39,22 +39,6 @@ do
   generate_implib "desktop_capturer" ${dep} "aarch64-linux-gnu"
 done
 
-nvidia_deps=("libcuda" "libnvcuvid")
-
-for dep in "${nvidia_deps[@]}"
-do
-  generate_implib "nvidia" ${dep} "x86_64-linux-gnu"
-  generate_implib "nvidia" ${dep} "aarch64-linux-gnu"
-done
-
-
-vaapi_deps=("libva" "libva-drm")
-for dep in "${vaapi_deps[@]}"
-do
-  generate_implib "vaapi" ${dep} "x86_64-linux-gnu"
-  generate_implib "vaapi" ${dep} "aarch64-linux-gnu"
-done
-
 # Jetson (L4T) userspace libraries (aarch64 only). Unlike the libraries
 # above, these are not installable on a regular build host, so they are
 # pulled from NVIDIA's L4T apt repository. The generated stubs load through

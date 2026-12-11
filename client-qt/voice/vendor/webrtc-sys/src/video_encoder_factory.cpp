@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
-#include <cstdlib>
 #include <deque>
 #include <optional>
 #include <string_view>
@@ -59,14 +58,6 @@
 #include "ffmpeg/ffmpeg_encoder_factory.h"
 #endif
 
-#if defined(USE_NVIDIA_VIDEO_CODEC)
-#include "nvidia/nvidia_encoder_factory.h"
-#endif
-
-#if defined(USE_VAAPI_VIDEO_CODEC)
-#include "vaapi/vaapi_encoder_factory.h"
-#endif
-
 #if defined(USE_JETSON_VIDEO_CODEC)
 #include "jetson/jetson_encoder_factory.h"
 #endif
@@ -76,37 +67,6 @@ namespace livekit_ffi {
 namespace {
 
 constexpr char kBackendParameter[] = "x-livekit-video-encoder-backend";
-constexpr char kPreferredHwEncoderEnv[] = "LIVEKIT_PREFERRED_HW_ENCODER";
-
-enum class PreferredHwEncoder {
-  kNvenc,
-  kVaapi,
-};
-
-struct PreferredHwEncoderConfig {
-  PreferredHwEncoder encoder = PreferredHwEncoder::kNvenc;
-  bool explicitly_set = false;
-};
-
-PreferredHwEncoderConfig GetPreferredHwEncoderConfig() {
-  const char* preferred_encoder = std::getenv(kPreferredHwEncoderEnv);
-  if (!preferred_encoder) {
-    return {};
-  }
-
-  std::string_view preferred_encoder_view(preferred_encoder);
-  if (preferred_encoder_view == "nvenc") {
-    return {PreferredHwEncoder::kNvenc, true};
-  }
-  if (preferred_encoder_view == "vaapi") {
-    return {PreferredHwEncoder::kVaapi, true};
-  }
-
-  RTC_LOG(LS_WARNING) << "Ignoring invalid LIVEKIT_PREFERRED_HW_ENCODER=\""
-                      << preferred_encoder
-                      << "\"; expected \"nvenc\" or \"vaapi\".";
-  return {};
-}
 
 const char* BackendName(VideoEncoderBackend backend) {
   switch (backend) {
@@ -256,60 +216,6 @@ void AddFFmpegFactory(
 #endif
 }
 
-void AddNvencFactory(
-    std::vector<VideoEncoderBackendFactory>& factories,
-    bool preferred) {
-#if defined(USE_NVIDIA_VIDEO_CODEC)
-  if (webrtc::NvidiaVideoEncoderFactory::IsSupported()) {
-    AddBackendFactory(
-        factories,
-        VideoEncoderBackend::Nvenc,
-        std::make_unique<webrtc::NvidiaVideoEncoderFactory>());
-    return;
-  }
-
-  if (preferred) {
-    RTC_LOG(LS_WARNING)
-        << "LIVEKIT_PREFERRED_HW_ENCODER=nvenc requested, but NVENC "
-           "is unavailable; falling back to other encoders.";
-  }
-#else
-  (void)factories;
-  if (preferred) {
-    RTC_LOG(LS_WARNING)
-        << "LIVEKIT_PREFERRED_HW_ENCODER=nvenc requested, but NVENC support "
-           "is not compiled in; falling back to other encoders.";
-  }
-#endif
-}
-
-void AddVaapiFactory(
-    std::vector<VideoEncoderBackendFactory>& factories,
-    bool preferred) {
-#if defined(USE_VAAPI_VIDEO_CODEC)
-  if (webrtc::VAAPIVideoEncoderFactory::IsSupported()) {
-    AddBackendFactory(
-        factories,
-        VideoEncoderBackend::Vaapi,
-        std::make_unique<webrtc::VAAPIVideoEncoderFactory>());
-    return;
-  }
-
-  if (preferred) {
-    RTC_LOG(LS_WARNING)
-        << "LIVEKIT_PREFERRED_HW_ENCODER=vaapi requested, but VAAPI "
-           "is unavailable; falling back to other encoders.";
-  }
-#else
-  (void)factories;
-  if (preferred) {
-    RTC_LOG(LS_WARNING)
-        << "LIVEKIT_PREFERRED_HW_ENCODER=vaapi requested, but VAAPI support "
-           "is not compiled in; falling back to other encoders.";
-  }
-#endif
-}
-
 }  // namespace
 
 using Factory = webrtc::VideoEncoderFactoryTemplate<
@@ -354,20 +260,6 @@ rust::Vec<VideoEncoderBackend> video_encoder_backend_list() {
   }
 #endif
 
-#if defined(USE_NVIDIA_VIDEO_CODEC)
-  if (webrtc::NvidiaVideoEncoderFactory::IsSupported()) {
-    backends.push_back(VideoEncoderBackend::Nvenc);
-    has_hardware_backend = true;
-  }
-#endif
-
-#if defined(USE_VAAPI_VIDEO_CODEC)
-  if (webrtc::VAAPIVideoEncoderFactory::IsSupported()) {
-    backends.push_back(VideoEncoderBackend::Vaapi);
-    has_hardware_backend = true;
-  }
-#endif
-
   if (has_hardware_backend && !hardware_backend_listed) {
     backends.push_back(VideoEncoderBackend::Hardware);
   }
@@ -397,16 +289,6 @@ VideoEncoderFactory::InternalFactory::InternalFactory() {
 
   AddJetsonFactory(factories_);
   AddFFmpegFactory(factories_);  // Binguschat
-
-  const PreferredHwEncoderConfig preferred_hw_encoder =
-      GetPreferredHwEncoderConfig();
-  if (preferred_hw_encoder.encoder == PreferredHwEncoder::kVaapi) {
-    AddVaapiFactory(factories_, preferred_hw_encoder.explicitly_set);
-    AddNvencFactory(factories_, false);
-  } else {
-    AddNvencFactory(factories_, preferred_hw_encoder.explicitly_set);
-    AddVaapiFactory(factories_, false);
-  }
 }
 
 std::vector<webrtc::SdpVideoFormat>

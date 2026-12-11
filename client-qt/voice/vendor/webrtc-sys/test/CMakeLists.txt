@@ -44,8 +44,6 @@ include_directories(
   "${CMAKE_CURRENT_SOURCE_DIR}/../libwebrtc/linux-x64-debug/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/../libwebrtc/linux-x64-release/include/third_party/abseil-cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/../libwebrtc/linux-x64-release/include/third_party/libyuv/include"
-  "${CMAKE_CURRENT_SOURCE_DIR}/../src/nvidia/NvCodec/include"
-  "${CMAKE_CURRENT_SOURCE_DIR}/../src/nvidia/NvCodec/NvCodec"
   "${CMAKE_CURRENT_SOURCE_DIR}/../src"
 )
 
@@ -62,34 +60,7 @@ add_executable(${BINARY_NAME}
   "video_source.cc"
   "fileutils.cc"
   "cpu/cpu_linux.cc"
-
-  "benchmark_nvidia.cc"
-  "../src/nvidia/NvCodec/NvCodec/NvDecoder/NvDecoder.cpp"
-  "../src/nvidia/NvCodec/NvCodec/NvEncoder/NvEncoder.cpp"
-  "../src/nvidia/NvCodec/NvCodec/NvEncoder/NvEncoderCuda.cpp"
   "../src/av1_bitstream.cpp"
-  "../src/nvidia/h264_encoder_impl.cpp"
-  "../src/nvidia/h265_encoder_impl.cpp"
-  "../src/nvidia/av1_encoder_impl.cpp"
-  "../src/nvidia/h264_decoder_impl.cpp"
-  "../src/nvidia/h265_decoder_impl.cpp"
-  "../src/nvidia/nvidia_decoder_factory.cpp"
-  "../src/nvidia/nvidia_encoder_factory.cpp"
-  "../src/nvidia/cuda_context.cpp"
-  "../src/nvidia/implib/libcuda.so.init.c"
-  "../src/nvidia/implib/libcuda.so.tramp.S"
-  "../src/nvidia/implib/libnvcuvid.so.init.c"
-  "../src/nvidia/implib/libnvcuvid.so.tramp.S"
-
-  "benchmark_vaapi.cc"
-  "../src/vaapi/vaapi_display_drm.cpp"
-  "../src/vaapi/vaapi_h264_encoder_wrapper.cpp"
-  "../src/vaapi/vaapi_encoder_factory.cpp"
-  "../src/vaapi/h264_encoder_impl.cpp"
-  "../src/vaapi/implib/libva-drm.so.init.c"
-  "../src/vaapi/implib/libva-drm.so.tramp.S"
-  "../src/vaapi/implib/libva.so.init.c"
-  "../src/vaapi/implib/libva.so.tramp.S"
 )
 
 target_link_libraries(${BINARY_NAME} ${CMAKE_THREAD_LIBS_INIT})
