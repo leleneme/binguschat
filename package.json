@@ -1,0 +1,8 @@
+{
+  "scripts": {
+    "backend-release": "./run.sh"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
