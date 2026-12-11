@@ -1,11 +1,7 @@
 # Voice and Video
 
-**Project:** Binguschat
-**Status:** Proposal, version 0.1 — not implemented
-**Stack:** LiveKit (self-hosted SFU) · guild service · LiveKit client SDK in the desktop client
-**Scope:** Voice channels with audio, webcams and screen sharing, authorized and moderated by the guild.
-
-This builds on the [Guild Service](03-guild-service.md), which stays the
+Voice channels with audio, webcams and screen sharing, carried by a
+self-hosted LiveKit server and authorized and moderated by the guild. This builds on the [Guild Service](03-guild-service.md), which stays the
 authority for membership, permissions and moderation. LiveKit only carries media.
 The desktop client's side is in [Voice Client](06-voice-client.md).
 
@@ -82,11 +78,9 @@ seconds in the case of expiry (§5).
 
 ## 4. Voice state
 
-The guild keeps who is in which voice channel, in memory, from LiveKit's
-webhooks (§6). At startup it rebuilds the state by listing each voice room's
-participants, since webhooks may have been missed while it was down, and
-repeats that every five minutes. LiveKit being unreachable never blocks
-startup: the guild logs it and retries every 15 seconds.
+The guild keeps who is in which voice channel from LiveKit's webhooks (§6),
+and periodically rebuilds it by listing each voice room's participants, since
+webhooks can be missed.
 
 A member's voice state:
 
@@ -116,8 +110,7 @@ after permissions change, the client fetches the list again.
 `PUT /api/v1/voice/self` with `{ "self_mute": bool, "self_deaf": bool }` (both
 required) sets them for the caller's current voice state and answers with it, or
 `409 not_in_voice` when the caller is not in a voice channel. They are
-informational: the client mutes and deafens itself, and others see the icons.
-They are cleared when the member leaves the channel.
+informational: the client mutes and deafens itself. They are cleared when the member leaves the channel.
 
 Who is speaking comes from LiveKit, and only participants of the call see it.
 
@@ -141,8 +134,8 @@ In the last case the change and its audit entry are already recorded; a mute is
 applied again by the next check of voice rights, a disconnect is repeated by the
 moderator.
 
-A server mute lasts while the member stays in that channel, and is kept only
-in memory: leaving the channel, or the guild restarting, clears it. A member who
+A server mute lasts while the member stays in that channel: leaving the
+channel, or the guild restarting, clears it. A member who
 reconnects from another device while muted gets a token without `microphone`.
 
 The guild re-checks connected participants after anything that could change
@@ -158,9 +151,8 @@ are updated with the same rules as a join token (a server-muted member keeps
 `microphone` removed), and LiveKit unpublishes tracks the new grants no longer
 allow. Deleting a voice channel closes its room and drops its states.
 
-The work happens in the background after the database transaction commits, so
-LiveKit being slow or down never fails the change that triggered it; the guild
-logs it and the next check repeats the calls.
+LiveKit being slow or down never fails the change that triggered a re-check;
+the next check repeats the calls.
 
 Moderation is recorded in the audit log with the moderator as actor and the
 member and channel as targets: `voice.mute`, `voice.unmute` (only when the mute
@@ -211,31 +203,3 @@ api_url = "https://livekit.example.com"  # what the guild calls
 api_key = "…"
 api_secret_file = "…"
 ```
-
-## 8. Client
-
-- The channel list has two sections, "Text Channels" and "Voice Channels", each
-  in channel order. Voice channels show the members in them with their mute,
-  deafen, camera and screen icons; who is speaking shows only to participants.
-- Clicking a voice channel joins it, leaving any other voice channel first. A bar
-  shows the channel with mute, deafen, camera, screen and disconnect buttons.
-- Mute stops sending the microphone; deafen also stops playing others and mutes.
-  Both are reported with `PUT /api/v1/voice/self`.
-- Settings choose the microphone, speakers and camera, with a level meter and
-  the voice activity sensitivity. Echo cancellation and noise suppression are
-  always on.
-- Joining opens a call view with a tile per participant (avatar, or their
-  camera), a tile beside it for their screen share, and the speaking participant
-  outlined. Clicking a tile pins it large above the others. Video is only
-  subscribed while visible; others' screens, and their sound, only once the user
-  chooses to watch them.
-- Sharing the screen picks a screen or window through the system's picker (the
-  portal on Wayland), with optional audio.
-- Moderators get Mute and Disconnect on participants, following §5.
-
-## 9. Not included
-
-End-to-end encryption of media, recording, moving members between channels,
-server deafen, push-to-talk, per-channel user limits and bitrates, text chat in
-voice channels, private calls, stage or broadcast channels, priority speaker, and
-custom channel categories.
