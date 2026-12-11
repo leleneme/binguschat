@@ -1,16 +1,14 @@
 # Windows: porting and building
 
-Notes for bringing the client to Windows x86-64: what is missing for parity with Linux, what to
-install on the build machine, and how to make the build reproducible. Releases are a zip of the
-program for now; an installer and an updater come later.
+Notes on the Windows x86-64 client: how it differs from Linux, what is still missing, and how to
+build it reproducibly. Releases are a zip of the program for now; an installer and an updater come
+later.
 
 The client cross-compiles from Linux into a release zip (see "Cross-compiling from Linux"), but it
 has not run on Windows yet. Statements about Windows behavior that were not tried are marked
 "verify".
 
 ## State of the code
-
-Already in place:
 
 - `BINGUSCHAT_BUILD_VOICE` defaults to ON on Windows x86-64 with an MSVC-style compiler. The
   configure refuses MinGW, because LiveKit's prebuilt libwebrtc
@@ -33,94 +31,53 @@ Already in place:
   - cache in `%LOCALAPPDATA%\Binguschat\Cache`.
 
   Nothing is written next to the program, so a new zip can replace the old one.
+- **Private files** (`core/src/private_files.cpp`). On Linux, the data folder and the files with
+  tokens are made owner-only with `0700` and `0600`. On Windows, they get a protected ACL that
+  grants access only to the user's SID. The folder's ACL is inherited, so SQLite's `-wal` and
+  `-shm` files are covered too.
 - Screen and window capture, and the camera, go through Qt Multimedia, which has Windows
   backends.
+- **Application audio in screen sharing** uses WASAPI process loopback
+  (`voice/src/app_audio/wasapi.rs`), where Linux uses PipeWire (`linux.rs`). Both share the mixer
+  in `mixer.rs`.
+  - "All applications" is one stream that excludes our own process tree.
+  - Chosen applications are one stream per process, including its children, mixed together.
+  - The list comes from each output device's audio sessions. Names come from the executable's
+    `FileDescription`, or its file name. Icons are taken from the executable
+    (`SHDefExtractIconW` in `ui/src/quick.cpp`).
+  - Process loopback needs Windows 10 version 2004 (build 19041) or newer. On older builds the
+    screen share dialog shows the option as unavailable.
+- **Desktop notifications** are WinRT toasts (`ui/src/notifications_windows.cpp`). The app
+  registers its AppUserModelID under `HKCU\Software\Classes\AppUserModelId\Binguschat`, so it
+  needs no Start Menu shortcut. A toast shows the sender's avatar, and clicking it opens the
+  channel while the app is running.
 - The patched `webrtc-sys` (`voice/vendor/webrtc-sys/BINGUSCHAT.md`) is not Linux-specific:
   - RNNoise and the capture step;
   - the audio device proxy keeping the chosen devices (it handles both the index and the Windows
     default-device overloads);
   - `Terminate` doing nothing.
 
-Missing:
+## Missing
 
 - **An icon.** The repository has none yet. Once it does, add an `ICON` line to
-  `ui/src/binguschat.rc.in` (a `.ico` with 16 to 256 px sizes), so Explorer, the taskbar and Alt-Tab
-  show it.
-
-## Feature parity
-
-### Application audio in screen sharing
-
-This is the main gap. On Linux, `voice/src/app_audio.rs` lists the applications that are playing
-and mixes the ones picked (or all but ours) through PipeWire. Elsewhere `app_audio_stub.rs` does
-nothing, and `ui/src/screen_share_dialog.cpp` disables the sound option behind `#ifdef Q_OS_LINUX`.
-
-Windows has the right tool: **WASAPI process loopback**.
-
-- **Capturing.** `ActivateAudioInterfaceAsync` on `VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`, with
-  `AUDIOCLIENT_ACTIVATION_PARAMS` of type `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`, captures
-  one process tree's sound. Two modes:
-  - `PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`: that process and its children;
-  - `PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE`: everything except it.
-
-  **Exclude with our own process ID** is exactly the "All" selection: every application but this
-  one, including those that start playing later. That is one stream, with no mixing.
-- **Picking applications** is one include stream per chosen process. The existing mixer (the lag
-  and idle limits in `app_audio.rs`) can mix them, so it should move to a module both platforms
-  share.
-- **Format.** Ask for 48 kHz stereo float with `AUDCLNT_STREAMFLAGS_LOOPBACK` and
-  `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM` (verify that process loopback converts). Event-driven
-  capture in 10 ms frames matches `FRAME_SAMPLES`.
-- **Listing who is playing.** For each render endpoint (`IMMDeviceEnumerator`), use
-  `IAudioSessionManager2`, then `IAudioSessionEnumerator`, then `IAudioSessionControl2`. That gives
-  each session's process ID, display name, icon path and state. New sessions arrive through
-  `IAudioSessionNotification`; a session ending through `IAudioSessionEvents`.
-  - Many sessions have an empty display name. Take the name from the executable's version
-    information (`FileDescription`), or its file name.
-  - Group the sessions by process tree, as the Linux code groups streams by application.
-- **Icons.** On Linux, `App::icon` is an icon theme name. On Windows it would be the session's icon
-  path, or the executable's path for Qt to extract the icon from (`QFileIconProvider`). The UI has
-  to accept both.
-- **Requirements.** Process loopback exists since Windows 10 version 2004 (build 19041) and
-  needs Windows SDK 10.0.20348 or newer (`audioclientactivationparams.h`).
-  - Windows 10 LTSC 2021 (build 19044) has it; LTSC 2019 (build 17763) does not.
-  - Check the build number at runtime, and leave the option disabled with a tooltip where it is
-    missing.
-- **Where it goes.** An `app_audio_windows.rs` with the same interface (`start`, `watch`, `capture`,
-  the `App` list and frame callbacks) behind `#[cfg(windows)]`, on the `windows` crate
-  (`Win32_Media_Audio`, `Win32_System_Com`).
-  - Every call to `ActivateAudioInterfaceAsync` and the capture loop needs a thread with COM
-    initialized as multithreaded.
-  - The `#ifdef Q_OS_LINUX` lines in `screen_share_dialog.cpp` become a check of whether the engine
-    supports application audio.
-- **Later, a Discord-like touch:** when a window is shared, preselect the audio of that window's
-  process (`GetWindowThreadProcessId` on the captured window).
-
-### Hardware video encoding
-
-The pinned `webrtc-sys` has hardware encoders only on Linux (VA-API, NVIDIA). On Windows, encoding
-is OpenH264 in software, so 1440p or 60 fps screen sharing may be heavy.
-
-The plan in `addrs/06-voice-client.md` stands: an FFmpeg-backed encoder factory in a `webrtc-sys`
-fork, with NVENC, AMF, QuickSync and Media Foundation on Windows.
-
-### Desktop notifications
-
-`ui/src/notifications.cpp` only has the D-Bus notifier. Everywhere else the `NoNotifier` is used,
-so Windows shows no notifications.
-
-- **Simple first step.** A `QSystemTrayIcon` notifier: `showMessage` becomes a toast on Windows 10.
-  Clicks come back through `messageClicked`, but without saying which notification was clicked.
-  Keep only the latest notification's key for activation.
-- **Proper version.** WinRT toasts (`ToastNotificationManager`) with an AppUserModelID.
-  - An unpackaged app without a Start Menu shortcut can register its ID under
-    `HKCU\Software\Classes\AppUserModelId\<id>` (`DisplayName`, `IconUri`) and call
-    `SetCurrentProcessExplicitAppUserModelID` (verify on LTSC 2021).
-  - That gives grouping, avatars in the toast, and activation that says which channel to open.
-  - It fits better once an installer creates the shortcut.
+  `ui/src/binguschat.rc.in` (a `.ico` with 16 to 256 px sizes), so Explorer, the taskbar, Alt-Tab
+  and toasts show it.
+- **Hardware video encoding.** The pinned `webrtc-sys` has hardware encoders only on Linux
+  (VA-API, NVIDIA). On Windows, encoding is OpenH264 in software, so 1440p or 60 fps screen sharing
+  may be heavy. The plan in `addrs/06-voice-client.md` stands: an FFmpeg-backed encoder factory in a
+  `webrtc-sys` fork, with NVENC, AMF, QuickSync and Media Foundation on Windows.
+- **Preselecting a shared window's audio**, as Discord does: when a window is shared, select its
+  process's audio (`GetWindowThreadProcessId` on the captured window).
+- **Toast clicks when the app is closed.** They would need a COM activator, which fits better once
+  an installer creates a Start Menu shortcut.
 
 ### Things to check in the first runs
 
+- **Application audio.**
+  - That the list shows the applications that are playing, with their names and icons.
+  - That the other side hears them, and never hears the call itself.
+  - That 48 kHz float stereo works without conversion problems (`AUTOCONVERTPCM`).
+- **Notifications.** That toasts show, group, and open the right channel.
 - **Audio devices.**
   - The Windows device module lists its own "default" and "default communication" entries. Check
     how they show in the device list, and that a chosen device survives joining a call (the proxy
@@ -207,14 +164,14 @@ their own.
 
 ## The Windows machine
 
-A Windows machine or VM is needed to run and test the zip, and for a native build if the cross
-build ever gets something wrong. Nothing below needs the Microsoft Store or winget, so it works on
-Windows 10 Enterprise LTSC.
+A Windows machine is needed to run and test the zip, and for a native build if the cross build
+ever gets something wrong. Running the zip needs Windows 10 or newer and nothing installed. Nothing
+below needs the Microsoft Store or winget.
 
-Use **LTSC 2021**, which is build 19044: LTSC 2019 lacks process loopback (see above). Don't use
-an "N" edition; if you have one, install the Media Feature Pack.
+Application audio needs Windows 10 version 2004 or newer. An "N" edition of Windows needs the
+Media Feature Pack for the camera.
 
-Machine settings:
+For a native build:
 
 - 100 GB of disk or more, 16 GB of RAM.
 - **Developer Mode** (Settings → Update & Security → For developers). Configuring links
@@ -225,7 +182,6 @@ Machine settings:
   ```
 - A Windows Defender exclusion for the source and build folders; builds are much slower without
   one.
-- In a VM, pass a USB headset or webcam through to test voice and video.
 
 ### Building natively (fallback)
 
@@ -239,7 +195,7 @@ Tools, each from its own installer:
 | Ninja | github.com/ninja-build/ninja/releases, `ninja-win.zip` | A single `ninja.exe` on `PATH`. |
 | Git for Windows | git-scm.com | Run `git config --global core.autocrlf false` and `git config --global core.longpaths true` before cloning. |
 | Rust | rustup.rs, `rustup-init.exe` | Host `x86_64-pc-windows-msvc`, the stable channel. |
-| Qt 6.12.1, MSVC 64-bit | The Qt online installer (needs a Qt account) | Modules: Qt Multimedia, Qt Shader Tools; Qt SVG if offered separately. Debug symbols are optional. |
+| Qt 6.12.1, MSVC 64-bit | The Qt online installer (needs a Qt account) | Modules: Qt Multimedia, Qt Shader Tools; Qt SVG and Qt Quick if offered separately. Debug symbols are optional. |
 | Python 3 | python.org | Only for `tools/generate_emoji.py`; the build itself does not run Python. |
 
 Build from the "x64 Native Tools Command Prompt", so the linker and the SDK are found. Point CMake
@@ -288,10 +244,9 @@ Two goals:
 
 ## Order of work
 
-1. Done: the cross build, the release zip, reproducible zips.
-2. A first run in the VM that starts and logs in; an icon.
-3. Testing in the VM: voice, devices, camera, screen sharing, high DPI.
-4. Application audio through process loopback.
-5. Notifications.
-6. Later: hardware encoding, then an installer and updater (Velopack; its default install folder
+1. Done: the cross build, the release zip, reproducible zips, application audio, notifications.
+2. A first run on Windows that starts and logs in; an icon.
+3. Testing on Windows: voice, devices, camera, screen sharing, application audio, notifications,
+   high DPI.
+4. Later: hardware encoding, then an installer and updater (Velopack; its default install folder
    `%LOCALAPPDATA%\<pack id>` must not be `Binguschat`, which holds the user's data).
