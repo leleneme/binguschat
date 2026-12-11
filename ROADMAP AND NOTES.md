@@ -2,29 +2,43 @@ ROADMAP AND NOTES
 
 ## TODO:
 
+### Release 0.1:
+
 - [X] Show member status in member sidebar
 - [X] True server-side replies
 - [X] Message reactions
 - [X] Pinned messages
 - [X] Attachment preview on message composer
 - [X] Investigate latency issues
-- [~] Screen sharing and webcam
+- [X] Screen sharing and webcam
 - [X] Integrate RRNoise for noise cancelation.
-- [~] Improve screen sharing UI and voice settings
-- [ ] Allow changing screen sharing settings without stoping
+- [X] Improve screen sharing UI and voice settings
 - [X] Enter/exit a stream
-- [ ] Flatpak releases and Windows releases (+ installer)
+- [X] QtWidgets -> QML rewrite
+- [ ] Allow changing screen sharing settings without stoping
+- [X] Hardware encoding
+- [ ] Per-member voice volume
 - [ ] Custom emojis
 - [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
-- [ ] Video player for attachments and video URLs
 - [ ] URL previews (embeds) and Youtube preview (will it need webviews?)
+- [ ] Video player for attachments and video URLs
+- [ ] Use system keychain for tokens and other sensitive data
+- [ ] Server-side client version checking
+- [ ] Translations (English and Portuguese full coverage)
+- [ ] Flatpak releases and Windows releases (+ installer)
+
+### Release 0.2:
+
 - [ ] Command pallete and go-to guild/channel. Think of VSCode's Ctrl-P or Emacs M-x
 - [ ] Plugins/Applications (Slash commands, and traditional messaging bots)
 - [ ] "Open with Binguschat" browser thingy
 - [ ] Spell checking
-- [ ] More defined design language, visual identity and design a logo
+- [ ] E2EE and secure direct messaging
 
-#### Low priority:
+### Release 1.0:
+- [ ] Server-side profile (nicknames, custom PFP per-server)
+- [ ] More defined design language, visual identity and design a logo
+- [ ] Ditch LiveKit on the client-side, using libwebrtc directly and explore replacing it on the server-side also
 - [ ] Soundboard (client + server-side audios)
 - [ ] Polls
 
@@ -34,8 +48,10 @@ ROADMAP AND NOTES
   > Seems to be fixed, needs more checking
 - [X] Clicking on a search result does not jump to the message, only the channel
 - [ ] Notifications seems to not be working anymore, needs investigation
+- [ ] Windows build not working
 
 ## Improvements (not quite bugs):
+
 - [ ] If a user logs in (in the app) with a unverified account, then verifies it, the client assume it is not verified
 - [ ] Hide information on guild settings when the user has no access to it, instead of showing disabled controls
 - [X] The "X is typing..." indicator is at the bottom of the screen, making the message composer have space underneath it, which looks horrible, put it on top of the composer instead
@@ -44,3 +60,5 @@ ROADMAP AND NOTES
 
 - [ ] Don't run stuff plainly on Lena's computer. Explore using virtual machines and/or systemd and process/user isolation + easier deployments
 - [ ] Cost analysis of cloud deployments instead of running stuff in someone's home
+- [ ] Basic monitoring with uptime and error alerts for id, guild and LiveKit
+- [ ] Backups
