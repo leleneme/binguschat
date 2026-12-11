@@ -117,6 +117,10 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
         restore_voice_setting(setting);
     }
 
+    for (const auto& volume : restored.member_volumes) {
+        member_volumes_[{ volume.issuer, volume.subject }] = volume.percent;
+    }
+
     // Failed ones wait for the user.
     for (auto& message : restored.pending) {
         unsent_.add(std::move(message), wall_now());
@@ -194,6 +198,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](WatchVideo& watch) { handle_watch_video(std::move(watch)); },
                                       [this](UnwatchVideo& unwatch) { handle_unwatch_video(std::move(unwatch)); },
                                       [this](SetScreenVolume& volume) { handle_screen_volume(std::move(volume)); },
+                                      [this](SetMemberVolume& volume) { handle_member_volume(std::move(volume)); },
                                       [this](SetVoiceProcessing& processing) { handle_voice_processing(std::move(processing)); },
                                       [this](CheckMicrophone& check) { handle_check_microphone(std::move(check)); },
                                       [this](UpdateProfile& update) {

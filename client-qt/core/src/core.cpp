@@ -32,6 +32,7 @@ namespace {
     {
         Restored restored;
         restored.settings = state.settings;
+        restored.member_volumes = state.member_volumes;
 
         if (state.id_session) {
             restored.account = state.id_session->account;

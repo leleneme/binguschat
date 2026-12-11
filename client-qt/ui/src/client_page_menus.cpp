@@ -11,6 +11,7 @@
 #include "notifications.hpp"
 #include "profile_view.hpp"
 #include "sidebar_lists.hpp"
+#include "voice_store.hpp"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -155,6 +156,16 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
     // The guild may change while the menu is open: actions go to the one it was opened for.
     auto* menu = new ContextMenu { this };
     menu->add(tr("View &Profile"), [this, origin = origin_, member_id] { open_profile(origin, member_id); });
+
+    // Yourself is not heard back.
+    if (member != nullptr && member_id.toStdString() != state->self.id) {
+        QString issuer = QString::fromStdString(member->issuer);
+        QString subject = QString::fromStdString(member->subject);
+
+        menu->add_separator();
+        menu->add_slider(tr("User &Volume"), voice_.member_volume(issuer, subject), core::MAX_MEMBER_VOLUME,
+            [this, issuer, subject](int percent) { voice_.set_member_volume(issuer, subject, percent); });
+    }
 
     bool moderate = state != nullptr && member != nullptr && state->permissions.moderate_voice && member_id.toStdString() != state->self.id
         && outranks(*state, member_rank(*state, *member));

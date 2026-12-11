@@ -439,6 +439,50 @@ void Coordinator::handle_screen_volume(SetScreenVolume&& command)
     }
 }
 
+void Coordinator::handle_member_volume(SetMemberVolume&& command)
+{
+    if (command.issuer.empty() || command.subject.empty() || command.percent < 0 || command.percent > MAX_MEMBER_VOLUME) {
+        outbox_->push(VoiceFailed { command.request, "invalid_input", "not a valid user or volume" });
+        return;
+    }
+
+    std::pair key { command.issuer, command.subject };
+
+    if (command.percent == DEFAULT_MEMBER_VOLUME) {
+        member_volumes_.erase(key);
+    } else {
+        member_volumes_[key] = command.percent;
+    }
+
+    save(storage::SaveMemberVolume { { std::move(command.issuer), std::move(command.subject), command.percent } });
+
+    if (voice_) {
+        apply_member_volumes(voice_->origin);
+    }
+}
+
+// The engine knows the call's guild members by their member IDs there.
+void Coordinator::apply_member_volumes(const std::string& origin)
+{
+    auto state = states_.find(origin);
+
+    if (!engine_ || state == states_.end()) {
+        return;
+    }
+
+    for (const Member& member : state->second->members) {
+        auto kept = member_volumes_.find({ member.issuer, member.subject });
+        bool was_applied = applied_member_ids_.erase(member.id) > 0;
+
+        if (kept != member_volumes_.end()) {
+            applied_member_ids_.insert(member.id);
+            engine_->set_member_volume(member.id, static_cast<float>(kept->second) / 100.0F);
+        } else if (was_applied) {
+            engine_->set_member_volume(member.id, 1.0F);
+        }
+    }
+}
+
 void Coordinator::report_voice_self()
 {
     if (!voice_ || voice_->phase != VoiceCall::Phase::CONNECTED) {
@@ -608,6 +652,7 @@ void Coordinator::voice_connected()
     voice_self_attempts_ = 0;
 
     apply_voice_audio();
+    apply_member_volumes(voice_->origin);
     start_video();
     publish_voice(*voice_, VoiceConnection::CONNECTED, "");
     report_voice_self();

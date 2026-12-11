@@ -52,6 +52,7 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     connect(&bridge_, &Bridge::shareable_apps_changed, this, &VoiceStore::shareable_apps_changed);
     connect(&bridge_, &Bridge::microphone_level, this, &VoiceStore::microphone_level);
     connect(&bridge_, &Bridge::settings_restored, this, &VoiceStore::restore_processing);
+    connect(&bridge_, &Bridge::member_volumes_restored, this, [this](const QHash<QString, int>& volumes) { member_volumes_ = volumes; });
 
     save_timer_->setSingleShot(true);
     save_timer_->setInterval(SAVE_DELAY);
@@ -500,6 +501,30 @@ void VoiceStore::set_screen_sound(const QString& member_id, ScreenSound sound)
     current = sound;
     bridge_.set_screen_volume(member_id, sound.muted ? 0.0F : sound.volume);
     emit screen_sound_changed(member_id);
+}
+
+int VoiceStore::member_volume(const QString& issuer, const QString& subject) const
+{
+    return member_volumes_.value(Bridge::member_volume_key(issuer, subject), core::DEFAULT_MEMBER_VOLUME);
+}
+
+void VoiceStore::set_member_volume(const QString& issuer, const QString& subject, int percent)
+{
+    percent = std::clamp(percent, 0, core::MAX_MEMBER_VOLUME);
+
+    if (percent == member_volume(issuer, subject)) {
+        return;
+    }
+
+    QString key = Bridge::member_volume_key(issuer, subject);
+
+    if (percent == core::DEFAULT_MEMBER_VOLUME) {
+        member_volumes_.remove(key);
+    } else {
+        member_volumes_.insert(key, percent);
+    }
+
+    bridge_.set_member_volume(issuer, subject, percent);
 }
 
 void VoiceStore::connection_changed(const QString& origin, const QString& channel_id, core::VoiceConnection state, const QString& reason)

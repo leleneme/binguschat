@@ -276,6 +276,10 @@ public:
     void watch_video(quint64 view, const QString& member_id, core::VideoSource source, core::VideoQuality quality);
     void unwatch_video(quint64 view, const QString& member_id, core::VideoSource source);
     void set_screen_volume(const QString& member_id, float volume);
+    void set_member_volume(const QString& issuer, const QString& subject, int percent);
+
+    // What names a user, whichever guild they are in.
+    [[nodiscard]] static QString member_volume_key(const QString& issuer, const QString& subject);
     [[nodiscard]] std::shared_ptr<core::VideoFeed> video_feed(const QString& member_id, core::VideoSource source) const;
 
     // The status every guild shows for the user; nothing is reported before the first call.
@@ -306,6 +310,9 @@ signals:
 
     // Right after restored: the saved settings.
     void settings_restored(const QHash<QString, QString>& settings);
+
+    // The volumes kept for users, in percent, by member_volume_key.
+    void member_volumes_restored(const QHash<QString, int>& volumes);
 
     // Right after restored, once per saved draft.
     void draft_restored(const QString& origin, const QString& channel_id, const QString& content);

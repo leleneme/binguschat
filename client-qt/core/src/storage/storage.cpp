@@ -88,6 +88,7 @@ void Storage::handle(StorageMessage&& message)
                                     return { };
                                 },
                                 [this](SaveSetting& save) { return store_.save_setting(save.key, save.value); },
+                                [this](SaveMemberVolume& save) { return store_.save_member_volume(save.volume); },
                             },
         message);
 

@@ -59,6 +59,8 @@ void VoiceEngine::unwatch(const std::string&, VideoSource) { }
 
 void VoiceEngine::set_screen_volume(const std::string&, float) { }
 
+void VoiceEngine::set_member_volume(const std::string&, float) { }
+
 bool VoiceEngine::push_frame(VideoSource, const VideoFrameView&)
 {
     return false;

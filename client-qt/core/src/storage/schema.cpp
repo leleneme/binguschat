@@ -140,6 +140,17 @@ namespace {
         std::string_view { R"sql(
             ALTER TABLE outbox ADD COLUMN reply_to_id TEXT;
         )sql" },
+
+        // Version 9: how loud each user plays for this client, in percent. A user is the ID issuer
+        // and subject, whichever guild they are met in; users at the default have no row.
+        std::string_view { R"sql(
+            CREATE TABLE member_volume (
+                issuer TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                percent INTEGER NOT NULL CHECK (percent BETWEEN 0 AND 200 AND percent <> 100),
+                PRIMARY KEY (issuer, subject)
+            ) STRICT;
+        )sql" },
     };
 
     DbResult<int> user_version(Database& database)

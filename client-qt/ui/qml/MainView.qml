@@ -435,6 +435,18 @@ Rectangle {
                 for (const entry of entries) {
                     if (entry.kind === "separator") {
                         target.addItem(separator.createObject(target.contentItem) as MenuSeparator);
+                    } else if (entry.kind === "slider") {
+                        const slider = menu_slider.createObject(target.contentItem, {
+                            text: entry.text,
+                            entry_id: entry.id,
+                            value: entry.value,
+                            to: entry.maximum,
+                        }) as MenuSlider;
+                        slider.moved.connect(value => {
+                            if (shown.source)
+                                shown.source.slide(slider.entry_id, value);
+                        });
+                        target.addItem(slider);
                     } else if (entry.kind === "menu") {
                         const submenu = nested.createObject(target, { title: entry.text }) as Menu;
                         fill(submenu, entry.entries);
@@ -473,6 +485,14 @@ Rectangle {
                         if (shown.source)
                             shown.source.choose(entry_id);
                     }
+                }
+            }
+
+            Component {
+                id: menu_slider
+
+                MenuSlider {
+                    property int entry_id
                 }
             }
 

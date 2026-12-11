@@ -192,6 +192,15 @@ pub fn set_deafened(shared: &Shared, deafened: bool) {
 
 /// Kept for later calls too.
 pub fn set_screen_volume(shared: &Shared, identity: String, volume: f64) {
+    set_volume(shared, identity, volume, true);
+}
+
+/// Kept for later calls too, and applied to the microphone however it is heard.
+pub fn set_member_volume(shared: &Shared, identity: String, volume: f64) {
+    set_volume(shared, identity, volume, false);
+}
+
+fn set_volume(shared: &Shared, identity: String, volume: f64, screen: bool) {
     let tracks: Vec<RemoteAudioTrack> = {
         let mut state = shared.state();
 
@@ -199,24 +208,24 @@ pub fn set_screen_volume(shared: &Shared, identity: String, volume: f64) {
             Some(session) => session
                 .remote_audio
                 .values()
-                .filter(|audio| audio.screen && audio.identity == identity)
+                .filter(|audio| audio.screen == screen && audio.identity == identity)
                 .map(|audio| audio.track.clone())
                 .collect(),
             None => Vec::new(),
         };
 
-        state.screen_volumes.insert(identity.clone(), volume);
+        state.volumes_mut(screen).insert(identity.clone(), volume);
         tracks
     };
 
     for track in tracks {
-        apply_screen_volume(shared, &identity, &track);
+        apply_volume(shared, &identity, screen, &track);
     }
 }
 
 /// Calls into webrtc, so not under the lock: applies until what is applied is current.
-fn apply_screen_volume(shared: &Shared, identity: &str, track: &RemoteAudioTrack) {
-    let volume_of = || shared.state().screen_volumes.get(identity).copied().unwrap_or(1.0);
+fn apply_volume(shared: &Shared, identity: &str, screen: bool, track: &RemoteAudioTrack) {
+    let volume_of = || shared.state().volumes_mut(screen).get(identity).copied().unwrap_or(1.0);
     let mut volume = volume_of();
 
     loop {
@@ -566,9 +575,7 @@ fn handle_event(shared: &Arc<Shared>, generation: u64, room: &Arc<Room>, event: 
                 state.deafened
             };
 
-            if screen {
-                apply_screen_volume(shared, &identity, &track);
-            }
+            apply_volume(shared, &identity, screen, &track);
 
             // Un-deafening while this applies would be undone by it: apply until what is applied is current.
             if deafened {

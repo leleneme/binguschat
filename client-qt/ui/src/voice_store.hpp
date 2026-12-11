@@ -132,6 +132,11 @@ public:
     [[nodiscard]] ScreenSound screen_sound(const QString& member_id) const;
     void set_screen_sound(const QString& member_id, ScreenSound sound);
 
+    // How loud a user plays for the user, in percent from 0 to core::MAX_MEMBER_VOLUME, in every guild
+    // they share; set before a call or during one, and kept between runs.
+    [[nodiscard]] int member_volume(const QString& issuer, const QString& subject) const;
+    void set_member_volume(const QString& issuer, const QString& subject, int percent);
+
 signals:
     void call_changed();
     void states_changed(const QString& origin);
@@ -180,6 +185,7 @@ private:
     QSet<QString> watched_screens_;
     QSet<QString> windowed_screens_;
     QHash<QString, ScreenSound> screen_sounds_;
+    QHash<QString, int> member_volumes_;
     QHash<QString, QList<VoiceMemberState>> states_;
     Processing processing_;
     core::MicrophoneCheck check_ = core::MicrophoneCheck::OFF;

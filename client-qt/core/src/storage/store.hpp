@@ -47,6 +47,7 @@ struct StoredState {
     std::optional<AccountOwner> owner;
     std::vector<GuildRecord> guilds;
     std::vector<Setting> settings;
+    std::vector<MemberVolume> member_volumes;
 
     // Oldest first.
     std::vector<PendingMessage> pending;
@@ -76,12 +77,15 @@ public:
     // Forgets the ID session but keeps guild sessions: they stay valid until their own deadlines.
     DbResult<void> clear_id_session();
 
-    // The ID session and all of the account's data; settings stay.
+    // The ID session and all of the account's data; settings and member volumes stay.
     DbResult<void> forget_account();
 
     DbResult<void> remove_guild(std::string_view origin);
 
     DbResult<void> save_setting(std::string_view key, std::string_view value);
+
+    // The default volume removes the row.
+    DbResult<void> save_member_volume(const MemberVolume& volume);
 
     // Replaces the saved state of a stored guild; nothing happens if that guild was removed or
     // replaced by another at its origin.

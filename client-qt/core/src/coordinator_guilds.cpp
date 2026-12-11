@@ -376,6 +376,10 @@ void Coordinator::publish_state(const std::string& origin, std::shared_ptr<const
     unsaved_states_.try_emplace(origin, wall_now() + STATE_SAVE_DELAY);
     outbox_->push(GuildStateChanged { origin, std::move(state) });
     check_profile(origin);
+
+    if (voice_ && voice_->origin == origin) {
+        apply_member_volumes(origin);
+    }
 }
 
 void Coordinator::flush_state(const std::string& origin)

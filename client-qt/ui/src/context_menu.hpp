@@ -26,8 +26,8 @@ class ContextMenu : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("Made by the controllers")
 
-    // Each a map: "kind" ("item", "separator" or "menu"), "text", "id", "icon", "dot", "keys", "tip",
-    // "checkable", "checked", "enabled", "destructive", and a submenu's "entries".
+    // Each a map: "kind" ("item", "separator", "slider" or "menu"), "text", "id", "icon", "dot", "keys", "tip",
+    // "checkable", "checked", "enabled", "destructive", a slider's "value" and "maximum", and a submenu's "entries".
     Q_PROPERTY(QVariantList entries READ entries CONSTANT)
 
     // Where it opens on the screen; above that point when `above`.
@@ -58,6 +58,9 @@ public:
     void add(const QString& text, std::function<void()> run, const Options& options);
     void add_separator();
 
+    // A value from 0 to `maximum` to drag; `moved` runs with each value, and the menu stays open.
+    void add_slider(const QString& text, int value, int maximum, std::function<void(int)> moved);
+
     // What is added until end_submenu goes in a submenu titled `title`.
     void begin_submenu(const QString& title);
     void end_submenu();
@@ -72,6 +75,7 @@ public:
     [[nodiscard]] bool above() const noexcept { return above_; }
 
     Q_INVOKABLE void choose(int id);
+    Q_INVOKABLE void slide(int id, int value);
     Q_INVOKABLE void close();
 
 private:
@@ -79,6 +83,7 @@ private:
     QVariantList root_;
     std::vector<QVariantMap> open_menus_;
     std::vector<std::function<void()>> actions_;
+    std::vector<std::function<void(int)>> slides_;
     QPoint position_;
     bool above_ = false;
     bool chosen_ = false;

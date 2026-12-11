@@ -99,8 +99,12 @@ struct SaveSetting {
     std::string value;
 };
 
+struct SaveMemberVolume {
+    MemberVolume volume;
+};
+
 using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SaveGuildState, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
-    LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SweepCache, CleanCache, SaveSetting>;
+    LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SweepCache, CleanCache, SaveSetting, SaveMemberVolume>;
 
 // Applies writes in the order they arrive, and still-queued ones when it stops. A failed write
 // is reported as StorageFailed; the coordinator's in-memory state stays authoritative.

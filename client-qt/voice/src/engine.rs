@@ -110,6 +110,7 @@ pub struct State {
     pub screen_audio: Option<ScreenAudioOptions>,
     pub watches: HashMap<WatchKey, Quality>,
     pub screen_volumes: HashMap<String, f64>,
+    pub member_volumes: HashMap<String, f64>,
     pub check: Option<RunningCheck>,
     pub check_generation: u64,
     selected_input: Option<String>,
@@ -117,6 +118,10 @@ pub struct State {
 }
 
 impl State {
+    pub fn volumes_mut(&mut self, screen: bool) -> &mut HashMap<String, f64> {
+        if screen { &mut self.screen_volumes } else { &mut self.member_volumes }
+    }
+
     pub fn selected_device(&self, kind: AudioKind) -> Option<&str> {
         match kind {
             AudioKind::Input => self.selected_input.as_deref(),
@@ -198,6 +203,10 @@ impl Engine {
 
     pub fn set_screen_volume(&self, identity: String, volume: f64) {
         session::set_screen_volume(&self.shared, identity, volume);
+    }
+
+    pub fn set_member_volume(&self, identity: String, volume: f64) {
+        session::set_member_volume(&self.shared, identity, volume);
     }
 
     pub fn set_camera(&self, options: Option<CameraOptions>) {

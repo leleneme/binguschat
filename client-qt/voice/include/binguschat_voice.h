@@ -327,6 +327,10 @@ void bv_unwatch_video(BvEngine* engine, const char* identity, BvTrackSource sour
 // 0 silences it, 1 (the default) leaves it as sent, up to 2 doubles it. Kept for the engine's life.
 void bv_set_screen_volume(BvEngine* engine, const char* identity, float volume);
 
+// How loud a participant's microphone plays, once heard: 0 silences it, 1 (the default) leaves it as
+// sent, up to 2 doubles it. Applies to a call in progress, and is kept for the engine's life.
+void bv_set_member_volume(BvEngine* engine, const char* identity, float volume);
+
 typedef struct BvI420 {
     const uint8_t* y;
     const uint8_t* u;

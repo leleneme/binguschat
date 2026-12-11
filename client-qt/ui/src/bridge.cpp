@@ -695,6 +695,16 @@ void Bridge::set_screen_volume(const QString& member_id, float volume)
     submit(core::SetScreenVolume { core_->next_request_id(), member_id.toStdString(), volume });
 }
 
+QString Bridge::member_volume_key(const QString& issuer, const QString& subject)
+{
+    return issuer + QLatin1Char('\n') + subject;
+}
+
+void Bridge::set_member_volume(const QString& issuer, const QString& subject, int percent)
+{
+    submit(core::SetMemberVolume { core_->next_request_id(), issuer.toStdString(), subject.toStdString(), percent });
+}
+
 std::shared_ptr<core::VideoFeed> Bridge::video_feed(const QString& member_id, core::VideoSource source) const
 {
     return core_->video_feed(member_id.toStdString(), source);
@@ -817,6 +827,15 @@ void Bridge::deliver(core::Event& event)
                        }
 
                        emit settings_restored(settings);
+
+                       QHash<QString, int> volumes;
+
+                       for (const auto& volume : restored.member_volumes) {
+                           volumes.insert(member_volume_key(QString::fromStdString(volume.issuer), QString::fromStdString(volume.subject)),
+                               volume.percent);
+                       }
+
+                       emit member_volumes_restored(volumes);
 
                        for (const auto& draft : restored.drafts) {
                            emit draft_restored(QString::fromStdString(draft.origin), QString::fromStdString(draft.channel_id),

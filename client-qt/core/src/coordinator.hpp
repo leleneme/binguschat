@@ -532,6 +532,8 @@ private:
     void handle_voice_muted(SetVoiceMuted&& command);
     void handle_voice_deafened(SetVoiceDeafened&& command);
     void handle_screen_volume(SetScreenVolume&& command);
+    void handle_member_volume(SetMemberVolume&& command);
+    void apply_member_volumes(const std::string& origin);
     void handle_list_devices(ListAudioDevices&& command);
     void handle_select_device(SelectAudioDevice&& command);
     void handle_voice_processing(SetVoiceProcessing&& command);
@@ -828,6 +830,12 @@ private:
     bool voice_muted_ = false;
     bool voice_deafened_ = false;
     std::unordered_map<std::string, float> screen_volumes_;
+
+    // Percent by user (issuer, subject); the default is never kept.
+    std::map<std::pair<std::string, std::string>, int> member_volumes_;
+
+    // Members the engine was given a volume for, which it keeps until told otherwise.
+    std::unordered_set<std::string> applied_member_ids_;
 
     std::unordered_map<std::uint64_t, DeviceRequest> device_requests_;
     std::array<std::optional<RequestId>, 2> selecting_;

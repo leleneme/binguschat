@@ -647,6 +647,26 @@ struct SetScreenVolume {
 
 inline constexpr float MAX_SCREEN_VOLUME = 2;
 
+// How loud one user's voice plays for this client, in percent, in every guild both share. 100 is
+// as sent and the default (it removes what was kept); 0 silences it. Applies to a call in progress,
+// and otherwise once the member is heard. No reply unless the input is invalid.
+struct SetMemberVolume {
+    RequestId request;
+    std::string issuer;
+    std::string subject;
+    int percent = 100;
+};
+
+inline constexpr int DEFAULT_MEMBER_VOLUME = 100;
+inline constexpr int MAX_MEMBER_VOLUME = 200;
+
+// A volume kept for a user, other than the default.
+struct MemberVolume {
+    std::string issuer;
+    std::string subject;
+    int percent = DEFAULT_MEMBER_VOLUME;
+};
+
 struct UnwatchVideo {
     RequestId request;
     std::uint64_t view = 0;
@@ -704,7 +724,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetVoiceProcessing, CheckMicrophone>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, CheckMicrophone>;
 
 // Events: what the core tells the UI.
 struct Pong {
@@ -723,6 +743,7 @@ struct Restored {
     std::optional<Account> account;
     std::vector<Guild> guilds;
     std::vector<Setting> settings;
+    std::vector<MemberVolume> member_volumes;
 
     // Unsent messages, oldest first: those still SENDING are sent again now.
     std::vector<PendingMessage> pending;

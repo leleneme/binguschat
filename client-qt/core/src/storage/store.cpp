@@ -364,6 +364,26 @@ DbResult<StoredState> Store::load()
         state.settings.push_back({ settings->column_text(0), settings->column_text(1) });
     }
 
+    auto volumes = database_.prepare("SELECT issuer, subject, percent FROM member_volume ORDER BY issuer, subject");
+
+    if (!volumes) {
+        return failed(volumes);
+    }
+
+    while (true) {
+        auto row = volumes->step();
+
+        if (!row) {
+            return failed(row);
+        }
+
+        if (!*row) {
+            break;
+        }
+
+        state.member_volumes.push_back({ volumes->column_text(0), volumes->column_text(1), static_cast<int>(volumes->column_int(2)) });
+    }
+
     auto session = database_.prepare(R"sql(
         SELECT issuer, account_id, username, display_name, email_verified, session_id, token, expires_at,
             bio, avatar, profile_version, email, activation_pending
@@ -660,6 +680,16 @@ DbResult<void> Store::save_guild_state(const GuildState& state)
 DbResult<void> Store::save_setting(std::string_view key, std::string_view value)
 {
     return database_.run("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value);
+}
+
+DbResult<void> Store::save_member_volume(const MemberVolume& volume)
+{
+    if (volume.percent == DEFAULT_MEMBER_VOLUME) {
+        return database_.run("DELETE FROM member_volume WHERE issuer = ? AND subject = ?", volume.issuer, volume.subject);
+    }
+
+    return database_.run("INSERT OR REPLACE INTO member_volume (issuer, subject, percent) VALUES (?, ?, ?)", volume.issuer, volume.subject,
+        static_cast<std::int64_t>(volume.percent));
 }
 
 DbResult<void> Store::save_pending(const PendingMessage& message)

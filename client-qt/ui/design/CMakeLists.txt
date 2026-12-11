@@ -44,6 +44,7 @@ qt_add_qml_module(binguschat_design
         MenuBarItem.qml
         MenuItem.qml
         MenuSeparator.qml
+        MenuSlider.qml
         RadioButton.qml
         ScrollBar.qml
         SectionLabel.qml

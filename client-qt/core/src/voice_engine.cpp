@@ -380,6 +380,11 @@ void VoiceEngine::set_screen_volume(const std::string& identity, float volume)
     bv_set_screen_volume(impl_->engine, identity.c_str(), volume);
 }
 
+void VoiceEngine::set_member_volume(const std::string& identity, float volume)
+{
+    bv_set_member_volume(impl_->engine, identity.c_str(), volume);
+}
+
 bool VoiceEngine::push_frame(VideoSource source, const VideoFrameView& frame)
 {
     BvFrameInput input {

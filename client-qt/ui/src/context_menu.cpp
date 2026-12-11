@@ -63,6 +63,27 @@ void ContextMenu::add_separator()
     }
 }
 
+void ContextMenu::add_slider(const QString& text, int value, int maximum, std::function<void(int)> moved)
+{
+    QVariantMap entry {
+        { QStringLiteral("kind"), QStringLiteral("slider") },
+        { QStringLiteral("text"), text },
+        { QStringLiteral("id"), static_cast<int>(slides_.size()) },
+        { QStringLiteral("value"), value },
+        { QStringLiteral("maximum"), maximum },
+    };
+
+    slides_.push_back(std::move(moved));
+
+    if (open_menus_.empty()) {
+        root_.append(entry);
+    } else {
+        QVariantList entries = open_menus_.back().value(QStringLiteral("entries")).toList();
+        entries.append(entry);
+        open_menus_.back().insert(QStringLiteral("entries"), entries);
+    }
+}
+
 void ContextMenu::begin_submenu(const QString& title)
 {
     open_menus_.push_back({ { QStringLiteral("kind"), QStringLiteral("menu") }, { QStringLiteral("text"), title },
@@ -127,6 +148,13 @@ void ContextMenu::choose(int id)
             deleteLater();
         },
         Qt::QueuedConnection);
+}
+
+void ContextMenu::slide(int id, int value)
+{
+    if (!chosen_ && receiver_ != nullptr && id >= 0 && std::cmp_less(id, slides_.size()) && slides_[static_cast<std::size_t>(id)]) {
+        slides_[static_cast<std::size_t>(id)](value);
+    }
 }
 
 void ContextMenu::close()
