@@ -44,7 +44,7 @@ ScreenWatch::ScreenWatch(VoiceStore& voice, const QString& member_id, QObject* p
 
 double ScreenWatch::volume() const
 {
-    return voice_ != nullptr ? voice_->screen_sound(member_id_).volume : 1;
+    return voice_ != nullptr ? static_cast<double>(voice_->screen_sound(member_id_).volume) : 1;
 }
 
 bool ScreenWatch::sound_muted() const

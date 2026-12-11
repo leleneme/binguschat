@@ -16,8 +16,6 @@ namespace binguschat::ui {
 
 namespace {
 
-    constexpr int ICON_SIDE = 14;
-
     QByteArray colored_svg(const QString& name, const QColor& color)
     {
         QFile file { QStringLiteral(":/icons/%1.svg").arg(name) };
