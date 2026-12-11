@@ -68,6 +68,9 @@ Qt UI ──► core (Coordinator) ──► VoiceEngine (C++) ──► bingusc
   screen's sound only while its screen is, microphones always. At most 10 tracks are
   received at once.
 - Screen sound volume (`bv_set_screen_volume`) is per member, 0 to 2.
+- Microphone volume (`bv_set_member_volume`) is per member, 0 to 2, and applies as soon as
+  that member's microphone is heard. The client keeps it per user (ID issuer and
+  subject), not per guild member.
 
 ## 4. Platforms and building
 
