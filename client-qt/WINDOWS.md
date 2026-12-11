@@ -196,9 +196,11 @@ publish the image.
   linker finds the system libraries through `LIB`, set in the image, since Corrosion replaces
   `RUSTFLAGS`.
 - `cmake --install` lays out the program folder (`cmake/WindowsBundle.cmake`): the executable, the
-  Qt plugins the client loads (a fixed list), Microsoft's runtime DLLs, and every DLL the
-  executable and plugins import from Qt's folder or the voice engine's, found by reading the
-  imports with `llvm-objdump`. That brings Qt's own DLLs, FFmpeg's and `binguschat_voice.dll`.
+  Qt plugins the client loads (a fixed list), Qt's QML modules in `qml/` (those
+  `qmlimportscanner` finds in the QML under `ui/`), a `qt.conf` pointing Qt at them, Microsoft's
+  runtime DLLs, and every DLL the executable, plugins and QML modules import from Qt's folder or
+  the voice engine's, found by reading the imports with `llvm-objdump`. That brings Qt's own DLLs,
+  FFmpeg's and `binguschat_voice.dll`.
 
 To add a Qt plugin, add it to the list in `cmake/WindowsBundle.cmake`; the DLLs it needs follow on
 their own.
