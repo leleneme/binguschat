@@ -8,7 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// The microphone and speakers, and how the voice is cleaned up before it is sent.
 SettingsPage {
     id: page
 

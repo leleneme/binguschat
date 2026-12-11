@@ -151,7 +151,6 @@ signals:
 
     void leave_requested(const QString& origin);
 
-    // The member list was shown or hidden.
     void member_list_toggled(bool shown);
 
     void current_changed();
@@ -159,7 +158,6 @@ signals:
     // The window title should follow: "#channel — Guild", or empty.
     void title_changed(const QString& title);
 
-    // The user is now looking at this channel.
     void channel_shown(const QString& origin, const QString& channel_id);
 
     // Opened, closed, moved, switched, or shows another channel.

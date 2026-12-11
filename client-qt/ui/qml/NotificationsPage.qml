@@ -8,7 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// Whether desktop notifications show, and for what.
 SettingsPage {
     id: page
 

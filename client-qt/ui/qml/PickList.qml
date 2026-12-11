@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Binguschat.Design
 
-// A list in a frame to choose one entry from, with its title and the buttons that act on it above.
 Rectangle {
     id: panel
 

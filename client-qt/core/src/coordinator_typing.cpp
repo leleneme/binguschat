@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Typing indicators (client spec §6, typing): telling guilds the user is typing, and who else is.
-
 #include "coordinator.hpp"
 
 #include "validation.hpp"

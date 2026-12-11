@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Session upkeep: the coordinator's timers for guild and ID sessions (client spec §6, ID spec §7).
-
 #include "coordinator.hpp"
 
 #include "backoff.hpp"
@@ -28,25 +26,22 @@ namespace {
     constexpr days REVALIDATE_EARLY { 10 };
     constexpr milliseconds REVALIDATE_JITTER = hours { 12 };
 
-    // Never revalidate twice within this, unless the guild says it is due. Guards against a short
-    // freshness window or a client clock running far ahead, which would otherwise make revalidation
-    // look due again right after it succeeded.
+    // Unless the guild says it is due: guards against a short freshness window or a clock running
+    // ahead making revalidation look due right after it succeeded.
     constexpr milliseconds MIN_REVALIDATE_INTERVAL = days { 1 };
 
-    // Renew inactivity about once a day while the client runs.
     constexpr milliseconds RENEW_INTERVAL = days { 1 };
 
     // How long after its hard deadline a guild still accepts a session for recovery revalidation.
     constexpr days RECOVERY_WINDOW { 7 };
 
-    // Refresh the ID session about once a day; the server keeps it alive for 30 days of inactivity.
+    // The server keeps the ID session alive for 30 days of inactivity.
     constexpr milliseconds KEEP_ALIVE_INTERVAL = days { 1 };
     constexpr milliseconds KEEP_ALIVE_JITTER = hours { 1 };
 
-    // Refreshing on request (when the window is activated) waits at least this long after the last one.
+    // Refreshing on request (window activation) is throttled to this.
     constexpr milliseconds MIN_ACCOUNT_REFRESH_INTERVAL = minutes { 5 };
 
-    // Retries back off from one minute to one hour.
     constexpr milliseconds RETRY_MIN = minutes { 1 };
     constexpr milliseconds RETRY_MAX = hours { 1 };
     constexpr Backoff RETRY_BACKOFF { RETRY_MIN, RETRY_MAX, 6 };

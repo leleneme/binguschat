@@ -14,9 +14,8 @@ class QQmlEngine;
 
 namespace binguschat::ui {
 
-// The one QML engine every Qt Quick view in the application shares. It serves Feather icons as
-// image://icon/<name>?color=<color>, avatars as the URL avatar_url makes, and applications' icons
-// from the system's icon theme as the URL app_icon_url makes.
+// The QML engine every view shares. It serves icons as image://icon/<name>?color=<color>, and
+// avatars and application icons at the URLs avatar_url and app_icon_url make.
 [[nodiscard]] QQmlEngine& quick_engine();
 
 // A point in a view's scene, on the screen.

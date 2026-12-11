@@ -762,7 +762,6 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         });
     };
 
-    // A pin entry: where it points, and removing it.
     if (row.kind == MessageRow::Kind::PIN) {
         if (row.reply && !row.reply->cursor.isEmpty()) {
             menu->add(

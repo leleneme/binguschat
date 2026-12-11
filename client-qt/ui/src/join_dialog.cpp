@@ -144,7 +144,6 @@ void JoinDialog::close()
     view_->close();
 }
 
-// The window is as large as what it shows, which grows with a message.
 void JoinDialog::fit()
 {
     if (QQuickItem* root = view_->rootObject()) {

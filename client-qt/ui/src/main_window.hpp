@@ -26,10 +26,8 @@ class SettingsDialog;
 class PresenceStore;
 class VoiceStore;
 
-// The application window, for its QML (MainView.qml): the login page until an account is signed in,
-// then the client. A menu bar holds the commands, a status line the notices. The menu bar is hidden
-// unless the user keeps it shown; tapping Alt shows it for a while, and Alt with a menu's letter
-// opens that menu.
+// The menu bar is hidden unless the user keeps it shown; tapping Alt shows it for a while, and Alt
+// with a menu's letter opens that menu.
 class MainWindow : public QQuickView {
     Q_OBJECT
     QML_ELEMENT
@@ -59,7 +57,6 @@ class MainWindow : public QQuickView {
 
     Q_PROPERTY(QString version READ version CONSTANT)
 
-    // Where the controllers' menus and questions come from.
     Q_PROPERTY(binguschat::ui::Popups* popups READ popups CONSTANT)
 
     // What logging out does, to ask first.
@@ -85,7 +82,7 @@ public:
     [[nodiscard]] LoginForm* login_form() const noexcept;
     [[nodiscard]] GuildStore& guilds() const noexcept;
 
-    // The developer console, a window of its own; F12 shows and hides it.
+    // F12 shows and hides it.
     [[nodiscard]] DebugWindow* debug_window() const noexcept;
 
     [[nodiscard]] bool has_guild() const;
@@ -103,7 +100,6 @@ public:
     [[nodiscard]] static Popups* popups();
     [[nodiscard]] static QString sign_out_question();
 
-    // Opens the Join a Guild dialog.
     Q_INVOKABLE void join_guild();
 
     // Opens the settings, or brings them forward; nothing while signed out.

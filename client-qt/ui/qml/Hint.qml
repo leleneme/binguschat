@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Layouts
 import Binguschat.Design
 
-// Text that explains what is around it, quiet and wrapped to the width it is given.
 Label {
     Layout.fillWidth: true
     quiet: true

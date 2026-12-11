@@ -1100,7 +1100,6 @@ public:
         }
     }
 
-    // Joins a guild and waits until it has.
     GuildJoined join(const std::string& origin)
     {
         submit(JoinGuild { .request = { }, .origin = origin, .invite = std::nullopt });

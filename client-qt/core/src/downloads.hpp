@@ -15,9 +15,8 @@
 
 namespace binguschat::core::detail {
 
-// What the coordinator knows about files being fetched into the cache: attachments, the account's
-// own avatar and other members' avatars. It only keeps the books; starting the transfers and
-// answering the requests is up to the caller.
+// Bookkeeping for files fetched into the cache; starting the transfers and answering the requests
+// is up to the caller.
 class DownloadQueue {
 public:
     using AttachmentKey = std::pair<std::string, std::string>;
@@ -52,7 +51,6 @@ public:
     // The entry that was waiting for the avatar, if it still is known.
     std::optional<MemberAvatar> finish_member_avatar(const std::string& url);
 
-    // Drops what is in progress.
     void forget_running();
 
 private:

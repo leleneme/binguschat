@@ -32,7 +32,6 @@ inline constexpr std::uintmax_t CACHE_SWEEP_TARGET_BYTES = CACHE_LIMIT_BYTES / 1
 
 [[nodiscard]] std::filesystem::path attachment_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& attachment_id);
 
-// Marks a cached file as used now.
 void touch_cached_file(const std::filesystem::path& file);
 
 struct SweepResult {

@@ -91,7 +91,6 @@ public:
     // Tells the views a tile found with find() changed.
     void changed(const QString& key);
 
-    // The tiles' keys in order.
     [[nodiscard]] QStringList keys() const;
 
 signals:
@@ -205,7 +204,6 @@ private:
     QStringList screens_;
     QString pinned_;
 
-    // The screens' titles, for their windows.
     QHash<QString, QString> screen_titles_;
 
     QHash<QString, QPointer<VideoItem>> videos_;

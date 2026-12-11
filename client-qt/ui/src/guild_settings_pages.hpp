@@ -17,7 +17,6 @@ namespace binguschat::ui {
 
 class AvatarStore;
 
-// The guild's name and who can join, with its owner and address.
 class GuildOverview : public GuildSection {
     Q_OBJECT
     QML_ELEMENT
@@ -60,7 +59,6 @@ private:
     int mode_ = -1;
 };
 
-// The channels in order, and the chosen one's name, topic, slowmode and what each role may do in it.
 class GuildChannels : public GuildSection {
     Q_OBJECT
     QML_ELEMENT
@@ -87,7 +85,6 @@ class GuildChannels : public GuildSection {
     Q_PROPERTY(QVariantList permissions READ permissions NOTIFY overrides_changed)
 
 public:
-    // What a role's override says about one permission.
     enum Override { DENY, INHERIT, ALLOW };
     Q_ENUM(Override)
 
@@ -161,7 +158,6 @@ private:
     QString failure_;
 };
 
-// The roles in rank order, and the chosen one's name, color and permissions.
 class GuildRoles : public GuildSection {
     Q_OBJECT
     QML_ELEMENT
@@ -240,7 +236,6 @@ private:
     std::array<bool, PERMISSIONS> checked_ { };
 };
 
-// Everyone in the guild, and the chosen member's roles, with kicking and banning.
 class GuildMembers : public GuildSection {
     Q_OBJECT
     QML_ELEMENT
@@ -301,7 +296,6 @@ private:
     [[nodiscard]] bool reachable(const core::Member& target) const;
     [[nodiscard]] int top_color(const core::Member& member) const;
 
-    // The members the filter lets through, by name.
     void fill();
 
     AvatarStore& avatars_;
@@ -349,7 +343,6 @@ protected:
     bool loading_ = false;
 };
 
-// The invites that can still be used, to create and revoke them.
 class GuildInvites : public GuildList {
     Q_OBJECT
     QML_ELEMENT
@@ -373,7 +366,6 @@ signals:
     void created(const QString& address, const QString& code);
 };
 
-// Who is banned, to lift bans.
 class GuildBans : public GuildList {
     Q_OBJECT
     QML_ELEMENT
@@ -386,7 +378,7 @@ public:
     Q_INVOKABLE void unban();
 };
 
-// What was done in the guild and by whom, newest first, a page at a time.
+// Newest first, a page at a time.
 class GuildAudit : public GuildList {
     Q_OBJECT
     QML_ELEMENT

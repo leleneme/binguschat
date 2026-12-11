@@ -3,7 +3,6 @@
 
 import QtQuick
 
-// A thin line between parts of a view; set `vertical` for one between columns.
 Rectangle {
     property bool vertical: false
 

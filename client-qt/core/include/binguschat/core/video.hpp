@@ -8,7 +8,7 @@
 #include <functional>
 #include <memory>
 
-// The video frame path (client spec §6, video). Frames never pass through the coordinator: camera
+// The video frame path (client spec §10). Frames never pass through the coordinator: camera
 // frames go from the UI straight to the voice engine, and received frames go from the engine to a
 // feed that keeps only the newest one.
 namespace binguschat::core {
@@ -77,9 +77,7 @@ private:
     VideoSource source_;
 };
 
-// The bitrate a screen share is sent at unless the user picks one: by the height sent, for 30 fps
-// 3000 kbps up to 720p, 5000 up to 1080p, 8000 up to 1440p and 12000 beyond; half at 15 fps and
-// one and a half times at 60, at most 12000.
+// The bitrate a screen share is sent at unless the user picks one, by the height and frame rate.
 [[nodiscard]] constexpr std::uint32_t automatic_screen_kbps(std::uint32_t height, std::uint32_t fps) noexcept
 {
     std::uint32_t base = height <= 720 ? 3000 : height <= 1080 ? 5000 : height <= 1440 ? 8000 : 12000;

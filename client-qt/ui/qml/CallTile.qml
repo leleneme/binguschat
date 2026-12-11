@@ -6,8 +6,6 @@ import QtQuick.Window
 import Binguschat
 import Binguschat.Design
 
-// One person in a call: their camera, or their avatar while it is off. Or the screen they share,
-// which shows only once watched. It glides to its new place when the tiles change or one is pinned.
 Item {
     id: tile
 

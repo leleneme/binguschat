@@ -200,7 +200,7 @@ bool VoiceStore::deafened() const noexcept
 
 void VoiceStore::toggle_muted()
 {
-    // Like Discord: unmuting while deafened hears again too.
+    // Unmuting while deafened undeafens too.
     if (deafened_) {
         deafened_ = false;
         muted_ = false;

@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// One choice among several, of which only one can be on.
 T.RadioButton {
     id: radio
 

@@ -9,9 +9,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// Choosing how to share the screen: a preview of it on the left, and on the right the resolution, the
-// frame rate, what to favor when the connection is short, and which applications' sound goes with
-// it. The bitrates wait under Advanced.
 Rectangle {
     id: window
 
@@ -238,7 +235,6 @@ Rectangle {
             }
         }
 
-        // A disclosure: the bitrates stay out of the way unless asked for.
         Button {
             Layout.alignment: Qt.AlignLeft
             Layout.leftMargin: -Theme.space_3
@@ -335,7 +331,6 @@ Rectangle {
         }
     }
 
-    // A small heading over what it sets, with a quiet detail beside it.
     component Field: ColumnLayout {
         id: field
 
@@ -373,7 +368,7 @@ Rectangle {
         }
     }
 
-    // An application whose sound can go with the screen; the whole row toggles it.
+    // The whole row toggles it.
     component AppRow: Item {
         id: row
 

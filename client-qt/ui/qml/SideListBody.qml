@@ -7,8 +7,7 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// The scrolling part of a side list: the rows, a heading above them and a note below. Keeps its
-// place when the rows are filled again, unless told to go back to the top.
+// Keeps its place when the rows are filled again, unless told to go back to the top.
 ListView {
     id: view
 

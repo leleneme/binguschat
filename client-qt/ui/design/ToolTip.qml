@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A short label for a control, shown after the pointer rests on it.
 T.ToolTip {
     id: tip
 

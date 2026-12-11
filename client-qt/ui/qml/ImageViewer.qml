@@ -7,10 +7,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// A picture over the whole window on a dark backdrop. It opens fitted, and a click zooms it to
-// actual size around the pointer (twice that when it already fits whole) and back; Ctrl and the
-// wheel, or a pinch, zoom step by step. While zoomed, dragging or the wheel pans. Zooming glides;
-// panning follows the pointer. Escape, the close button or a click outside the picture closes it.
 Item {
     id: root
 

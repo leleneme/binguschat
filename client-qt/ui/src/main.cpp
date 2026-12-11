@@ -13,7 +13,6 @@
 #include <QSurfaceFormat>
 #include <QtQml/qqmlextensionplugin.h>
 
-// The QML views and the design system, linked into the application.
 Q_IMPORT_QML_PLUGIN(BinguschatPlugin)
 Q_IMPORT_QML_PLUGIN(Binguschat_DesignPlugin)
 
@@ -24,10 +23,8 @@ int main(int argc, char* argv[])
     QGuiApplication::setOrganizationName("Binguschat");
     QGuiApplication::setApplicationVersion(BINGUSCHAT_VERSION);
 
-    // On Wayland a swap that waits for the display makes every step of a resize wait on the
-    // compositor. Drawing on the GUI thread without that wait keeps resizing smooth, and animations
-    // still follow the display, paced by the compositor's frame callbacks; the compositor never
-    // tears. QSG_RENDER_LOOP still picks another loop.
+    // On Wayland, a swap that waits for the display makes every resize step wait on the compositor.
+    // Frame callbacks still pace animations, and the compositor never tears.
     if (QGuiApplication::platformName().startsWith(u"wayland")) {
         if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP")) {
             qputenv("QSG_RENDER_LOOP", "basic");

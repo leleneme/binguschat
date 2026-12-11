@@ -27,7 +27,6 @@ namespace {
     const QString ENABLED_SETTING = QStringLiteral("notify.enabled");
     const QString LEVEL_SETTING = QStringLiteral("notify.level");
 
-    // Per guild and per channel: "notify.guild:<origin>" and "notify.channel:<origin> <channel ID>".
     QString guild_key(const QString& origin)
     {
         return QStringLiteral("notify.guild:") + origin;
@@ -93,8 +92,7 @@ namespace {
 
 #if defined(BINGUSCHAT_DBUS_NOTIFICATIONS)
 
-    // The Desktop Notifications Specification, version 1.2: Notify, CloseNotification, and the
-    // ActionInvoked and NotificationClosed signals.
+    // The Desktop Notifications Specification, version 1.2.
     class DBusNotifier : public Notifier {
         Q_OBJECT
 
@@ -232,7 +230,6 @@ namespace {
 } // namespace
 
 #if defined(_WIN32)
-// Windows' toasts, in notifications_windows.cpp.
 std::unique_ptr<Notifier> make_windows_notifier(QObject* parent);
 #endif
 

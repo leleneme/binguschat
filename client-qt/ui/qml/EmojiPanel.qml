@@ -8,9 +8,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The emoji panel: tabs for what it offers (only emoji so far), a search, the categories, the emoji
-// in rows, and the one in focus with its names. The arrow keys move through the emoji while the
-// search has the keyboard; Enter picks, and Shift keeps the panel open.
 Item {
     id: panel
 
@@ -236,7 +233,6 @@ Item {
                 text: line.title
             }
 
-            // The chosen emoji, if it is on this line.
             Rectangle {
                 readonly property int chosen: line.heading ? -1 : line.cells.findIndex(cell => cell.index === panel.chooser.current)
 
@@ -330,7 +326,6 @@ Item {
         }
     }
 
-    // A round button showing an emoji, like an IconButton.
     component ToneButton: T.AbstractButton {
         id: tone_button
 

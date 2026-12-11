@@ -314,7 +314,7 @@ impl Engine {
     }
 }
 
-/// Starts PipeWire for the applications' audio on first use; mixed frames go to the screen audio track.
+/// Started on first use; mixed frames go to the screen audio track.
 fn start_app_audio<'a>(shared: &Shared, slot: &'a mut Option<AppAudio>) -> Result<&'a AppAudio, String> {
     if slot.is_none() {
         let emitter = shared.emitter.clone();

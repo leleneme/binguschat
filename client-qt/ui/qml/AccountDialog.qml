@@ -8,9 +8,8 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// A change to the account that needs the password. It sends the change, stays open while the ID
-// server answers, and shows why it was refused. `fields` lists { label, secret }, and `initial` the
-// text each starts with, as the dialog opens.
+// `fields` lists { label, secret }, and `initial` the text each starts with. Stays open while the
+// ID server answers, to show why a change was refused.
 Dialog {
     id: dialog
 

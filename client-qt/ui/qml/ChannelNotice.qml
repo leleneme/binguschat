@@ -5,8 +5,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// In place of a tab's messages: why there are none, such as "Choose a channel." or a failure, and
-// the button that fixes it when there is one.
 Rectangle {
     id: page
 

@@ -152,9 +152,7 @@ private:
     int current_ = -1;
 };
 
-// The emoji panel as a popup over the window, for its QML: tabs at its top (only emoji for now), a
-// search, the emoji by category, the ones used most and a choice of skin tone. The composer and the
-// reaction picker share it.
+// The emoji panel as a popup over the window, for its QML. The composer and the reaction picker share it.
 class EmojiPicker : public QObject {
     Q_OBJECT
     QML_ELEMENT

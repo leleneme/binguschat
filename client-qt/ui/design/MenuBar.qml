@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// The window's menus in a row across its top.
 T.MenuBar {
     id: bar
 

@@ -52,7 +52,6 @@ struct Failure {
     std::optional<std::chrono::seconds> retry_after = std::nullopt;
 };
 
-// The signed-in ID account, as the ID server last described it (`GET /api/v1/me`).
 struct Account {
     std::string id;
     std::string issuer;
@@ -76,7 +75,6 @@ struct Account {
     std::optional<std::filesystem::path> avatar_file = std::nullopt;
 };
 
-// One of the account's ID sessions, as the ID server lists them. No secrets.
 struct IdSessionInfo {
     std::string id;
     WallTime created_at;
@@ -85,7 +83,6 @@ struct IdSessionInfo {
     bool current = false;
 };
 
-// A guild this client holds a session with, under its canonical origin.
 struct Guild {
     std::string id;
     std::string origin;
@@ -102,7 +99,7 @@ struct Setting {
     std::string value;
 };
 
-// Commands: what a UI asks the core to do. Plain values, moved into the core.
+// Commands: what the UI asks the core to do.
 struct Ping {
     RequestId request;
     std::string text;
@@ -132,8 +129,7 @@ struct AnswerOriginChange {
     bool accept = false;
 };
 
-// Loads the guild's state again (snapshot and members). Guilds also load on their own after
-// joining and at startup. Answered by GuildStateChanged or GuildLoadFailed.
+// Answered by GuildStateChanged or GuildLoadFailed.
 struct RefreshGuild {
     RequestId request;
     std::string origin;
@@ -145,26 +141,23 @@ struct RefreshAccount {
     RequestId request;
 };
 
-// Stores a setting, replacing any earlier value. No reply.
+// No reply.
 struct SetSetting {
     RequestId request;
     Setting setting;
 };
 
-// The user is looking at this guild. Send it when the guild is opened and again every few minutes
-// while it stays on screen. The guild becomes active: it gets a live event socket, which closes
-// once no ViewGuild arrived for 10 minutes; at most 3 guilds are active, and activating another
-// deactivates the least recently viewed. Viewing also ranks the guild for background polling
-// (client spec §6). No reply.
+// Send when the guild is opened and again every few minutes while it stays on screen. The guild
+// gets a live event socket, which closes after 10 minutes without ViewGuild; at most 3 guilds are
+// active, the least recently viewed is dropped first. Also ranks background polling. No reply.
 struct ViewGuild {
     RequestId request;
     std::string origin;
 };
 
-// Opens a view of a channel: loads its latest messages and keeps them current while the guild is
-// active. Each view has its own window of history, so tabs on one channel do not move each other; the
-// UI picks the view's ID, and an ID that is already open reloads that view. Answered by
-// ChannelMessagesChanged or ChannelMessagesFailed.
+// Each view has its own window of history; the UI picks the view's ID, and reopening an open ID
+// reloads it. Kept current while the guild is active. Answered by ChannelMessagesChanged or
+// ChannelMessagesFailed.
 struct OpenChannel {
     RequestId request;
     std::string origin;
@@ -172,7 +165,7 @@ struct OpenChannel {
     std::uint64_t view = 0;
 };
 
-// Forgets a view's messages. No reply.
+// No reply.
 struct CloseChannel {
     RequestId request;
     std::string origin;
@@ -180,8 +173,7 @@ struct CloseChannel {
     std::uint64_t view = 0;
 };
 
-// Loads the page of history before the first message of an open view. Answered by
-// ChannelMessagesChanged or ChannelMessagesFailed.
+// Answered by ChannelMessagesChanged or ChannelMessagesFailed.
 struct LoadOlderMessages {
     RequestId request;
     std::string origin;
@@ -189,7 +181,6 @@ struct LoadOlderMessages {
     std::uint64_t view = 0;
 };
 
-// Loads the page of history after the last message of an open view that has newer history.
 // Answered by ChannelMessagesChanged or ChannelMessagesFailed.
 struct LoadNewerMessages {
     RequestId request;
@@ -198,10 +189,8 @@ struct LoadNewerMessages {
     std::uint64_t view = 0;
 };
 
-// Replaces an open view's history with the page that ends at the message with this cursor, which
-// has newer history after it (as LoadNewerMessages pages in), to show a message far from the latest.
-// Pages still on their way for the window it replaces are dropped. Answered by ChannelMessagesChanged
-// or ChannelMessagesFailed.
+// Replaces the view's history with the page ending at `cursor`; pages still in flight for the old
+// window are dropped. Answered by ChannelMessagesChanged or ChannelMessagesFailed.
 struct LoadMessagesAround {
     RequestId request;
     std::string origin;
@@ -210,10 +199,9 @@ struct LoadMessagesAround {
     std::string cursor;
 };
 
-// Sends a message. It is queued and saved at once (MessageQueued), sent in order with the channel's
-// other unsent messages, and retried on its own after transient failures. It ends as MessageSent,
-// or as MessageSendFailed after a refusal or too many failed attempts; failed messages stay until
-// RetryMessage or DiscardMessage.
+// Queued and saved at once (MessageQueued), sent in order per channel and retried after transient
+// failures. Ends as MessageSent or MessageSendFailed; failed messages stay until RetryMessage or
+// DiscardMessage.
 struct SendMessage {
     RequestId request;
     std::string origin;
@@ -222,27 +210,27 @@ struct SendMessage {
     // May be empty when files are attached.
     std::string content;
 
-    // Up to 10 files, uploaded before the message is sent; their names are the files' own.
+    // Up to 10, uploaded before the message is sent.
     std::vector<std::filesystem::path> files = { };
 
     // In the same channel.
     std::optional<std::string> reply_to_id = { };
 };
 
-// Sends a failed message again, with fresh automatic attempts. No reply beyond the send's own events.
+// Restarts automatic attempts. No reply beyond the send's own events.
 struct RetryMessage {
     RequestId request;
     std::string client_message_id;
 };
 
-// Forgets an unsent message (failed, or still waiting). No reply.
+// No reply.
 struct DiscardMessage {
     RequestId request;
     std::string client_message_id;
 };
 
-// Edits one of the user's own messages; `expected_revision` is the revision the user edited.
-// Answered by MessageActionDone or MessageActionFailed ("revision_conflict" if it changed meanwhile).
+// `expected_revision` is the revision the user edited. Answered by MessageActionDone or
+// MessageActionFailed ("revision_conflict" if it changed meanwhile).
 struct EditMessage {
     RequestId request;
     std::string origin;
@@ -252,8 +240,7 @@ struct EditMessage {
     int expected_revision = 0;
 };
 
-// Deletes a message (the user's own, or anyone's with manage_messages). Answered by
-// MessageActionDone or MessageActionFailed.
+// Answered by MessageActionDone or MessageActionFailed.
 struct DeleteMessage {
     RequestId request;
     std::string origin;
@@ -261,8 +248,8 @@ struct DeleteMessage {
     std::string message_id;
 };
 
-// Adds the user's reaction with one emoji to a message, or removes it. The open channel shows it at
-// once, and goes back if the guild refuses. Answered by MessageActionDone or MessageActionFailed.
+// Shown at once and reverted if the guild refuses. Answered by MessageActionDone or
+// MessageActionFailed.
 struct ReactToMessage {
     RequestId request;
     std::string origin;
@@ -272,9 +259,8 @@ struct ReactToMessage {
     bool add = true;
 };
 
-// Pins a member's message in its channel, or unpins it; needs manage_messages there. Pinning writes a
-// pin entry into the channel. Answered by MessageActionDone or MessageActionFailed; open pin lists
-// hear of it through PinsChanged.
+// Needs manage_messages. Answered by MessageActionDone or MessageActionFailed; open pin lists hear
+// of it through PinsChanged.
 struct PinMessage {
     RequestId request;
     std::string origin;
@@ -283,8 +269,8 @@ struct PinMessage {
     bool pin = true;
 };
 
-// One page of a channel's pins, newest first; `before` is the cursor of the last pin of the previous
-// page. Pins are fetched only when asked for, and never kept. Answered by PinsListed or PinsFailed.
+// Newest first; `before` is the cursor of the last pin of the previous page. Pins are never cached.
+// Answered by PinsListed or PinsFailed.
 struct ListPins {
     RequestId request;
     std::string origin;
@@ -292,55 +278,49 @@ struct ListPins {
     std::optional<std::string> before;
 };
 
-// Downloads an attachment into the cache directory (Config::cache_directory) with the guild
-// session, which attachments need: nothing is public. Answered by AttachmentReady (at once when this
-// run of the core already fetched it) or AttachmentFailed.
+// Downloads into Config::cache_directory with the guild session (attachments are never public).
+// Answered by AttachmentReady or AttachmentFailed.
 struct FetchAttachment {
     RequestId request;
     std::string origin;
     std::string attachment_id;
 };
 
-// Saves what the user typed in a channel; empty content removes the draft. No reply. Drafts come
-// back in Restored.
+// Empty content removes the draft. No reply; drafts come back in Restored.
 struct SaveDraft {
     RequestId request;
     Draft draft;
 };
 
-// Downloads a member's avatar, a public picture on their ID server (`issuer`), into the cache
-// directory: only from the issuer's own /avatars/ path. Answered by AvatarReady (at once when this
-// run already has it) or AvatarFailed. A few download at a time; the rest wait their turn.
-// Core::cached_avatar finds pictures earlier runs downloaded without asking.
+// Only from the issuer's own /avatars/ path, into the cache directory. Answered by AvatarReady or
+// AvatarFailed. Core::cached_avatar finds pictures earlier runs downloaded.
 struct FetchAvatar {
     RequestId request;
     std::string issuer;
     std::string url;
 };
 
-// Asks a user's own ID server (`issuer`, a canonical origin) for their public profile, by the
-// account ID guilds call `subject`. Nothing identifying the signed-in user is sent. Answered by
-// ProfileFetched or ProfileFetchFailed. Answers are kept for 60 seconds, and requests for the same
-// profile that overlap share one exchange.
+// Asks the user's own ID server (`issuer`, a canonical origin) by the account ID guilds call
+// `subject`; nothing identifying the signed-in user is sent. Answered by ProfileFetched or
+// ProfileFetchFailed. Answers are cached for 60 seconds.
 struct FetchProfile {
     RequestId request;
     std::string issuer;
     std::string subject;
 };
 
-// Account commands (client spec §9, settings). Each is answered by AccountActionDone or
+// Account commands (client spec §3). Each is answered by AccountActionDone or
 // AccountActionFailed; changes to the account also come as AccountUpdated.
 
-// Ends this device's sign-in: the ID session and every guild session are revoked (best effort, in
-// the background), and this account's guilds, cached history, unsent messages and drafts are
-// forgotten. Answered by SignedOut with `requested` set, at once, whether or not the servers
-// could be reached.
+// Revokes the ID session and every guild session (best effort, in the background) and forgets this
+// account's data on the device. Answered at once by SignedOut with `requested` set, whether or not
+// the servers could be reached.
 struct SignOut {
     RequestId request;
 };
 
-// Changes the public profile; unset fields stay as they are. A display name needs visible text
-// (at most 64 characters); an empty bio clears it (at most 300).
+// Unset fields stay as they are. A display name needs visible text (at most 64 characters); an
+// empty bio clears it (at most 300).
 struct UpdateProfile {
     RequestId request;
     std::optional<std::string> display_name = std::nullopt;
@@ -376,16 +356,15 @@ struct ChangeEmail {
     std::string password;
 };
 
-// Changes the password. The ID server ends every ID session, this one included: after
-// AccountActionDone (with the new recovery code) comes SignedOut, and the user signs in again with
-// the new password. Guild sessions stay.
+// The ID server ends every ID session, this one included: AccountActionDone (with the new recovery
+// code) is followed by SignedOut. Guild sessions stay.
 struct ChangePassword {
     RequestId request;
     std::string current_password;
     std::string new_password;
 };
 
-// Replaces the recovery code; AccountActionDone carries the new one. Sessions stay.
+// AccountActionDone carries the new code. Sessions stay.
 struct RegenerateRecoveryCode {
     RequestId request;
     std::string password;
@@ -396,28 +375,26 @@ struct ListIdSessions {
     RequestId request;
 };
 
-// Ends one of the account's ID sessions. Ending this device's own works like SignOut.
+// Revoking this device's own session works like SignOut.
 struct RevokeIdSession {
     RequestId request;
     std::string session_id;
 };
 
-// Ends every ID session of the account, on every device, then signs out here like SignOut.
+// Then signs out here like SignOut.
 struct SignOutEverywhere {
     RequestId request;
     std::string password;
 };
 
-// Deletes the account for good, then signs out here like SignOut. Guilds keep the member's
-// messages under the deleted identity.
+// Then signs out here like SignOut. Guilds keep the member's messages under the deleted identity.
 struct DeleteAccount {
     RequestId request;
     std::string password;
 };
 
-// Guild management, for members with the matching permission (guild spec §7). Each answers with
-// GuildActionDone or GuildActionFailed. Changes to the guild, its channels, roles and members also
-// load the guild again, so a new GuildStateChanged follows.
+// Guild management (guild spec §6). Each answers with GuildActionDone or GuildActionFailed; changes
+// to the guild, channels, roles or members also reload the guild, so a GuildStateChanged follows.
 namespace manage {
 
     struct UpdateGuild {
@@ -537,8 +514,8 @@ struct ManageGuild {
     GuildAction action;
 };
 
-// Leaves a guild. Answered by GuildLeft, after which the guild is forgotten on this device, or by
-// GuildLeaveFailed, which forgets nothing. The owner cannot leave.
+// Answered by GuildLeft, after which the guild is forgotten on this device, or GuildLeaveFailed. The
+// owner cannot leave.
 struct LeaveGuild {
     RequestId request;
     std::string origin;
@@ -549,9 +526,8 @@ enum class SearchHas {
     IMAGE,
 };
 
-// Searches the messages of the channels the user can read in a guild. Answered by MessagesFound or
-// MessagesFailed; results are not kept, and open channels are not touched. Member and channel IDs
-// are the guild's; `before` is the cursor of the last result of the previous page.
+// Answered by MessagesFound or MessagesFailed; results are not cached. `before` is the cursor of the
+// last result of the previous page.
 struct SearchMessages {
     RequestId request;
     std::string origin;
@@ -565,45 +541,43 @@ struct SearchMessages {
     std::optional<std::string> before;
 };
 
-// Voice (client spec §6, voice). One call at a time across all guilds; the commands below answer
-// with VoiceFailed, or with state changes (VoiceConnectionChanged and the rest) as the call goes on.
-// A build without the voice engine answers every one of them with VoiceFailed "voice_unsupported".
+// Voice (client spec §10). One call at a time across all guilds; the commands below answer with
+// VoiceFailed or with state changes. Without the voice engine every one fails with "voice_unsupported".
 
-// Joins a voice channel with the guild session, leaving the current call first, in any guild.
-// Progress comes as VoiceConnectionChanged; VoiceFailed says why joining stopped.
+// Leaves the current call first. Progress comes as VoiceConnectionChanged; VoiceFailed says why
+// joining stopped.
 struct JoinVoice {
     RequestId request;
     std::string origin;
     std::string channel_id;
 };
 
-// Leaves the current call. No reply beyond VoiceConnectionChanged.
+// No reply beyond VoiceConnectionChanged.
 struct LeaveVoice {
     RequestId request;
 };
 
-// Mutes the microphone. No reply; the state is reported to the guild while in a call.
+// No reply.
 struct SetVoiceMuted {
     RequestId request;
     bool muted = false;
 };
 
-// Stops playing the others, and mutes too, as long as it lasts. No reply.
+// Also mutes while it lasts. No reply.
 struct SetVoiceDeafened {
     RequestId request;
     bool deafened = false;
 };
 
-// The status reported to every guild (client spec §6, presence), renewed while it lasts. Nothing is
-// reported before the first one, so a user who chose INVISIBLE never shows online. OFFLINE stops
-// reporting and tells the guilds at once. No reply.
+// Reported to every guild. Nothing is reported before the first one, so a user who chose INVISIBLE
+// never shows online. OFFLINE stops reporting and tells the guilds at once. No reply.
 struct SetPresence {
     RequestId request;
     PresenceStatus status = PresenceStatus::ONLINE;
 };
 
-// The user is typing in a channel. Send it as they type: the core tells the guild at most every
-// 8 seconds, and again at once after a message is sent there. No reply.
+// Send on every keystroke: the core throttles it to once per 8 seconds, reset by a sent message.
+// No reply.
 struct SendTyping {
     RequestId request;
     std::string origin;
@@ -615,11 +589,9 @@ enum class AudioKind {
     OUTPUT,
 };
 
-// Turns the camera on or off in the current call. The choice lasts for the call: it is published
-// again after reconnects, and ends when the call does. The UI then pushes frames into
-// Core::camera_input(). Progress comes as LocalVideoChanged; VoiceFailed says why it stopped
-// (not_in_call, missing_permission, publish_failed). `width`, `height` and `fps` are the largest
-// layer sent.
+// Lasts for the call, republished after reconnects. The UI pushes frames into Core::camera_input().
+// Progress comes as LocalVideoChanged; VoiceFailed says why it stopped. `width`, `height` and `fps`
+// are the largest layer sent.
 struct SetCamera {
     RequestId request;
     bool enabled = false;
@@ -628,13 +600,11 @@ struct SetCamera {
     std::uint32_t fps = 30;
 };
 
-// Shares the screen in the current call, or stops, like SetCamera; the UI pushes frames into
-// Core::screen_input(). Needs the channel's stream permission. `max_height` scales larger frames
-// down (0 keeps the screen's size); `kbps` is the bitrate (automatic_screen_kbps for the usual one);
-// `motion` keeps the frame rate rather than the sharpness when the encoder or network cannot keep up.
-// With `audio`, what other applications play goes too: those in `apps` (keys from
-// ShareableAppsChanged), or every one but this app with `all_apps`. When it cannot be sent the screen
-// goes on without it, and VoiceFailed "screen_audio_failed" carries this request. Linux only so far.
+// Like SetCamera; the UI pushes frames into Core::screen_input(). `max_height` scales larger frames
+// down (0 keeps the size); `kbps` is the bitrate (automatic_screen_kbps for the usual one); `motion`
+// favours frame rate over sharpness under pressure. With `audio`, the applications in `apps` (keys
+// from ShareableAppsChanged), or all but this app with `all_apps`, are shared too; if that fails the
+// screen goes on without it and VoiceFailed "screen_audio_failed" carries this request.
 struct SetScreen {
     RequestId request;
     bool enabled = false;
@@ -648,18 +618,15 @@ struct SetScreen {
     std::uint32_t audio_kbps = 128;
 };
 
-// While watching, ShareableAppsChanged lists the applications playing sound, at once and on every
-// change. Ends with the call.
+// ShareableAppsChanged comes at once and on every change. Ends with the call.
 struct WatchShareableApps {
     RequestId request;
     bool watching = false;
 };
 
-// Receives a member's camera or screen in the current call for one view (a tile), now or once it
-// is published. Views of the same track share one subscription at the highest quality any of them
-// asks for; watching again changes the view's quality. Frames go to Core::video_feed. At most
-// MAX_WATCHED_VIDEOS tracks are received at once; beyond that VoiceFailed "too_many_videos". Ends
-// with the call.
+// One view (a tile) of a member's track, now or once it is published. Views of one track share a
+// subscription at the highest quality any of them asks for. Frames go to Core::video_feed. Beyond
+// MAX_WATCHED_VIDEOS tracks, VoiceFailed "too_many_videos". Ends with the call.
 struct WatchVideo {
     RequestId request;
     std::uint64_t view = 0;
@@ -670,9 +637,8 @@ struct WatchVideo {
 
 inline constexpr std::size_t MAX_WATCHED_VIDEOS = 10;
 
-// The volume of a member's screen audio, which plays only while their screen is watched: 0 silences
-// it, 1 leaves it as sent, MAX_SCREEN_VOLUME doubles it. Kept for later calls. No reply unless the
-// input is invalid.
+// Screen audio plays only while the screen is watched: 0 silences it, 1 leaves it as sent,
+// MAX_SCREEN_VOLUME doubles it. Kept for later calls. No reply unless the input is invalid.
 struct SetScreenVolume {
     RequestId request;
     std::string member_id;
@@ -688,15 +654,14 @@ struct UnwatchVideo {
     VideoSource source = VideoSource::CAMERA;
 };
 
-// Asks for the audio devices of a kind. Answered by AudioDevicesListed or VoiceFailed.
+// Answered by AudioDevicesListed or VoiceFailed.
 struct ListAudioDevices {
     RequestId request;
     AudioKind kind = AudioKind::INPUT;
 };
 
-// Uses the device with this exact name, now if a call is running, and from then on: names, not
-// indexes, identify devices across runs. Answered by AudioDevicesListed, or VoiceFailed (and nothing
-// is remembered) when the device cannot be used.
+// By exact name, since indexes change across runs; applies to a running call too. Answered by
+// AudioDevicesListed, or VoiceFailed (and nothing is remembered).
 struct SelectAudioDevice {
     RequestId request;
     AudioKind kind = AudioKind::INPUT;
@@ -710,10 +675,9 @@ enum class NoiseSuppression {
     HIGH,
 };
 
-// How the microphone is cleaned up before it is sent, now and in later calls. The core keeps it in
-// memory only: the UI stores its choice and sends it again at startup. Noise suppression is RNNoise.
-// The input sensitivity sends only speech (`automatic_sensitivity`), or only sound at or above
-// `sensitivity_db` (dBFS, -100 to 0; -100 sends everything). No reply.
+// Kept in memory only: the UI stores its choice and sends it again at startup. Without
+// `automatic_sensitivity`, only sound at or above `sensitivity_db` is sent (dBFS, -100 to 0; -100
+// sends everything). No reply.
 struct SetVoiceProcessing {
     RequestId request;
     NoiseSuppression noise_suppression = NoiseSuppression::HIGH;
@@ -729,8 +693,8 @@ enum class MicrophoneCheck {
     LISTEN,
 };
 
-// Opens the microphone, even outside a call, and sends MicrophoneLevel every 50 ms until OFF.
-// LISTEN is refused during a call ("in_call"). Failures are VoiceFailed with this request.
+// Works outside a call; sends MicrophoneLevel every 50 ms until OFF. LISTEN is refused during a call
+// ("in_call"). Failures are VoiceFailed with this request.
 struct CheckMicrophone {
     RequestId request;
     MicrophoneCheck mode = MicrophoneCheck::OFF;
@@ -742,7 +706,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetVoiceProcessing, CheckMicrophone>;
 
-// Events: what the core tells the UI. Plain values, drained on the UI thread.
+// Events: what the core tells the UI.
 struct Pong {
     RequestId request;
     std::string text;
@@ -804,8 +768,6 @@ struct GuildJoinFailed {
     Failure failure;
 };
 
-// The account changed: the daily keep-alive, a settings change, or its avatar finished
-// downloading. The account as it is now, and when the ID session expires.
 struct AccountUpdated {
     Account account;
     WallTime session_expires_at;
@@ -877,7 +839,7 @@ struct IdSessionsListed {
     std::vector<IdSessionInfo> sessions;
 };
 
-// A guild session was renewed or revalidated: new deadlines.
+// A guild session was renewed or revalidated.
 struct GuildUpdated {
     Guild guild;
 };
@@ -889,8 +851,7 @@ struct GuildSessionLost {
     Failure reason;
 };
 
-// A guild's state was loaded. The state is immutable and safe to keep; later changes arrive as new
-// GuildStateChanged events.
+// The state is immutable and safe to keep.
 struct GuildStateChanged {
     std::string origin;
     std::shared_ptr<const GuildState> state;
@@ -912,7 +873,6 @@ enum class GuildConnection {
     DISCONNECTED,
 };
 
-// Sent for each guild when it is first known and whenever its connection changes.
 struct GuildConnectionChanged {
     std::string origin;
     GuildConnection connection = GuildConnection::PENDING;
@@ -939,9 +899,8 @@ struct ChannelActivity {
     std::uint64_t messages = 0;
 };
 
-// What background polling found in a guild since its previous poll: events that concern the user,
-// in full, and only counts for everything else. Sent only when something happened. The guild's
-// loaded state does not include these events; RefreshGuild loads it again.
+// Background polling results since the previous poll: events that concern the user in full, counts
+// for the rest. Sent only when something happened; not applied to the loaded state.
 struct GuildActivity {
     std::string origin;
     std::vector<GuildNotice> notices;
@@ -951,15 +910,13 @@ struct GuildActivity {
     std::vector<ChannelActivity> channels;
 };
 
-// A live event from an active guild that its loaded state does not hold (for now, message events),
-// in the order the guild sent it. Events the state does hold (members) arrive as GuildStateChanged;
-// structural ones (channels, roles, guild settings) make the guild load its state again.
+// A live event the loaded state does not hold (message events), in the guild's order. Member events
+// arrive as GuildStateChanged; structural ones reload the guild.
 struct GuildLiveEvent {
     std::string origin;
     GuildNotice event;
 };
 
-// An open channel's messages changed: loaded, a page of history, a live event, a send.
 struct ChannelMessagesChanged {
     std::shared_ptr<const ChannelMessages> messages;
 };
@@ -989,7 +946,7 @@ struct MessageSendFailed {
     PendingMessage message;
 };
 
-// The attachment's file, owner-only. Its contents never change.
+// The file is owner-only and its contents never change.
 struct AttachmentReady {
     RequestId request;
     std::string origin;
@@ -1057,7 +1014,6 @@ struct AuditPage {
     bool more = false;
 };
 
-// What a created channel or role was given.
 struct CreatedId {
     std::string id;
 };
@@ -1151,32 +1107,30 @@ struct VoiceConnectionChanged {
     std::string reason;
 };
 
-// Who is in which voice channel of a guild: every state, for the channels the user can view. Sent
-// for active guilds only (loaded when the socket is ready, kept current by its voice frames and
-// loaded again after permission changes); empty when a guild stops being active.
+// Every voice state in the channels the user can view. Active guilds only; empty when a guild stops
+// being active.
 struct VoiceStatesChanged {
     std::string origin;
     std::shared_ptr<const std::vector<VoiceState>> states;
 };
 
-// Who in a guild is online, idle or on do not disturb; everyone else is offline. Sent for active
-// guilds only (loaded when the socket is ready, kept current by its presence frames); empty and
-// not active when a guild stops being active.
+// Members not listed are offline. Active guilds only; empty and not `active` when a guild stops
+// being active.
 struct PresencesChanged {
     std::string origin;
     std::shared_ptr<const std::vector<MemberPresence>> presences;
     bool active = true;
 };
 
-// Who else is typing in a channel of an active guild, in the order they started; empty once nobody
-// is. Someone stops typing after 10 seconds without a new frame, or with their next message.
+// In the order they started. Someone stops typing after 10 seconds without a frame, or with their
+// next message.
 struct TypingChanged {
     std::string origin;
     std::string channel_id;
     std::vector<std::string> member_ids;
 };
 
-// Member IDs of those speaking in the call now; empty when nobody is.
+// Member IDs.
 struct VoiceSpeakers {
     std::vector<std::string> identities;
 };
@@ -1193,8 +1147,6 @@ struct MicrophoneLevel {
     bool open = false;
 };
 
-// The audio devices of a kind, by name, and the one in use if known. `request` is the one that asked
-// (ListAudioDevices or SelectAudioDevice).
 struct AudioDevicesListed {
     RequestId request;
     AudioKind kind = AudioKind::INPUT;
@@ -1279,20 +1231,18 @@ struct Config {
     // FetchAttachment fails.
     std::optional<std::filesystem::path> cache_directory;
 
-    // Replaces the system clock for session deadlines. For tests only.
+    // For tests only.
     std::function<WallTime()> wall_clock;
 
-    // Keeps a log of commands, events and network traffic for a developer console
-    // (Core::debug_entries). Secrets are redacted, but message contents are kept in memory. It
-    // records only while Core::set_debug_recording(true) is in effect.
+    // Logs commands, events and traffic for Core::debug_entries while set_debug_recording(true) is in
+    // effect. Secrets are redacted, but message contents are kept in memory.
     bool debug_capture = false;
 
-    // Starts the voice engine with the core and lists the audio devices once, so the first call and
-    // the device settings find the audio already running. Off in tests, which have no audio.
+    // Starts the voice engine up front so the first call doesn't wait for audio. Off in tests.
     bool preload_audio = false;
 };
 
-// The core's whole interface (client spec §5). The core runs its own threads; the UI only submits
+// The core's whole interface (client spec §2). The core runs its own threads; the UI only submits
 // commands and drains events, and never sees core state.
 class Core {
 public:
@@ -1309,30 +1259,28 @@ public:
     // Never blocks: fails with FULL when the core is overloaded, or CLOSED while it shuts down.
     [[nodiscard]] std::expected<void, QueueError> submit(Command command);
 
-    // Returns every event since the last call. Call it on the UI thread after a wake.
+    // Call on the UI thread after a wake.
     [[nodiscard]] std::vector<Event> drain();
 
-    // A fresh request ID for a command. Thread-safe.
+    // Thread-safe.
     [[nodiscard]] RequestId next_request_id() noexcept;
 
     // Where an avatar from `issuer` lives in the cache directory, if an earlier FetchAvatar (or
     // run) put it there. For the UI thread: it only looks at the disk.
     [[nodiscard]] std::optional<std::filesystem::path> cached_avatar(const std::string& issuer, const std::string& url) const;
 
-    // Where the UI pushes camera frames while SetCamera is on. The same input for the core's
-    // lifetime; thread-safe.
+    // The same input for the core's lifetime; thread-safe.
     [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;
 
-    // Where the UI pushes screen frames while SetScreen is on, like camera_input().
+    // Like camera_input().
     [[nodiscard]] std::shared_ptr<VideoInput> screen_input() const;
 
     // The newest frames of a member's camera or screen while it is watched. Asking again for a track
     // whose feed is still held returns that same feed. Thread-safe.
     [[nodiscard]] std::shared_ptr<VideoFeed> video_feed(const std::string& member_id, VideoSource source) const;
 
-    // With Config::debug_capture: whether the log records. A console records only while it is open,
-    // since the log holds copies of what passes (whole message lists among them); stopping forgets
-    // what was recorded.
+    // Only record while a console is open: the log holds copies of whole message lists. Stopping
+    // forgets what was recorded.
     void set_debug_recording(bool recording);
 
     // Debug entries with an ID above `after`, oldest first; empty without Config::debug_capture.

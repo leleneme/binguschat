@@ -7,8 +7,7 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// Suggestions over the composer while typing a mention or an emoji shortcode. The keys stay with the
-// composer: Up and Down move, Enter or Tab picks, Escape closes.
+// The keys stay with the composer: Up and Down move, Enter or Tab picks, Escape closes.
 Item {
     id: list
 

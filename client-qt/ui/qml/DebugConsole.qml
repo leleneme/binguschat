@@ -9,10 +9,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The debug window: a filter and Clear over two tabs, Network and Core. Each lists its records, one
-// row each with an arrow for its direction (accent when sent), the time, the kind and the summary;
-// the list follows new records while scrolled to the bottom. A chosen record's details show beside
-// the list: its metadata, then its raw data.
 Rectangle {
     id: window
 

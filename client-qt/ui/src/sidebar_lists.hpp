@@ -23,10 +23,8 @@ inline constexpr int MEMBER_ID = Qt::UserRole + 2;
 inline constexpr int MEMBER_ISSUER = Qt::UserRole + 3;
 inline constexpr int MEMBER_AVATAR = Qt::UserRole + 4;
 
-// A text channel's unread messages.
 inline constexpr int CHANNEL_UNREAD = Qt::UserRole + 5;
 
-// What a row of the channel list is.
 inline constexpr int CHANNEL_KIND = Qt::UserRole + 6;
 
 enum ChannelKind {

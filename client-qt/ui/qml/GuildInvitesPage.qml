@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// The invites that can still be used, to create and revoke them. A new invite's code is shown once.
+// A new invite's code is shown once.
 GuildTablePage {
     id: page
 

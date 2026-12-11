@@ -7,9 +7,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// One tab: the channel's messages with the composer under them, a notice instead of them, or a voice
-// channel's call. The composer's suggestions show over the messages. Files dropped anywhere on the
-// tab go with the next message.
 Rectangle {
     id: pane
 
@@ -19,7 +16,6 @@ Rectangle {
 
     onVisibleChanged: if (!visible) tab.box.hide_completions()
 
-    // Messages stop at the tabs above and at the composer below.
     Item {
         id: stage
 

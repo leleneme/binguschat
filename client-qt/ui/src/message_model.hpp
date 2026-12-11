@@ -37,8 +37,7 @@ struct AttachmentRow {
     bool operator==(const AttachmentRow&) const = default;
 };
 
-// The line above a reply: who wrote the message it answers and how that message starts, as one line of
-// plain text. Without text, the message was deleted or is not known; `notice` says which.
+// Without text, the message was deleted or is not known; `notice` says which.
 struct ReplyLine {
     QString id;
     QString cursor;
@@ -50,7 +49,6 @@ struct ReplyLine {
     bool operator==(const ReplyLine&) const = default;
 };
 
-// A reaction under a message: the emoji, how many reacted with it, and whether the user did.
 struct ReactionChip {
     QString emoji;
     int count = 0;
@@ -97,7 +95,6 @@ struct MessageRow {
     // The content formatted, shared by the snapshots that keep the message as it is. Null without content.
     std::shared_ptr<const markdown::Document> document;
 
-    // Shown with a muted "(edited)" after the content.
     bool edited = false;
     QList<AttachmentRow> attachments;
 
@@ -129,7 +126,6 @@ struct MessageRow {
     // Compares what is shown, not the version.
     [[nodiscard]] bool same_as(const MessageRow& other) const;
 
-    // Whether there is anything to lay out as text.
     [[nodiscard]] bool has_text() const noexcept { return edited || (document && !document->empty()); }
 };
 
@@ -222,7 +218,6 @@ private:
     void refresh(Role role);
     [[nodiscard]] QString avatar_of(const MessageRow& row) const;
     [[nodiscard]] QVariantList attachments_of(const MessageRow& row) const;
-
 
     GuildStatePtr guild_;
     ChannelMessagesPtr messages_;

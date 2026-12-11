@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A list of actions that opens over the view, of MenuItems and MenuSeparators.
 T.Menu {
     id: menu
 
@@ -20,7 +19,6 @@ T.Menu {
         // Nothing is drawn as a highlight; without this its empty item glides after the current row.
         highlightFollowsCurrentItem: false
 
-        // As wide as the widest item.
         implicitWidth: {
             let widest = 0;
 

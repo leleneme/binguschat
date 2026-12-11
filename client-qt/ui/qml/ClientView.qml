@@ -9,9 +9,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The signed-in client: the guild rail; the guild's title, its channels and the account; the tabs
-// over the open tab; and the member list or the search results at the right. The columns are
-// resized by the lines between them.
 Rectangle {
     id: view
 
@@ -22,7 +19,6 @@ Rectangle {
     readonly property int members_minimum: 150
     readonly property int search_minimum: 240
 
-    // The member list or the search results, whichever is shown.
     readonly property int side_minimum: page.search.shown ? search_minimum : page.member_list_shown ? members_minimum : 0
 
     // Under the tab header, which needs room for its buttons, search and one tab.
@@ -176,7 +172,6 @@ Rectangle {
         }
     }
 
-    // The channel's pins, under the header's pin button.
     T.Popup {
         id: pins
 
@@ -209,7 +204,6 @@ Rectangle {
         }
     }
 
-    // The emoji panel, for the composer or a reaction, kept inside the view.
     T.Popup {
         id: emoji
 
@@ -242,7 +236,6 @@ Rectangle {
         }
     }
 
-    // A member's profile card beside where they were clicked, kept inside the view.
     Instantiator {
         model: view.page.card ? [view.page.card] : []
 
@@ -270,7 +263,7 @@ Rectangle {
         }
     }
 
-    // A picture over the whole view; the focus goes back where it was once it closes.
+    // The focus goes back where it was once the picture closes.
     Loader {
         id: overlay
 

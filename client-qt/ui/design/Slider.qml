@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A horizontal slider: the part up to the handle filled with its ink, the rest faint.
 T.Slider {
     id: slider
 

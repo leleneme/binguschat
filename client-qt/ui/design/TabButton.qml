@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// One tab of a TabBar: its name, underlined while it is the one shown.
 T.TabButton {
     id: tab
 

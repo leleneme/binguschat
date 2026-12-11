@@ -3,8 +3,7 @@
 
 import QtQuick
 
-// Text in one of the theme's sizes: small, body, heading or title. Plain text only: names and other
-// text people write never become markup.
+// Sizes: small, body, heading or title. Plain text only: text people write never becomes markup.
 Text {
     property string size: "body"
     property bool strong: false

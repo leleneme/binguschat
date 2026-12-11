@@ -232,7 +232,6 @@ CallScene::CallScene(Bridge& bridge, GuildStore& store, VoiceStore& voice, Avata
         update_tiles();
     });
 
-    // Screens shared come and go with the tracks.
     connect(&voice_, &VoiceStore::video_tracks_changed, this, &CallScene::update_tiles);
     connect(&voice_, &VoiceStore::watched_screens_changed, this, &CallScene::update_tiles);
     connect(&voice_, &VoiceStore::screen_sound_changed, this, &CallScene::update_sound);

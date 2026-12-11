@@ -7,8 +7,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// The composer under the messages: a bar while editing or replying, the files to send, and the field
-// with its attach and emoji buttons. Without permission to send, a line saying so takes its place.
 Item {
     id: area
 
@@ -47,7 +45,6 @@ Item {
         value: Qt.rect(column.x + field.x, column.y + field.y, field.width, field.height)
     }
 
-    // Tab out of the field, to the next item or the one before.
     function leave(forward: bool) {
         text.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
     }
@@ -64,7 +61,7 @@ Item {
         }
     }
 
-    // Who else is typing. The line keeps its height while nobody is, so the messages do not move.
+    // Keeps its height while nobody is typing, so the messages do not move.
     Label {
         id: typing
 
@@ -170,7 +167,6 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             model: area.box.files
 
-            // A wheel scrolls the row sideways.
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse
                 onWheel: (event) => {

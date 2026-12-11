@@ -21,7 +21,6 @@ namespace {
 
     using namespace std::chrono_literals;
 
-    // How often the open window fetches new records.
     constexpr auto REFRESH_INTERVAL = 250ms;
 
 } // namespace

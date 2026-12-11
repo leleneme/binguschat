@@ -33,7 +33,6 @@ public:
     // forgets every entry. IDs keep counting up, so a reader's "after" stays valid.
     void set_recording(bool recording);
 
-    // Entries with an ID above `id`, oldest first.
     [[nodiscard]] std::vector<DebugEntry> after(std::uint64_t id) const;
 
     // Which entry carried the command with this request ID, so events answering it can say so.

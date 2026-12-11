@@ -6,9 +6,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 
-// A few choices side by side, one of them chosen, for when they are short and all worth seeing at
-// once. The chosen one is lifted out of the track and slides to the next choice. Each choice is as
-// wide as the widest; the arrow keys move between them.
+// For a few short choices all worth seeing at once. Each choice is as wide as the widest.
 T.Control {
     id: control
 
@@ -37,7 +35,6 @@ T.Control {
         }
     }
 
-    // The widest label, which every choice is sized from.
     TextMetrics {
         id: widest_text
 

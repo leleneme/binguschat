@@ -7,9 +7,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// Messages found away from their channel, as the message list shows them: a channel's pins, or the
-// results of a search. A title over them, and a line in their place while there are none. Clicking a
-// message shows it in its channel; Escape closes the panel.
 Item {
     id: root
 

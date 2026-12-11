@@ -23,7 +23,6 @@ void DebugModel::append(std::vector<DebugRecord> records)
 
     endInsertRows();
 
-    // The oldest go once there are too many.
     if (records_.size() > static_cast<std::size_t>(MAX_ROWS)) {
         int excess = static_cast<int>(records_.size()) - MAX_ROWS;
         beginRemoveRows({ }, 0, excess - 1);

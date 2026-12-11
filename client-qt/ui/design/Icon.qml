@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Window
 
-// A Feather icon, by name, in one color.
+// A Feather icon, by name.
 Image {
     id: icon
 

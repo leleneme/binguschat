@@ -360,7 +360,6 @@ struct PinData {
     MessageData message;
 };
 
-// The pins endpoint's page size.
 inline constexpr int PIN_PAGE_SIZE = 25;
 
 // A message.reactions_updated event: the message's reactions after `member_id` changed one, with
@@ -433,7 +432,7 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
 [[nodiscard]] HttpRequest pins(const std::string& origin, const std::string& channel_id, const std::optional<std::string>& before);
 [[nodiscard]] HttpRequest pin(const std::string& origin, const std::string& channel_id, const std::string& message_id, bool pin);
 
-// Guild management (guild spec §7).
+// Guild management (guild spec §6).
 struct GuildPatch {
     std::optional<std::string> name;
     std::optional<std::string> membership_mode;
@@ -556,7 +555,6 @@ inline constexpr int AUDIT_PAGE_SIZE = 100;
 [[nodiscard]] HttpRequest revoke_invite(const std::string& origin, const std::string& invite_id);
 [[nodiscard]] HttpRequest audit(const std::string& origin, const std::optional<std::string>& before);
 
-// What joining a voice channel answers with: where to connect and the token to do it with.
 struct VoiceJoin {
     std::string url;
     std::string token;
@@ -594,12 +592,10 @@ struct PresenceBody {
     std::string status;
 };
 
-// How long a reported status holds.
 struct PresenceLease {
     int lease_seconds = 0;
 };
 
-// The socket's `typing` frame.
 struct TypingData {
     std::string channel_id;
     std::string member_id;
@@ -607,7 +603,7 @@ struct TypingData {
 
 [[nodiscard]] HttpRequest typing(const std::string& origin, const std::string& channel_id);
 
-// Presence (guild spec §6, presence). The requests need the guild session.
+// Presence (guild spec §9). The requests need the guild session.
 [[nodiscard]] HttpRequest presences(const std::string& origin);
 [[nodiscard]] HttpRequest report_presence(const std::string& origin, const PresenceBody& body);
 
@@ -661,7 +657,7 @@ struct PollActivity {
     std::vector<PollChannelActivity> channels;
 };
 
-// A background poll's answer (guild spec §6, background polling).
+// A background poll's answer (guild spec §10).
 struct PollResponse {
     int v = 0;
     std::string cursor;

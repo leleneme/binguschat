@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-// Messages as the client shows them (client spec §6, messages): what the guild stored, what this
+// Messages as the client shows them (client spec §8): what the guild stored, what this
 // client still has to send, and drafts. Published to the UI as immutable values.
 namespace binguschat::core {
 
@@ -84,7 +84,6 @@ struct Message {
     // In the order each emoji was first added; reactions change neither the revision nor the order.
     std::vector<Reaction> reactions = { };
 
-    // In its channel's pins.
     bool pinned = false;
 
     std::string kind = std::string { MESSAGE_KIND_DEFAULT };
@@ -130,7 +129,6 @@ struct PendingMessage {
     std::string content;
     std::vector<PendingAttachment> attachments;
 
-    // The message this one replies to.
     std::optional<std::string> reply_to_id = { };
 
     WallTime created_at;
@@ -145,7 +143,6 @@ struct PendingMessage {
     std::string failure_message;
 };
 
-// What the user typed but did not send, kept per channel.
 struct Draft {
     std::string origin;
     std::string channel_id;

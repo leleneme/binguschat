@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// One line of text to type.
 T.TextField {
     id: field
 

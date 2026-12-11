@@ -92,7 +92,6 @@ impl Session {
         }
     }
 
-    /// Stops the session's tasks and hands back the room, if one was joined, to be closed.
     fn published(&mut self, source: Source) -> &mut Option<PublishedVideo> {
         if source == Source::Screen { &mut self.screen } else { &mut self.camera }
     }
@@ -101,6 +100,7 @@ impl Session {
         if source == Source::Screen { &mut self.screen_busy } else { &mut self.camera_busy }
     }
 
+    /// Stops the session's tasks and hands back the room, if one was joined, to be closed.
     pub fn into_room(self) -> Option<Arc<Room>> {
         self.task.abort();
 
@@ -190,7 +190,7 @@ pub fn set_deafened(shared: &Shared, deafened: bool) {
     }
 }
 
-/// The volume of a member's screen audio, kept for later calls too.
+/// Kept for later calls too.
 pub fn set_screen_volume(shared: &Shared, identity: String, volume: f64) {
     let tracks: Vec<RemoteAudioTrack> = {
         let mut state = shared.state();
@@ -214,8 +214,7 @@ pub fn set_screen_volume(shared: &Shared, identity: String, volume: f64) {
     }
 }
 
-/// Setting the volume calls into webrtc, so not under the lock: applies until what is applied is
-/// current, as with deafening.
+/// Calls into webrtc, so not under the lock: applies until what is applied is current.
 fn apply_screen_volume(shared: &Shared, identity: &str, track: &RemoteAudioTrack) {
     let volume_of = || shared.state().screen_volumes.get(identity).copied().unwrap_or(1.0);
     let mut volume = volume_of();
@@ -339,8 +338,6 @@ fn reconcile_audio(shared: &Shared, participant: &RemoteParticipant) {
     }
 }
 
-/// Subscribes to the participant's video tracks that are watched and drops the others, for one
-/// source or for all of them.
 fn reconcile_video(shared: &Shared, participant: &RemoteParticipant, only: Option<Source>) {
     let identity = participant.identity().to_string();
 
@@ -837,7 +834,6 @@ fn forget_watched(shared: &Shared, identity: &str, sid: &TrackSid) {
     });
 }
 
-/// Brings the published camera or screen in line with the wish: published with the wanted options, or not at all.
 async fn sync_video(shared: Arc<Shared>, generation: u64, room: Arc<Room>, source: Source) {
     {
         let mut state = shared.state();
@@ -960,8 +956,7 @@ fn forget_screen_audio(shared: &Shared, sid: Option<&TrackSid>) {
     }
 }
 
-/// Brings the published screen audio in line with the wish. Which applications are heard is up to the
-/// capture, and changes without publishing again.
+/// Which applications are heard is up to the capture, and changes without publishing again.
 async fn sync_screen_audio(shared: Arc<Shared>, generation: u64, room: Arc<Room>) {
     {
         let mut state = shared.state();

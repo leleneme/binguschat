@@ -30,7 +30,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     binguschat_voice_require_clang(21)
 endif()
 
-# Corrosion builds the crate with Cargo and exposes it as a CMake target.
 FetchContent_Declare(Corrosion
     URL https://github.com/corrosion-rs/corrosion/archive/refs/tags/v0.6.1.tar.gz
     URL_HASH SHA256=e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3

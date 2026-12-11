@@ -21,9 +21,6 @@ class AvatarStore;
 class Bridge;
 class GuildStore;
 
-// Managing one guild, in a window of its own: its settings, channels, roles, members, invites, bans
-// and audit log. Each section needs the permission that goes with it. It is the window's controller:
-// GuildSettingsWindow.qml shows its sections and calls what the user does.
 class GuildSettings : public QObject {
     Q_OBJECT
     QML_ELEMENT

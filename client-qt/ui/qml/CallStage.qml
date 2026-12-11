@@ -7,8 +7,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// A voice channel: its tiles, laid out as large as they fit, and its buttons below. A pinned tile
-// takes the room, with the others in a strip under it.
 Rectangle {
     id: stage
 

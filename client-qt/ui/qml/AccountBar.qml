@@ -6,10 +6,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The bottom of the channel column. While there is a call: its state (green once connected), the
-// channel and guild, and the camera, screen and disconnect buttons. Then the account: the avatar
-// with the presence (a click chooses it), the name and @username, and mute, deafen (red while on)
-// and settings. A right click on the account offers to copy its ID.
 Rectangle {
     id: bar
 

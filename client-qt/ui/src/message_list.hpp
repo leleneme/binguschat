@@ -25,8 +25,6 @@ class QQuickItem;
 
 namespace binguschat::ui {
 
-// What the message list view shows and does, for its QML: the rows, the text laid out in them, the
-// text selected across messages, spoilers shown, and what the user asked for by clicking.
 class MessageList : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -120,7 +118,6 @@ public:
     // The row's text laid out at the text width; null when it has none.
     [[nodiscard]] std::shared_ptr<const MessageText> text_of(const QString& key) const;
 
-    // The selected part of the row's text.
     [[nodiscard]] std::optional<MessageText::Range> selection_of(const QString& key) const;
 
     [[nodiscard]] bool has_selection() const noexcept;
@@ -133,7 +130,6 @@ public:
     // "[time] Author: text" lines.
     [[nodiscard]] QString selected_text() const;
 
-    // The row's index, or -1.
     Q_INVOKABLE int index_of(const QString& key) const;
     Q_INVOKABLE QString key_at(int index) const;
 
@@ -218,7 +214,6 @@ signals:
 
     void tab_pressed(bool forward);
 
-    // Focus came to the view from the keyboard.
     void focus_entered();
 
     // The wheel turned by `notches`, or a touchpad moved by `pixels`.
@@ -243,7 +238,6 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    // A place in a message's text.
     struct Cursor {
         QString key;
         int position = 0;

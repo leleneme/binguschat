@@ -4,8 +4,6 @@
 import QtQuick
 import Binguschat.Design
 
-// The buttons over a watched screen: its sound's volume (the speaker mutes it), and, where they make
-// sense, a window of its own, the whole screen, and not watching it any more.
 Rectangle {
     id: controls
 

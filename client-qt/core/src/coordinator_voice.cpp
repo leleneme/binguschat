@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Voice (client spec §6, voice): joining and leaving the one call, the engine's events, the user's own
-// mute and deafen, audio devices, and the voice states of active guilds.
-
 #include "coordinator.hpp"
 
 #include "binguschat/core/overloaded.hpp"
@@ -30,7 +27,6 @@ namespace {
 
     constexpr float MIN_SENSITIVITY_DB = -100.0F;
 
-    // Levels are sent in steps of this size.
     constexpr float LEVEL_STEP = 0.02F;
 
     std::size_t slot(AudioKind kind)
@@ -107,8 +103,7 @@ bool Coordinator::ensure_engine()
 
     auto self = *self_;
 
-    // Runs on an engine thread: hands the event over, never waits for room.
-    // The video sink never goes through the coordinator.
+    // Runs on an engine thread: must never wait for room.
     engine_ = VoiceEngine::create([self](VoiceEngineEvent&& event) { static_cast<void>(self.reply(CoordinatorMessage { std::move(event) })); },
         [hub = video_](std::string_view identity, VideoSource source, std::unique_ptr<VideoFrame> frame) { hub->deliver(identity, source, std::move(frame)); });
 
@@ -246,7 +241,6 @@ void Coordinator::handle_join_voice(JoinVoice&& command)
         return;
     }
 
-    // One call at a time, across guilds.
     end_voice("client");
 
     if (!ensure_engine()) {
@@ -262,7 +256,7 @@ void Coordinator::handle_join_voice(JoinVoice&& command)
 
     publish_voice(*voice_, VoiceConnection::CONNECTING, "");
 
-    // Joining before the audio devices had loaded left some machines without sound for the whole call.
+    // Joining before the audio devices load can leave the whole call without sound.
     if (!audio_ready()) {
         voice_->phase = VoiceCall::Phase::PREPARING;
         return;
@@ -627,9 +621,8 @@ void Coordinator::voice_disconnected(const std::string& reason)
         return;
     }
 
-    // The engine reconnects by itself; once it gives up, the token it holds may be too old to try again.
-    // One new token per call, and the call stays "reconnecting" meanwhile. Being removed, the room
-    // going away or joining from another device is final.
+    // Once the engine gives up reconnecting, its token may be too old: one new token per call, staying
+    // "reconnecting" meanwhile.
     bool final = reason == "duplicate_identity" || reason == "participant_removed" || reason == "room_deleted";
 
     if (!final && !voice_->renewed && guilds_.contains(voice_->origin)) {

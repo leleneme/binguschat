@@ -20,7 +20,6 @@ T.MenuItem {
     // A colored dot before the text, as for a presence; none while transparent.
     property color dot: "transparent"
 
-    // Shown while the pointer rests on it.
     property string tip
 
     readonly property color ink: destructive ? Theme.danger : Theme.text

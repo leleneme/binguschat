@@ -14,15 +14,14 @@ namespace binguschat::ui {
 
 class AvatarStore;
 
-// What a member's profile shows, for its QML: who they are, where their account is, what they say
-// about themselves, and their place in the guild. The window asks their ID server for what it
-// publishes now, and shows what the guild last heard until it answers.
+// The window asks the member's ID server for their current profile, and shows what the guild last
+// heard until it answers.
 class ProfileView : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Made by ClientPage and ProfileWindow")
 
-    // A window of its own rather than a card: a larger picture and its own buttons.
+    // A window rather than a card: a larger picture and its own buttons.
     Q_PROPERTY(bool window READ window CONSTANT)
 
     Q_PROPERTY(QString name READ name NOTIFY changed)
@@ -88,7 +87,7 @@ private:
     quint64 request_ = 0;
 };
 
-// A member's profile in a window of its own. It deletes itself when closed.
+// Deletes itself when closed.
 class ProfileWindow : public QQuickView {
     Q_OBJECT
 

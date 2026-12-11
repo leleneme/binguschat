@@ -46,7 +46,7 @@ namespace {
             ) STRICT;
         )sql" },
 
-        // Background polling (client spec §6): cursors, ranking statistics and tier per guild.
+        // Background polling (client spec §7): cursors, ranking statistics and tier per guild.
         // Decayed counts are stored with the time they were last updated.
         std::string_view { R"sql(
             ALTER TABLE guilds ADD COLUMN state_cursor TEXT;
@@ -61,7 +61,7 @@ namespace {
                 CHECK (poll_tier IN ('warm', 'normal', 'quiet', 'cold'));
         )sql" },
 
-        // Messages not delivered yet, and drafts (client spec §6, messages). Not tied to the guild
+        // Messages not delivered yet, and drafts (client spec §8). Not tied to the guild
         // rows: they outlive a lost session, so joining again can still send them.
         std::string_view { R"sql(
             CREATE TABLE outbox (

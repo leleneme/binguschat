@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// Where the account is signed in, to log out one device or all of them.
 SettingsPage {
     id: page
 

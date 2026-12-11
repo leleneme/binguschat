@@ -13,7 +13,6 @@
 
 namespace binguschat::core::detail {
 
-// A queued message and when to try it next.
 struct Outgoing {
     PendingMessage message;
     WallTime next_attempt { };

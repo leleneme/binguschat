@@ -97,7 +97,6 @@ class Question : public QObject {
     Q_PROPERTY(bool destructive READ destructive CONSTANT)
 
 public:
-    // Asks; `yes` runs if the user agrees.
     static void ask(QObject* receiver, const QString& title, const QString& text, const QString& confirm_text, bool destructive,
         std::function<void()> yes);
 

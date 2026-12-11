@@ -76,7 +76,6 @@ namespace {
         return category < 0 ? QStringLiteral("search") : QString::fromLatin1(ICONS[static_cast<std::size_t>(category)]);
     }
 
-    // The emoji a skin tone variant belongs to.
     const emoji::Emoji& base_of(const emoji::Emoji& emoji)
     {
         const emoji::Emoji* base = &emoji;

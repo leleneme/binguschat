@@ -102,9 +102,8 @@ struct SaveSetting {
 using StorageMessage = std::variant<SaveIdSession, SaveGuild, SavePollStats, SaveGuildState, SavePending, RemovePending, SaveDraftMessage, CacheMessages,
     LoadCachedChannel, ClearIdSession, ForgetAccount, RemoveGuild, SweepCache, CleanCache, SaveSetting>;
 
-// The storage thread's behavior: it owns the store and applies writes in the order they arrive.
-// Writes still queued when it stops are applied rather than dropped. A failed write is reported to
-// the UI as StorageFailed; the coordinator's in-memory state stays authoritative.
+// Applies writes in the order they arrive, and still-queued ones when it stops. A failed write
+// is reported as StorageFailed; the coordinator's in-memory state stays authoritative.
 class Storage {
 public:
     Storage(Store store, std::shared_ptr<detail::Outbox> outbox, std::optional<std::filesystem::path> cache_directory = std::nullopt,

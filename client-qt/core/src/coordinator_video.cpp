@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Video in the call (voice client spec §5): the camera the user wants, the tracks others publish, and
-// which of them are watched. Frames do not pass here; see VideoHub.
-
 #include "coordinator.hpp"
 
 #include "validation.hpp"

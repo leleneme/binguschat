@@ -27,7 +27,6 @@ include(FetchContent)
 
 # libcurl: HTTP and WebSockets. Built static with only what we use. TLS comes from the platform:
 # the system OpenSSL on Linux, Schannel (and the Windows certificate store) on Windows.
-# HTTP/2 (nghttp2) and response compression are not enabled yet.
 FetchContent_Declare(curl
     URL https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.xz
     URL_HASH SHA256=8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5
@@ -64,8 +63,8 @@ else()
     list(APPEND BINGUSCHAT_CURL_SETTINGS CURL_USE_OPENSSL=ON)
 endif()
 
-# Only HTTP(S) and WebSockets. curl has no single switch for this any more (HTTP_ONLY is gone), and
-# a protocol left on can pull in system libraries such as OpenLDAP.
+# Only HTTP(S) and WebSockets: curl has no single switch for this, and a protocol left on can pull in
+# system libraries such as OpenLDAP.
 foreach(protocol DICT FILE FTP GOPHER IMAP IPFS LDAP LDAPS MQTT POP3 RTSP SMTP TELNET TFTP)
     list(APPEND BINGUSCHAT_CURL_SETTINGS CURL_DISABLE_${protocol}=ON)
 endforeach()

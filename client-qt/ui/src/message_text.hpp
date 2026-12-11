@@ -20,8 +20,6 @@ class QPainter;
 
 namespace binguschat::ui {
 
-// A message's formatted text laid out within a width: measured, painted and hit-tested from the
-// same geometry.
 class MessageText {
 public:
     // What is under a point: a link to open, or a hidden spoiler to reveal.

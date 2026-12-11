@@ -33,10 +33,8 @@ namespace emoji {
 }
 
 // What the composer shows and does, for its QML: the text (in the QML's own text document), the files
-// to send, editing and replying, and the suggestions for mentions and emoji shortcodes. Enter sends,
-// Shift+Enter starts a new line, "@" suggests members and ":" and two letters suggest emoji
-// shortcodes (and ":name:" becomes the emoji), Up in an empty box edits the user's last message, and
-// Escape stops editing or replying. Mentions are written as @Name and sent as <@member-id>.
+// to send, editing and replying, and suggestions. Mentions are written as @Name and sent as
+// <@member-id>.
 class ComposeBox : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -156,7 +154,6 @@ public:
     // Pastes the clipboard: files and pictures become attachments. False for text, which the box pastes.
     Q_INVOKABLE bool paste();
 
-    // The cursor or the selection moved.
     Q_INVOKABLE void set_cursor(int position, int selection_start, int selection_end);
 
     Q_INVOKABLE void insert(const QString& text);
@@ -182,7 +179,6 @@ signals:
     void completions_changed();
     void files_changed();
 
-    // The QML moves its cursor, or takes the focus.
     void cursor_requested(int position);
     void focus_requested();
 

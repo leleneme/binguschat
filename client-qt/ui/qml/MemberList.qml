@@ -9,9 +9,6 @@ import QtQml.Models
 import Binguschat
 import Binguschat.Design
 
-// The guild's members, online then offline when the guild reports presence: each with their avatar
-// and presence, their name in their top role's color; offline members faded. A click shows the
-// profile card beside the list, a double click the profile window.
 Rectangle {
     id: root
 

@@ -11,7 +11,6 @@ namespace binguschat::core::storage {
 // PRAGMA user_version. Refuses databases written by a newer client.
 DbResult<void> migrate(Database& database);
 
-// The schema version this build migrates to.
 [[nodiscard]] int schema_version() noexcept;
 
 } // namespace binguschat::core::storage

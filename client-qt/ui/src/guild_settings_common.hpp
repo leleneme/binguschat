@@ -19,7 +19,6 @@
 
 namespace binguschat::ui {
 
-// Runs guild management commands for one guild and calls back with each answer.
 class GuildActions : public QObject {
     Q_OBJECT
 
@@ -40,8 +39,6 @@ private:
     QHash<quint64, std::pair<Done, Failed>> pending_;
 };
 
-// One section of the guild settings: it follows the guild, and says what came of the last change it
-// made. Each section is the controller of a page in GuildSettingsWindow.qml.
 class GuildSection : public QObject {
     Q_OBJECT
     QML_ELEMENT

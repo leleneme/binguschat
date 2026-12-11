@@ -61,7 +61,6 @@ namespace {
     // file is decoded straight to this size.
     constexpr int SOURCE_SIDE = 512;
 
-    // The pictures as read, up to this many bytes: each size is made from them once.
     constexpr qsizetype SOURCE_CACHE_BYTES = 16 * 1024 * 1024;
 
     QImage source(const QString& path)

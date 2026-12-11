@@ -8,8 +8,7 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// A guild's settings: its sections on the left, grouped, and the chosen one on the right. A section
-// the user lacks the permission for stays listed, faded, and its tip names the permission.
+// A section the user lacks the permission for stays listed, faded, and its tip names the permission.
 Rectangle {
     id: window
 

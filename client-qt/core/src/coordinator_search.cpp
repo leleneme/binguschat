@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Message search (client spec §6, messages): one page of results per request, never kept.
-
 #include "coordinator.hpp"
 
 #include "validation.hpp"

@@ -8,7 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// The guild's name and who can join it, with who owns it and where it is.
 SettingsPage {
     id: page
 

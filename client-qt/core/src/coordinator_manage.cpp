@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Guild management: changes to the guild, its channels, roles and members, and the lists only
-// moderators see.
-
 #include "coordinator.hpp"
 
 #include "binguschat/core/overloaded.hpp"

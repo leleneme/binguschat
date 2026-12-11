@@ -9,8 +9,6 @@
 
 namespace binguschat::ui {
 
-// What a panel of messages found away from their channel shows around them, for its QML: a title
-// with an icon and a quiet detail, and a line in place of the messages while there are none.
 class FoundPanel : public QObject {
     Q_OBJECT
     QML_ELEMENT

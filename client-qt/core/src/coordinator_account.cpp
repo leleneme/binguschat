@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// The account: settings the user changes on the ID server, signing out, and the avatar (client spec
-// §9, settings; ID spec §10).
-
 #include "coordinator.hpp"
 
 #include "cache.hpp"
@@ -33,7 +30,6 @@ namespace {
 
 bool is_issuer_avatar(const std::string& issuer, const std::string& url)
 {
-    // Only the ID server's own avatars, as it publishes them.
     std::string prefix = issuer + "/avatars/";
 
     return !issuer.empty() && url.starts_with(prefix) && safe_file_name(std::string_view { url }.substr(prefix.size()));
@@ -393,8 +389,7 @@ void Coordinator::forget_account(Failure reason, bool revoke_id_session)
     // Nothing started for this account may act on the next one.
     cancel_account_flows();
 
-    // Best effort, while the secrets are still here: the servers end the sessions too, so a copy of
-    // the database is worth nothing. Nothing waits for the answers.
+    // While the secrets are still here, so a copy of the database is worth nothing. Best effort.
     auto revoke = [this](net::HttpRequest http_request) {
         RequestId request = internal_request();
         flows_[request.value] = RevokeFlow { };

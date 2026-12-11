@@ -109,7 +109,7 @@ public:
         return list;
     }
 
-    // Forgets the guild's list. Returns it, or null if there was none.
+    // Null if there was none.
     std::shared_ptr<const State> drop(const std::string& origin)
     {
         std::shared_ptr<const State> previous;

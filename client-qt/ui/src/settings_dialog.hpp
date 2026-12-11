@@ -49,9 +49,7 @@ struct PreparedAvatar {
 // so that it outlives the window that asked. `owner` takes the window down with it.
 void show_recovery_code(QObject* owner, QWindow* transient_for, const QString& code, const QString& intro);
 
-// User and app settings, laid out like Discord's: sections on the left (the account, its profile,
-// signed-in devices, appearance, and Log Out), the selected one on the right. It is the window's
-// controller: SettingsWindow.qml shows its state and calls what the user does.
+// The controller of SettingsWindow.qml.
 class SettingsDialog : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -132,7 +130,7 @@ public:
     };
     Q_ENUM(Page)
 
-    // The changes that need the password, in the form the window shows for each.
+    // The changes that need the password.
     enum class Form {
         USERNAME,
         EMAIL,
@@ -154,7 +152,6 @@ public:
     SettingsDialog(SettingsDialog&&) = delete;
     SettingsDialog& operator=(SettingsDialog&&) = delete;
 
-    // The window goes away when it is closed.
     void open();
     void raise();
     void activate();
@@ -166,7 +163,7 @@ public:
     [[nodiscard]] Page page() const noexcept { return page_; }
     void set_page(Page page);
 
-    // The Log Out entry: asks, then signs out.
+    // Asks, then signs out.
     Q_INVOKABLE void confirm_sign_out();
 
     [[nodiscard]] static int max_display_name();
@@ -197,7 +194,7 @@ public:
     [[nodiscard]] QString crop_source() const { return crop_source_; }
     [[nodiscard]] QSize crop_size() const { return crop_image_.size(); }
 
-    // The square chosen for the avatar, in the picture's pixels; it is uploaded.
+    // In the picture's pixels.
     Q_INVOKABLE void apply_crop(QRectF square);
     Q_INVOKABLE void cancel_crop();
     Q_INVOKABLE void remove_avatar();
@@ -215,8 +212,7 @@ public:
     [[nodiscard]] QString form_error() const { return form_error_; }
     [[nodiscard]] bool form_waiting() const noexcept { return form_request_ != 0; }
 
-    // Sends the form's fields, in the order the window shows them; the answer is form_done or
-    // form_error.
+    // `values` in the order the window shows the fields; answered by form_done or form_failed.
     Q_INVOKABLE void submit_form(binguschat::ui::SettingsDialog::Form form, const QStringList& values);
     Q_INVOKABLE void clear_form_error();
 
@@ -272,7 +268,6 @@ signals:
     void bio_draft_changed();
     void profile_changed();
 
-    // A picture was chosen: the window lets the user crop it.
     void crop_changed();
     void sessions_changed();
     void form_changed();
@@ -284,10 +279,8 @@ signals:
     void mic_level_changed();
     void microphone_test_changed();
 
-    // The window should ask before signing out.
     void sign_out_requested();
 
-    // The form's change was made, or refused.
     void form_done();
     void form_failed();
     void email_link_sent(bool sent, const QString& address);

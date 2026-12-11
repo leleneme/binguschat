@@ -3,7 +3,7 @@
 
 import QtQuick
 
-// The row of buttons at the bottom of a Dialog, to the right. Put the main one last.
+// Put the main button last.
 Item {
     default property alias buttons: row.data
 

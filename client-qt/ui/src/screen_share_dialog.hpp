@@ -25,9 +25,8 @@ namespace binguschat::ui {
 class VideoItem;
 class VoiceStore;
 
-// Choosing how to share the screen, over a preview of it, in a window of its own. The capture starts
-// first: on Wayland the system's picker opens and the window shows once a screen or window is picked.
-// Going live sends it to the call; anything else stops the capture.
+// The capture starts before the window shows: on Wayland the system's picker opens first. Going live
+// sends it to the call; anything else stops the capture.
 class ScreenShareDialog : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -37,7 +36,6 @@ class ScreenShareDialog : public QObject {
     Q_PROPERTY(QStringList sources READ sources CONSTANT)
     Q_PROPERTY(int source READ source WRITE set_source NOTIFY changed)
 
-    // The first frame of what is shared has arrived.
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
 
     // The size of what is shared, as "2560×1440"; empty until the first frame.

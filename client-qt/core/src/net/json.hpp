@@ -12,9 +12,6 @@
 #include <string>
 #include <utility>
 
-// JSON through Glaze. Structs map field by field with no extra code: member names are already
-// snake_case, like the servers' JSON.
-//
 // Types read or written must not be in an anonymous namespace: Glaze takes member names from the
 // compiler's view of the type, which Clang cannot provide for types without linkage.
 namespace binguschat::core::net {

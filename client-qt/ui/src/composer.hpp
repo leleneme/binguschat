@@ -20,7 +20,7 @@ class ComposeBox;
 class EmojiPicker;
 
 // Writes and edits messages at the bottom of the message area, drawn in QML (ComposeArea, with
-// CompletionList over the messages); see ComposeBox. The emoji button opens the emoji panel.
+// CompletionList over the messages); see ComposeBox.
 class Composer : public QObject {
     Q_OBJECT
 

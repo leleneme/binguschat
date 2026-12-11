@@ -14,9 +14,8 @@
 #include <variant>
 #include <vector>
 
-// The voice engine (voice client spec §1): the C++ side of the binguschat_voice C API. Commands
-// return at once; what the engine reports comes back through the sink, which runs on an engine
-// thread and only hands the event over.
+// The C++ side of the binguschat_voice C API. Commands return at once; what the engine reports
+// comes back through the sink.
 namespace binguschat::core::detail::voice {
 
 struct Connected { };
@@ -108,7 +107,7 @@ public:
     // Called on an engine thread for each frame of a watched track. The same rules as the sink.
     using VideoSink = std::function<void(std::string_view identity, VideoSource source, std::unique_ptr<VideoFrame> frame)>;
 
-    // Whether this build has a voice engine. Without one create() always fails.
+    // Without one create() always fails.
     [[nodiscard]] static bool supported() noexcept;
 
     // Null when voice is not built in, or the engine could not start.

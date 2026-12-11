@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Background polling (client spec §6, guild connections): every guild is polled at a pace set by
-// its ranking tier, for the events that concern the user and counts of everything else.
-
 #include "coordinator.hpp"
 
 #include "validation.hpp"
@@ -54,7 +51,6 @@ void Coordinator::handle_view(ViewGuild&& command)
     stats.tier = next_tier(stats.tier, target_tier(stats, wall_now()), false);
     save_poll_stats(command.origin);
 
-    // The user is looking: the guild gets a live socket.
     activate(command.origin);
 }
 

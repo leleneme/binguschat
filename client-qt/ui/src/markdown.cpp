@@ -26,7 +26,6 @@ namespace {
         return (c.unicode() < 128 && c.isLetterOrNumber()) || c == u'-';
     }
 
-    // Formatting within a block's text.
     class InlineParser {
     public:
         InlineParser(const QString& text, const MentionName& mention_name, int& spoilers)

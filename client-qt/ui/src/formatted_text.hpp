@@ -11,8 +11,6 @@
 
 namespace binguschat::ui {
 
-// A message's formatted text, as the list lays it out, with its part of the selection. Its height
-// is the text's.
 class FormattedText : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
@@ -23,7 +21,6 @@ class FormattedText : public QQuickPaintedItem {
     // The row's version: the text is laid out again when it changes.
     Q_PROPERTY(quint64 version READ version WRITE set_version NOTIFY version_changed)
 
-    // Drawn quiet, for unsent and deleted messages.
     Q_PROPERTY(bool quiet READ quiet WRITE set_quiet NOTIFY quiet_changed)
 
 public:

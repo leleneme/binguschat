@@ -12,7 +12,6 @@
 
 namespace binguschat::ui {
 
-// The tabs, in the order they are shown, each with the object it stands for.
 class TabRows : public QAbstractListModel {
     Q_OBJECT
 
@@ -26,7 +25,6 @@ public:
         COLOR,
         FADED,
 
-        // The object the tab stands for.
         TAB,
     };
 
@@ -55,8 +53,7 @@ private:
     QList<Tab> tabs_;
 };
 
-// The header across the messages: back and forward, the tabs and a new one, then the channel's
-// pins, the member list's toggle and search. Drawn by TabHeader.qml.
+// Drawn by TabHeader.qml.
 class TabStrip : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -138,7 +135,6 @@ signals:
     void search_requested();
     void search_closed();
 
-    // The search field takes the keyboard.
     void search_focus_requested();
 
 private:

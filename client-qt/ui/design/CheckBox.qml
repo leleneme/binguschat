@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A choice that is on or off, among others that can be on together.
 T.CheckBox {
     id: box
 

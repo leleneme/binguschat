@@ -26,12 +26,9 @@ struct ViewedPicture {
     // The size in pixels the guild reported, for the space shown while it downloads.
     QSize size;
 
-    // Who sent it and when.
     QString caption;
 };
 
-// What the image viewer shows, for its QML: the picture once it is on this device, or why it is
-// not, and a short note after saving it. The QML reports how it is zoomed and where the pointer is.
 class PictureView : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -42,7 +39,6 @@ class PictureView : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString caption READ caption CONSTANT)
 
-    // The size the guild reported, for the space shown while the picture downloads.
     Q_PROPERTY(QSize expected_size READ expected_size CONSTANT)
 
     Q_PROPERTY(bool can_save READ can_save NOTIFY changed)

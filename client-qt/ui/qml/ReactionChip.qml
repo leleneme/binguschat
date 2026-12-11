@@ -6,7 +6,6 @@ import QtQuick.Window
 import Binguschat
 import Binguschat.Design
 
-// A reaction under a message: the emoji and how many reacted with it, marked when the user did.
 // Without an emoji, the button that adds one.
 Rectangle {
     id: chip

@@ -50,7 +50,6 @@ namespace {
         return restored;
     }
 
-    // What the database held at startup, and the store that now owns it.
     struct Opened {
         storage::Store store;
         storage::StoredState state;

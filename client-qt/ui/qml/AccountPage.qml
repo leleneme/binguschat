@@ -8,7 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// Who the account is, how to change it, its password and recovery code, and removing it.
 SettingsPage {
     id: page
 

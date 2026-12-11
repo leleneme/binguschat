@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (c) 2026 leleneme
 
-# The design system: the tokens and the components every QML view is built from, as the
-# Binguschat.Design module. It depends on nothing else in the client: the application gives it the
-# theme's colors (ThemeColors::set) and serves image://icon and image://avatar.
+# Depends on nothing else in the client: the application sets the theme's colors
+# (ThemeColors::set) and serves image://icon and image://avatar.
 add_library(binguschat_design STATIC
     theme_colors.cpp
     theme_colors.hpp)

@@ -20,8 +20,7 @@ class MessageList;
 class MessageView;
 
 // A channel's pinned messages, newest pin first, in a popup under the header's pin button. Nothing
-// is asked for until it opens; then pages load as the list scrolls near its end, and pins made or
-// removed meanwhile show at once. Clicking a pin shows the message in its channel.
+// is fetched until it opens.
 class PinsPanel : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -41,7 +40,6 @@ class PinsPanel : public QObject {
 public:
     PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, ToScreen to_screen, QObject* parent = nullptr);
 
-    // Shows the channel's pins, from the first page, with the popup's top right corner at `corner`.
     void open(const QString& origin, const QString& channel_id, QPointF corner);
 
     [[nodiscard]] MessageList* list() const;

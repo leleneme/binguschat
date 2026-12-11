@@ -52,7 +52,6 @@ struct NoContent { };
 
 [[nodiscard]] ApiProblem problem_from(const HttpResponse& response);
 
-// Adds Authorization: Bearer <token>.
 void authorize(HttpRequest& request, std::string_view token);
 
 // Adds Accept: application/json.

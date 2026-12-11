@@ -78,7 +78,6 @@ namespace {
         return color;
     }
 
-    // Lays text out within `width`; returns its height.
     qreal lay_out(QTextLayout& text, int width)
     {
         QTextOption option;

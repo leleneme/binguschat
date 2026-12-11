@@ -9,8 +9,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The roles from highest to lowest on the left; the chosen one's name, color and permissions on the
-// right.
 GuildPage {
     id: page
 

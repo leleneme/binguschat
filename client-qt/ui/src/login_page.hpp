@@ -10,8 +10,7 @@ namespace binguschat::ui {
 
 class Bridge;
 
-// The sign-in form, for its QML: email or username, password, and the ID server, which is the
-// build's default (BINGUSCHAT_DEFAULT_ID_SERVER) unless changed under Advanced.
+// The ID server is the build's default (BINGUSCHAT_DEFAULT_ID_SERVER) unless changed under Advanced.
 class LoginForm : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -46,7 +45,6 @@ public:
     [[nodiscard]] bool busy() const noexcept { return request_ != 0; }
     [[nodiscard]] bool can_submit() const;
 
-    // The ID server a sign-in would use now.
     [[nodiscard]] QString issuer() const;
 
     void show_message(const QString& message);

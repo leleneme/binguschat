@@ -6,8 +6,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// A section of the guild settings that is a table loaded from the guild, with what the last request
-// said and the buttons that act on the chosen row.
 GuildPage {
     id: page
 

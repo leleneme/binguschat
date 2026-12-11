@@ -11,7 +11,6 @@
 
 namespace binguschat::ui::markdown {
 
-// Bit flags of a run's formatting.
 enum Style : unsigned {
     BOLD = 1,
     ITALIC = 2,
@@ -23,7 +22,6 @@ enum Style : unsigned {
     EDITED = 128,
 };
 
-// Text with one formatting.
 struct Run {
     QString text;
     unsigned style = 0;

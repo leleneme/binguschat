@@ -171,7 +171,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountI
 
 SettingsDialog::~SettingsDialog()
 {
-    // The window's items let go of this before it goes.
+    // The window's items bind to this object, so they must go first.
     delete view_;
 
     if (!crop_source_.isEmpty()) {

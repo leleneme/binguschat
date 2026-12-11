@@ -5,9 +5,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// A watched screen in a window of its own. The controls fade in while the mouse moves and out a
-// moment after it stops, unless it rests on them; full screen also hides the pointer then. A double
-// click toggles full screen, and Escape leaves it.
 Item {
     id: window
 

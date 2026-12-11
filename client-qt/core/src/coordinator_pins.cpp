@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Pinned messages (client spec §6, pins): fetched a page at a time when the user looks, never kept.
-
 #include "coordinator.hpp"
 
 #include "net/json.hpp"

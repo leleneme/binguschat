@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Binguschat.Design
 
-// A page of the settings: its title over what it holds, scrolling when it does not fit.
 Item {
     id: page
 

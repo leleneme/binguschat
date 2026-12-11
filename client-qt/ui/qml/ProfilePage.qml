@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// The avatar, display name and About Me others see, to change and save together.
 SettingsPage {
     id: page
 

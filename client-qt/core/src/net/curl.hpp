@@ -12,7 +12,6 @@
 #include <optional>
 #include <string>
 
-// Ownership wrappers for libcurl handles. Internal to the network layer.
 namespace binguschat::core::net::curl {
 
 struct EasyDeleter {
@@ -55,10 +54,9 @@ void ensure_initialized();
 // a known host starts faster. Safe to use from any thread.
 [[nodiscard]] CURLSH* shared_cache();
 
-// Appends a line to a header list; fatal if out of memory.
+// Fatal if out of memory.
 void append(List& list, const std::string& line);
 
-// One part of a parsed URL, or nullopt if the URL has no such part.
 [[nodiscard]] std::optional<std::string> url_part(CURLU* url, CURLUPart part);
 
 // What a failed transfer's code means to callers; `too_large` when our write callback refused data

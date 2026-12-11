@@ -45,10 +45,9 @@ struct HttpRequest {
     // fails the request with INVALID_REQUEST before anything is sent.
     std::optional<std::filesystem::path> body_file;
 
-    // A successful (2xx) response body goes to this file instead of `HttpResponse::body`: written to
-    // an owner-only temporary file beside it and renamed into place once complete, so a partial
-    // download never takes the name. Error bodies stay in memory. Parent directories are created
-    // owner-only.
+    // A successful (2xx) body goes to this file instead of `HttpResponse::body`, via an owner-only
+    // temporary file renamed into place once complete. Error bodies stay in memory. Parent
+    // directories are created owner-only.
     std::optional<std::filesystem::path> response_file;
 
     // For the whole exchange, connecting included.

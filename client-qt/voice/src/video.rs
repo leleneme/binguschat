@@ -78,7 +78,7 @@ impl ScreenOptions {
     }
 }
 
-/// What a published track is wished to be: its options, which differ by source.
+/// The wanted options of a published track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LocalOptions {
     Camera(CameraOptions),
@@ -133,7 +133,6 @@ impl PixelFormat {
         }
     }
 
-    /// Bytes one row of a plane needs.
     fn row_bytes(self, plane: usize, width: u32) -> u32 {
         let chroma = width.div_ceil(2);
 
@@ -148,7 +147,7 @@ impl PixelFormat {
     }
 }
 
-/// A captured frame by reference: its planes belong to the caller and are only read during the call.
+/// Its planes belong to the caller and are only read during the call.
 pub struct FrameInput {
     pub format: PixelFormat,
     pub width: u32,
@@ -282,7 +281,6 @@ unsafe extern "C" {
     ) -> c_int;
 }
 
-/// Writable I420 planes, as raw pointers for libyuv.
 struct Planes {
     y: *mut u8,
     u: *mut u8,
@@ -335,7 +333,7 @@ fn scratch_len(width: u32, height: u32) -> usize {
     (stride_y * height + 2 * stride_c * height.div_ceil(2)) as usize
 }
 
-/// Converts the frame to I420 into `dst`, which has the frame's size.
+/// `dst` has the frame's size.
 fn convert(input: &FrameInput, dst: &Planes) -> bool {
     let width = input.width as c_int;
     let height = input.height as c_int;
@@ -420,7 +418,6 @@ fn pack(width: u32, height: u32) -> u64 {
     (u64::from(width) << 32) | u64::from(height)
 }
 
-/// A camera's or screen's frame source: converts what the capture hands over and feeds the published track.
 pub struct LocalVideo {
     source: NativeVideoSource,
     kind: Source,
@@ -504,7 +501,6 @@ impl LocalVideo {
         true
     }
 
-    /// Converts at the frame's size into a scratch area that is kept between frames, then scales.
     fn convert_scaled(&self, input: &FrameInput, dst: &Planes, target: (u32, u32)) -> bool {
         let mut local = Vec::new();
 
@@ -552,7 +548,6 @@ impl LocalVideo {
     }
 }
 
-/// A decoded frame handed to the caller of the video callback.
 pub struct ReceivedFrame {
     buffer: BoxVideoBuffer,
     rotation: i32,
@@ -611,7 +606,6 @@ impl ReceivedFrame {
     }
 }
 
-/// The decoded buffer as it is when it already is I420, converted otherwise.
 fn into_i420(buffer: BoxVideoBuffer) -> Option<BoxVideoBuffer> {
     let converted = match buffer.buffer_type() {
         VideoBufferType::I420 => return Some(buffer),
@@ -667,7 +661,6 @@ impl VideoSink {
     }
 }
 
-/// Reads a subscribed track until it ends or the task is aborted, handing each frame to the sink.
 pub fn spawn_stream(shared: Arc<Shared>, identity: String, source: Source, track: RemoteVideoTrack) -> AbortHandle {
     let task = tokio::spawn(async move {
         let Ok(name) = CString::new(identity.replace('\0', "")) else { return };

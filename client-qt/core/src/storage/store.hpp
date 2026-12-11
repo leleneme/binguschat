@@ -26,7 +26,6 @@ struct IdSessionRecord {
     Account account;
 };
 
-// A guild session with its secret, and how it is polled in the background.
 struct GuildRecord {
     std::string session_id;
     std::string token;
@@ -43,7 +42,6 @@ struct AccountOwner {
     std::string issuer;
 };
 
-// Everything restored at startup.
 struct StoredState {
     std::optional<IdSessionRecord> id_session;
     std::optional<AccountOwner> owner;
@@ -55,8 +53,7 @@ struct StoredState {
     std::vector<Draft> drafts;
 };
 
-// The client's tables, over one migrated database. Secrets are stored in plain text for now;
-// keychain storage comes later (client spec §6).
+// The client's tables, over one migrated database. Secrets are stored in plain text.
 class Store {
 public:
     static DbResult<Store> open(const std::filesystem::path& path);
@@ -90,7 +87,6 @@ public:
     // replaced by another at its origin.
     DbResult<void> save_guild_state(const GuildState& state);
 
-    // Inserts or replaces an unsent message.
     DbResult<void> save_pending(const PendingMessage& message);
     DbResult<void> remove_pending(std::string_view client_message_id);
 

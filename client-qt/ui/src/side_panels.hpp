@@ -11,7 +11,7 @@
 
 namespace binguschat::ui {
 
-// The guild's name over its channels, with a dot for its connection. Drawn by GuildTitleBar.qml.
+// Drawn by GuildTitleBar.qml.
 class GuildTitle : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -44,8 +44,7 @@ private:
     QString tip_;
 };
 
-// The bottom of the channel column: the call, while there is one, over the account with its mute,
-// deafen and settings buttons. Drawn by AccountBar.qml.
+// Drawn by AccountBar.qml.
 class AccountPanel : public QObject {
     Q_OBJECT
     QML_ELEMENT

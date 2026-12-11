@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Messages (client spec §6, messages): open channels with a window of history kept current by the
-// guild's socket, unsent messages delivered in order with automatic retries, and drafts.
-
 #include "coordinator.hpp"
 
 #include "backoff.hpp"
@@ -27,7 +24,6 @@ namespace {
     using namespace std::chrono_literals;
     using std::chrono::milliseconds;
 
-    // Messages per history page.
     constexpr int HISTORY_PAGE = 50;
 
     // An open channel keeps at most this many messages; older ones are dropped and paged in again.
@@ -110,7 +106,7 @@ namespace {
         return shown;
     }
 
-    // Adds or takes back the user's reaction; false when that changes nothing.
+    // False when nothing changed.
     bool toggle_reaction(Message& message, const std::string& emoji, bool add)
     {
         auto& reactions = message.reactions;
@@ -483,8 +479,7 @@ void Coordinator::advance(RequestId request, HistoryFlow& flow, net::HttpResult&
         data.cached = false;
         found->second.fetched = true;
     } else if (done.kind == HistoryFlow::Kind::LATEST) {
-        // The cache only filled in until now; what it showed may be out of date. Live events that arrived
-        // while the loaded was on its way stay: they are newer than the loaded.
+        // What the cache showed may be stale; live events that arrived meanwhile are newer and stay.
         if ((data.cached || data.has_newer) && loaded.empty()) {
             data.messages.clear();
         }
@@ -711,8 +706,7 @@ void Coordinator::apply_message_event(const std::string& origin, const net::guil
         return;
     }
 
-    // One of ours whose answer did not arrive (yet): it was sent. Client message IDs are random
-    // UUIDs this client made, so the ID alone identifies it.
+    // One of ours whose answer has not arrived: client message IDs are our own random UUIDs.
     if (unsent_.contains(message->client_message_id)) {
         std::string client_message_id = message->client_message_id;
         message_sent(origin, client_message_id, std::move(*message));

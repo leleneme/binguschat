@@ -9,8 +9,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// Everyone in the guild on the left, searchable; the chosen member's roles on the right, given and
-// taken at once, with kicking and banning.
 GuildPage {
     id: page
 

@@ -4,7 +4,7 @@
 import QtQuick
 import Binguschat.Design
 
-// Asks before something that can't be taken back. Cancel has the focus, so Enter doesn't confirm.
+// Cancel has the focus, so Enter doesn't confirm.
 Dialog {
     id: dialog
 

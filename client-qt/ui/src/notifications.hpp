@@ -18,12 +18,11 @@ namespace binguschat::ui {
 class AvatarStore;
 class GuildStore;
 
-// One desktop notification.
 struct DesktopNotification {
     QString summary;
     QString body;
 
-    // A picture beside it (the author's avatar), or empty.
+    // The author's avatar, or empty.
     QString image;
 
     bool mention = false;
@@ -42,12 +41,11 @@ public:
     virtual void close(const QString& key) = 0;
 
 signals:
-    // The user clicked the notification.
     void activated(const QString& key);
 };
 
 // The desktop's own notifications: org.freedesktop.Notifications over D-Bus where there is one
-// (Linux and the BSDs), toasts on Windows; elsewhere, none yet.
+// (Linux and the BSDs), toasts on Windows; elsewhere, none.
 [[nodiscard]] std::unique_ptr<Notifier> make_desktop_notifier(QObject* parent = nullptr);
 
 // How much of a guild or channel to be told about. DEFAULT defers: a channel to its guild, a guild to
@@ -59,16 +57,14 @@ enum class NotifyLevel {
     NOTHING,
 };
 
-// Decides which new messages become notifications, and keeps the settings that decide it:
-// notifications on or off, the level for every guild, and levels for single guilds and channels.
-// Never for the user's own messages, or for the channel the user is looking at.
+// Decides which new messages become notifications: never the user's own, or those in the channel
+// the user is looking at.
 class NotificationCenter : public QObject {
     Q_OBJECT
 
 public:
     NotificationCenter(Bridge& bridge, GuildStore& guilds, AvatarStore& avatars, Notifier& notifier, QObject* parent = nullptr);
 
-    // The saved settings, at startup.
     void apply_settings(const QHash<QString, QString>& settings);
 
     // Whether the user is looking at that channel now (the window is active and shows it).
@@ -82,7 +78,7 @@ public:
     // While on, nothing pops up; counts and badges still change. Not saved: it follows the status.
     void set_do_not_disturb(bool on);
 
-    // For every guild that does not say otherwise: ALL, MENTIONS or NOTHING.
+    // ALL, MENTIONS or NOTHING.
     [[nodiscard]] NotifyLevel default_level() const noexcept;
     void set_default_level(NotifyLevel level);
 
@@ -96,14 +92,12 @@ public:
     // The user is looking at the channel: its notification goes away.
     void channel_read(const QString& origin, const QString& channel_id);
 
-    // A sample, from the settings, to see what they look like.
     void show_test();
 
 signals:
-    // A notification was clicked: show that channel.
     void open_channel(const QString& origin, const QString& channel_id);
 
-    // A notification was shown, for the window to ask for attention.
+    // For the window to ask for attention.
     void notified();
 
 private:

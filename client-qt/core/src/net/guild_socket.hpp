@@ -51,13 +51,9 @@ struct GuildSocketConfig {
     std::chrono::milliseconds dead_after { 60'000 };
 };
 
-// One guild event WebSocket on its own thread (client spec §6, active guilds): an actor holding a
-// curl multi handle with only this connection, sleeping in curl's poll. Messages are assembled and
-// forwarded whole; their meaning is the coordinator's business.
-//
-// TLS verification is always on and redirects are never followed, as for HTTP. libcurl answers the
-// guild's pings; the socket's own pings make sure something arrives regularly even when the guild
-// is quiet, so a silent connection is a dead one.
+// One guild event WebSocket on its own thread; messages are forwarded whole. TLS verification is
+// always on and redirects are never followed. Our own pings make something arrive regularly even
+// when the guild is quiet, so a silent connection is a dead one.
 //
 // Destroying the socket closes the connection normally (1000) and joins its thread; the sink is
 // not called after that.

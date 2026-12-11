@@ -245,7 +245,6 @@ namespace {
         return read == 0 && std::ferror(transfer.upload.get()) != 0 ? CURL_READFUNC_ABORT : read;
     }
 
-    // The network actor's behavior: owns the curl multi handle and every transfer.
     class Network {
     public:
         explicit Network(std::string user_agent)

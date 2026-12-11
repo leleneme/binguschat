@@ -3,8 +3,7 @@
 
 import QtQuick
 
-// What text fields and areas are drawn on: bordered, the accent's border while typed in, and the
-// alert's when what was typed is `invalid`.
+// Under text fields and areas; `invalid` takes the alert's border.
 Rectangle {
     property bool focused: false
     property bool hovered: false

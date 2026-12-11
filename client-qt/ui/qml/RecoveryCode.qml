@@ -5,8 +5,7 @@ import QtQuick
 import QtQuick.Window
 import Binguschat.Design
 
-// A new recovery code, shown once, with a way to copy it. It has a window of its own so that it
-// stays when the settings close after a password change.
+// A window of its own, so it stays when the settings close after a password change.
 Rectangle {
     id: view
 

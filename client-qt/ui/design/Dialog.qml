@@ -4,8 +4,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A question or a small task over the view, which waits for an answer. Its buttons go in the
-// footer, the main one last.
+// Its buttons go in the footer, the main one last.
 T.Dialog {
     id: dialog
 

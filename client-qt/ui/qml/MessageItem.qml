@@ -9,8 +9,7 @@ import QtQuick.Window
 import Binguschat
 import Binguschat.Design
 
-// One row of the message list: a message, an unsent one, a pin entry, or a marker at either end.
-// Rows are reused as the list scrolls, and make only the parts they show. The stage handles the
+// Rows are reused as the list scrolls and make only the parts they show. The stage handles the
 // pointer and asks the row what is under it with hit().
 Item {
     id: row
@@ -299,7 +298,6 @@ Item {
     component Reactions: Flow {
         readonly property alias count: chips.count
 
-        // A reaction's chip, or with their count the one that adds another.
         function chip(index) {
             return index === chips.count ? adder : chips.itemAt(index);
         }
@@ -560,7 +558,6 @@ Item {
             }
         }
 
-        // A line with the date where a new day starts.
         Loader {
             id: day
 
@@ -675,7 +672,6 @@ Item {
                 width: row.list.text_width
                 spacing: Theme.space_1
 
-                // A reply: an arrow, the answered message's author and how it starts, on one line.
                 Loader {
                     id: reply_line
 
@@ -721,7 +717,6 @@ Item {
                     }
                 }
 
-                // A group's first message: the avatar beside the name and the time.
                 Loader {
                     id: header
 
@@ -766,7 +761,6 @@ Item {
                     sourceComponent: Files { }
                 }
 
-                // Reactions: a chip per emoji with its count, wrapping like words, then one to add another.
                 Loader {
                     id: reactions_row
 
@@ -792,7 +786,6 @@ Item {
             }
         }
 
-        // The focused control.
         Item {
             visible: !!row.focused_control
             x: row.focused_control ? row.focused_control.x : 0

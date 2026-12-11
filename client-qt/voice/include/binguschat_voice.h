@@ -12,12 +12,10 @@
 extern "C" {
 #endif
 
-// Voice engine. Every command returns at once and is safe to call from any thread; the outcome
-// arrives as an event. Events are delivered one at a time, in order, from an engine thread.
+// Every command returns at once and is safe to call from any thread; the outcome arrives as an
+// event. Events are delivered one at a time, in order, from an engine thread.
 //
-// The callback must return quickly, and must not call any bv_ function: copy what it needs and
-// hand it to another thread. In particular bv_engine_free must never be called from it.
-// The engine holds no lock while the callback runs.
+// The callback must return quickly and must not call any bv_ function, bv_engine_free least of all.
 
 typedef struct BvEngine BvEngine;
 
@@ -61,7 +59,6 @@ typedef enum BvErrorCode {
 } BvErrorCode;
 
 typedef enum BvEventKind {
-    // The room was joined.
     BV_EVENT_CONNECTED = 1,
     // The session ended: after bv_disconnect, a failed connect (preceded by an error event), or
     // when the server ended it. data.disconnected.reason is a short code: client, connect_failed,
@@ -70,7 +67,6 @@ typedef enum BvEventKind {
     BV_EVENT_DISCONNECTED = 2,
     // The connection dropped and is being restored; the session stays open.
     BV_EVENT_RECONNECTING = 3,
-    // The connection was restored.
     BV_EVENT_RECONNECTED = 4,
     // Another participant is in the room, including those already there on joining.
     // Uses data.participant.
@@ -88,7 +84,7 @@ typedef enum BvEventKind {
     // The answer to bv_audio_devices, and sent again after a successful bv_select_audio_device.
     // Uses data.audio_devices.
     BV_EVENT_AUDIO_DEVICES = 11,
-    // A command or the connection failed. Uses data.error.
+    // Uses data.error.
     BV_EVENT_ERROR = 12,
     // A published track was muted or unmuted by its sender. Uses data.track.
     BV_EVENT_TRACK_MUTED = 13,
@@ -105,8 +101,8 @@ typedef struct BvAudioDevice {
     int32_t index;
 } BvAudioDevice;
 
-// An application playing sound. The key identifies it across its streams and processes; the icon is
-// a freedesktop icon name, or empty.
+// The key identifies an application across its streams and processes. The icon is a freedesktop
+// icon name on Linux, the executable's path on Windows, or empty.
 typedef struct BvApp {
     const char* key;
     const char* name;
@@ -182,14 +178,12 @@ typedef struct BvVideoFrame BvVideoFrame;
 // function other than the frame ones.
 typedef void (*BvVideoCallback)(void* user, const char* identity, BvTrackSource source, BvVideoFrame* frame);
 
-// Creates an engine. Returns NULL on failure or when callback is NULL; `video` may be NULL, and
-// then no track is ever watched. `user` is passed back to every callback and is used from engine
-// threads.
+// Returns NULL on failure or when callback is NULL. With a NULL `video` no track is ever watched.
+// `user` is passed back to every callback, from engine threads.
 BvEngine* bv_engine_new(BvEventCallback callback, BvVideoCallback video, void* user);
 
-// Leaves the room and stops every engine thread. No callback runs after it returns, and events
-// still queued are dropped. Frames already handed over stay valid until freed. Not callable from
-// a callback.
+// No callback runs after it returns, and events still queued are dropped. Frames already handed
+// over stay valid until freed.
 void bv_engine_free(BvEngine* engine);
 
 // Joins the room with a token from the guild. Connecting again replaces the current session
@@ -205,7 +199,7 @@ void bv_set_microphone_muted(BvEngine* engine, bool muted);
 // Stops playing what the others say. The state is kept across sessions.
 void bv_set_deafened(BvEngine* engine, bool deafened);
 
-// Applies to the microphone at once, in a call or not. High by default.
+// High by default.
 void bv_set_noise_suppression(BvEngine* engine, BvNoiseSuppression suppression);
 
 // Which microphone sound is sent: with `automatic`, only speech; otherwise only sound at or above
@@ -225,8 +219,6 @@ void bv_audio_devices(BvEngine* engine, BvAudioKind kind, uint64_t request);
 // like bv_audio_devices, by the list once the device is in use. Device names, not indexes,
 // identify devices across runs.
 void bv_select_audio_device(BvEngine* engine, BvAudioKind kind, const char* name, uint64_t request);
-
-// Video (voice client spec §5).
 
 typedef enum BvPixelFormat {
     // Planes Y, U and V.
@@ -278,9 +270,8 @@ typedef enum BvVideoQuality {
 // `options` may be NULL for the defaults; it is read during the call.
 void bv_set_camera(BvEngine* engine, bool enabled, const BvCameraOptions* options);
 
-// Hands a captured frame to the camera track, converting it to I420 during the call. Never blocks
-// on the network or the encoder, and is callable from any thread except the callbacks. Returns
-// false when the frame was not taken (the camera is not published, or the frame is invalid).
+// Never blocks on the network or the encoder; callable from any thread except the callbacks.
+// Returns false when the frame was not taken (camera not published, or invalid frame).
 bool bv_push_camera_frame(BvEngine* engine, const BvFrameInput* frame);
 
 typedef struct BvScreenOptions {
@@ -303,7 +294,7 @@ void bv_set_screen(BvEngine* engine, bool enabled, const BvScreenOptions* option
 bool bv_push_screen_frame(BvEngine* engine, const BvFrameInput* frame);
 
 // While watching, the applications playing sound are sent as a shareable apps event at once and on
-// every change. An empty list when they cannot be known (Linux with PipeWire only, so far).
+// every change; an empty list where they cannot be known.
 void bv_watch_shareable_apps(BvEngine* engine, bool watching);
 
 typedef struct BvScreenAudioOptions {
@@ -329,7 +320,7 @@ void bv_set_screen_audio(BvEngine* engine, bool enabled, const BvScreenAudioOpti
 // as BV_ERROR_SUBSCRIBE_FAILED.
 void bv_watch_video(BvEngine* engine, const char* identity, BvTrackSource source, BvVideoQuality quality);
 
-// Unsubscribes. Frames already decoded may still arrive briefly.
+// Frames already decoded may still arrive briefly.
 void bv_unwatch_video(BvEngine* engine, const char* identity, BvTrackSource source);
 
 // A participant's screen audio is received only while their screen is watched, at this volume:

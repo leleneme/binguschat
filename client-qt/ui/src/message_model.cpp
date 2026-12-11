@@ -688,7 +688,6 @@ std::vector<MessageRow> MessageModel::build()
         directory.messages.emplace(message->id, message.get());
     }
 
-    // The top: older history to load, or the beginning of the channel.
     MessageRow top;
     top.kind = messages_->has_older ? MessageRow::Kind::OLDER : MessageRow::Kind::START;
     top.key = messages_->has_older ? QStringLiteral("older") : QStringLiteral("start");

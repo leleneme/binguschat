@@ -140,7 +140,6 @@ QList<MessageRow> rows_of(const binguschat::ui::MessageModel& model)
     return rows;
 }
 
-    // Types `text` into what has the focus in `window`.
     void type(QWindow* window, const QString& text)
     {
         for (QChar letter : text) {
@@ -419,7 +418,7 @@ private slots:
         window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
 
-        // One tab, as before tabs: the first channel, and nothing to close.
+        // One tab: the first channel, and nothing to close.
         QCOMPARE(tabs->count(), 1);
         QCOMPARE(tabs->title(0), QStringLiteral("#general"));
         QVERIFY(!tabs->closable());

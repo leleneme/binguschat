@@ -5,7 +5,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// What was done in the guild and by whom, newest first.
 GuildTablePage {
     id: page
 

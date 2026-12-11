@@ -19,16 +19,14 @@ class QRectF;
 
 namespace binguschat::ui {
 
-// The user's own status and who is online in the active guilds (client spec §8, presence). The
-// chosen status is saved; while it is online, no input to the app for a while shows the user idle
-// until the next one.
+// Client spec §8, presence. While the chosen status is online, no input to the app for a while
+// reports the user idle until the next one.
 class PresenceStore : public QObject {
     Q_OBJECT
 
 public:
     explicit PresenceStore(Bridge& bridge, QObject* parent = nullptr);
 
-    // What the user picked: online, idle, do not disturb or invisible.
     [[nodiscard]] core::PresenceStatus chosen() const noexcept;
     void choose(core::PresenceStatus status);
 

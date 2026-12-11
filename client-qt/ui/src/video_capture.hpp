@@ -47,7 +47,6 @@ signals:
 protected:
     [[nodiscard]] QMediaCaptureSession& session() noexcept;
 
-    // Frames are handled from now on.
     void begin();
 
     // No frame is handled once this returns, and the newest is forgotten.

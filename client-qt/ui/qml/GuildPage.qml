@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Layouts
 import Binguschat.Design
 
-// A section of the guild settings: its title over what it holds, which fills the rest.
 Item {
     id: page
 

@@ -6,7 +6,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 
-// Panes side by side (or one over another), with a line between them to drag.
 T.SplitView {
     id: split
 

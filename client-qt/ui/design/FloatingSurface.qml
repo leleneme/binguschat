@@ -3,8 +3,7 @@
 
 import QtQuick
 
-// The ground of what floats over a view: menus, lists that drop down, dialogs. Raised, bordered and
-// shadowed.
+// The ground of menus, drop-down lists and dialogs.
 Item {
     property real radius: Theme.radius_large
 

@@ -9,10 +9,6 @@ import QtQml.Models
 import Binguschat
 import Binguschat.Design
 
-// The guild's channels: text channels with a "#", strong with a count while unread; then voice
-// channels with a speaker (green when the user is in that call), each with the members in it, their
-// avatar outlined while they speak and icons for their camera, screen and how they are muted.
-// Ctrl+click or a middle click opens a text channel in a new tab; arrows move between them.
 Rectangle {
     id: root
 

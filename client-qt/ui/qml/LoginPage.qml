@@ -8,8 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// The window while signed out: a card in its middle with the sign-in form. The ID server is the
-// build's default unless changed under Advanced.
 Rectangle {
     id: page
 
@@ -137,7 +135,6 @@ Rectangle {
                     Layout.fillWidth: true
                 }
 
-                // A disclosure: the ID server stays out of the way unless asked for.
                 Button {
                     id: disclosure
 
@@ -184,7 +181,6 @@ Rectangle {
         }
     }
 
-    // A small heading over its field.
     component Field: ColumnLayout {
         id: field
 

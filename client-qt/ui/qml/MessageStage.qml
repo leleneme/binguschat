@@ -8,11 +8,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The open channel's messages, newest at the bottom. Text is selected across messages by dragging,
-// a word by double-clicking and its block by clicking once more. The view stays at the bottom while
-// the user is there, keeps the first visible message in place when rows change above it, and asks
-// for more history as either end comes near.
-//
 // The list is one stop for Tab. In it the arrow keys move between messages, and Tab steps through
 // the focused message's controls before leaving the list.
 Rectangle {
@@ -218,7 +213,6 @@ Rectangle {
             view.contentY = move_to(top + height + margin - view.height);
     }
 
-    // Shows the focused message, or its focused control, and gives it the focus.
     function show_focus() {
         const index = focus_key === "" ? -1 : list.index_of(focus_key);
 

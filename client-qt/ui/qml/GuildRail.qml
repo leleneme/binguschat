@@ -8,9 +8,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The column of guilds at the window's edge. A pill beside a guild says it is the one shown (tall)
-// or has unread messages (short), and grows a little under the pointer; a badge counts mentions.
-// Guilds that are not loaded are faded. The "+" at the end joins another guild.
 Rectangle {
     id: rail
 

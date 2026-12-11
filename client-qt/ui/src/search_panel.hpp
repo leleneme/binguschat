@@ -20,8 +20,6 @@ class MessageList;
 class GuildStore;
 class MessageView;
 
-// The results of a message search, in a panel beside the messages, with what was searched for in
-// bold. Pages load as the list scrolls near its end; clicking a result shows it in its channel.
 class SearchPanel : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -43,13 +41,11 @@ public:
     void set_shown(bool shown);
     ~SearchPanel() override;
 
-    // Replaces what is shown with the first page of a new search.
     void search(const QString& origin, const SearchQuery& query);
 
     // Replaces what is shown with a message instead of results.
     void show_message(const QString& message);
 
-    // Forgets the results and anything still on its way.
     void clear();
 
     [[nodiscard]] QString header_text() const;

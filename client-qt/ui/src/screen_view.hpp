@@ -19,7 +19,6 @@ class Bridge;
 class VideoFeeds;
 class VoiceStore;
 
-// What a popped-out screen's QML shows and does: the screen's frames, its sound, and full screen.
 class ScreenWatch : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -37,7 +36,6 @@ public:
     [[nodiscard]] bool full_screen() const noexcept { return full_screen_; }
     void set_full_screen(bool full_screen);
 
-    // The item the screen's frames are drawn in.
     [[nodiscard]] VideoItem* video() const { return video_; }
 
     Q_INVOKABLE void attach_video(binguschat::ui::VideoItem* item);
@@ -59,8 +57,7 @@ private:
     bool full_screen_ = false;
 };
 
-// A watched screen in a window of its own: a small one that stays on top, or the whole screen. The
-// controls show while the mouse moves over it. It closes when the screen is no longer watched.
+// Closes when the screen is no longer watched.
 class ScreenWindow : public QQuickView {
     Q_OBJECT
 
@@ -69,7 +66,6 @@ public:
     // on. The window closes with `near`'s.
     static void show_screen(Bridge& bridge, VoiceStore& voice, const QString& member_id, const QString& title, bool full_screen, QWindow* near);
 
-    // Brings the member's window to the front, if it is open.
     static void raise_screen(const QString& member_id);
 
     ~ScreenWindow() override;

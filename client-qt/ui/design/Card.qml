@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A raised group of related content in a view.
 T.Pane {
     implicitWidth: Math.max(implicitBackgroundWidth, contentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight, contentHeight + topPadding + bottomPadding)

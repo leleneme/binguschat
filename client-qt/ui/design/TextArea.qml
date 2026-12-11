@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// Several lines of text to type; it grows with them.
+// Grows with its lines.
 T.TextArea {
     id: area
 

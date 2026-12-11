@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Active guilds (client spec §6, guild connections): a live event socket per guild the user is
-// viewing, and its events applied to the published state.
-
 #include "coordinator.hpp"
 
 #include "backoff.hpp"
@@ -24,10 +21,8 @@ namespace {
     // A guild stays active this long after the last ViewGuild.
     constexpr milliseconds ACTIVE_TIMEOUT = std::chrono::minutes { 10 };
 
-    // At most this many guilds have sockets at once.
     constexpr std::size_t MAX_ACTIVE = 3;
 
-    // Reconnects back off from one second to one minute.
     constexpr milliseconds RECONNECT_MIN = 1s;
     constexpr milliseconds RECONNECT_MAX = 1min;
     constexpr Backoff RECONNECT_BACKOFF { RECONNECT_MIN, RECONNECT_MAX, 6 };
@@ -36,7 +31,7 @@ namespace {
     // The applied cursor is saved at most this often while events stream in, and when the socket ends.
     constexpr milliseconds SAVE_INTERVAL = 30s;
 
-    // Close codes the guild sends (guild spec §6, events).
+    // Close codes the guild sends (guild spec §9).
     constexpr int CLOSE_INVALID_SESSION = 4001;
     constexpr int CLOSE_REMOVED = 4003;
     constexpr int CLOSE_REPLACED = 4004;

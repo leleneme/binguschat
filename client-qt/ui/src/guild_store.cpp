@@ -190,7 +190,7 @@ void GuildStore::mark_read(const QString& origin, const QString& channel_id)
 
     guild->unread.remove(channel_id);
 
-    // Mentions are not counted per channel yet, so reading the last unread channel clears them.
+    // Mentions are not counted per channel, so reading the last unread channel clears them.
     if (!guild->has_unread()) {
         guild->mentions = 0;
     }

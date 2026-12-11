@@ -9,7 +9,7 @@
 
 namespace binguschat::ui {
 
-// The ID server's limits (ID spec §2 and §10).
+// The ID server's limits (ID spec §2 and §11).
 inline constexpr int MAX_DISPLAY_NAME = 64;
 inline constexpr int MAX_BIO = 300;
 inline constexpr qsizetype MAX_AVATAR_BYTES = 5 * 1024 * 1024;

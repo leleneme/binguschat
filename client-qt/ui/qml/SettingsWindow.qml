@@ -8,8 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// The settings: sections on the left (the account, its profile, signed-in devices, appearance,
-// notifications, voice, and Log Out), the selected one on the right.
 Rectangle {
     id: window
 

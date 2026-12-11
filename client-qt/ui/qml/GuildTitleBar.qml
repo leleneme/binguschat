@@ -6,9 +6,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The guild's name over its channels, with a dot for its connection: green when connected, gray
-// while connecting, red while disconnected. Its tip says why the guild is not up to date. A right
-// click opens the guild's menu.
 Rectangle {
     id: bar
 

@@ -10,8 +10,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The application window: the menu bar, when shown; the login page or the client; and a status
-// line with the last notice.
 Rectangle {
     id: root
 
@@ -343,7 +341,6 @@ Rectangle {
                 text: root.app.status
             }
 
-            // Drag to resize the window from its corner.
             Item {
                 id: grip
 
@@ -353,7 +350,6 @@ Rectangle {
                 height: Theme.icon_small
 
                 Repeater {
-                    // Dots in a triangle toward the corner.
                     model: [[2, 0], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]]
 
                     delegate: Rectangle {
@@ -397,7 +393,6 @@ Rectangle {
         when: root.Window.window !== null
     }
 
-    // Menus and questions from the controllers.
     Connections {
         target: root.app.popups
 
@@ -495,7 +490,6 @@ Rectangle {
         }
     }
 
-    // The system's own file dialog.
     Component {
         id: file_dialog
 

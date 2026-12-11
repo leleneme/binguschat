@@ -21,7 +21,6 @@ struct SaveResult {
     Status status = Status::CANCELED;
     QString folder;
 
-    // The name it was saved under.
     QString name;
     QString error;
 

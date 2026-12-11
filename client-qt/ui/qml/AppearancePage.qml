@@ -8,7 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// The theme and the layout, which follow the choices at once.
 SettingsPage {
     id: page
 

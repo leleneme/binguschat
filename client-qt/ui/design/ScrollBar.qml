@@ -4,9 +4,8 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A thin bar that shows while scrolling or under the pointer, and widens to be grabbed. Its width
-// stays the same, so it can take space of its own beside what it scrolls. With the AlwaysOn policy
-// it shows faded at rest.
+// Its width stays the same as it widens, so it can take space of its own beside what it scrolls.
+// With the AlwaysOn policy it shows faded at rest.
 T.ScrollBar {
     id: bar
 

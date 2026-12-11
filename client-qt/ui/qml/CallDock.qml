@@ -5,7 +5,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// The call's buttons, in a bar below the tiles. Before joining, only Join.
 Rectangle {
     id: dock
 

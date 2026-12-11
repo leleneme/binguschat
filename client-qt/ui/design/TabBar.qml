@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// Tabs in a row over what they switch between, on a line across the whole width.
 T.TabBar {
     id: bar
 

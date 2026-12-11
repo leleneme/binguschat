@@ -6,8 +6,7 @@ pragma Singleton
 import QtQuick
 import Binguschat.Design
 
-// The design tokens every component and view takes its looks from. Nothing else names a color, a
-// size or a duration. Colors follow the application's light or dark theme; each has one job.
+// Nothing else names a color, a size or a duration. Each color has one job.
 QtObject {
     // Grounds: a view, the lists beside it, the guild rail at the edge, and what floats over them
     // (cards, menus, tips).

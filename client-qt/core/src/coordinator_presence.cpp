@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Presence (client spec §6, presence): the user's status reported to every guild, and who is online
-// in the active ones.
-
 #include "coordinator.hpp"
 
 #include "validation.hpp"

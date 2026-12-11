@@ -113,7 +113,6 @@ void ScreenWindow::show_screen(Bridge& bridge, VoiceStore& voice, const QString&
         window->setScreen(screen);
         windows.insert(member_id, window);
 
-        // It goes with the window it was opened from.
         QObject::connect(near, &QObject::destroyed, window, [window] { window->close(); });
 
         if (full_screen) {
@@ -216,7 +215,7 @@ ScreenWindow::~ScreenWindow()
 {
     windows.remove(member_id_);
 
-    // The view's items let go of the watch before it goes.
+    // The view's items bind to the watch, so they must go first.
     setSource({ });
 
     // The call view watches the screen again before this window lets go, so the subscription and its

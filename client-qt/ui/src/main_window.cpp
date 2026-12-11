@@ -32,13 +32,11 @@ namespace binguschat::ui {
 
 namespace {
 
-    // Settings the window keeps through the core's settings store.
     const QString THEME_SETTING = QStringLiteral("ui.theme");
     const QString MEMBER_LIST_SETTING = QStringLiteral("ui.member_list");
     const QString TABS_SETTING = QStringLiteral("ui.tabs");
     const QString MENU_BAR_SETTING = QStringLiteral("ui.menu_bar");
 
-    // How long notices stay in the status line.
     constexpr int NOTICE_MS = 10'000;
 
     QString theme_name(ThemeMode mode)
@@ -83,7 +81,6 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     client_ = new ClientPage { bridge_, *guilds_, *voice_, *presence_, *this,
         [this](QPointF point) { return mapToGlobal(point.toPoint()); }, this };
 
-    // A separate top-level window, deleted with this one.
     debug_ = new DebugWindow { bridge_, this };
 
     // Notifications, unless the user is looking at the channel already.

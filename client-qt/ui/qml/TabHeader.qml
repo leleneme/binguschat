@@ -8,10 +8,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The header across the messages, like a browser's: back and forward; the tabs, which share the
-// width and scroll sideways once they no longer fit, each with its guild's icon; a new tab; then the
-// channel's pins, the member list's toggle and search. A tab closes with its cross or a middle
-// click, and is dragged to move it.
 Rectangle {
     id: bar
 

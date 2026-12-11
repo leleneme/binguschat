@@ -13,9 +13,6 @@ namespace binguschat::ui {
 
 class Bridge;
 
-// Joining a guild, in a window of its own: its address, and an invite code when the guild needs one.
-// If the guild says its address is another one, the user is asked before continuing there. It closes
-// once joined, and deletes itself when closed.
 class JoinDialog : public QObject {
     Q_OBJECT
     QML_ELEMENT

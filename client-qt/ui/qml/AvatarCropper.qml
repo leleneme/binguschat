@@ -10,10 +10,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// Edit Image: the chosen picture under a square frame shaped like the avatar it becomes. Dragging,
-// or the arrow keys, moves the picture; the wheel, a pinch, + and - or the slider zoom it, gliding
-// around the frame's middle. It always covers the frame. Apply uploads the square; Cancel, Escape
-// or closing leaves the avatar as it was.
 Dialog {
     id: dialog
 

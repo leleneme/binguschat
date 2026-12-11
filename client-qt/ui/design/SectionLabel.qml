@@ -3,7 +3,6 @@
 
 import QtQuick
 
-// A small upper-case heading over a group of related controls or rows in a view.
 Label {
     size: "small"
     strong: true

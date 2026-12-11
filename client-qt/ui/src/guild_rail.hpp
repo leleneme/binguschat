@@ -9,13 +9,10 @@
 #include <QObject>
 #include <QtQmlIntegration>
 
-
 namespace binguschat::ui {
 
 class GuildStore;
 
-// The guilds in the rail, in the store's order, and the one selected. GuildRail.qml shows them and
-// says what the user picked.
 class GuildRailModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
@@ -27,7 +24,6 @@ public:
     // Two letters for a guild's name: the first letters of its first two words.
     [[nodiscard]] static QString initials(const QString& name);
 
-    // A stable color for a guild, from its ID.
     [[nodiscard]] static QColor color_for(const QString& key);
 
     enum Role {

@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A menu's title in the MenuBar.
 T.MenuBarItem {
     id: item
 

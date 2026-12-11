@@ -42,7 +42,6 @@ struct Match {
 // `base` itself for tone 0, or when it has no such variant.
 [[nodiscard]] const Emoji& with_skin_tone(const Emoji& base, int tone);
 
-// The characters of `emoji`, to insert into a text.
 [[nodiscard]] QString text(const Emoji& emoji);
 
 } // namespace binguschat::ui::emoji

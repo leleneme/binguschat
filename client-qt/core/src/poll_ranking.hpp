@@ -10,9 +10,8 @@
 #include <string>
 #include <string_view>
 
-// Ranking background guilds for polling (client spec §6, poll ranking): decayed counts of activity
-// and of events that concern the user, and the tier they put a guild in. Pure functions of their
-// inputs and the time, so the coordinator decides when to evaluate and what to persist.
+// Poll ranking (client spec §7). Pure functions of their inputs and the time, so the coordinator
+// decides when to evaluate and what to persist.
 namespace binguschat::core::detail {
 
 // From most to least often polled; the order matters, tiers compare by it.
@@ -32,9 +31,8 @@ struct DecayedCount {
     WallTime updated_at { };
 };
 
-// Every persisted fact about polling one guild.
 struct PollStats {
-    // The last event applied to local state (a snapshot's cursor, for now).
+    // The last event applied to local state (a snapshot's cursor).
     std::optional<std::string> state_cursor;
 
     // How far background polling has seen; may be past the state cursor.

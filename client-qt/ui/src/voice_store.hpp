@@ -20,8 +20,6 @@ class CameraCapture;
 class ScreenCapture;
 class VideoFeeds;
 
-// The voice call and who is in the voice channels of the guilds, kept from the bridge's signals.
-// Views read it and listen for changes.
 class VoiceStore : public QObject {
     Q_OBJECT
 

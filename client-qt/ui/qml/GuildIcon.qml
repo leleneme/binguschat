@@ -5,7 +5,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// A guild's icon: its initials (or emoji) on its color, in a rounded square.
 Rectangle {
     id: icon
 

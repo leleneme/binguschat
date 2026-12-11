@@ -169,13 +169,10 @@ signals:
     void status_message(const QString& message);
     void history_changed();
 
-    // The author of a message was clicked, at `global`.
     void author_clicked(const QString& origin, const QString& member_id, QPoint global);
 
-    // The profile of a message's author was asked for.
     void author_opened(const QString& origin, const QString& member_id);
 
-    // The channel's pinned messages were asked for.
     void pins_requested();
 
     void page_changed();
@@ -201,7 +198,6 @@ private:
     void request_latest();
     void messages_changed(const ChannelMessagesPtr& messages);
     void messages_failed(quint64 request, quint64 view, const QString& origin, const QString& channel_id, const QString& message);
-    // `failed` when something went wrong.
     void set_message_status(const QString& text, bool failed = false);
     void show_message_menu(const QString& key, const QString& link, QPoint global);
     void save_attachment(const QString& attachment_id, const QString& filename);
@@ -262,8 +258,6 @@ private:
     Composer* composer_ = nullptr;
     QTimer* draft_timer_ = nullptr;
     EmojiPicker& emoji_;
-
-    // The message the reaction picker is for.
 
     // Who is typing where, for every channel heard of, so switching channels shows it at once.
     QHash<QPair<QString, QString>, QStringList> typists_;

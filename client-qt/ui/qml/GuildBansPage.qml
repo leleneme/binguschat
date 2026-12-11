@@ -5,7 +5,6 @@ import QtQuick
 import Binguschat
 import Binguschat.Design
 
-// Who is banned and why, to lift bans.
 GuildTablePage {
     id: page
 

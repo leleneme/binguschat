@@ -20,9 +20,8 @@ class MessageList;
 class MessageModel;
 struct MessageRow;
 
-// The open channel's messages, newest at the bottom, drawn in QML. It stays at the bottom while
-// the user is there, keeps the first visible message in place when history loads above, and asks
-// for older or newer history when either end comes into view.
+// Stays at the bottom while the user is there, keeps the first visible message in place when
+// history loads above, and asks for more history when either end comes into view.
 class MessageView : public QObject {
     Q_OBJECT
     Q_MOC_INCLUDE("message_list.hpp")

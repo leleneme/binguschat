@@ -26,13 +26,11 @@ namespace binguschat::ui {
 // A guild's state as the core published it: immutable, shared, safe to keep on the UI thread.
 using GuildStatePtr = std::shared_ptr<const core::GuildState>;
 
-// An open channel's messages as the core published them: immutable, shared.
 using ChannelMessagesPtr = std::shared_ptr<const core::ChannelMessages>;
 
 // New messages since the last report, per channel ID.
 using ChannelCounts = QList<QPair<QString, quint64>>;
 
-// The signed-in account, as the ID server last described it.
 struct AccountInfo {
     QString id;
     QString issuer;
@@ -51,7 +49,6 @@ struct AccountInfo {
     [[nodiscard]] QString name() const;
 };
 
-// A user's profile as their own ID server publishes it.
 struct PublicProfileInfo {
     QString username;
     QString display_name;
@@ -64,7 +61,7 @@ struct PublicProfileInfo {
     [[nodiscard]] QString name() const;
 };
 
-// A new message, for notifications: from a guild's live events, or a mention background polling found.
+// For notifications: from a guild's live events, or a mention background polling found.
 struct IncomingMessage {
     QString id;
     QString channel_id;
@@ -89,7 +86,6 @@ struct IdSessionRow {
     bool current = false;
 };
 
-// A message a search found.
 struct FoundMessage {
     QString id;
     QString channel_id;
@@ -110,7 +106,6 @@ struct PinnedMessage {
     QDateTime pinned_at;
 };
 
-// A member in a voice channel, as the guild reports it.
 struct VoiceMemberState {
     QString member_id;
     QString channel_id;
@@ -121,7 +116,7 @@ struct VoiceMemberState {
     bool screen = false;
 };
 
-// A camera or screen another member publishes in the call. `width` and `height` are 0 when unknown.
+// `width` and `height` are 0 when unknown.
 struct VideoTrackInfo {
     QString member_id;
     core::VideoSource source = core::VideoSource::CAMERA;
@@ -137,9 +132,8 @@ struct ShareableAppInfo {
     QString icon;
 };
 
-// The only place the UI touches the core (client spec §5). It submits commands, and when the core
-// wakes it, drains events on the UI thread and turns them into Qt signals. Core commands and events
-// stay on this side of the bridge; widgets see Qt types, plus the core's immutable guild states.
+// The only place the UI touches the core (client spec §2). Core events are drained on the UI thread
+// and turned into Qt signals.
 class Bridge : public QObject {
     Q_OBJECT
 
@@ -179,7 +173,6 @@ public:
     quint64 load_newer_messages(quint64 view, const QString& origin, const QString& channel_id);
     quint64 load_messages_around(quint64 view, const QString& origin, const QString& channel_id, const QString& cursor);
 
-    // Unsent messages, by their client message ID.
     void retry_message(const QString& client_message_id);
     void discard_message(const QString& client_message_id);
 
@@ -342,7 +335,6 @@ signals:
     // Background polling counted new messages (no content) in a guild that is not active.
     void messages_counted(const QString& origin, const binguschat::ui::ChannelCounts& channels);
 
-    // An open channel's messages: loaded, a page of history, a live event, a send.
     void channel_messages_changed(const binguschat::ui::ChannelMessagesPtr& messages);
 
     // Opening or paging failed; messages already shown (from the cache, say) stay.
@@ -422,7 +414,6 @@ signals:
     // Who is online, idle or on do not disturb in an active guild; empty once it is not active.
     void presences_changed(const QString& origin, const QHash<QString, binguschat::core::PresenceStatus>& presences, bool active);
 
-    // Member IDs speaking in the call now.
     void voice_speakers_changed(const QStringList& member_ids);
 
     // The microphone's level in the call, 0 to 1.
@@ -450,7 +441,6 @@ private:
     void deliver(core::Event& event);
     void deliver_timed(core::Event& event);
 
-    // Submits a command; its request ID, or 0 if the core refused it.
     quint64 submit(core::Command command);
 
     std::unique_ptr<core::Core> core_;

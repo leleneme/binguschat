@@ -98,8 +98,7 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     cache_directory_ = std::move(cache_directory);
     debug_ = std::move(debug);
 
-    // Restored sessions are renewed (or revalidated) right away: how long the client was off is
-    // unknown. The ID session is refreshed right away too.
+    // How long the client was off is unknown, so sessions are renewed and polled right away.
     for (auto& record : restored.guilds) {
         std::string origin = record.guild.origin;
 
@@ -111,15 +110,14 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
         guilds_.emplace(origin, std::move(record));
         schedule(origin, true);
 
-        // How long the client was off is unknown too: poll at once, from the stored cursors.
         polls_[origin].next_attempt = wall_now();
     }
 
-    // Unsent messages go out again in order; failed ones wait for the user.
     for (const auto& setting : restored.settings) {
         restore_voice_setting(setting);
     }
 
+    // Failed ones wait for the user.
     for (auto& message : restored.pending) {
         unsent_.add(std::move(message), wall_now());
     }
@@ -141,7 +139,6 @@ void Coordinator::on_start(Address<CoordinatorMessage> self)
         load_guild(origin);
     }
 
-    // The avatar, unless an earlier run already downloaded it.
     fetch_avatar();
 
     if (preload_audio_) {
@@ -424,9 +421,8 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
             .avatar_file = std::nullopt,
         };
 
-        // Another account's guild sessions, unsent messages and drafts are not this one's, even when the
-        // previous session already ended; storage drops them the same way. Clearing cancels every flow,
-        // this one too.
+        // Another account's data is not this one's, even when the previous session already ended.
+        // Clearing cancels every flow, this one too.
         std::string token = std::move(flow.token);
         flows_.erase(request.value);
 
@@ -524,8 +520,7 @@ void Coordinator::advance(RequestId request, JoinFlow& flow, net::HttpResult&& r
             .revalidation_due = session->revalidation_due,
         };
 
-        // A newly joined guild starts warm: joining counts as viewing it. Joining a guild again
-        // keeps its ranking.
+        // Joining counts as viewing; joining again keeps the ranking.
         PollStats poll { };
 
         if (auto existing = guilds_.find(flow.canonical); existing != guilds_.end() && existing->second.guild.id == guild.id) {

@@ -9,8 +9,6 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The channels in order on the left; the chosen one's name, topic and slowmode, and what each role
-// may do in it, on the right.
 GuildPage {
     id: page
 

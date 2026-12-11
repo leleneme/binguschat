@@ -5,8 +5,8 @@ import QtQuick
 import QtQuick.Templates as T
 import Binguschat.Design
 
-// A role in a list: its color as a dot (a ring when it has none) before its name. `selected` is the
-// one being shown, `strong` one with changes of its own, and `muted` one the user can't change.
+// `selected` is the one being shown, `strong` one with changes of its own, and `muted` one the
+// user can't change. A role without a color shows a ring.
 T.ItemDelegate {
     id: row
 

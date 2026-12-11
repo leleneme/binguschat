@@ -8,8 +8,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// Joining a guild: its address and an optional invite code. When the guild says it moved, the form
-// gives way to the question whether to continue at its new address.
 Rectangle {
     id: window
 
@@ -186,7 +184,6 @@ Rectangle {
         }
     }
 
-    // A small heading over its field.
     component Field: ColumnLayout {
         id: field
 

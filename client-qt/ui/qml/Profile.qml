@@ -8,9 +8,7 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// A member's profile: their picture and name, their account, what they say about themselves, their
-// roles and when they joined. As a card it floats over the window and offers the whole profile; as a
-// window it is the whole profile.
+// As a card it floats over the window and offers the whole profile; as a window it is the whole profile.
 Item {
     id: root
 
@@ -201,7 +199,6 @@ Item {
         }
     }
 
-    // A small heading over what follows it.
     component Section: ColumnLayout {
         id: section
 

@@ -83,7 +83,6 @@ public:
     // A private database that disappears when closed. For tests and as a fallback.
     static DbResult<Database> open_in_memory();
 
-    // Runs one or more statements that return no rows.
     DbResult<void> execute(std::string_view sql);
 
     DbResult<Statement> prepare(std::string_view sql);

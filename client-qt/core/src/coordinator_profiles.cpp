@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Users' public profiles, asked of their own ID servers (client spec §9, profiles).
-
 #include "coordinator.hpp"
 
 #include "validation.hpp"

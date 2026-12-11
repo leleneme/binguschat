@@ -12,10 +12,8 @@
 
 namespace binguschat::ui {
 
-// What the UI knows about one guild.
 struct GuildEntry {
     enum class Status {
-        // Nothing loaded yet.
         LOADING,
         // Showing the copy saved on this device while the guild's own loads.
         CACHED,
@@ -40,13 +38,11 @@ struct GuildEntry {
     [[nodiscard]] bool has_unread() const;
 };
 
-// The state's channel with this ID, or null.
 [[nodiscard]] const core::Channel* find_channel(const core::GuildState* state, const QString& channel_id);
 
 [[nodiscard]] const core::Channel* find_channel(const GuildEntry* guild, const QString& channel_id);
 
-// Every guild the user has a session with, in the order they were added, kept from the bridge's
-// signals. Views read it and listen for changes.
+// Guilds keep the order they were added in.
 class GuildStore : public QObject {
     Q_OBJECT
 
@@ -55,7 +51,6 @@ public:
 
     [[nodiscard]] const QStringList& origins() const noexcept;
 
-    // Null if there is no such guild.
     [[nodiscard]] const GuildEntry* find(const QString& origin) const;
 
     // The channel the user is looking at: its new messages are read at once.

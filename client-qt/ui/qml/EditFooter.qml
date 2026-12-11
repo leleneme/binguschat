@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import Binguschat
 import Binguschat.Design
 
-// Reset and Save Changes under an editor, with what came of the last change.
 RowLayout {
     id: footer
 

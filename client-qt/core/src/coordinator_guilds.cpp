@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-// Guild state: loading the snapshot and member list, and publishing them to the UI.
-
 #include "coordinator.hpp"
 
 #include "validation.hpp"
@@ -18,8 +16,7 @@ namespace binguschat::core::detail {
 
 namespace {
 
-    // At most this many member pages per load (MEMBER_PAGE_SIZE each). Larger guilds load partly
-    // until members are paged on demand.
+    // At most this many member pages per load (MEMBER_PAGE_SIZE each); larger guilds load partly.
     constexpr int MAX_MEMBER_PAGES = 25;
 
     // A burst of changes is written once, this long after the first.
@@ -380,7 +377,6 @@ void Coordinator::publish_state(const std::string& origin, std::shared_ptr<const
     outbox_->push(GuildStateChanged { origin, std::move(state) });
     check_profile(origin);
 }
-
 
 void Coordinator::flush_state(const std::string& origin)
 {

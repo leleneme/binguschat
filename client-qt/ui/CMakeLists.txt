@@ -8,21 +8,17 @@ project(binguschat_ui
     DESCRIPTION "Binguschat Qt Quick desktop application"
     LANGUAGES CXX)
 
-# Qt comes from the system (or the Qt installer), not FetchContent. 6.8 is the oldest supported LTS.
 # Video tiles draw with QRhi, whose headers come with the private Gui module: the application is
 # then tied to the Qt version it was built with, which a shipped build bundles anyway.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Gui GuiPrivate Multimedia Qml Quick ShaderTools Svg)
 
-# Desktop notifications go over D-Bus (org.freedesktop.Notifications) where there is one.
 if(UNIX AND NOT APPLE)
     find_package(Qt6 6.8 COMPONENTS DBus)
 endif()
 qt_standard_project_setup(REQUIRES 6.8)
 
-# The ID server the login screen offers until the user picks another under Advanced. Builds for a
-# public deployment set it to that deployment's ID server; the default is the local development one
-# (dev/README.md).
+# Builds for a public deployment set this to that deployment's ID server.
 set(BINGUSCHAT_DEFAULT_ID_SERVER "https://id.binguschat.net:8443"
     CACHE STRING "ID server the login screen uses by default")
 
@@ -223,8 +219,6 @@ target_link_libraries(binguschat_twemoji PRIVATE Qt6::Core)
 target_link_libraries(binguschat_ui INTERFACE "$<TARGET_OBJECTS:binguschat_twemoji>")
 add_dependencies(binguschat_ui binguschat_twemoji)
 
-# The views written in QML, and the C++ types they use. They are built from Binguschat.Design's
-# components. The application imports both modules' plugins.
 qt_add_qml_module(binguschat_ui
     URI Binguschat
     VERSION 1.0

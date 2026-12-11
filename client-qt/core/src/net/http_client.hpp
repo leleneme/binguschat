@@ -39,7 +39,7 @@ struct HttpClientConfig {
     std::shared_ptr<detail::DebugLog> debug = nullptr;
 };
 
-// Runs every HTTP exchange on one network thread, an actor sleeping in curl's poll.
+// Runs every HTTP exchange on one network thread.
 //
 // Certificate and hostname verification are always on, with TLS 1.2 as the minimum. Redirects are
 // never followed, so credentials never travel to a host the caller did not name. Each started
