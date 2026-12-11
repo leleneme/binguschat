@@ -35,6 +35,11 @@
 #include "livekit/android.h"
 #endif
 
+// Binguschat
+#if defined(USE_FFMPEG_VIDEO_CODEC)
+#include "ffmpeg/ffmpeg_decoder_factory.h"
+#endif
+
 #if defined(USE_NVIDIA_VIDEO_CODEC)
 #include "nvidia/nvidia_decoder_factory.h"
 #endif
@@ -79,6 +84,12 @@ VideoDecoderFactory::VideoDecoderFactory()
   factories_.push_back(CreateAndroidVideoDecoderFactory());
 #endif
 
+#if defined(USE_FFMPEG_VIDEO_CODEC)  // Binguschat
+  if (FFmpegVideoDecoderFactory::IsSupported()) {
+    factories_.push_back(std::make_unique<FFmpegVideoDecoderFactory>());
+  }
+#endif
+
 #if defined(USE_NVIDIA_VIDEO_CODEC)
   if (webrtc::NvidiaVideoDecoderFactory::IsSupported()) {
     factories_.push_back(std::make_unique<webrtc::NvidiaVideoDecoderFactory>());
@@ -108,7 +119,10 @@ std::vector<webrtc::SdpVideoFormat> VideoDecoderFactory::GetSupportedFormats()
   if (internal_h264_decoder_works_) {
     for (const webrtc::SdpVideoFormat& h264_format :
          webrtc::SupportedH264DecoderCodecs()) {
-      formats.push_back(h264_format);
+      // Binguschat: a hardware factory already lists these.
+      if (!h264_format.IsCodecInList(formats)) {
+        formats.push_back(h264_format);
+      }
     }
   }
 

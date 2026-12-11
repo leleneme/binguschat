@@ -54,6 +54,11 @@
 #include "livekit/android.h"
 #endif
 
+// Binguschat
+#if defined(USE_FFMPEG_VIDEO_CODEC)
+#include "ffmpeg/ffmpeg_encoder_factory.h"
+#endif
+
 #if defined(USE_NVIDIA_VIDEO_CODEC)
 #include "nvidia/nvidia_encoder_factory.h"
 #endif
@@ -236,6 +241,21 @@ void AddJetsonFactory(
 #endif
 }
 
+// Binguschat: FFmpeg encodes through the GPU and falls back to OpenH264 on its own.
+void AddFFmpegFactory(
+    std::vector<VideoEncoderBackendFactory>& factories) {
+#if defined(USE_FFMPEG_VIDEO_CODEC)
+  if (FFmpegVideoEncoderFactory::IsSupported()) {
+    AddBackendFactory(
+        factories,
+        VideoEncoderBackend::Hardware,
+        std::make_unique<FFmpegVideoEncoderFactory>());
+  }
+#else
+  (void)factories;
+#endif
+}
+
 void AddNvencFactory(
     std::vector<VideoEncoderBackendFactory>& factories,
     bool preferred) {
@@ -328,6 +348,12 @@ rust::Vec<VideoEncoderBackend> video_encoder_backend_list() {
   }
 #endif
 
+#if defined(USE_FFMPEG_VIDEO_CODEC)  // Binguschat
+  if (FFmpegVideoEncoderFactory::IsSupported()) {
+    has_hardware_backend = true;
+  }
+#endif
+
 #if defined(USE_NVIDIA_VIDEO_CODEC)
   if (webrtc::NvidiaVideoEncoderFactory::IsSupported()) {
     backends.push_back(VideoEncoderBackend::Nvenc);
@@ -370,6 +396,7 @@ VideoEncoderFactory::InternalFactory::InternalFactory() {
 #endif
 
   AddJetsonFactory(factories_);
+  AddFFmpegFactory(factories_);  // Binguschat
 
   const PreferredHwEncoderConfig preferred_hw_encoder =
       GetPreferredHwEncoderConfig();

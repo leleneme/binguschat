@@ -119,6 +119,19 @@ fn main() {
         builder.file("src/desktop_capturer.cpp");
     }
 
+    // Binguschat: the hardware H.264 encoder and decoder on FFmpeg, loaded at runtime (see BINGUSCHAT.md).
+    println!("cargo:rerun-if-changed=src/ffmpeg");
+    if (target_os == "linux" || target_os == "windows") && target_arch == "x86_64" {
+        builder
+            .include("ffmpeg/include")
+            .file("src/ffmpeg/ffmpeg_library.cpp")
+            .file("src/ffmpeg/h264_encoder_impl.cpp")
+            .file("src/ffmpeg/ffmpeg_encoder_factory.cpp")
+            .file("src/ffmpeg/h264_decoder_impl.cpp")
+            .file("src/ffmpeg/ffmpeg_decoder_factory.cpp")
+            .define("USE_FFMPEG_VIDEO_CODEC", "1");
+    }
+
     let webrtc_dir = webrtc_sys_build::webrtc_dir();
     let webrtc_include = webrtc_dir.join("include");
     let webrtc_lib = webrtc_dir.join("lib");

@@ -23,10 +23,30 @@ microphone in place of libwebrtc's noise suppression:
 - `src/audio_track.cpp`, `src/audio_track.rs` and `include/livekit/audio_track.h`:
   `AudioTrack::set_volume`, the playback volume of a remote track (screen audio's volume).
 
+- `src/ffmpeg/`, `ffmpeg/`, `src/video_encoder_factory.cpp` and `src/video_decoder_factory.cpp`: a
+  hardware H.264 encoder and decoder on FFmpeg, on Linux and Windows x86-64 (`USE_FFMPEG_VIDEO_CODEC`, set in `build.rs`). It tries
+  `h264_nvenc` then `h264_vaapi` on Linux and `h264_mf` on Windows, each in low-latency CBR with
+  no B-frames, and the factory prefers it over the older VA-API and NVIDIA ones. When no encoder
+  opens (or one stops working), libwebrtc's software fallback wrapper switches that instance to
+  OpenH264, which also covers NVENC's session limit on the second and third simulcast layer.
+  FFmpeg is never linked, because libwebrtc contains its own FFmpeg symbols: `ffmpeg_library.{h,cpp}`
+  loads `libavcodec.so.63` and `libavutil.so.61` (`avcodec-63.dll` and `avutil-61.dll` next to the
+  executable on Windows) with `dlopen` or `LoadLibraryW` and exposes the functions as pointers,
+  for a decoder to reuse. `ffmpeg/include/` holds only the FFmpeg n9.1 headers they need, copied
+  unchanged (LGPL 2.1, see `ffmpeg/LICENSE.md`); they must come from the same major versions as
+  the libraries. The decoder (`h264_decoder_impl.{h,cpp}`, `ffmpeg_decoder_factory.{h,cpp}`) runs
+  FFmpeg's `h264` decoder in low-delay mode on a hardware device, CUDA then VA-API on Linux and
+  D3D11VA on Windows, and outputs NV12 frames. With no device it fails `Configure` so that the
+  software fallback wrapper uses libwebrtc's own decoder at once, which also takes over when the
+  hardware decoder fails. The factory goes ahead of the NVIDIA one in
+  `src/video_decoder_factory.cpp`, which also lists the internal H.264 formats only when no
+  factory has them already. `src/video_encoder_factory.cpp`, `src/video_decoder_factory.cpp` and
+  `build.rs` are marked "Binguschat".
+
 Audio pushed through a `NativeAudioSource` (screen audio) never passes through this processing.
 
-To update: copy the new release over this directory, keep this file, `rnnoise/`,
+To update: copy the new release over this directory, keep this file, `rnnoise/`, `ffmpeg/`, `src/ffmpeg/`,
 `include/livekit/capture_processor.h` and `src/capture_processor.cpp`, and apply the changes to
-`build.rs`, `src/peer_connection_factory.cpp`, `src/adm_proxy.cpp`, `src/audio_track.cpp`,
+`build.rs`, `src/video_encoder_factory.cpp`, `src/video_decoder_factory.cpp`, `src/peer_connection_factory.cpp`, `src/adm_proxy.cpp`, `src/audio_track.cpp`,
 `src/audio_track.rs`, `include/livekit/adm_proxy.h` and `include/livekit/audio_track.h` again (each
 is marked "Binguschat", except the one line in `src/audio_track.rs`).
