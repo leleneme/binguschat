@@ -6,6 +6,7 @@ mod audio;
 mod engine;
 mod event;
 mod ffi;
+mod logging;
 mod microphone_check;
 mod processing;
 mod session;

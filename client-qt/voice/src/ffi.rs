@@ -272,6 +272,8 @@ pub extern "C" fn bv_engine_new(
     let Some(function) = callback else { return ptr::null_mut() };
     let callback = Callback { function, user };
 
+    crate::logging::install();
+
     match Engine::new(move |event| deliver(&callback, event), VideoSink::new(video, user)) {
         Some(engine) => Box::into_raw(Box::new(BvEngine(engine))),
         None => ptr::null_mut(),
