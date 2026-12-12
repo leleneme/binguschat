@@ -90,7 +90,8 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     connect(account_panel_, &AccountPanel::deafen_toggled, &voice_, &VoiceStore::toggle_deafened);
     connect(account_panel_, &AccountPanel::leave_requested, &voice_, &VoiceStore::leave);
     connect(account_panel_, &AccountPanel::camera_toggled, &voice_, &VoiceStore::toggle_camera);
-    connect(account_panel_, &AccountPanel::screen_toggled, this, [this] { ScreenShareDialog::toggle(voice_, &host_); });
+    connect(account_panel_, &AccountPanel::screen_toggled, this,
+        [this](QPointF position) { ScreenShareDialog::toggle(voice_, &host_, this, to_screen_(position)); });
     connect(account_panel_, &AccountPanel::presence_requested, this, [this](QPointF position) { choose_presence(to_screen_(position)); });
     connect(&voice_, &VoiceStore::camera_changed, this, &ClientPage::update_call);
     connect(&voice_, &VoiceStore::screen_changed, this, &ClientPage::update_call);

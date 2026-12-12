@@ -9,6 +9,7 @@
 
 #include <QAbstractListModel>
 #include <QHash>
+#include <QPointF>
 #include <QPointer>
 #include <QSet>
 #include <QString>
@@ -155,7 +156,11 @@ public:
     Q_INVOKABLE void join();
     Q_INVOKABLE void toggle_muted();
     Q_INVOKABLE void toggle_camera();
-    Q_INVOKABLE void share_screen();
+
+    // Starts sharing the screen, or while sharing opens a menu to stop or change it; `position` is the
+    // button's corner in the window.
+    Q_INVOKABLE void share_screen(QPointF position);
+
     Q_INVOKABLE void leave();
 
     // A tile was clicked: it is pinned, or unpinned. A screen not watched yet is watched instead.

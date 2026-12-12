@@ -5,6 +5,7 @@
 
 #include "bridge.hpp"
 #include "screen_capture.hpp"
+#include "voice_store.hpp"
 
 #include <QHash>
 #include <QObject>
@@ -23,10 +24,10 @@ class QWindow;
 namespace binguschat::ui {
 
 class VideoItem;
-class VoiceStore;
 
 // The capture starts before the window shows: on Wayland the system's picker opens first. Going live
-// sends it to the call; anything else stops the capture.
+// sends it to the call; anything else stops the capture. While sharing, the window opens with the
+// current choices and applying them changes the running share, keeping what is not changed as it is.
 class ScreenShareDialog : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -35,6 +36,13 @@ class ScreenShareDialog : public QObject {
     // The screens and windows to choose from; empty when the system's picker chooses.
     Q_PROPERTY(QStringList sources READ sources CONSTANT)
     Q_PROPERTY(int source READ source WRITE set_source NOTIFY changed)
+
+    // Whether it changes a running share, which keeps its source until another is chosen.
+    Q_PROPERTY(bool editing READ editing CONSTANT)
+
+    // While editing, whether the system's picker opens to choose another screen or window.
+    Q_PROPERTY(bool picker READ picker CONSTANT)
+    Q_PROPERTY(bool change_source READ change_source WRITE set_change_source NOTIFY changed)
 
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
 
@@ -63,10 +71,11 @@ class ScreenShareDialog : public QObject {
     Q_PROPERTY(int audio_rate READ audio_rate WRITE set_audio_rate NOTIFY changed)
 
 public:
-    // Stops sharing, or opens the window to start, raising the one already open.
-    static void toggle(VoiceStore& voice, QWindow* parent);
+    // Opens the window to start sharing, raising the one already open. While sharing, opens a menu at
+    // `anchor` to stop or to change the share; `receiver` is the menu's owner.
+    static void toggle(VoiceStore& voice, QWindow* parent, QObject* receiver, QPoint anchor);
 
-    ScreenShareDialog(VoiceStore& voice, QWindow* parent);
+    ScreenShareDialog(VoiceStore& voice, QWindow* parent, bool editing);
     ~ScreenShareDialog() override;
 
     ScreenShareDialog(const ScreenShareDialog&) = delete;
@@ -77,6 +86,10 @@ public:
     [[nodiscard]] QStringList sources() const { return source_names_; }
     [[nodiscard]] int source() const noexcept { return source_; }
     void set_source(int source);
+    [[nodiscard]] bool editing() const noexcept { return editing_; }
+    [[nodiscard]] static bool picker();
+    [[nodiscard]] bool change_source() const noexcept { return change_source_; }
+    void set_change_source(bool change);
     [[nodiscard]] bool ready() const noexcept { return frame_size_.isValid(); }
     [[nodiscard]] QString source_size() const;
     [[nodiscard]] int resolution() const noexcept { return resolution_; }
@@ -111,6 +124,10 @@ signals:
     void apps_changed();
 
 private:
+    static void open(VoiceStore& voice, QWindow* parent, bool editing);
+
+    void restore(const VoiceStore::ScreenOptions& current);
+    [[nodiscard]] int index_of_source() const;
     void start_source();
     void show_apps(const QList<ShareableAppInfo>& apps);
 
@@ -125,6 +142,8 @@ private:
     QStringList source_names_;
     std::vector<ScreenCapture::Source> sources_;
     int source_ = 0;
+    int shared_source_ = -1;
+    bool change_source_ = false;
 
     QSize frame_size_;
     int resolution_;
@@ -142,6 +161,7 @@ private:
     QHash<QString, ShareableAppInfo> chosen_info_;
     QList<ShareableAppInfo> playing_;
 
+    bool editing_;
     bool live_ = false;
     bool closed_ = false;
 };

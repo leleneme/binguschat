@@ -287,7 +287,9 @@ typedef struct BvScreenOptions {
 
 // Publishes the screen, or stops publishing it, like bv_set_camera: kept across reconnects, answered
 // by a track published event with BV_SOURCE_SCREEN or an error. Sent as one layer, without simulcast.
-// `options` may be NULL for the defaults; it is read during the call.
+// `options` may be NULL for the defaults; it is read during the call. Called again while the screen
+// is published, it changes the bitrate, frame rate, height and preference of the same track, with no
+// new track published event; the screen is published anew only if the sender refuses the change.
 void bv_set_screen(BvEngine* engine, bool enabled, const BvScreenOptions* options);
 
 // Hands a captured frame to the screen track, like bv_push_camera_frame.

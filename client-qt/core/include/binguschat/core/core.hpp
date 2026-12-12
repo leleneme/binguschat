@@ -604,7 +604,8 @@ struct SetCamera {
 // down (0 keeps the size); `kbps` is the bitrate (automatic_screen_kbps for the usual one); `motion`
 // favours frame rate over sharpness under pressure. With `audio`, the applications in `apps` (keys
 // from ShareableAppsChanged), or all but this app with `all_apps`, are shared too; if that fails the
-// screen goes on without it and VoiceFailed "screen_audio_failed" carries this request.
+// screen goes on without it and VoiceFailed "screen_audio_failed" carries this request. Sent again
+// while sharing, it changes how the same screen is sent, and its sound, without stopping it.
 struct SetScreen {
     RequestId request;
     bool enabled = false;

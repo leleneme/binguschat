@@ -28,8 +28,11 @@ bool ScreenCapture::system_picker()
 
 void ScreenCapture::start(const Source& source)
 {
+    bool live = live_;
+
     stop();
     wanted_ = true;
+    source_ = source;
 
     // Before the first frame, an error is mostly the user closing the system's picker.
     auto failed = [this](const QString& message) {
@@ -70,6 +73,7 @@ void ScreenCapture::start(const Source& source)
     }
 
     begin();
+    set_live(live);
 
     if (window_ != nullptr) {
         window_->start();
@@ -82,6 +86,7 @@ void ScreenCapture::stop()
 {
     wanted_ = false;
     started_ = false;
+    live_ = false;
     session().setScreenCapture(nullptr);
     session().setWindowCapture(nullptr);
 
@@ -105,6 +110,7 @@ void ScreenCapture::stop()
 
 void ScreenCapture::set_live(bool live)
 {
+    live_ = live;
     set_sending(live && wanted_);
 }
 

@@ -388,6 +388,7 @@ void VoiceStore::go_live(const ScreenOptions& options)
     }
 
     screen_wanted_ = true;
+    screen_options_ = options;
     core::SetScreen screen {
         .request = { },
         .enabled = true,
@@ -408,6 +409,11 @@ void VoiceStore::go_live(const ScreenOptions& options)
     screen_request_ = bridge_.set_screen(std::move(screen));
     screen_capture_->set_live(true);
     emit screen_changed();
+}
+
+std::optional<VoiceStore::ScreenOptions> VoiceStore::screen_options() const
+{
+    return screen_wanted_ ? std::optional { screen_options_ } : std::nullopt;
 }
 
 void VoiceStore::stop_screen()
@@ -604,6 +610,7 @@ void VoiceStore::failed(quint64 request, const QString& code, const QString& mes
     }
 
     if (request != 0 && request == screen_request_ && code == QStringLiteral("screen_audio_failed")) {
+        screen_options_.audio = false;
         emit notice(tr("Your screen is shared without sound: the applications could not be heard."));
         return;
     }

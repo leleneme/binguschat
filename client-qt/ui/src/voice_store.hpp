@@ -12,6 +12,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 class QTimer;
 
 namespace binguschat::ui {
@@ -88,6 +90,9 @@ public:
     [[nodiscard]] core::LocalVideoState screen() const noexcept;
     [[nodiscard]] ScreenCapture& screen_capture() const noexcept;
     void go_live(const ScreenOptions& options);
+
+    // How the screen is sent now, while it is shared. Going live again changes it without stopping.
+    [[nodiscard]] std::optional<ScreenOptions> screen_options() const;
     void stop_screen();
 
     // While watching, shareable_apps_changed lists the applications whose sound can go with the screen.
@@ -177,6 +182,7 @@ private:
     CameraCapture* capture_ = nullptr;
     core::LocalVideoState screen_ = core::LocalVideoState::OFF;
     bool screen_wanted_ = false;
+    ScreenOptions screen_options_;
     quint64 screen_request_ = 0;
     ScreenCapture* screen_capture_ = nullptr;
     VideoFeeds* feeds_ = nullptr;

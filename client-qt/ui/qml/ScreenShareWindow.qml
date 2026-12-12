@@ -38,7 +38,7 @@ Rectangle {
             Layout.fillWidth: true
             size: "heading"
             strong: true
-            text: qsTr("Share Your Screen")
+            text: window.dialog.editing ? qsTr("Share Settings") : qsTr("Share Your Screen")
         }
 
         Rectangle {
@@ -87,6 +87,14 @@ Rectangle {
                 currentIndex: window.dialog.source
                 onActivated: index => window.dialog.source = index
             }
+        }
+
+        CheckBox {
+            objectName: "screen_change_source"
+            visible: window.dialog.editing && window.dialog.picker
+            text: qsTr("Choose another screen or window")
+            checked: window.dialog.change_source
+            onToggled: window.dialog.change_source = checked
         }
     }
 
@@ -323,8 +331,8 @@ Rectangle {
         Button {
             objectName: "go_live"
             variant: "primary"
-            icon_name: "monitor"
-            text: qsTr("Go Live")
+            icon_name: window.dialog.editing ? "check" : "monitor"
+            text: window.dialog.editing ? qsTr("Apply") : qsTr("Go Live")
             available: window.dialog.ready
             tip: qsTr("Waiting for the picture.")
             onActivated: window.dialog.go_live()

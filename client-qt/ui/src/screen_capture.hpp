@@ -37,9 +37,13 @@ public:
     [[nodiscard]] static bool system_picker();
 
     // Replaces what is captured. Without a system picker, an empty source is the primary screen.
+    // Sending goes on across a restart, so another source takes the live one's place.
     void start(const Source& source);
     void stop();
     void set_live(bool live);
+
+    // What was last started.
+    [[nodiscard]] const Source& source() const noexcept { return source_; }
 
     [[nodiscard]] bool active() const noexcept;
 
@@ -48,7 +52,9 @@ private:
 
     QPointer<QScreenCapture> screen_;
     QPointer<QWindowCapture> window_;
+    Source source_;
     bool wanted_ = false;
+    bool live_ = false;
     bool started_ = false;
 };
 

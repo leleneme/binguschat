@@ -95,7 +95,7 @@ signals:
     void deafen_toggled();
     void settings_requested();
     void camera_toggled();
-    void screen_toggled();
+    void screen_toggled(QPointF position);
     void leave_requested();
 
 private:

@@ -58,7 +58,10 @@ Rectangle {
             available: dock.scene.share_allowed || dock.scene.sharing
             tip: !available ? qsTr("You cannot share your screen in this channel")
                 : dock.scene.sharing ? qsTr("Stop Sharing") : qsTr("Share Your Screen")
-            onActivated: dock.scene.share_screen()
+            onActivated: {
+                const corner = mapToItem(null, 0, 0)
+                dock.scene.share_screen(Qt.point(corner.x, corner.y))
+            }
         }
 
         Item {

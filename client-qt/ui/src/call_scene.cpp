@@ -384,9 +384,9 @@ void CallScene::toggle_camera()
     voice_.toggle_camera();
 }
 
-void CallScene::share_screen()
+void CallScene::share_screen(QPointF position)
 {
-    ScreenShareDialog::toggle(voice_, &host_);
+    ScreenShareDialog::toggle(voice_, &host_, this, host_.mapToGlobal(position.toPoint()));
 }
 
 void CallScene::leave()

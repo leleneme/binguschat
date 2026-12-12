@@ -418,10 +418,14 @@ fn pack(width: u32, height: u32) -> u64 {
     (u64::from(width) << 32) | u64::from(height)
 }
 
+fn pack_bounds(bounds: (u32, u32)) -> u64 {
+    pack(bounds.0, bounds.1)
+}
+
 pub struct LocalVideo {
     source: NativeVideoSource,
     kind: Source,
-    bounds: (u32, u32),
+    bounds: AtomicU64,
     identity: String,
     emitter: Emitter,
     alive: AtomicBool,
@@ -434,7 +438,7 @@ impl LocalVideo {
         Self {
             source,
             kind: options.source(),
-            bounds: options.bounds(),
+            bounds: AtomicU64::new(pack_bounds(options.bounds())),
             identity,
             emitter,
             alive: AtomicBool::new(true),
@@ -447,12 +451,18 @@ impl LocalVideo {
         self.alive.store(false, Ordering::Release);
     }
 
+    /// Later frames are shrunk to the new bounds.
+    pub fn set_bounds(&self, options: &LocalOptions) {
+        self.bounds.store(pack_bounds(options.bounds()), Ordering::Relaxed);
+    }
+
     /// The size to send: the frame's, shrunk to fit the largest layer once turned upright. Never enlarged.
     fn target_size(&self, input: &FrameInput) -> (u32, u32) {
         let turned = input.rotation == 90 || input.rotation == 270;
         let (width, height) = if turned { (input.height, input.width) } else { (input.width, input.height) };
 
-        let (max_width, max_height) = self.bounds;
+        let bounds = self.bounds.load(Ordering::Relaxed);
+        let (max_width, max_height) = ((bounds >> 32) as u32, bounds as u32);
 
         // Even, since encoders work on pairs of pixels.
         let (width, height) = if width <= max_width && height <= max_height {

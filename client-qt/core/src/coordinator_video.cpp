@@ -123,8 +123,13 @@ void Coordinator::handle_set_screen(SetScreen&& command)
         }
     }
 
+    bool sharing = voice_->screen.has_value();
+
     voice_->screen = command;
-    set_local_video(VideoSource::SCREEN, LocalVideoState::STARTING);
+
+    if (!sharing) {
+        set_local_video(VideoSource::SCREEN, LocalVideoState::STARTING);
+    }
 
     if (voice_->phase == VoiceCall::Phase::CONNECTED || voice_->phase == VoiceCall::Phase::RECONNECTING) {
         send_screen();

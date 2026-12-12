@@ -5,9 +5,9 @@
 
 #include "quick.hpp"
 #include "screen_capture.hpp"
+#include "context_menu.hpp"
 #include "style.hpp"
 #include "video_item.hpp"
-#include "voice_store.hpp"
 
 #include <QGuiApplication>
 #include <QOperatingSystemVersion>
@@ -36,6 +36,14 @@ namespace {
     constexpr std::array<std::uint32_t, 5> AUDIO_RATES { 64, 96, 128, 192, 256 };
     constexpr int DEFAULT_AUDIO_RATE = 2;
 
+    template <typename T, std::size_t N>
+    int index_of(const std::array<T, N>& values, T value, int fallback)
+    {
+        auto found = std::ranges::find(values, value);
+
+        return found == values.end() ? fallback : static_cast<int>(found - values.begin());
+    }
+
     constexpr int MIN_KBPS = 500;
     constexpr int MAX_KBPS = 50000;
 
@@ -43,10 +51,24 @@ namespace {
 
 } // namespace
 
-void ScreenShareDialog::toggle(VoiceStore& voice, QWindow* parent)
+void ScreenShareDialog::toggle(VoiceStore& voice, QWindow* parent, QObject* receiver, QPoint anchor)
 {
-    if (voice.screen() != core::LocalVideoState::OFF) {
-        voice.stop_screen();
+    if (voice.screen() == core::LocalVideoState::OFF) {
+        open(voice, parent, false);
+        return;
+    }
+
+    auto* menu = new ContextMenu { receiver };
+    QPointer<QWindow> host { parent };
+
+    menu->add(tr("&Stop Sharing"), [&voice] { voice.stop_screen(); });
+    menu->add(tr("Share Se&ttings…"), [&voice, host] { open(voice, host, true); });
+    menu->popup(anchor, true);
+}
+
+void ScreenShareDialog::open(VoiceStore& voice, QWindow* parent, bool editing)
+{
+    if (editing && !voice.screen_options()) {
         return;
     }
 
@@ -56,10 +78,10 @@ void ScreenShareDialog::toggle(VoiceStore& voice, QWindow* parent)
         return;
     }
 
-    open_dialog = new ScreenShareDialog { voice, parent };
+    open_dialog = new ScreenShareDialog { voice, parent, editing };
 }
 
-ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent)
+ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent, bool editing)
     : QObject { parent }
     , voice_ { voice }
     , view_ { new QQuickView { &quick_engine(), nullptr } }
@@ -67,6 +89,7 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent)
     , rate_ { DEFAULT_RATE }
     , audio_ { audio_available() }
     , audio_rate_ { DEFAULT_AUDIO_RATE }
+    , editing_ { editing }
 {
     // Without the system's picker, the screens and windows to choose from.
     if (!ScreenCapture::system_picker()) {
@@ -81,9 +104,15 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent)
         }
     }
 
-    kbps_ = static_cast<int>(automatic_kbps());
+    if (editing_) {
+        shared_source_ = index_of_source();
+        source_ = shared_source_;
+        restore(*voice_.screen_options());
+    } else {
+        kbps_ = static_cast<int>(automatic_kbps());
+    }
 
-    view_->setTitle(tr("Share Your Screen"));
+    view_->setTitle(editing_ ? tr("Share Settings") : tr("Share Your Screen"));
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     view_->setColor(theme_tokens().content);
 
@@ -157,13 +186,15 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent)
         }
     });
 
-    start_source();
+    if (!editing_) {
+        start_source();
+    }
 
     if (audio_available()) {
         voice_.watch_shareable_apps(true);
     }
 
-    if (!sources_.empty()) {
+    if (!sources_.empty() || editing_) {
         view_->show();
     }
 }
@@ -187,8 +218,54 @@ void ScreenShareDialog::set_source(int source)
     if (source != source_ && source >= 0 && std::cmp_less(source, sources_.size())) {
         source_ = source;
         emit changed();
-        start_source();
+
+        // The running share keeps its source until the change is applied.
+        if (!editing_) {
+            start_source();
+        }
     }
+}
+
+bool ScreenShareDialog::picker()
+{
+    return ScreenCapture::system_picker();
+}
+
+void ScreenShareDialog::set_change_source(bool change)
+{
+    if (change != change_source_) {
+        change_source_ = change;
+        emit changed();
+    }
+}
+
+int ScreenShareDialog::index_of_source() const
+{
+    const ScreenCapture::Source& shared = voice_.screen_capture().source();
+    auto found = std::ranges::find(sources_, shared);
+
+    return found == sources_.end() ? -1 : static_cast<int>(found - sources_.begin());
+}
+
+void ScreenShareDialog::restore(const VoiceStore::ScreenOptions& current)
+{
+    resolution_ = index_of(HEIGHTS, current.max_height, DEFAULT_HEIGHT);
+    rate_ = index_of(RATES, current.fps, DEFAULT_RATE);
+    motion_ = current.motion;
+    audio_ = current.audio && audio_available();
+    all_apps_ = current.all_apps;
+    audio_rate_ = index_of(AUDIO_RATES, current.audio_kbps, DEFAULT_AUDIO_RATE);
+
+    for (const QString& app : current.apps) {
+        chosen_.insert(app);
+    }
+
+    if (QVideoFrame frame = voice_.screen_capture().frame(); frame.isValid()) {
+        frame_size_ = frame.size();
+    }
+
+    kbps_ = static_cast<int>(current.kbps);
+    automatic_ = current.kbps == automatic_kbps();
 }
 
 void ScreenShareDialog::set_resolution(int resolution)
@@ -369,6 +446,13 @@ void ScreenShareDialog::attach_preview(VideoItem* item)
 void ScreenShareDialog::show_apps(const QList<ShareableAppInfo>& apps)
 {
     playing_ = apps;
+
+    for (const ShareableAppInfo& app : std::as_const(playing_)) {
+        if (chosen_.contains(app.key)) {
+            chosen_info_.insert(app.key, app);
+        }
+    }
+
     emit apps_changed();
 }
 
@@ -402,19 +486,25 @@ void ScreenShareDialog::go_live()
         .audio_kbps = AUDIO_RATES.at(static_cast<std::size_t>(audio_rate_)),
     };
 
+    bool swap = editing_ && (change_source_ || (source_ != shared_source_ && source_ >= 0));
+
+    if (swap) {
+        start_source();
+    }
+
     live_ = true;
     voice_.go_live(options);
     close();
 }
 
-// Closing without going live stops the capture.
+// Closing without going live stops the capture, unless it is a running share being changed.
 void ScreenShareDialog::close()
 {
     if (std::exchange(closed_, true)) {
         return;
     }
 
-    if (!live_) {
+    if (!live_ && !editing_) {
         voice_.stop_screen();
     }
 

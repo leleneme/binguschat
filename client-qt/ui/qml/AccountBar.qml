@@ -99,7 +99,12 @@ Rectangle {
                 selected: on
                 available: on || (bar.panel.call.screen_tip ?? "") === ""
                 tip: !available ? bar.panel.call.screen_tip : on ? qsTr("Stop Sharing") : qsTr("Share Your Screen")
-                onActivated: if (available) bar.panel.screen_toggled()
+                onActivated: {
+                    if (available) {
+                        const corner = mapToItem(null, 0, 0)
+                        bar.panel.screen_toggled(Qt.point(corner.x, corner.y))
+                    }
+                }
             }
 
             IconButton {

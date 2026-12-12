@@ -872,6 +872,7 @@ async fn sync_video(shared: Arc<Shared>, generation: u64, room: Arc<Room>, sourc
         match (wish, current) {
             (None, None) => break,
             (Some(wanted), Some((options, _))) if wanted == options => break,
+            (Some(LocalOptions::Screen(wanted)), Some((LocalOptions::Screen(_), _))) if retune_screen(&shared, generation, wanted) => break,
             (_, Some((_, sid))) => {
                 forget_video(&shared, source, None);
                 let _ = room.local_participant().unpublish_track(&sid).await;
@@ -898,6 +899,52 @@ async fn sync_video(shared: Arc<Shared>, generation: u64, room: Arc<Room>, sourc
     if let Some(session) = shared.state().session.as_mut().filter(|session| session.generation == generation) {
         *session.busy(source) = false;
     }
+}
+
+/// Changes how the published screen is sent without publishing it again. False when that is not
+/// possible, and the screen is published anew.
+fn retune_screen(shared: &Shared, generation: u64, wanted: ScreenOptions) -> bool {
+    let published = {
+        let mut state = shared.state();
+
+        state
+            .session
+            .as_mut()
+            .filter(|session| session.generation == generation)
+            .and_then(|session| session.screen.as_ref())
+            .map(|video| (video.publication.clone(), video.input.clone()))
+    };
+
+    let Some((publication, input)) = published else { return false };
+    let Some(LocalTrack::Video(track)) = publication.track() else { return false };
+    let Some(transceiver) = track.transceiver() else { return false };
+
+    let sender = transceiver.sender();
+    let mut parameters = sender.parameters();
+
+    let Some(encoding) = parameters.encodings.first_mut() else { return false };
+    encoding.max_bitrate = Some(u64::from(wanted.kbps) * 1000);
+    encoding.max_framerate = Some(f64::from(wanted.fps));
+    parameters.set_degradation_preference(screen_degradation(wanted));
+
+    if sender.set_parameters(parameters).is_err() {
+        return false;
+    }
+
+    let options = LocalOptions::Screen(wanted);
+    input.set_bounds(&options);
+
+    if let Some(video) = shared
+        .state()
+        .session
+        .as_mut()
+        .filter(|session| session.generation == generation)
+        .and_then(|session| session.screen.as_mut())
+    {
+        video.options = options;
+    }
+
+    true
 }
 
 /// False when publishing failed, or the session ended meanwhile.
@@ -1072,13 +1119,13 @@ fn screen_publish_options(options: ScreenOptions) -> TrackPublishOptions {
         video_codec: VideoCodec::H264,
         video_encoding: Some(VideoEncoding { max_bitrate: u64::from(options.kbps) * 1000, max_framerate: f64::from(options.fps) }),
         simulcast: false,
-        degradation_preference: Some(if options.motion {
-            DegradationPreference::MaintainFramerate
-        } else {
-            DegradationPreference::MaintainResolution
-        }),
+        degradation_preference: Some(screen_degradation(options)),
         ..Default::default()
     }
+}
+
+fn screen_degradation(options: ScreenOptions) -> DegradationPreference {
+    if options.motion { DegradationPreference::MaintainFramerate } else { DegradationPreference::MaintainResolution }
 }
 
 /// H.264 is asked for; the SDK publishes VP8 when this host cannot encode it. Three layers from
