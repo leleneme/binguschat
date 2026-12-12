@@ -132,6 +132,8 @@ public static class Program
         builder.Services.AddHostedService(provider => provider.GetRequiredService<EventRetentionWorker>());
         builder.Services.AddSingleton<RetentionWorker>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<RetentionWorker>());
+        builder.Services.AddSingleton<GuildIconProcessor>();
+        builder.Services.AddSingleton<GuildIconStorage>();
         builder.Services.AddScoped<GuildService>();
         builder.Services.AddScoped<MemberService>();
         builder.Services.AddScoped<RoleService>();

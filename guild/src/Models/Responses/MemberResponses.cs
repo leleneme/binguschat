@@ -26,4 +26,5 @@ public sealed record RoleResponse(Guid Id, string Name, int Color, int Position,
 public sealed record BanResponse(
     Guid MemberId, string? Username, string? DisplayName, string? Reason, Guid? CreatedByMemberId, DateTimeOffset CreatedAt);
 
-public sealed record GuildResponse(Guid GuildId, string Origin, string Name, string MembershipMode, Guid? OwnerMemberId);
+public sealed record GuildResponse(
+    Guid GuildId, string Origin, string Name, string MembershipMode, Guid? OwnerMemberId, string? Icon, string? IconHash);

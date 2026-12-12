@@ -40,6 +40,7 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         guild.HasIndex(item => item.GuildId).IsUnique();
         guild.Property(item => item.Origin).HasMaxLength(512);
         guild.Property(item => item.Name).HasMaxLength(100);
+        guild.Property(item => item.IconHash).HasMaxLength(64);
         guild.Property(item => item.Version).IsConcurrencyToken();
         guild.HasOne<Member>().WithMany().HasForeignKey(item => item.OwnerMemberId).OnDelete(DeleteBehavior.Restrict);
 

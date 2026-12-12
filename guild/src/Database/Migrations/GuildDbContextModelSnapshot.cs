@@ -444,6 +444,11 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("guild_id");
 
+                    b.Property<string>("IconHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("icon_hash");
+
                     b.Property<string>("MembershipMode")
                         .IsRequired()
                         .HasMaxLength(16)
