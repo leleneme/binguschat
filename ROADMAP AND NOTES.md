@@ -19,7 +19,8 @@ ROADMAP AND NOTES
 - [~] Hardware encoding
   > Problems on Windows!
 - [X] Per-member voice volume
-- [ ] Custom emojis
+- [X] Guild picture
+- [X] Custom emojis
 - [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
 - [ ] URL previews (embeds) and Youtube preview (will it need webviews?)
 - [ ] Video player for attachments and video URLs
@@ -27,9 +28,11 @@ ROADMAP AND NOTES
 - [ ] Server-side client version checking
 - [ ] Translations (English and Portuguese full coverage)
 - [ ] Flatpak releases and Windows releases (+ installer)
+- [ ] More defined design language and visual identity
 
 ### Release 0.2:
 
+- [ ] System tray and minimize to tray (configurable)
 - [ ] Command pallete and go-to guild/channel. Think of VSCode's Ctrl-P or Emacs M-x
 - [ ] Plugins/Applications (Slash commands, and traditional messaging bots)
 - [ ] "Open with Binguschat" browser thingy
@@ -38,7 +41,6 @@ ROADMAP AND NOTES
 
 ### Release 1.0:
 - [ ] Server-side profile (nicknames, custom PFP per-server)
-- [ ] More defined design language, visual identity and design a logo
 - [ ] Ditch LiveKit on the client-side, using libwebrtc directly and explore replacing it on the server-side also
 - [ ] Soundboard (client + server-side audios)
 - [ ] Polls
