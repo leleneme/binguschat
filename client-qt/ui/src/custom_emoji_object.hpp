@@ -25,7 +25,7 @@ public:
 
     explicit CustomEmojiObject(QObject* parent = nullptr);
 
-    [[nodiscard]] static QTextCharFormat format(const QString& id, const QString& name);
+    [[nodiscard]] static QTextCharFormat format(const QString& id, const QString& name, const QFont& font);
 
     // The ID of the emoji a character format stands for; empty for other formats.
     [[nodiscard]] static QString id_of(const QTextCharFormat& format);

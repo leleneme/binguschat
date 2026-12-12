@@ -3,6 +3,7 @@
 
 #include "custom_emoji_object.hpp"
 
+#include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QTextDocument>
 
@@ -21,10 +22,12 @@ CustomEmojiObject::CustomEmojiObject(QObject* parent)
 {
 }
 
-QTextCharFormat CustomEmojiObject::format(const QString& id, const QString& name)
+QTextCharFormat CustomEmojiObject::format(const QString& id, const QString& name, const QFont& font)
 {
     QTextCharFormat format;
     format.setObjectType(TYPE);
+    format.setFont(font);
+    format.setVerticalAlignment(QTextCharFormat::AlignBaseline);
     format.setProperty(ID, id);
     format.setProperty(NAME, name);
     return format;
@@ -45,13 +48,14 @@ qreal CustomEmojiObject::advance(const QFont& font)
     return picture_size(font) + 2 * GAP;
 }
 
-QSizeF CustomEmojiObject::intrinsicSize(QTextDocument* document, int, const QTextFormat&)
+// Aligned to the baseline, the layout puts the format font's descent below it and the rest above:
+// the line stays exactly as tall as the text's own.
+QSizeF CustomEmojiObject::intrinsicSize(QTextDocument* document, int, const QTextFormat& format)
 {
     QFont font = document->defaultFont();
+    qreal descent = QFontMetrics { format.toCharFormat().font() }.descent();
 
-    // The layout puts all but a pixel of the height above the baseline: this keeps the line as tall as
-    // the text's own.
-    return { advance(font), std::floor(QFontMetricsF { font }.ascent()) + 1 };
+    return { advance(font), QFontMetricsF { font }.ascent() + descent };
 }
 
 void CustomEmojiObject::drawObject(QPainter*, const QRectF&, QTextDocument*, int, const QTextFormat&)

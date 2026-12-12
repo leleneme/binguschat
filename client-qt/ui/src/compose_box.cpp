@@ -192,7 +192,7 @@ QString ComposeBox::flatten(const QString& piece, qsizetype offset, bool wire) c
 
 void ComposeBox::insert_emoji(QTextCursor& cursor, const QString& id) const
 {
-    cursor.insertText(QString { QChar::ObjectReplacementCharacter }, CustomEmojiObject::format(id, emoji_names_.value(id)));
+    cursor.insertText(QString { QChar::ObjectReplacementCharacter }, CustomEmojiObject::format(id, emoji_names_.value(id), cursor.document()->defaultFont()));
 }
 
 // <:name:id> of the guild's emoji, and with `shortcodes` :name:, become the emoji; other text stays.
