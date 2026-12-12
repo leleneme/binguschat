@@ -80,7 +80,15 @@ namespace {
             "flag",
         };
 
-        return category < 0 ? QStringLiteral("search") : QString::fromLatin1(ICONS[static_cast<std::size_t>(category)]);
+        if (category < 0) {
+            return QStringLiteral("search");
+        }
+
+        if (category >= CATEGORY_COUNT) {
+            return { };
+        }
+
+        return QString::fromLatin1(ICONS[static_cast<std::size_t>(category)]);
     }
 
     const emoji::Emoji& base_of(const emoji::Emoji& emoji)
