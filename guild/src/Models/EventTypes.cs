@@ -16,6 +16,9 @@ public static class EventTypes
     public const string RoleCreated = "role.created";
     public const string RoleUpdated = "role.updated";
     public const string RoleDeleted = "role.deleted";
+    public const string EmojiCreated = "emoji.created";
+    public const string EmojiUpdated = "emoji.updated";
+    public const string EmojiDeleted = "emoji.deleted";
     public const string MemberJoined = "member.joined";
     public const string MemberUpdated = "member.updated";
     public const string MemberRemoved = "member.removed";

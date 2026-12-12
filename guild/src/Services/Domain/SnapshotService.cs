@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Binguschat.Guild.Services.Domain;
 
 public sealed class SnapshotService(
-    GuildDbContext db, GuildService guild, MemberService members, ChannelService channels, RoleService roles)
+    GuildDbContext db, GuildService guild, MemberService members, ChannelService channels, RoleService roles, EmojiService emojis)
 {
     /// <summary>
     /// Reads the snapshot in one repeatable-read transaction, so every part and the cursor come from the same
@@ -44,7 +44,8 @@ public sealed class SnapshotService(
             await guild.GetAsync(cancellationToken),
             self,
             visible.Value!,
-            await roles.ListAsync(cancellationToken));
+            await roles.ListAsync(cancellationToken),
+            await emojis.ListAsync(cancellationToken));
 
         await transaction.CommitAsync(cancellationToken);
         return Outcome<SnapshotResponse>.Success(snapshot);

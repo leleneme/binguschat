@@ -330,6 +330,57 @@ namespace Binguschat.Guild.Database.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.GuildEmoji", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Animated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("animated");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_member_id");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_guild_emojis");
+
+                    b.HasIndex("CreatedByMemberId")
+                        .HasDatabaseName("ix_guild_emojis_created_by_member_id");
+
+                    b.HasIndex("Hash")
+                        .HasDatabaseName("ix_guild_emojis_hash");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_guild_emojis_name");
+
+                    b.ToTable("guild_emojis", (string)null);
+                });
+
             modelBuilder.Entity("Binguschat.Guild.Database.Models.GuildEvent", b =>
                 {
                     b.Property<long>("Sequence")
@@ -798,8 +849,8 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnName("member_id");
 
                     b.Property<string>("Emoji")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("emoji");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -822,8 +873,8 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnName("message_id");
 
                     b.Property<string>("Emoji")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("emoji");
 
                     b.Property<int>("Count")
@@ -873,6 +924,10 @@ namespace Binguschat.Guild.Database.Migrations
                     b.Property<bool>("ManageChannels")
                         .HasColumnType("boolean")
                         .HasColumnName("manage_channels");
+
+                    b.Property<bool>("ManageEmojis")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_emojis");
 
                     b.Property<bool>("ManageGuild")
                         .HasColumnType("boolean")
@@ -1004,6 +1059,15 @@ namespace Binguschat.Guild.Database.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_channel_role_overrides_roles_role_id");
+                });
+
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.GuildEmoji", b =>
+                {
+                    b.HasOne("Binguschat.Guild.Database.Models.Member", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByMemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_guild_emojis_members_created_by_member_id");
                 });
 
             modelBuilder.Entity("Binguschat.Guild.Database.Models.GuildSession", b =>

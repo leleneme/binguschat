@@ -16,6 +16,7 @@ public sealed record PermissionSet(
     bool KickMembers,
     bool BanMembers,
     bool ManageChannels,
+    bool ManageEmojis,
     bool ModerateVoice,
     bool ViewChannel,
     bool ReadHistory,
@@ -26,14 +27,14 @@ public sealed record PermissionSet(
     bool Video,
     bool Stream)
 {
-    public static readonly PermissionSet None = new(false, false, false, false, false, false, false, false, false, false, false, false, false, false, false);
-    public static readonly PermissionSet All = new(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true);
+    public static readonly PermissionSet None = new(false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false);
+    public static readonly PermissionSet All = new(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true);
 
     public static readonly PermissionSet NewRole = None with { Connect = true, Speak = true };
 
     public static PermissionSet Of(Role role) => new(
         role.ManageGuild, role.ManageRoles, role.ManageInvites, role.KickMembers, role.BanMembers,
-        role.ManageChannels, role.ModerateVoice, role.ViewChannel, role.ReadHistory, role.SendMessages, role.ManageMessages,
+        role.ManageChannels, role.ManageEmojis, role.ModerateVoice, role.ViewChannel, role.ReadHistory, role.SendMessages, role.ManageMessages,
         role.Connect, role.Speak, role.Video, role.Stream);
 
     public PermissionSet Union(PermissionSet other) => new(
@@ -43,6 +44,7 @@ public sealed record PermissionSet(
         KickMembers || other.KickMembers,
         BanMembers || other.BanMembers,
         ManageChannels || other.ManageChannels,
+        ManageEmojis || other.ManageEmojis,
         ModerateVoice || other.ModerateVoice,
         ViewChannel || other.ViewChannel,
         ReadHistory || other.ReadHistory,
@@ -61,6 +63,7 @@ public sealed record PermissionSet(
         (!granted.KickMembers || current.KickMembers || KickMembers) &&
         (!granted.BanMembers || current.BanMembers || BanMembers) &&
         (!granted.ManageChannels || current.ManageChannels || ManageChannels) &&
+        (!granted.ManageEmojis || current.ManageEmojis || ManageEmojis) &&
         (!granted.ModerateVoice || current.ModerateVoice || ModerateVoice) &&
         (!granted.ViewChannel || current.ViewChannel || ViewChannel) &&
         (!granted.ReadHistory || current.ReadHistory || ReadHistory) &&
@@ -79,6 +82,7 @@ public sealed record PermissionSet(
         role.KickMembers = KickMembers;
         role.BanMembers = BanMembers;
         role.ManageChannels = ManageChannels;
+        role.ManageEmojis = ManageEmojis;
         role.ModerateVoice = ModerateVoice;
         role.ViewChannel = ViewChannel;
         role.ReadHistory = ReadHistory;
@@ -99,6 +103,7 @@ public sealed record PermissionPatch(
     bool? KickMembers = null,
     bool? BanMembers = null,
     bool? ManageChannels = null,
+    bool? ManageEmojis = null,
     bool? ModerateVoice = null,
     bool? ViewChannel = null,
     bool? ReadHistory = null,
@@ -116,6 +121,7 @@ public sealed record PermissionPatch(
         KickMembers ?? current.KickMembers,
         BanMembers ?? current.BanMembers,
         ManageChannels ?? current.ManageChannels,
+        ManageEmojis ?? current.ManageEmojis,
         ModerateVoice ?? current.ModerateVoice,
         ViewChannel ?? current.ViewChannel,
         ReadHistory ?? current.ReadHistory,

@@ -16,6 +16,8 @@ public sealed record UpdateRoleRequest(string? Name, int? Color, int? Position, 
 
 public sealed record SetMemberRolesRequest(IReadOnlyList<Guid>? RoleIds);
 
+public sealed record RenameEmojiRequest(string? Name);
+
 public sealed record BanRequest(string? Reason);
 
 public sealed class UpdateGuildRequestValidator : AbstractValidator<UpdateGuildRequest>

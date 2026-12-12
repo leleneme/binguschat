@@ -134,7 +134,10 @@ public static class Program
         builder.Services.AddHostedService(provider => provider.GetRequiredService<RetentionWorker>());
         builder.Services.AddSingleton<GuildIconProcessor>();
         builder.Services.AddSingleton<GuildIconStorage>();
+        builder.Services.AddSingleton<GuildEmojiProcessor>();
+        builder.Services.AddSingleton<GuildEmojiStorage>();
         builder.Services.AddScoped<GuildService>();
+        builder.Services.AddScoped<EmojiService>();
         builder.Services.AddScoped<MemberService>();
         builder.Services.AddScoped<RoleService>();
         builder.Services.AddScoped<AuditService>();

@@ -15,4 +15,5 @@ public sealed record SnapshotResponse(
     GuildResponse Guild,
     SelfResponse Self,
     IReadOnlyList<ChannelResponse> Channels,
-    IReadOnlyList<RoleResponse> Roles);
+    IReadOnlyList<RoleResponse> Roles,
+    IReadOnlyList<EmojiResponse> Emojis);

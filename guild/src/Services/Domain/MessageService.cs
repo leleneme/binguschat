@@ -36,7 +36,7 @@ public sealed partial class MessageService(
     public static readonly ApiFailure InvalidReply = new(422, "invalid_reply", "Replies must target a member's message in the same channel");
     public static readonly ApiFailure SystemMessage = new(422, "system_message",
         "System messages cannot be edited, replied to, reacted to or pinned");
-    public static readonly ApiFailure InvalidEmoji = new(422, "invalid_emoji", "Reactions must be a single emoji");
+    public static readonly ApiFailure InvalidEmoji = new(422, "invalid_emoji", "Reactions must be a single emoji or a custom emoji of this guild");
     public static readonly ApiFailure TooManyReactions = new(422, "too_many_reactions",
         $"A message can have at most {MessageReactionRules.MaxEmojisPerMessage} different reactions");
 
@@ -278,7 +278,7 @@ public sealed partial class MessageService(
     /// </summary>
     public Task<Outcome<bool>> ReactAsync(
         Guid actorId, Guid channelId, Guid messageId, string emoji, bool add, CancellationToken cancellationToken) =>
-        !MessageReactionRules.IsEmoji(emoji) ? Task.FromResult(Outcome<bool>.Fail(InvalidEmoji)) :
+        EmojiRules.ParseReaction(emoji) is null && !MessageReactionRules.IsEmoji(emoji) ? Task.FromResult(Outcome<bool>.Fail(InvalidEmoji)) :
         administration.RunAsync<bool>(actorId, async (actor, now) =>
         {
             var (_, permissions, failure) = await UsableChannelAsync(actor, channelId, cancellationToken);
@@ -304,6 +304,13 @@ public sealed partial class MessageService(
             if (kind != MessageKinds.Default)
             {
                 return Outcome<bool>.Fail(SystemMessage);
+            }
+
+            // Reactions with an emoji that was since deleted can still be taken back.
+            if (add && EmojiRules.ParseReaction(emoji) is { } emojiId &&
+                !await db.GuildEmojis.AnyAsync(item => item.Id == emojiId, cancellationToken))
+            {
+                return Outcome<bool>.Fail(InvalidEmoji);
             }
 
             var reaction = await db.MessageReactions.SingleOrDefaultAsync(item =>

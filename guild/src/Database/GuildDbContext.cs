@@ -15,6 +15,7 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
     public DbSet<GuildSettings> GuildSettings => Set<GuildSettings>();
     public DbSet<Member> Members => Set<Member>();
     public DbSet<Role> Roles => Set<Role>();
+    public DbSet<GuildEmoji> GuildEmojis => Set<GuildEmoji>();
     public DbSet<MemberRole> MemberRoles => Set<MemberRole>();
     public DbSet<ChannelRoleOverride> ChannelRoleOverrides => Set<ChannelRoleOverride>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
@@ -60,6 +61,13 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         roles.Property(item => item.Name).HasMaxLength(100);
         // Positions are unique; reordering renumbers in two phases to avoid transient collisions.
         roles.HasIndex(item => item.Position).IsUnique();
+
+        var emojis = model.Entity<GuildEmoji>();
+        emojis.Property(item => item.Name).HasMaxLength(EmojiRules.MaxNameLength);
+        emojis.Property(item => item.Hash).HasMaxLength(64);
+        emojis.HasIndex(item => item.Name).IsUnique();
+        emojis.HasIndex(item => item.Hash);
+        emojis.HasOne<Member>().WithMany().HasForeignKey(item => item.CreatedByMemberId).OnDelete(DeleteBehavior.Restrict);
 
         var memberRoles = model.Entity<MemberRole>();
         memberRoles.HasKey(item => new { item.MemberId, item.RoleId });
@@ -121,13 +129,13 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
 
         var reactions = model.Entity<MessageReaction>();
         reactions.HasKey(item => new { item.MessageId, item.MemberId, item.Emoji });
-        reactions.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxEmojiLength);
+        reactions.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxStoredEmojiLength);
         reactions.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
         reactions.HasOne<Member>().WithMany().HasForeignKey(item => item.MemberId).OnDelete(DeleteBehavior.Restrict);
 
         var reactionCounts = model.Entity<MessageReactionCount>();
         reactionCounts.HasKey(item => new { item.MessageId, item.Emoji });
-        reactionCounts.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxEmojiLength);
+        reactionCounts.Property(item => item.Emoji).HasMaxLength(MessageReactionRules.MaxStoredEmojiLength);
         reactionCounts.ToTable(table => table.HasCheckConstraint("ck_message_reaction_counts_positive", "count > 0"));
         reactionCounts.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Cascade);
 

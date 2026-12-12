@@ -14,6 +14,9 @@ public static class MessageReactionRules
     // UTF-16 code units: enough for the longest emoji sequences (tag flags, families with skin tones).
     public const int MaxEmojiLength = 32;
 
+    // Also fits the key of a custom emoji.
+    public const int MaxStoredEmojiLength = 64;
+
     public const int MaxEmojisPerMessage = 20;
 
     private const int Keycap = 0x20E3;

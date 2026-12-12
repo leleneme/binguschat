@@ -122,6 +122,7 @@ public sealed class RoleService(GuildDbContext db, GuildAdministration administr
                 .SetProperty(item => item.KickMembers, role.KickMembers)
                 .SetProperty(item => item.BanMembers, role.BanMembers)
                 .SetProperty(item => item.ManageChannels, role.ManageChannels)
+                .SetProperty(item => item.ManageEmojis, role.ManageEmojis)
                 .SetProperty(item => item.ViewChannel, role.ViewChannel)
                 .SetProperty(item => item.ReadHistory, role.ReadHistory)
                 .SetProperty(item => item.SendMessages, role.SendMessages)

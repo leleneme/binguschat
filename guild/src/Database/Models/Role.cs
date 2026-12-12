@@ -24,6 +24,7 @@ public sealed class Role
     public bool KickMembers { get; set; }
     public bool BanMembers { get; set; }
     public bool ManageChannels { get; set; }
+    public bool ManageEmojis { get; set; }
     public bool ModerateVoice { get; set; }
 
     // Channel permissions: these guild-wide values are what channels inherit unless overridden.
