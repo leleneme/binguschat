@@ -152,8 +152,11 @@ limits answer `503 service_busy` with `Retry-After`.
 
 | Endpoint | Permission | Behavior |
 | --- | --- | --- |
-| `GET /api/v1/guild` | member | Name, membership mode, owner |
+| `GET /api/v1/guild` | member | Name, membership mode, owner, icon |
 | `PATCH /api/v1/guild` | `manage_guild` | `name`, `membership_mode` |
+| `PUT /api/v1/guild/icon` | `manage_guild` | Raw square PNG, JPEG or WebP body |
+| `DELETE /api/v1/guild/icon` | `manage_guild` | Removes the icon |
+| `GET /icons/{hash}.webp` | member | The guild's current icon |
 | `GET /api/v1/members?after=&limit=` | member | Active members by ID, up to 200 per page |
 | `GET /api/v1/members/me` | member | Self, effective `permissions`, `top_role_position` |
 | `GET /api/v1/members/{id}` | member | One active member |
@@ -171,6 +174,14 @@ limits answer `503 service_busy` with `Retry-After`.
 | `POST /api/v1/invites` | `manage_invites` | `max_uses` (1–1000, default 1), `expires_in_seconds` (5 min–30 days, default 7 days); the code is shown once |
 | `DELETE /api/v1/invites/{id}` | `manage_invites` | Revoke |
 | `GET /api/v1/audit?before=&limit=` | `manage_guild` | Audit entries newest first, up to 100, with current names of actor and targets |
+
+**Guild icon**: the guild object carries `icon`, the icon's URL or null, and
+`icon_hash`, its SHA-256 as lowercase hex or null; clients cache the icon by
+hash. Uploads are square, not animated PNG, JPEG or WebP images up to 5 MiB
+(`400 invalid_image`, `415 unsupported_media_type`, `413 request_too_large`,
+`422 image_not_square|image_too_large|animated_image`). Both icon endpoints
+answer with the guild object, and a change emits `guild.updated`. A hash other
+than the current one answers `404 icon_not_found`.
 
 At most 1000 invites are usable at once. Moderation, role, channel and operator
 changes are recorded in the audit log with actor, target, action and time.
