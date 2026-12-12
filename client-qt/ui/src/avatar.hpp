@@ -15,8 +15,9 @@ namespace binguschat::ui {
 
 class Bridge;
 
-// Members' avatar files, by URL. Views ask while they paint, so only members on screen are fetched;
-// each picture is asked for once per run (a failed one shows initials until the next run).
+// Members' avatar files, by URL, and guilds' pictures, by hash. Views ask while they paint, so only
+// those on screen are fetched; each picture is asked for once per run (a failed one shows initials
+// until the next run).
 class AvatarStore : public QObject {
     Q_OBJECT
 
@@ -26,13 +27,21 @@ public:
     // The file when it is on this device; otherwise empty, and it is fetched: `changed` says when.
     [[nodiscard]] QString file(const QString& issuer, const QString& url);
 
+    // A guild's picture, by the hash its state names, the same way: empty until it is on this device,
+    // and `guild_changed` says when it is.
+    [[nodiscard]] QString guild_file(const QString& origin, const QString& hash);
+
 signals:
     void changed(const QString& url);
+    void guild_changed(const QString& origin);
 
 private:
     Bridge& bridge_;
     QHash<QString, QString> files_;
     QSet<QString> asked_;
+
+    QHash<QString, QString> guild_files_;
+    QSet<QString> guild_asked_;
 };
 
 // Pictures of people are rounded rectangles, like guild icons: the picture when there is one, else

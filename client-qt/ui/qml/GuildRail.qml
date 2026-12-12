@@ -34,6 +34,7 @@ Rectangle {
 
             required property string origin
             required property string initials
+            required property string picture
             required property color color
             required property bool unread
             required property int mentions
@@ -60,6 +61,7 @@ Rectangle {
 
                 anchors.centerIn: parent
                 initials: guild.initials
+                picture: guild.picture
                 fill: guild.color
                 opacity: guild.unavailable ? Theme.unavailable_opacity : 1
 

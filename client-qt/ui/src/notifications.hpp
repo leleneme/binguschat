@@ -22,7 +22,7 @@ struct DesktopNotification {
     QString summary;
     QString body;
 
-    // The author's avatar, or empty.
+    // The author's avatar (the guild's picture when no one is named), or empty.
     QString image;
 
     bool mention = false;

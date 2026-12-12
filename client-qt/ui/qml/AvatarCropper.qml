@@ -13,7 +13,8 @@ import Binguschat.Design
 Dialog {
     id: dialog
 
-    required property SettingsDialog settings
+    // The account's settings or a guild's overview: whatever has a picture to crop.
+    required property QtObject settings
 
     readonly property size picture: settings.crop_size
     readonly property real max_zoom: 5

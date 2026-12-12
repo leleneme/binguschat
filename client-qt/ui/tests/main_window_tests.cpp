@@ -63,6 +63,7 @@ binguschat::ui::GuildStatePtr fake_state(const QString& origin, bool cached = fa
         .name = "Rômulo's Place",
         .membership_mode = "open",
         .owner_member_id = std::nullopt,
+        .icon_hash = std::nullopt,
         .self = member("m1", "Lena", { }),
         .permissions = { },
         .top_role_position = 0,

@@ -336,6 +336,43 @@ void Coordinator::handle_fetch_avatar(FetchAvatar&& command)
     }
 }
 
+void Coordinator::handle_fetch_guild_icon(FetchGuildIcon&& command)
+{
+    auto path = cache_directory_ ? guild_icon_path(*cache_directory_, command.origin, command.hash) : std::nullopt;
+
+    if (!guilds_.contains(command.origin) || !path) {
+        outbox_->push(GuildIconFailed { command.request, command.origin, command.hash,
+            Failure { .kind = FailureKind::INVALID_INPUT, .code = "invalid_input", .message = "fetching a guild picture needs a guild session, a picture hash and a cache directory" } });
+        return;
+    }
+
+    if (std::error_code error; std::filesystem::exists(*path, error)) {
+        touch_cached_file(*path);
+        outbox_->push(GuildIconReady { command.request, command.origin, command.hash, *path });
+        return;
+    }
+
+    flows_[command.request.value] = GuildIconFlow { .origin = command.origin, .hash = command.hash };
+    send_guild(command.request, command.origin, net::guild_api::download_icon(command.origin, command.hash, *path));
+}
+
+void Coordinator::advance(RequestId request, GuildIconFlow& flow, net::HttpResult&& result)
+{
+    auto downloaded = net::decode_response<net::NoContent>(std::move(result));
+
+    if (!downloaded) {
+        fail(request, failure_from(downloaded.error()));
+        return;
+    }
+
+    GuildIconFlow done = std::move(flow);
+    flows_.erase(request.value);
+
+    if (auto path = cache_directory_ ? guild_icon_path(*cache_directory_, done.origin, done.hash) : std::nullopt) {
+        outbox_->push(GuildIconReady { request, std::move(done.origin), std::move(done.hash), std::move(*path) });
+    }
+}
+
 void Coordinator::run_member_avatars()
 {
     // A guild's member list can name hundreds: a few at a time, so they never crowd out messages.

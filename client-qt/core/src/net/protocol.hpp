@@ -266,6 +266,7 @@ struct GuildInfo {
     std::string name;
     std::string membership_mode;
     std::optional<std::string> owner_member_id;
+    std::optional<std::string> icon_hash;
 };
 
 struct Self {
@@ -536,6 +537,9 @@ struct AuditEntryData {
 inline constexpr int AUDIT_PAGE_SIZE = 100;
 
 [[nodiscard]] HttpRequest update_guild(const std::string& origin, const GuildPatch& body);
+[[nodiscard]] HttpRequest set_icon(const std::string& origin, std::string image, const std::string& content_type);
+[[nodiscard]] HttpRequest remove_icon(const std::string& origin);
+[[nodiscard]] HttpRequest download_icon(const std::string& origin, const std::string& hash, const std::filesystem::path& destination);
 [[nodiscard]] HttpRequest create_channel(const std::string& origin, const ChannelBody& body);
 [[nodiscard]] HttpRequest update_channel(const std::string& origin, const std::string& channel_id, const ChannelPatch& body);
 [[nodiscard]] HttpRequest delete_channel(const std::string& origin, const std::string& channel_id);

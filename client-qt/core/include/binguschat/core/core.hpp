@@ -300,6 +300,15 @@ struct FetchAvatar {
     std::string url;
 };
 
+// Downloads a guild's picture (GuildState::icon_hash) with the guild session, into Config::cache_directory.
+// Answered by GuildIconReady or GuildIconFailed. Core::cached_guild_icon finds pictures earlier
+// runs downloaded.
+struct FetchGuildIcon {
+    RequestId request;
+    std::string origin;
+    std::string hash;
+};
+
 // Asks the user's own ID server (`issuer`, a canonical origin) by the account ID guilds call
 // `subject`; nothing identifying the signed-in user is sent. Answered by ProfileFetched or
 // ProfileFetchFailed. Answers are cached for 60 seconds.
@@ -426,6 +435,17 @@ namespace manage {
         std::string channel_id;
     };
 
+    // Replaces the guild's picture with a square PNG, JPEG or WebP image of at most 5 MiB and 16
+    // megapixels; the guild stores it as a 500×500 WebP. Needs manage_guild.
+    struct SetGuildIcon {
+        std::string image;
+
+        // "image/png", "image/jpeg" or "image/webp".
+        std::string content_type;
+    };
+
+    struct RemoveGuildIcon { };
+
     // An override with no values removes it.
     struct SetChannelOverride {
         std::string channel_id;
@@ -503,7 +523,7 @@ namespace manage {
 
 } // namespace manage
 
-using GuildAction = std::variant<manage::UpdateGuild, manage::CreateChannel, manage::UpdateChannel, manage::DeleteChannel,
+using GuildAction = std::variant<manage::UpdateGuild, manage::SetGuildIcon, manage::RemoveGuildIcon, manage::CreateChannel, manage::UpdateChannel, manage::DeleteChannel,
     manage::SetChannelOverride, manage::CreateRole, manage::UpdateRole, manage::DeleteRole, manage::SetMemberRoles, manage::KickMember,
     manage::BanMember, manage::UnbanMember, manage::ListBans, manage::ListInvites, manage::CreateInvite, manage::RevokeInvite,
     manage::ListAudit, manage::ServerMuteVoice, manage::DisconnectVoice>;
@@ -724,7 +744,7 @@ struct CheckMicrophone {
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, CheckMicrophone>;
 
 // Events: what the core tells the UI.
@@ -813,6 +833,20 @@ struct AvatarReady {
 struct AvatarFailed {
     RequestId request;
     std::string url;
+    Failure failure;
+};
+
+struct GuildIconReady {
+    RequestId request;
+    std::string origin;
+    std::string hash;
+    std::filesystem::path path;
+};
+
+struct GuildIconFailed {
+    RequestId request;
+    std::string origin;
+    std::string hash;
     Failure failure;
 };
 
@@ -1234,7 +1268,7 @@ struct VoiceFailed {
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
+    IdSessionsListed, AvatarReady, AvatarFailed, GuildIconReady, GuildIconFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
     VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel>;
 
 struct Config {
@@ -1290,6 +1324,9 @@ public:
     // Where an avatar from `issuer` lives in the cache directory, if an earlier FetchAvatar (or
     // run) put it there. For the UI thread: it only looks at the disk.
     [[nodiscard]] std::optional<std::filesystem::path> cached_avatar(const std::string& issuer, const std::string& url) const;
+
+    // Like cached_avatar, for a guild's picture.
+    [[nodiscard]] std::optional<std::filesystem::path> cached_guild_icon(const std::string& origin, const std::string& hash) const;
 
     // The same input for the core's lifetime; thread-safe.
     [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;

@@ -22,6 +22,7 @@ public:
 
         // The tab's guild, for its icon: empty initials for none.
         INITIALS,
+        PICTURE,
         COLOR,
         FADED,
 
@@ -33,6 +34,7 @@ public:
         QString title;
         QString tip;
         QString initials;
+        QString picture;
         QColor color;
         bool faded = false;
     };
@@ -82,7 +84,7 @@ public:
     // Adds a tab at the end, without changing the current one.
     void add(QObject* data, const QString& title);
     void remove(int index);
-    void set(int index, const QString& title, const QString& tip, const QString& initials, const QColor& color, bool faded);
+    void set(int index, const QString& title, const QString& tip, const QString& initials, const QString& picture, const QColor& color, bool faded);
 
     [[nodiscard]] int current() const noexcept { return current_; }
 

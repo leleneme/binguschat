@@ -292,6 +292,7 @@ TEST_CASE("a guild's saved state belongs to that guild and leaves with it")
         .name = "Guild",
         .membership_mode = "open",
         .owner_member_id = std::nullopt,
+        .icon_hash = std::nullopt,
         .self = Member { .id = "m1", .issuer = "i", .subject = "s", .username = "lena", .display_name = std::nullopt, .bio = std::nullopt,
             .avatar = std::nullopt, .profile_version = 1, .joined_at = NOW, .is_owner = true, .role_ids = { "r1" } },
         .permissions = { },

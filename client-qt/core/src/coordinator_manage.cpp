@@ -72,6 +72,16 @@ namespace {
                               [&](manage::UpdateGuild& update) -> std::expected<Planned, Failure> {
                                   return reloading(api::update_guild(origin, { std::move(update.name), std::move(update.membership_mode) }));
                               },
+                              [&](manage::SetGuildIcon& set) -> std::expected<Planned, Failure> {
+                                  if (set.content_type != "image/png" && set.content_type != "image/jpeg" && set.content_type != "image/webp") {
+                                      return std::unexpected { invalid("a guild picture is a PNG, JPEG or WebP image") };
+                                  }
+
+                                  return reloading(api::set_icon(origin, std::move(set.image), set.content_type));
+                              },
+                              [&](manage::RemoveGuildIcon&) -> std::expected<Planned, Failure> {
+                                  return reloading(api::remove_icon(origin));
+                              },
                               [&](manage::CreateChannel& create) -> std::expected<Planned, Failure> {
                                   return reloading(api::create_channel(origin,
                                                        { std::move(create.name), non_empty(std::move(create.topic)), create.slowmode_seconds, std::move(create.type) }),

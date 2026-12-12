@@ -19,6 +19,11 @@ QString GuildEntry::name() const
     return url.host().isEmpty() ? origin : url.host();
 }
 
+QString GuildEntry::icon_hash() const
+{
+    return state && state->icon_hash ? QString::fromStdString(*state->icon_hash) : QString { };
+}
+
 bool GuildEntry::has_unread() const
 {
     for (quint64 count : unread) {

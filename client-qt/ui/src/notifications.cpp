@@ -455,7 +455,9 @@ void NotificationCenter::messages_counted(const QString& origin, const ChannelCo
 {
     // Background polling only counts messages that do not mention the user: worth a notification
     // only where the user wants every message.
-    if (!enabled_ || guilds_.find(origin) == nullptr) {
+    const GuildEntry* guild = guilds_.find(origin);
+
+    if (!enabled_ || guild == nullptr) {
         return;
     }
 
@@ -465,7 +467,10 @@ void NotificationCenter::messages_counted(const QString& origin, const ChannelCo
         }
 
         show(origin, channel_id,
-            { .summary = tr("New messages"), .body = count == 1 ? tr("1 new message") : tr("%1 new messages").arg(count), .image = { }, .mention = false },
+            { .summary = tr("New messages"),
+                .body = count == 1 ? tr("1 new message") : tr("%1 new messages").arg(count),
+                .image = avatars_.guild_file(origin, guild->icon_hash()),
+                .mention = false },
             static_cast<int>(count));
     }
 }

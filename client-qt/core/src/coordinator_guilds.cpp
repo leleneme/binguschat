@@ -102,6 +102,7 @@ namespace {
             .name = std::move(snapshot.guild.name),
             .membership_mode = std::move(snapshot.guild.membership_mode),
             .owner_member_id = std::move(snapshot.guild.owner_member_id),
+            .icon_hash = std::move(snapshot.guild.icon_hash),
             .self = std::move(*self),
             .permissions = to_permissions(snapshot.self.permissions),
             .top_role_position = snapshot.self.top_role_position,

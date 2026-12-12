@@ -106,6 +106,7 @@ Rectangle {
             required property string title
             required property string tip
             required property string initials
+            required property string picture
             required property color color
             required property bool faded
 
@@ -208,6 +209,7 @@ Rectangle {
                     visible: tab.initials !== ""
                     size: Theme.icon_medium
                     initials: tab.initials
+                    picture: tab.picture
                     fill: tab.color
                     opacity: tab.faded ? Theme.unavailable_opacity : 1
                 }

@@ -36,6 +36,9 @@ struct GuildEntry {
     [[nodiscard]] QString name() const;
 
     [[nodiscard]] bool has_unread() const;
+
+    // What the guild's picture is called, or empty without one (or until the state loads).
+    [[nodiscard]] QString icon_hash() const;
 };
 
 [[nodiscard]] const core::Channel* find_channel(const core::GuildState* state, const QString& channel_id);

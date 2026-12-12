@@ -289,6 +289,23 @@ std::optional<std::filesystem::path> Core::cached_avatar(const std::string& issu
     return path;
 }
 
+std::optional<std::filesystem::path> Core::cached_guild_icon(const std::string& origin, const std::string& hash) const
+{
+    if (!impl_->cache_directory) {
+        return std::nullopt;
+    }
+
+    auto path = detail::guild_icon_path(*impl_->cache_directory, origin, hash);
+    std::error_code error;
+
+    if (!path || !std::filesystem::is_regular_file(*path, error)) {
+        return std::nullopt;
+    }
+
+    detail::touch_cached_file(*path);
+    return path;
+}
+
 std::shared_ptr<VideoInput> Core::camera_input() const
 {
     return impl_->video->camera_input();

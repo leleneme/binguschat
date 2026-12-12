@@ -207,6 +207,11 @@ public:
     [[nodiscard]] QString cached_avatar(const QString& issuer, const QString& url) const;
     quint64 fetch_avatar(const QString& issuer, const QString& url);
 
+    // A guild's picture (the state's icon hash) already on this device (empty if not), and asking for
+    // one with the guild session: answered by guild_icon_ready.
+    [[nodiscard]] QString cached_guild_icon(const QString& origin, const QString& hash) const;
+    quint64 fetch_guild_icon(const QString& origin, const QString& hash);
+
     // A user's current profile from their own ID server (`subject` is the member's account ID):
     // answered by profile_fetched or profile_failed.
     quint64 fetch_profile(const QString& issuer, const QString& subject);
@@ -370,6 +375,7 @@ signals:
     void account_changed(const binguschat::ui::AccountInfo& account);
 
     void avatar_ready(const QString& url, const QString& path);
+    void guild_icon_ready(const QString& origin, const QString& hash, const QString& path);
 
     void profile_fetched(quint64 request, const binguschat::ui::PublicProfileInfo& profile);
 

@@ -32,6 +32,10 @@ inline constexpr std::uintmax_t CACHE_SWEEP_TARGET_BYTES = CACHE_LIMIT_BYTES / 1
 
 [[nodiscard]] std::filesystem::path attachment_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& attachment_id);
 
+// A guild's picture, named by its hash. Unset when `hash` is not a SHA-256 in lowercase hex, so it
+// cannot leave the folder.
+[[nodiscard]] std::optional<std::filesystem::path> guild_icon_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash);
+
 void touch_cached_file(const std::filesystem::path& file);
 
 struct SweepResult {

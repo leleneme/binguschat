@@ -337,6 +337,29 @@ namespace guild_api {
         return api_request(HttpMethod::PATCH, origin + "/api/v1/guild", body);
     }
 
+    HttpRequest set_icon(const std::string& origin, std::string image, const std::string& content_type)
+    {
+        HttpRequest request = api_request(HttpMethod::PUT, origin + "/api/v1/guild/icon");
+        request.headers.push_back({ "Content-Type", content_type });
+        request.body = std::move(image);
+        request.timeout = FILE_TIMEOUT;
+        return request;
+    }
+
+    HttpRequest remove_icon(const std::string& origin)
+    {
+        return api_request(HttpMethod::DELETE_, origin + "/api/v1/guild/icon");
+    }
+
+    HttpRequest download_icon(const std::string& origin, const std::string& hash, const std::filesystem::path& destination)
+    {
+        HttpRequest request = api_request(HttpMethod::GET, std::format("{}/icons/{}.webp", origin, hash));
+        request.response_file = destination;
+        request.timeout = FILE_TIMEOUT;
+        request.max_response_bytes = MAX_DOWNLOAD_BYTES;
+        return request;
+    }
+
     HttpRequest create_channel(const std::string& origin, const ChannelBody& body)
     {
         return api_request(HttpMethod::POST, origin + "/api/v1/channels", body);

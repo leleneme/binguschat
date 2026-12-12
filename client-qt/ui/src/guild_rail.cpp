@@ -3,6 +3,7 @@
 
 #include "guild_rail.hpp"
 
+#include "avatar.hpp"
 #include "emoji.hpp"
 #include "guild_store.hpp"
 #include "quick.hpp"
@@ -32,9 +33,16 @@ namespace {
 
 } // namespace
 
-GuildRailModel::GuildRailModel(GuildStore& store, QObject* parent)
+QString guild_picture(AvatarStore& avatars, const GuildEntry& guild)
+{
+    QString file = avatars.guild_file(guild.origin, guild.icon_hash());
+    return file.isEmpty() ? QString { } : avatar_url(file, guild.name(), guild.origin);
+}
+
+GuildRailModel::GuildRailModel(GuildStore& store, AvatarStore& avatars, QObject* parent)
     : QAbstractListModel { parent }
     , store_ { store }
+    , avatars_ { avatars }
 {
     for (const QString& origin : store_.origins()) {
         update_guild(origin);
@@ -44,6 +52,7 @@ GuildRailModel::GuildRailModel(GuildStore& store, QObject* parent)
     connect(&store_, &GuildStore::guild_changed, this, &GuildRailModel::update_guild);
     connect(&store_, &GuildStore::unread_changed, this, &GuildRailModel::update_guild);
     connect(&store_, &GuildStore::connection_changed, this, &GuildRailModel::update_guild);
+    connect(&avatars_, &AvatarStore::guild_changed, this, &GuildRailModel::update_guild);
 
     connect(&store_, &GuildStore::guild_removed, this, [this](const QString& origin) {
         if (int row = row_of(origin); row >= 0) {
@@ -85,6 +94,8 @@ QVariant GuildRailModel::data(const QModelIndex& index, int role) const
         return guild->name();
     case INITIALS:
         return GuildRailModel::initials(guild->name());
+    case PICTURE:
+        return guild_picture(avatars_, *guild);
     case COLOR:
         return GuildRailModel::color_for(guild->state ? QString::fromStdString(guild->state->guild_id) : origin);
     case UNREAD:
@@ -107,6 +118,7 @@ QHash<int, QByteArray> GuildRailModel::roleNames() const
         { ORIGIN, "origin" },
         { NAME, "name" },
         { INITIALS, "initials" },
+        { PICTURE, "picture" },
         { COLOR, "color" },
         { UNREAD, "unread" },
         { MENTIONS, "mentions" },

@@ -138,6 +138,9 @@ struct GuildState {
     std::string membership_mode;
     std::optional<std::string> owner_member_id;
 
+    // The SHA-256 of the guild's picture, which names its file (FetchGuildIcon); unset without one.
+    std::optional<std::string> icon_hash;
+
     // The signed-in member, with guild-wide permissions and the position of their highest role.
     Member self;
     GuildPermissions permissions;

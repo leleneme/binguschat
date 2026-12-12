@@ -73,7 +73,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     drafts_ = new DraftStore { bridge_, this };
     avatars_ = new AvatarStore { bridge_, this };
 
-    rail_ = new GuildRailModel { store_, this };
+    rail_ = new GuildRailModel { store_, *avatars_, this };
     guild_title_ = new GuildTitle { this };
 
     connect(guild_title_, &GuildTitle::menu_requested, this, [this](QPointF position) { popup_guild_menu(origin_, to_screen_(position)); });
@@ -243,6 +243,14 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     connect(tabs_, &TabStrip::selected, this, &ClientPage::tab_selected);
     connect(tabs_, &TabStrip::close_requested, this, &ClientPage::close_tab);
     connect(tabs_, &TabStrip::moved, this, &ClientPage::tabs_changed);
+
+    connect(avatars_, &AvatarStore::guild_changed, this, [this](const QString& origin) {
+        for (int index = 0; index < tabs_->count(); ++index) {
+            if (tab_at(index)->origin() == origin) {
+                refresh_tab(index);
+            }
+        }
+    });
 
     connect(rail_, &GuildRailModel::chosen, this, &ClientPage::show_guild);
     connect(rail_, &GuildRailModel::add_requested, this, &ClientPage::join_requested);

@@ -148,11 +148,18 @@ AvatarStore::AvatarStore(Bridge& bridge, QObject* parent)
         emit changed(url);
     });
 
+    connect(&bridge_, &Bridge::guild_icon_ready, this, [this](const QString& origin, const QString& hash, const QString& path) {
+        guild_files_.insert(origin + u'/' + hash, path);
+        emit guild_changed(origin);
+    });
+
     // Signing out deletes the downloaded pictures with the rest of the account's files.
     connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
         if (requested) {
             files_.clear();
             asked_.clear();
+            guild_files_.clear();
+            guild_asked_.clear();
         }
     });
 }
@@ -180,6 +187,35 @@ QString AvatarStore::file(const QString& issuer, const QString& url)
     // A busy core is asked again on the next paint.
     if (bridge_.fetch_avatar(issuer, url) != 0) {
         asked_.insert(url);
+    }
+
+    return { };
+}
+
+QString AvatarStore::guild_file(const QString& origin, const QString& hash)
+{
+    if (hash.isEmpty()) {
+        return { };
+    }
+
+    QString key = origin + u'/' + hash;
+
+    if (auto found = guild_files_.constFind(key); found != guild_files_.constEnd()) {
+        return *found;
+    }
+
+    if (guild_asked_.contains(key)) {
+        return { };
+    }
+
+    if (QString cached = bridge_.cached_guild_icon(origin, hash); !cached.isEmpty()) {
+        guild_files_.insert(key, cached);
+        return cached;
+    }
+
+    // A busy core is asked again on the next paint.
+    if (bridge_.fetch_guild_icon(origin, hash) != 0) {
+        guild_asked_.insert(key);
     }
 
     return { };

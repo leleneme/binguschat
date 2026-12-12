@@ -11,7 +11,13 @@
 
 namespace binguschat::ui {
 
+class AvatarStore;
 class GuildStore;
+struct GuildEntry;
+
+// The guild's picture as an image URL, once it is on this device (fetching it if not); empty for
+// the initials.
+[[nodiscard]] QString guild_picture(AvatarStore& avatars, const GuildEntry& guild);
 
 class GuildRailModel : public QAbstractListModel {
     Q_OBJECT
@@ -30,6 +36,7 @@ public:
         ORIGIN = Qt::UserRole + 1,
         NAME,
         INITIALS,
+        PICTURE,
         COLOR,
         UNREAD,
         MENTIONS,
@@ -38,7 +45,7 @@ public:
         TIP,
     };
 
-    explicit GuildRailModel(GuildStore& store, QObject* parent = nullptr);
+    GuildRailModel(GuildStore& store, AvatarStore& avatars, QObject* parent = nullptr);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = { }) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -64,6 +71,7 @@ private:
     [[nodiscard]] int row_of(const QString& origin) const;
 
     GuildStore& store_;
+    AvatarStore& avatars_;
     QStringList origins_;
     QString current_;
 };

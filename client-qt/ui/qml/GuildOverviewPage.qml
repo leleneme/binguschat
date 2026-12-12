@@ -15,7 +15,57 @@ SettingsPage {
 
     title: qsTr("Overview")
 
+    AvatarCropper {
+        id: cropper
+
+        settings: page.overview
+    }
+
+    Connections {
+        target: page.overview
+
+        function onCrop_changed() {
+            if (page.overview.crop_source !== "" && !cropper.opened) {
+                cropper.open()
+            }
+        }
+    }
+
     SectionLabel {
+        visible: page.overview.editable
+        text: qsTr("Picture")
+    }
+
+    RowLayout {
+        visible: page.overview.editable
+        spacing: Theme.space_4
+
+        Avatar {
+            size: Theme.control_large * 2
+            source: page.overview.picture
+        }
+
+        ColumnLayout {
+            spacing: Theme.space_2
+
+            Button {
+                text: qsTr("Change Picture…")
+                available: !page.overview.busy
+                tip: qsTr("Wait for the last change to finish.")
+                onActivated: page.overview.choose_picture()
+            }
+
+            Button {
+                text: qsTr("Remove Picture")
+                available: page.overview.has_picture && !page.overview.busy
+                tip: page.overview.busy ? qsTr("Wait for the last change to finish.") : qsTr("The guild has no picture to remove.")
+                onActivated: page.overview.remove_picture()
+            }
+        }
+    }
+
+    SectionLabel {
+        Layout.topMargin: page.overview.editable ? Theme.space_2 : 0
         text: qsTr("Guild Name")
     }
 

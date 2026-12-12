@@ -21,6 +21,17 @@ std::filesystem::path attachment_path(const std::filesystem::path& cache_directo
     return attachment_folder(cache_directory, origin) / attachment_id;
 }
 
+std::optional<std::filesystem::path> guild_icon_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash)
+{
+    bool valid = hash.size() == 64 && std::ranges::all_of(hash, [](char c) { return (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'); });
+
+    if (!valid) {
+        return std::nullopt;
+    }
+
+    return attachment_folder(cache_directory, origin) / ("icon-" + hash + ".webp");
+}
+
 void touch_cached_file(const std::filesystem::path& file)
 {
     std::error_code ignored;

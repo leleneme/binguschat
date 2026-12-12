@@ -58,7 +58,7 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     , origin_ { origin }
 {
     actions_ = new GuildActions { bridge, origin, this };
-    overview_ = new GuildOverview { *actions_, this };
+    overview_ = new GuildOverview { *actions_, avatars, this };
     channels_ = new GuildChannels { *actions_, this };
     roles_ = new GuildRoles { *actions_, this };
     members_ = new GuildMembers { *actions_, avatars, std::move(own_avatar), this };
@@ -83,6 +83,8 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     if (parent != nullptr) {
         view_->setTransientParent(parent);
     }
+
+    overview_->set_window(view_);
 
     view_->setTitle(tr("%1 — Guild Settings").arg(name()));
     connect(this, &GuildSettings::guild_changed, view_, [this] { view_->setTitle(tr("%1 — Guild Settings").arg(name())); });

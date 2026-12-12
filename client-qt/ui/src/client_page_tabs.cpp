@@ -217,12 +217,13 @@ void ClientPage::refresh_tab(int index)
     const GuildEntry* guild = store_.find(tab->origin());
 
     if (guild == nullptr) {
-        tabs_->set(index, tab->title(), tab->full_title(), { }, { }, false);
+        tabs_->set(index, tab->title(), tab->full_title(), { }, { }, { }, false);
         return;
     }
 
     QString key = guild->state ? QString::fromStdString(guild->state->guild_id) : guild->origin;
-    tabs_->set(index, tab->title(), tab->full_title(), GuildRailModel::initials(guild->name()), GuildRailModel::color_for(key), !guild->state);
+    tabs_->set(index, tab->title(), tab->full_title(), GuildRailModel::initials(guild->name()), guild_picture(*avatars_, *guild),
+        GuildRailModel::color_for(key), !guild->state);
 }
 
 void ClientPage::follow_tab()

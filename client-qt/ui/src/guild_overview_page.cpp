@@ -3,9 +3,17 @@
 
 #include "guild_settings_pages.hpp"
 
-#include <QCoreApplication>
+#include "avatar.hpp"
+#include "context_menu.hpp"
+#include "quick.hpp"
+#include "settings_dialog.hpp"
 
+#include <QCoreApplication>
+#include <QWindow>
+
+#include <algorithm>
 #include <array>
+#include <utility>
 
 namespace binguschat::ui {
 
@@ -38,6 +46,24 @@ namespace {
     }
 
 } // namespace
+
+GuildOverview::GuildOverview(GuildActions& actions, AvatarStore& avatars, QObject* parent)
+    : GuildSection { actions, parent }
+    , avatars_ { avatars }
+{
+    connect(&avatars_, &AvatarStore::guild_changed, this, [this](const QString& origin) {
+        if (origin == actions_.origin()) {
+            emit guild_changed();
+        }
+    });
+}
+
+GuildOverview::~GuildOverview()
+{
+    if (!crop_source_.isEmpty()) {
+        release_image(crop_source_);
+    }
+}
 
 void GuildOverview::set_state(const GuildStatePtr& state)
 {
@@ -104,6 +130,93 @@ QString GuildOverview::owner() const
 QString GuildOverview::address() const
 {
     return state_ ? QString::fromStdString(state_->origin) : QString { };
+}
+
+QString GuildOverview::picture() const
+{
+    if (!state_) {
+        return { };
+    }
+
+    QString file = avatars_.guild_file(actions_.origin(), state_->icon_hash ? QString::fromStdString(*state_->icon_hash) : QString { });
+    return avatar_url(file, QString::fromStdString(state_->name), QString::fromStdString(state_->guild_id));
+}
+
+bool GuildOverview::has_picture() const
+{
+    return state_ && state_->icon_hash;
+}
+
+void GuildOverview::choose_picture()
+{
+    if (busy()) {
+        return;
+    }
+
+    FileRequest::Options options { .title = tr("Choose Guild Picture"), .filters = { tr("Pictures (*.png *.jpg *.jpeg *.webp)") }, .window = window_ };
+
+    FileRequest::ask(this, options, [this](const QStringList& paths) {
+        auto image = read_avatar(paths.front());
+
+        if (!image) {
+            set_status(image.error(), true);
+            return;
+        }
+
+        // The user picks the square in the window; Cancel leaves the picture as it was.
+        cancel_crop();
+        crop_image_ = std::move(*image);
+        crop_source_ = hold_image(crop_image_);
+        emit crop_changed();
+    });
+}
+
+void GuildOverview::apply_crop(QRectF square)
+{
+    if (crop_image_.isNull()) {
+        return;
+    }
+
+    // Kept a whole square inside the picture, whatever rounding did.
+    QRect area = square.toAlignedRect();
+    int side = std::min({ area.width(), area.height(), crop_image_.width(), crop_image_.height() });
+    side = std::max(1, side);
+    area = { std::clamp(area.left(), 0, crop_image_.width() - side), std::clamp(area.top(), 0, crop_image_.height() - side), side, side };
+
+    QImage cropped = crop_image_.copy(area);
+    cancel_crop();
+
+    if (busy() || !editable()) {
+        return;
+    }
+
+    auto prepared = encode_avatar(std::move(cropped));
+
+    if (!prepared) {
+        set_status(prepared.error(), true);
+        return;
+    }
+
+    save(core::manage::SetGuildIcon { prepared->image.toStdString(), prepared->content_type.toStdString() });
+}
+
+void GuildOverview::cancel_crop()
+{
+    if (crop_source_.isEmpty()) {
+        return;
+    }
+
+    release_image(crop_source_);
+    crop_source_.clear();
+    crop_image_ = { };
+    emit crop_changed();
+}
+
+void GuildOverview::remove_picture()
+{
+    if (!busy() && editable() && has_picture()) {
+        save(core::manage::RemoveGuildIcon { });
+    }
 }
 
 void GuildOverview::reset()

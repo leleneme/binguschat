@@ -5,8 +5,13 @@
 
 #include "guild_settings_common.hpp"
 
+#include <QImage>
+#include <QPointer>
+#include <QRectF>
+#include <QSize>
 #include <QStringList>
 #include <QVariantList>
+#include <QWindow>
 
 #include <array>
 #include <functional>
@@ -30,8 +35,25 @@ class GuildOverview : public GuildSection {
     Q_PROPERTY(QString owner READ owner NOTIFY guild_changed)
     Q_PROPERTY(QString address READ address NOTIFY guild_changed)
 
+    // The guild's picture as an image URL (its initials without one), and whether there is one.
+    Q_PROPERTY(QString picture READ picture NOTIFY guild_changed)
+    Q_PROPERTY(bool has_picture READ has_picture NOTIFY guild_changed)
+
+    // The picture being cropped into the guild's, and its size in pixels; empty when none is.
+    Q_PROPERTY(QString crop_source READ crop_source NOTIFY crop_changed)
+    Q_PROPERTY(QSize crop_size READ crop_size NOTIFY crop_changed)
+
 public:
-    using GuildSection::GuildSection;
+    GuildOverview(GuildActions& actions, AvatarStore& avatars, QObject* parent);
+    ~GuildOverview() override;
+
+    GuildOverview(const GuildOverview&) = delete;
+    GuildOverview& operator=(const GuildOverview&) = delete;
+    GuildOverview(GuildOverview&&) = delete;
+    GuildOverview& operator=(GuildOverview&&) = delete;
+
+    // The window file requests stay above.
+    void set_window(QWindow* window) noexcept { window_ = window; }
 
     void set_state(const GuildStatePtr& state) override;
 
@@ -44,6 +66,18 @@ public:
     [[nodiscard]] bool editable() const;
     [[nodiscard]] QString owner() const;
     [[nodiscard]] QString address() const;
+    [[nodiscard]] QString picture() const;
+    [[nodiscard]] bool has_picture() const;
+
+    [[nodiscard]] QString crop_source() const { return crop_source_; }
+    [[nodiscard]] QSize crop_size() const { return crop_image_.size(); }
+
+    Q_INVOKABLE void choose_picture();
+
+    // In the picture's pixels.
+    Q_INVOKABLE void apply_crop(QRectF square);
+    Q_INVOKABLE void cancel_crop();
+    Q_INVOKABLE void remove_picture();
 
     Q_INVOKABLE void reset();
     Q_INVOKABLE void apply();
@@ -51,9 +85,15 @@ public:
 signals:
     void draft_changed();
     void guild_changed();
+    void crop_changed();
 
 private:
     void edited();
+
+    AvatarStore& avatars_;
+    QPointer<QWindow> window_;
+    QImage crop_image_;
+    QString crop_source_;
 
     QString name_;
     int mode_ = -1;

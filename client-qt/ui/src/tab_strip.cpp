@@ -30,6 +30,8 @@ QVariant TabRows::data(const QModelIndex& index, int role) const
         return tab.tip;
     case INITIALS:
         return tab.initials;
+    case PICTURE:
+        return tab.picture;
     case COLOR:
         return tab.color;
     case FADED:
@@ -47,6 +49,7 @@ QHash<int, QByteArray> TabRows::roleNames() const
         { TITLE, "title" },
         { TIP, "tip" },
         { INITIALS, "initials" },
+        { PICTURE, "picture" },
         { COLOR, "color" },
         { FADED, "faded" },
         { TAB, "tab" },
@@ -111,7 +114,7 @@ QString TabStrip::title(int index) const
 void TabStrip::add(QObject* data, const QString& title)
 {
     bool was_closable = closable();
-    rows_->append({ data, title, { }, { }, { }, false });
+    rows_->append({ data, title, { }, { }, { }, { }, false });
 
     if (current_ < 0) {
         current_ = 0;
@@ -144,10 +147,10 @@ void TabStrip::remove(int index)
     }
 }
 
-void TabStrip::set(int index, const QString& title, const QString& tip, const QString& initials, const QColor& color, bool faded)
+void TabStrip::set(int index, const QString& title, const QString& tip, const QString& initials, const QString& picture, const QColor& color, bool faded)
 {
     if (index >= 0 && index < count()) {
-        rows_->set(index, { rows_->tabs().at(index).data, title, tip, initials, color, faded });
+        rows_->set(index, { rows_->tabs().at(index).data, title, tip, initials, picture, color, faded });
     }
 }
 

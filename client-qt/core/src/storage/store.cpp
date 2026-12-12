@@ -77,6 +77,7 @@ struct GuildState {
     std::string name;
     std::string membership_mode;
     std::optional<std::string> owner_member_id;
+    std::optional<std::string> icon_hash;
     Member self;
     core::GuildPermissions permissions;
     int top_role_position = 0;
@@ -253,6 +254,7 @@ namespace {
             .name = state.name,
             .membership_mode = state.membership_mode,
             .owner_member_id = state.owner_member_id,
+            .icon_hash = state.icon_hash,
             .self = member_row(state.self),
             .permissions = state.permissions,
             .top_role_position = state.top_role_position,
@@ -286,6 +288,7 @@ namespace {
             .name = std::move(row->name),
             .membership_mode = std::move(row->membership_mode),
             .owner_member_id = std::move(row->owner_member_id),
+            .icon_hash = std::move(row->icon_hash),
             .self = member_from(std::move(row->self)),
             .permissions = row->permissions,
             .top_role_position = row->top_role_position,
