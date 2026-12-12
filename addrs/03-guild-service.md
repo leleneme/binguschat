@@ -113,7 +113,7 @@ inactivity (at most hourly); connections alone do not.
 | --- | --- |
 | `view_channel`, `read_history`, `send_messages`, `manage_messages` | Channel |
 | `connect`, `speak`, `video`, `stream` | Channel (voice) |
-| `manage_channels`, `manage_roles`, `manage_invites`, `manage_guild`, `kick_members`, `ban_members`, `moderate_voice` | Guild |
+| `manage_channels`, `manage_emojis`, `manage_roles`, `manage_invites`, `manage_guild`, `kick_members`, `ban_members`, `moderate_voice` | Guild |
 
 A member's guild permissions are the union of the everyone role and their roles.
 Channel permissions on a role are its defaults; a channel can override each per
@@ -157,6 +157,11 @@ limits answer `503 service_busy` with `Retry-After`.
 | `PUT /api/v1/guild/icon` | `manage_guild` | Raw square PNG, JPEG or WebP body |
 | `DELETE /api/v1/guild/icon` | `manage_guild` | Removes the icon |
 | `GET /icons/{hash}.webp` | member | The guild's current icon |
+| `GET /api/v1/emojis` | member | The guild's custom emojis |
+| `POST /api/v1/emojis?name=` | `manage_emojis` | Raw PNG, JPEG, WebP or GIF body |
+| `PATCH /api/v1/emojis/{id}` | `manage_emojis` | `name` |
+| `DELETE /api/v1/emojis/{id}` | `manage_emojis` | Delete |
+| `GET /emojis/{hash}.webp` | member | The image of a current emoji |
 | `GET /api/v1/members?after=&limit=` | member | Active members by ID, up to 200 per page |
 | `GET /api/v1/members/me` | member | Self, effective `permissions`, `top_role_position` |
 | `GET /api/v1/members/{id}` | member | One active member |
@@ -182,6 +187,15 @@ hash. Uploads are square, not animated PNG, JPEG or WebP images up to 5 MiB
 `422 image_not_square|image_too_large|animated_image`). Both icon endpoints
 answer with the guild object, and a change emits `guild.updated`. A hash other
 than the current one answers `404 icon_not_found`.
+
+**Custom emojis**: a guild has any number of them. An emoji is `{id, name,
+url, hash, animated}`; `name` is 2–32 characters of `A-Z`, `a-z`, `0-9` and `_`,
+unique in the guild (`422 invalid_emoji_name`, `409 emoji_name_taken`,
+`404 emoji_not_found`). Uploads are PNG, JPEG, WebP or GIF images up to
+256 KiB (`400 invalid_image`, `415 unsupported_media_type`,
+`413 request_too_large`, `422 image_too_large`); animated GIF and WebP stay
+animated. Creating answers `201` with the emoji. Images are cached by `hash`
+like the icon, and a hash no emoji uses answers `404 emoji_not_found`.
 
 At most 1000 invites are usable at once. Moderation, role, channel and operator
 changes are recorded in the audit log with actor, target, action and time.
@@ -224,7 +238,8 @@ and takes:
   and content answers `200` with the original; different content answers
   `409 message_conflict`.
 - `content`: 1–4000 code points, not only whitespace; optional when attachments
-  are present. Plain text; mentions are written `<@member-id>`.
+  are present. Plain text; mentions are written `<@member-id>` and custom
+  emojis `<:name:emoji-id>`; clients show one with an unknown ID as `:name:`.
 - `attachment_ids`: up to 10 of the sender's pending uploads, each used once
   (`400 invalid_attachments`).
 - `reply_to_id`: an earlier message in the same channel, deleted or not
@@ -259,9 +274,11 @@ or attachment-only message. Previews reflect current state.
 `PUT`/`DELETE /api/v1/channels/{id}/messages/{messageId}/reactions/{emoji}` add
 or remove the caller's reaction (`204`; repeating changes nothing). The emoji is
 one URL-encoded grapheme of at most 32 UTF-16 code units that holds a symbol or
-is a keycap (`422 invalid_emoji`). It needs `view_channel`, `read_history` and
-`send_messages` and a live message (`404 message_not_found`). A message has at
-most 20 different emoji (`422 too_many_reactions`); a member may change
+is a keycap, or a custom emoji of this guild written `custom:{emoji-id}`
+(`422 invalid_emoji`, also for an ID that is not one of the guild's emojis; a
+reaction with a deleted emoji can still be removed). It needs `view_channel`,
+`read_history` and `send_messages` and a live message (`404 message_not_found`).
+A message has at most 20 different emoji (`422 too_many_reactions`); a member may change
 reactions 20 times per five seconds (`429 rate_limited`).
 
 `reactions` is `[{emoji, count, me}]` in the order each emoji was first added;
@@ -335,7 +352,8 @@ filters answer `422 invalid_search`.
 
 `GET /api/v1/snapshot` returns `cursor`, `guild`, `self` (member, permissions,
 top role position), visible `channels` (with permissions, and overrides for
-channel managers) and `roles`, consistent with the events up to `cursor`.
+channel managers), `roles` and `emojis`, consistent with the events up to
+`cursor`.
 Members and history stay paged.
 
 ### Socket
@@ -351,14 +369,15 @@ authentication (header, never the URL). Frames:
 Cursors are strings. Event types:
 `message.created|updated|deleted|reactions_updated|pinned|unpinned`,
 `channel.created|updated|deleted|permissions_updated`,
-`role.created|updated|deleted`, `member.joined|updated|removed`,
+`role.created|updated|deleted`, `emoji.created|updated|deleted`,
+`member.joined|updated|removed`,
 `guild.updated`.
 
 `data` is built from current state when the event is delivered, so deleted or
 no-longer-visible content is never sent: `data` is null when the resource no
 longer exists. Message events carry the message object; `message.reactions_updated`
 carries `{message_id, member_id, reactions}` with `me` for that member;
-`message.pinned` the pin object; `message.unpinned` `{message_id}`. Channel
+`message.pinned` the pin object; `emoji.created|updated` the emoji object; `message.unpinned` `{message_id}`. Channel
 events reach only members who can see the channel; permission-related events go
 to everyone so clients refresh their visible state.
 
