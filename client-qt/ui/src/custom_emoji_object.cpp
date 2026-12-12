@@ -51,7 +51,7 @@ QSizeF CustomEmojiObject::intrinsicSize(QTextDocument* document, int, const QTex
 
     // The layout puts all but a pixel of the height above the baseline: this keeps the line as tall as
     // the text's own.
-    return { advance(font), std::ceil(QFontMetricsF { font }.ascent()) + 1 };
+    return { advance(font), std::floor(QFontMetricsF { font }.ascent()) + 1 };
 }
 
 void CustomEmojiObject::drawObject(QPainter*, const QRectF&, QTextDocument*, int, const QTextFormat&)
