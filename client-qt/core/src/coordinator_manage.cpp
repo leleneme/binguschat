@@ -43,6 +43,7 @@ namespace {
             .kick_members = permissions.kick_members,
             .ban_members = permissions.ban_members,
             .manage_channels = permissions.manage_channels,
+            .manage_emojis = permissions.manage_emojis,
             .view_channel = permissions.view_channel,
             .read_history = permissions.read_history,
             .send_messages = permissions.send_messages,
@@ -81,6 +82,27 @@ namespace {
                               },
                               [&](manage::RemoveGuildIcon&) -> std::expected<Planned, Failure> {
                                   return reloading(api::remove_icon(origin));
+                              },
+                              [&](manage::CreateEmoji& create) -> std::expected<Planned, Failure> {
+                                  if (create.content_type != "image/png" && create.content_type != "image/jpeg" && create.content_type != "image/webp" && create.content_type != "image/gif") {
+                                      return std::unexpected { invalid("an emoji is a PNG, JPEG, WebP or GIF image") };
+                                  }
+
+                                  return reloading(api::create_emoji(origin, create.name, std::move(create.image), create.content_type), ManageAnswer::CREATED);
+                              },
+                              [&](manage::RenameEmoji& rename) -> std::expected<Planned, Failure> {
+                                  if (!ids({ rename.emoji_id })) {
+                                      return bad_id;
+                                  }
+
+                                  return reloading(api::rename_emoji(origin, rename.emoji_id, rename.name));
+                              },
+                              [&](manage::DeleteEmoji& remove) -> std::expected<Planned, Failure> {
+                                  if (!ids({ remove.emoji_id })) {
+                                      return bad_id;
+                                  }
+
+                                  return reloading(api::delete_emoji(origin, remove.emoji_id));
                               },
                               [&](manage::CreateChannel& create) -> std::expected<Planned, Failure> {
                                   return reloading(api::create_channel(origin,

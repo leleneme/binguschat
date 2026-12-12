@@ -105,6 +105,8 @@ private:
 
     ComposeBox* box_;
     EmojiPicker& emoji_;
+    GuildStatePtr state_;
+    AvatarStore* avatars_ = nullptr;
 };
 
 } // namespace binguschat::ui

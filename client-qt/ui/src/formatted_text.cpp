@@ -33,6 +33,7 @@ void FormattedText::set_list(MessageList* list)
     if (list_) {
         connect(list_, &MessageList::texts_changed, this, &FormattedText::relayout);
         connect(list_, &MessageList::selection_changed, this, [this] { update(); });
+        connect(list_, &MessageList::pictures_changed, this, [this] { update(); });
     }
 
     relayout();

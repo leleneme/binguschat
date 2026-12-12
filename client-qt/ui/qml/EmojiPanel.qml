@@ -184,14 +184,52 @@ Item {
         Repeater {
             model: panel.chooser.categories
 
-            delegate: IconButton {
+            delegate: Column {
+                id: entry
+
                 required property var modelData
 
-                size: "small"
-                icon_name: modelData.icon
-                tip: modelData.title
-                selected: modelData.category === panel.chooser.category
-                onActivated: panel.show_category(modelData.category)
+                IconButton {
+                    visible: !entry.modelData.custom
+                    size: "small"
+                    icon_name: entry.modelData.icon
+                    tip: entry.modelData.title
+                    selected: entry.modelData.category === panel.chooser.category
+                    onActivated: panel.show_category(entry.modelData.category)
+                }
+
+                // The guild's own emoji: its picture stands for the tab, and a line sets it apart.
+                IconButton {
+                    id: guild_tab
+
+                    visible: !!entry.modelData.custom
+                    size: "small"
+                    tip: entry.modelData.title
+                    selected: entry.modelData.category === panel.chooser.category
+                    onActivated: panel.show_category(entry.modelData.category)
+
+                    GuildIcon {
+                        anchors.centerIn: parent
+                        size: Theme.icon_small
+                        initials: entry.modelData.initials ?? ""
+                        picture: entry.modelData.picture ?? ""
+                        fill: entry.modelData.color ?? Theme.accent
+                        enabled: false
+                    }
+                }
+
+                Divider {
+                    visible: !!entry.modelData.custom
+                    width: guild_tab.width
+                    height: Theme.border_width + Theme.space_2
+                    color: "transparent"
+
+                    Divider {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Theme.icon_small
+                    }
+                }
             }
         }
     }
@@ -258,7 +296,7 @@ Item {
                         fillMode: Image.Pad
                         sourceSize.width: panel.picture
                         sourceSize.height: panel.picture
-                        source: modelData.source
+                        source: modelData.custom ? panel.chooser.picture_of(modelData.hash, panel.chooser.pictures) : modelData.source
                         asynchronous: true
                     }
                 }

@@ -144,6 +144,9 @@ public:
     [[nodiscard]] QString to_wire(const QString& text) const;
     [[nodiscard]] QString from_wire(const QString& content);
 
+    // A custom emoji's <:name:id> as :name: when the guild has it: what the composer shows.
+    [[nodiscard]] QString custom_from_wire(const QString& content) const;
+
     // Local files in a drag or paste, or none when it holds anything else.
     [[nodiscard]] static QStringList local_files(const QMimeData* data);
     [[nodiscard]] static QStringList local_files(const QList<QUrl>& urls);
@@ -211,6 +214,9 @@ private:
         QString avatar;
         bool self = false;
         const emoji::Emoji* emoji = nullptr;
+
+        // A custom emoji of the guild: its image's hash (`value` is its name and `key` its ID).
+        QString custom_hash;
     };
 
     [[nodiscard]] QTextDocument* text_document() const;
@@ -226,8 +232,11 @@ private:
     void show_completions(const QString& caption, std::vector<Completion> entries, bool mention);
     void complete(const QString& name, const QString& id);
     void complete_shortcode(const QString& name);
+    void complete_custom(const QString& name);
     void convert_shortcode();
     void rebuild_files();
+    [[nodiscard]] QString emoji_to_wire(const QString& text) const;
+    [[nodiscard]] QString mentions_to_wire(const QString& text) const;
 
     QPointer<QQuickTextDocument> document_;
     QRectF field_rect_;
@@ -262,6 +271,12 @@ private:
     QHash<QString, QString> picked_;
     mutable std::optional<QList<QPair<QString, QString>>> wire_names_;
     QHash<QString, QString> names_by_id_;
+
+    // The guild's custom emoji: IDs by name (and by lower case name), names and image hashes by ID.
+    QHash<QString, QString> emoji_ids_;
+    QHash<QString, QString> emoji_ids_lower_;
+    QHash<QString, QString> emoji_names_;
+    QHash<QString, QString> emoji_hashes_;
 
     QString origin_;
     QStringList files_;

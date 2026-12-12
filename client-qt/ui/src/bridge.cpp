@@ -521,6 +521,17 @@ quint64 Bridge::fetch_guild_icon(const QString& origin, const QString& hash)
     return submit(core::FetchGuildIcon { core_->next_request_id(), origin.toStdString(), hash.toStdString() });
 }
 
+QString Bridge::cached_guild_emoji(const QString& origin, const QString& hash) const
+{
+    auto path = core_->cached_guild_emoji(origin.toStdString(), hash.toStdString());
+    return path ? QString::fromStdU16String(path->generic_u16string()) : QString { };
+}
+
+quint64 Bridge::fetch_guild_emoji(const QString& origin, const QString& hash)
+{
+    return submit(core::FetchGuildEmoji { core_->next_request_id(), origin.toStdString(), hash.toStdString() });
+}
+
 quint64 Bridge::fetch_profile(const QString& issuer, const QString& subject)
 {
     return submit(core::FetchProfile { core_->next_request_id(), issuer.toStdString(), subject.toStdString() });
@@ -983,6 +994,11 @@ void Bridge::deliver(core::Event& event)
                            QString::fromStdU16String(ready.path.generic_u16string()));
                    },
                    [](core::GuildIconFailed&) { },
+                   [this](core::GuildEmojiReady& ready) {
+                       emit guild_emoji_ready(QString::fromStdString(ready.origin), QString::fromStdString(ready.hash),
+                           QString::fromStdU16String(ready.path.generic_u16string()));
+                   },
+                   [](core::GuildEmojiFailed&) { },
                    [this](core::ProfileFetched& fetched) {
                        const core::PublicProfile& profile = fetched.profile;
 

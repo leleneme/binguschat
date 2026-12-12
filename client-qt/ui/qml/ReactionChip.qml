@@ -12,10 +12,15 @@ Rectangle {
 
     property string emoji
     property string count
+
+    // A custom emoji: its name between colons, and its picture once it is on this device.
+    property bool custom: false
+    property string custom_name
+    property string custom_picture
     property bool mine: false
     property bool hovered: false
 
-    readonly property string picture: Emoji.source(emoji)
+    readonly property string picture: custom ? custom_picture : Emoji.source(emoji)
 
     implicitWidth: emoji === "" ? Theme.control_small + Theme.space_2 : content.implicitWidth + Theme.space_2 * 2
     implicitHeight: Theme.control_small
@@ -43,12 +48,21 @@ Rectangle {
             height: Theme.icon_small
             source: chip.picture
             sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+            fillMode: Image.PreserveAspectFit
+        }
+
+        // A custom emoji not yet on this device keeps its room, so chips do not move when it arrives.
+        Item {
+            visible: chip.custom && chip.picture === "" && chip.custom_name === ""
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.icon_small
+            height: Theme.icon_small
         }
 
         Label {
-            visible: chip.picture === ""
+            visible: chip.picture === "" && !(chip.custom && chip.custom_name === "")
             anchors.verticalCenter: parent.verticalCenter
-            text: chip.emoji
+            text: chip.custom ? chip.custom_name : chip.emoji
         }
 
         Label {

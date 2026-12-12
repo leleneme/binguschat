@@ -75,6 +75,10 @@ Rectangle {
                     }
 
                     SectionRow {
+                        page: GuildSettings.Page.EMOJIS
+                    }
+
+                    SectionRow {
                         page: GuildSettings.Page.ROLES
                     }
 
@@ -129,6 +133,10 @@ Rectangle {
 
             GuildChannelsPage {
                 channels: window.guild.channels
+            }
+
+            GuildEmojisPage {
+                emojis: window.guild.emojis
             }
 
             GuildRolesPage {

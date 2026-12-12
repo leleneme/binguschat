@@ -11,6 +11,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QList>
+#include <QPixmap>
 #include <QRegularExpression>
 #include <QSize>
 #include <QString>
@@ -49,10 +50,18 @@ struct ReplyLine {
     bool operator==(const ReplyLine&) const = default;
 };
 
+// A reaction with a custom emoji of the guild is "custom:" and the emoji's ID.
+inline constexpr QLatin1StringView CUSTOM_REACTION_PREFIX { "custom:" };
+
 struct ReactionChip {
     QString emoji;
     int count = 0;
     bool me = false;
+
+    // Custom emoji: the name between colons (a placeholder once the guild has deleted it), and the
+    // hash of its image, empty when it is gone.
+    QString name;
+    QString hash;
 
     bool operator==(const ReactionChip&) const = default;
 };
@@ -177,6 +186,9 @@ public:
     void set_avatars(AvatarStore* avatars);
     void set_previews(AttachmentPreviews* previews);
 
+    // The picture of one of the guild's custom emoji; null until it is on this device.
+    [[nodiscard]] QPixmap custom_emoji_image(const QString& id, int size, qreal ratio) const;
+
     // The user's own picture is the account's, which is newer than what guilds were last told.
     void set_self_avatar(const QString& file);
 
@@ -218,6 +230,7 @@ private:
     void refresh(Role role);
     [[nodiscard]] QString avatar_of(const MessageRow& row) const;
     [[nodiscard]] QVariantList attachments_of(const MessageRow& row) const;
+    [[nodiscard]] QVariantList reactions_of(const MessageRow& row) const;
 
     GuildStatePtr guild_;
     ChannelMessagesPtr messages_;

@@ -242,7 +242,7 @@ constexpr std::string_view POLL_BODY = R"({{"v":1,"cursor":"{}","more":{},"reten
 
 constexpr int FAKE_MEMBER_COUNT = 250;
 
-constexpr std::string_view PERMISSIONS_ALL = R"({"manage_guild":true,"manage_roles":true,"manage_invites":true,"kick_members":true,)"
+constexpr std::string_view PERMISSIONS_ALL = R"({"manage_guild":true,"manage_roles":true,"manage_emojis":true,"manage_invites":true,"kick_members":true,)"
                                              R"("ban_members":true,"manage_channels":true,"view_channel":true,"read_history":true,)"
                                              R"("send_messages":true,"manage_messages":true,"connect":true,"speak":true,"video":true,"stream":true,)"
                                              R"("moderate_voice":true})";
@@ -526,7 +526,8 @@ std::unique_ptr<FakeServer> guild_server(std::shared_ptr<Seen> seen, std::option
                             R"("connect":null,"speak":null,"video":null,"stream":null}}]}}],)"
                             R"("roles":[)"
                             R"({{"id":"30000000-0000-4000-8000-000000000000","name":"@everyone","color":0,"position":0,"is_everyone":true,"permissions":{}}},)"
-                            R"({{"id":"30000000-0000-4000-8000-000000000001","name":"Mods","color":255,"position":1,"is_everyone":false,"permissions":{}}}]}})",
+                            R"({{"id":"30000000-0000-4000-8000-000000000001","name":"Mods","color":255,"position":1,"is_everyone":false,"permissions":{}}}],)"
+                            R"("emojis":[]}})",
                     seen->snapshot_calls.load(), named, fake_member_id(0), fake_self(*seen), PERMISSIONS_ALL, PERMISSIONS_ALL,
                     PERMISSIONS_ALL),
                 "application/json");

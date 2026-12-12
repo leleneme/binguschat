@@ -33,6 +33,7 @@ class GuildSettings : public QObject {
 
     Q_PROPERTY(binguschat::ui::GuildOverview* overview READ overview CONSTANT FINAL)
     Q_PROPERTY(binguschat::ui::GuildChannels* channels READ channels CONSTANT FINAL)
+    Q_PROPERTY(binguschat::ui::GuildEmojis* emojis READ emojis CONSTANT FINAL)
     Q_PROPERTY(binguschat::ui::GuildRoles* roles READ roles CONSTANT FINAL)
     Q_PROPERTY(binguschat::ui::GuildMembers* members READ members CONSTANT FINAL)
     Q_PROPERTY(binguschat::ui::GuildInvites* invites READ invites CONSTANT FINAL)
@@ -40,7 +41,7 @@ class GuildSettings : public QObject {
     Q_PROPERTY(binguschat::ui::GuildAudit* audit READ audit CONSTANT FINAL)
 
 public:
-    enum class Page { OVERVIEW, CHANNELS, ROLES, MEMBERS, INVITES, BANS, AUDIT };
+    enum class Page { OVERVIEW, CHANNELS, EMOJIS, ROLES, MEMBERS, INVITES, BANS, AUDIT };
     Q_ENUM(Page)
 
     // `own_avatar` gives the account's picture for the user's own member.
@@ -63,6 +64,7 @@ public:
 
     [[nodiscard]] GuildOverview* overview() const noexcept { return overview_; }
     [[nodiscard]] GuildChannels* channels() const noexcept { return channels_; }
+    [[nodiscard]] GuildEmojis* emojis() const noexcept { return emojis_; }
     [[nodiscard]] GuildRoles* roles() const noexcept { return roles_; }
     [[nodiscard]] GuildMembers* members() const noexcept { return members_; }
     [[nodiscard]] GuildInvites* invites() const noexcept { return invites_; }
@@ -89,6 +91,7 @@ private:
     GuildActions* actions_ = nullptr;
     GuildOverview* overview_ = nullptr;
     GuildChannels* channels_ = nullptr;
+    GuildEmojis* emojis_ = nullptr;
     GuildRoles* roles_ = nullptr;
     GuildMembers* members_ = nullptr;
     GuildInvites* invites_ = nullptr;

@@ -295,6 +295,11 @@ private:
         std::string hash;
     };
 
+    struct GuildEmojiFlow {
+        std::string origin;
+        std::string hash;
+    };
+
     struct ProfileFlow {
         std::string issuer;
         std::string subject;
@@ -322,7 +327,7 @@ private:
     struct TypingFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, PinListFlow, PinFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, GuildIconFlow, ProfileFlow,
+        DownloadFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, PinListFlow, PinFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, GuildIconFlow, GuildEmojiFlow, ProfileFlow,
         VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow>;
 
     // Not persisted: rebuilt at startup.
@@ -653,6 +658,8 @@ private:
     void handle_fetch_avatar(FetchAvatar&& command);
     void handle_fetch_guild_icon(FetchGuildIcon&& command);
     void advance(RequestId request, GuildIconFlow& flow, net::HttpResult&& result);
+    void handle_fetch_guild_emoji(FetchGuildEmoji&& command);
+    void advance(RequestId request, GuildEmojiFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, MemberAvatarFlow& flow, net::HttpResult&& result);
     void member_avatar_finished(const std::string& url, std::optional<Failure> failure);
     void run_member_avatars();

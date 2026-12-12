@@ -83,6 +83,7 @@ struct GuildState {
     int top_role_position = 0;
     std::vector<core::Channel> channels;
     std::vector<core::Role> roles;
+    std::vector<core::Emoji> emojis;
     std::vector<Member> members;
     bool members_complete = true;
     std::string cursor;
@@ -260,6 +261,7 @@ namespace {
             .top_role_position = state.top_role_position,
             .channels = state.channels,
             .roles = state.roles,
+            .emojis = state.emojis,
             .members = { },
             .members_complete = state.members_complete,
             .cursor = state.cursor,
@@ -294,6 +296,7 @@ namespace {
             .top_role_position = row->top_role_position,
             .channels = std::move(row->channels),
             .roles = std::move(row->roles),
+            .emojis = std::move(row->emojis),
             .members = { },
             .members_complete = row->members_complete,
             .cursor = std::move(row->cursor),

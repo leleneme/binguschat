@@ -167,6 +167,10 @@ struct MessageText::Box {
     // An emoji is a no-break space in the layout, as wide as its drawing; the drawing goes over it.
     struct Slot {
         const emoji::Emoji* emoji = nullptr;
+
+        // A custom emoji instead: its ID, and its name between colons.
+        QString custom;
+        QString label;
         int spoiler = -1;
         int index = 0;
         int size = 0;
@@ -183,9 +187,11 @@ struct MessageText::Box {
     QRectF marker_area;
 };
 
-MessageText::MessageText(const markdown::Document& document, int width, const QFont& font, const QPalette& palette, const QSet<int>& revealed)
+MessageText::MessageText(const markdown::Document& document, int width, const QFont& font, const QPalette& palette, const QSet<int>& revealed,
+    CustomImage custom_image)
     : palette_ { palette }
     , revealed_ { revealed }
+    , custom_image_ { std::move(custom_image) }
 {
     bool jumbo = is_jumbo(document);
     QFont code_font = monospace_font();
@@ -285,7 +291,22 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
 
             qsizetype copied = 0;
 
-            for (const emoji::Match& match : emoji::find_all(run.text)) {
+            if (run.style & markdown::CUSTOM_EMOJI) {
+                QFontMetricsF metrics { format.font() };
+                int size = static_cast<int>(std::lround(metrics.height()));
+                QFont stretched = format.font();
+                stretched.setLetterSpacing(QFont::AbsoluteSpacing, size + 2 * EMOJI_GAP - metrics.horizontalAdvance(QChar::Nbsp));
+
+                QTextCharFormat placeholder = format;
+                placeholder.setFont(stretched);
+
+                box->drawings.push_back({ .emoji = nullptr, .custom = run.emoji, .label = run.text, .spoiler = run.spoiler,
+                    .index = static_cast<int>(text.size()), .size = size, .area = {} });
+                append(QStringView { &NBSP, 1 }, placeholder);
+                copied = run.text.size();
+            }
+
+            for (const emoji::Match& match : emoji::find_all(copied > 0 ? QString { } : run.text)) {
                 append(QStringView { run.text }.sliced(copied, match.start - copied), format);
 
                 QFontMetricsF metrics { format.font() };
@@ -296,7 +317,7 @@ MessageText::MessageText(const markdown::Document& document, int width, const QF
                 QTextCharFormat placeholder = format;
                 placeholder.setFont(stretched);
 
-                box->drawings.push_back({ .emoji = match.emoji, .spoiler = run.spoiler, .index = static_cast<int>(text.size()), .size = size, .area = {} });
+                box->drawings.push_back({ .emoji = match.emoji, .custom = { }, .label = { }, .spoiler = run.spoiler, .index = static_cast<int>(text.size()), .size = size, .area = {} });
                 append(QStringView { &NBSP, 1 }, placeholder);
 
                 copied = match.start + match.length;
@@ -417,8 +438,15 @@ void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color, s
         box->layout->draw(&painter, box->origin, highlighted);
 
         for (const auto& slot : box->drawings) {
-            if (slot.spoiler < 0 || revealed_.contains(slot.spoiler)) {
+            if (slot.spoiler >= 0 && !revealed_.contains(slot.spoiler)) {
+                continue;
+            }
+
+            if (slot.emoji != nullptr) {
                 emoji::draw(painter, *slot.emoji, slot.area);
+            } else if (custom_image_) {
+                QPixmap picture = custom_image_(slot.custom, static_cast<int>(std::lround(slot.area.width())), painter.device()->devicePixelRatioF());
+                painter.drawPixmap(slot.area.topLeft(), picture);
             }
         }
     }
@@ -544,7 +572,7 @@ QString MessageText::text(Range range) const
                 auto slot = std::ranges::find(box->drawings, i, &Box::Slot::index);
 
                 if (slot != box->drawings.end()) {
-                    piece += emoji::text(*slot->emoji);
+                    piece += slot->emoji != nullptr ? emoji::text(*slot->emoji) : slot->label;
                 } else {
                     piece += c == QChar::LineSeparator ? QChar { u'\n' } : c;
                 }
@@ -600,6 +628,19 @@ std::vector<MessageText::Target> MessageText::targets() const
     }
 
     return found;
+}
+
+QString MessageText::emoji_name_at(QPoint point) const
+{
+    for (const auto& box : boxes_) {
+        for (const auto& slot : box->drawings) {
+            if (!slot.custom.isEmpty() && slot.area.contains(point) && (slot.spoiler < 0 || revealed_.contains(slot.spoiler))) {
+                return slot.label;
+            }
+        }
+    }
+
+    return { };
 }
 
 std::optional<MessageText::Hit> MessageText::hit(QPoint point) const

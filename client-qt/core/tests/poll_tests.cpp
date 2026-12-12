@@ -299,6 +299,7 @@ TEST_CASE("a guild's saved state belongs to that guild and leaves with it")
         .top_role_position = 0,
         .channels = { },
         .roles = { },
+        .emojis = { },
         .members = { },
         .members_complete = false,
         .cursor = "7",

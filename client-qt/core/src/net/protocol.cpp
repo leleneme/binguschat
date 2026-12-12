@@ -360,6 +360,34 @@ namespace guild_api {
         return request;
     }
 
+    HttpRequest create_emoji(const std::string& origin, const std::string& name, std::string image, const std::string& content_type)
+    {
+        HttpRequest request = api_request(HttpMethod::POST, std::format("{}/api/v1/emojis?name={}", origin, query_escape(name)));
+        request.headers.push_back({ "Content-Type", content_type });
+        request.body = std::move(image);
+        request.timeout = FILE_TIMEOUT;
+        return request;
+    }
+
+    HttpRequest rename_emoji(const std::string& origin, const std::string& emoji_id, const std::string& name)
+    {
+        return api_request(HttpMethod::PATCH, std::format("{}/api/v1/emojis/{}", origin, emoji_id), EmojiPatch { name });
+    }
+
+    HttpRequest delete_emoji(const std::string& origin, const std::string& emoji_id)
+    {
+        return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/emojis/{}", origin, emoji_id));
+    }
+
+    HttpRequest download_emoji(const std::string& origin, const std::string& hash, const std::filesystem::path& destination)
+    {
+        HttpRequest request = api_request(HttpMethod::GET, std::format("{}/emojis/{}.webp", origin, hash));
+        request.response_file = destination;
+        request.timeout = FILE_TIMEOUT;
+        request.max_response_bytes = MAX_DOWNLOAD_BYTES;
+        return request;
+    }
+
     HttpRequest create_channel(const std::string& origin, const ChannelBody& body)
     {
         return api_request(HttpMethod::POST, origin + "/api/v1/channels", body);

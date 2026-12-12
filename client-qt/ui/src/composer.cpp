@@ -43,6 +43,7 @@ Composer::Composer(EmojiPicker& emoji, QObject* parent)
 
 void Composer::set_channel(const GuildStatePtr& state, const QString& channel_id)
 {
+    state_ = state;
     box_->set_channel(state, channel_id);
 }
 
@@ -58,6 +59,7 @@ bool Composer::can_send() const noexcept
 
 void Composer::set_avatars(AvatarStore* avatars)
 {
+    avatars_ = avatars;
     box_->set_avatars(avatars);
 }
 
@@ -178,8 +180,8 @@ QString Composer::from_wire(const QString& content)
 
 void Composer::open_emoji_panel(QPointF corner)
 {
-    emoji_.open(corner, true, this, [this](const QString& text, bool keep_open) {
-        box_->insert(text);
+    emoji_.open(corner, true, this, CustomEmojis::of(state_, avatars_), [this](const QString& text, bool keep_open) {
+        box_->insert(box_->custom_from_wire(text));
 
         if (!keep_open) {
             emit box_->focus_requested();

@@ -90,7 +90,7 @@ struct PermissionText {
 // TEXT_CHANNEL_PERMISSIONS), then the voice channels'.
 inline constexpr std::size_t TEXT_CHANNEL_PERMISSIONS = 4;
 
-[[nodiscard]] const std::array<PermissionText, 7>& guild_permission_texts();
+[[nodiscard]] const std::array<PermissionText, 8>& guild_permission_texts();
 [[nodiscard]] const std::array<PermissionText, 8>& channel_permission_texts();
 
 // The override field for one of channel_permission_texts(), in the same order.

@@ -314,6 +314,9 @@ Item {
                 required property int index
 
                 emoji: modelData.emoji
+                custom: modelData.custom || modelData.name !== ""
+                custom_name: modelData.custom ? "" : modelData.name
+                custom_picture: modelData.picture
                 count: modelData.count
                 mine: modelData.me
                 hovered: row.hovered && row.stage.hovered_reaction === index
@@ -409,6 +412,8 @@ Item {
 
                 if (text_hit.url !== undefined && (text_hit.url !== "" || text_hit.spoiler >= 0))
                     found.text = text_hit;
+                else if (text_hit.tip !== undefined)
+                    found.tip = text_hit.tip;
             }
 
             return found;

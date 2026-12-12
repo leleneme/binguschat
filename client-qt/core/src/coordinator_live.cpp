@@ -46,7 +46,8 @@ namespace {
     // Events whose meaning for this client cannot be applied in place: the guild's state loads again.
     bool reloads_state(std::string_view type)
     {
-        return type == "guild.updated" || type.starts_with("channel.") || type.starts_with("role.");
+        return type == "guild.updated" || type.starts_with("channel.") || type.starts_with("role.") ||
+            type.starts_with("emoji.");
     }
 
 } // namespace

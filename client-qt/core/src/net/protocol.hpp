@@ -192,6 +192,7 @@ struct PermissionSet {
     bool kick_members = false;
     bool ban_members = false;
     bool manage_channels = false;
+    bool manage_emojis = false;
     bool view_channel = false;
     bool read_history = false;
     bool send_messages = false;
@@ -246,6 +247,13 @@ struct Role {
     PermissionSet permissions;
 };
 
+struct Emoji {
+    std::string id;
+    std::string name;
+    std::string hash;
+    bool animated = false;
+};
+
 struct Member {
     std::string id;
     std::string issuer;
@@ -281,6 +289,7 @@ struct Snapshot {
     Self self;
     std::vector<Channel> channels;
     std::vector<Role> roles;
+    std::vector<Emoji> emojis;
 };
 
 // The members endpoint's largest page.
@@ -439,6 +448,10 @@ struct GuildPatch {
     std::optional<std::string> membership_mode;
 };
 
+struct EmojiPatch {
+    std::string name;
+};
+
 struct ChannelBody {
     std::string name;
     std::optional<std::string> topic;
@@ -540,6 +553,10 @@ inline constexpr int AUDIT_PAGE_SIZE = 100;
 [[nodiscard]] HttpRequest set_icon(const std::string& origin, std::string image, const std::string& content_type);
 [[nodiscard]] HttpRequest remove_icon(const std::string& origin);
 [[nodiscard]] HttpRequest download_icon(const std::string& origin, const std::string& hash, const std::filesystem::path& destination);
+[[nodiscard]] HttpRequest create_emoji(const std::string& origin, const std::string& name, std::string image, const std::string& content_type);
+[[nodiscard]] HttpRequest rename_emoji(const std::string& origin, const std::string& emoji_id, const std::string& name);
+[[nodiscard]] HttpRequest delete_emoji(const std::string& origin, const std::string& emoji_id);
+[[nodiscard]] HttpRequest download_emoji(const std::string& origin, const std::string& hash, const std::filesystem::path& destination);
 [[nodiscard]] HttpRequest create_channel(const std::string& origin, const ChannelBody& body);
 [[nodiscard]] HttpRequest update_channel(const std::string& origin, const std::string& channel_id, const ChannelPatch& body);
 [[nodiscard]] HttpRequest delete_channel(const std::string& origin, const std::string& channel_id);

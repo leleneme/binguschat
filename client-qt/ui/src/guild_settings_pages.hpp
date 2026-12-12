@@ -99,6 +99,49 @@ private:
     int mode_ = -1;
 };
 
+class GuildEmojis : public GuildSection {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by GuildSettings")
+
+    // Each emoji: id, name, picture (a file URL, empty until it is downloaded).
+    Q_PROPERTY(QVariantList emojis READ emojis NOTIFY emojis_changed)
+
+    // The name for the next one added, and what is wrong with it; empty when nothing is.
+    Q_PROPERTY(QString name READ name WRITE set_name NOTIFY draft_changed)
+    Q_PROPERTY(QString name_problem READ name_problem NOTIFY draft_changed)
+
+public:
+    GuildEmojis(GuildActions& actions, AvatarStore& avatars, QObject* parent);
+
+    // The window file requests stay above.
+    void set_window(QWindow* window) noexcept { window_ = window; }
+
+    void set_state(const GuildStatePtr& state) override;
+
+    [[nodiscard]] QVariantList emojis() const;
+    [[nodiscard]] const QString& name() const noexcept { return name_; }
+    void set_name(const QString& name);
+    [[nodiscard]] QString name_problem() const;
+
+    // What is wrong with `name` for an emoji other than `except`, or empty.
+    Q_INVOKABLE QString problem_with(const QString& name, const QString& except = QString {}) const;
+
+    // Asks for the image, then adds the emoji with the name typed.
+    Q_INVOKABLE void add();
+    Q_INVOKABLE void rename(const QString& id, const QString& name);
+    Q_INVOKABLE void remove(const QString& id);
+
+signals:
+    void emojis_changed();
+    void draft_changed();
+
+private:
+    AvatarStore& avatars_;
+    QPointer<QWindow> window_;
+    QString name_;
+};
+
 class GuildChannels : public GuildSection {
     Q_OBJECT
     QML_ELEMENT
@@ -254,7 +297,7 @@ public:
     Q_INVOKABLE void move(int step);
 
     // Guild-wide permissions first, then the text channels', then the voice channels'.
-    static constexpr std::size_t PERMISSIONS = 15;
+    static constexpr std::size_t PERMISSIONS = 16;
 
 signals:
     void roles_changed();

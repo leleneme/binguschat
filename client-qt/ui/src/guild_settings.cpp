@@ -28,9 +28,10 @@ namespace {
         bool core::GuildPermissions::* needs;
     };
 
-    constexpr std::array<Section, 7> SECTIONS { {
+    constexpr std::array<Section, 8> SECTIONS { {
         { QT_TRANSLATE_NOOP("GuildSettings", "Overview"), nullptr },
         { QT_TRANSLATE_NOOP("GuildSettings", "Channels"), &core::GuildPermissions::manage_channels },
+        { QT_TRANSLATE_NOOP("GuildSettings", "Emojis"), &core::GuildPermissions::manage_emojis },
         { QT_TRANSLATE_NOOP("GuildSettings", "Roles"), &core::GuildPermissions::manage_roles },
         { QT_TRANSLATE_NOOP("GuildSettings", "Members"), nullptr },
         { QT_TRANSLATE_NOOP("GuildSettings", "Invites"), &core::GuildPermissions::manage_invites },
@@ -60,6 +61,7 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     actions_ = new GuildActions { bridge, origin, this };
     overview_ = new GuildOverview { *actions_, avatars, this };
     channels_ = new GuildChannels { *actions_, this };
+    emojis_ = new GuildEmojis { *actions_, avatars, this };
     roles_ = new GuildRoles { *actions_, this };
     members_ = new GuildMembers { *actions_, avatars, std::move(own_avatar), this };
     invites_ = new GuildInvites { *actions_, this };
@@ -85,6 +87,7 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     }
 
     overview_->set_window(view_);
+    emojis_->set_window(view_);
 
     view_->setTitle(tr("%1 — Guild Settings").arg(name()));
     connect(this, &GuildSettings::guild_changed, view_, [this] { view_->setTitle(tr("%1 — Guild Settings").arg(name())); });
@@ -182,6 +185,8 @@ GuildSection* GuildSettings::section(Page page) const
         return overview_;
     case Page::CHANNELS:
         return channels_;
+    case Page::EMOJIS:
+        return emojis_;
     case Page::ROLES:
         return roles_;
     case Page::MEMBERS:

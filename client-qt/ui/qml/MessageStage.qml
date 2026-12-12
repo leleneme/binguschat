@@ -692,7 +692,7 @@ Rectangle {
                 const item = row_at(x, y).item;
                 root.tip = found.reaction < item.model.reactions.length ? item.model.reactions[found.reaction].tip : qsTr("Add Reaction");
             } else {
-                root.tip = found.text && found.text.url ? found.text.url : "";
+                root.tip = found.text && found.text.url ? found.text.url : found.tip ?? "";
             }
 
             if (selecting)

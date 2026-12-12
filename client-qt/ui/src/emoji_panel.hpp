@@ -4,8 +4,10 @@
 #pragma once
 
 #include "emoji_data.hpp"
+#include "guild_store.hpp"
 
 #include <QAbstractListModel>
+#include <QColor>
 #include <QPoint>
 #include <QPointF>
 #include <QPointer>
@@ -19,6 +21,22 @@
 namespace binguschat::ui {
 
 // The emoji grid as lines for a list: a heading for each section, then its emoji in rows.
+class AvatarStore;
+
+// The custom emoji of the guild an emoji panel opens for, and how the guild shows as their tab.
+struct CustomEmojis {
+    QString origin;
+    QString guild_name;
+    QString initials;
+    QColor color;
+    QString picture;
+    std::vector<core::Emoji> emojis;
+    AvatarStore* avatars = nullptr;
+
+    // Without a guild, or one without emoji, there are none.
+    [[nodiscard]] static CustomEmojis of(const GuildStatePtr& state, AvatarStore* avatars);
+};
+
 class EmojiLines : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
@@ -62,7 +80,8 @@ class EmojiChooser : public QObject {
     Q_PROPERTY(int columns READ columns CONSTANT)
     Q_PROPERTY(QString query READ query WRITE set_query NOTIFY query_changed)
 
-    // Each category with its icon and title; frequently used only when there are any.
+    // Each category with its icon and title; frequently used only when there are any. The guild's
+    // custom emoji come first, with its picture or initials ("custom").
     Q_PROPERTY(QVariantList categories READ categories NOTIFY changed)
 
     // The category whose section is at the top of the list, or -1 while searching.
@@ -73,6 +92,9 @@ class EmojiChooser : public QObject {
     Q_PROPERTY(QString current_source READ current_source NOTIFY current_changed)
     Q_PROPERTY(QString current_title READ current_title NOTIFY current_changed)
     Q_PROPERTY(QString current_detail READ current_detail NOTIFY current_changed)
+
+    // Counts up when custom emoji pictures arrive, for what asks `picture_of`.
+    Q_PROPERTY(int pictures READ pictures NOTIFY pictures_changed)
 
     Q_PROPERTY(int tone READ tone NOTIFY changed)
     Q_PROPERTY(QVariantList tones READ tones NOTIFY changed)
@@ -96,9 +118,13 @@ public:
     [[nodiscard]] QString current_detail() const;
     [[nodiscard]] int tone() const noexcept;
     [[nodiscard]] QVariantList tones() const;
+    [[nodiscard]] int pictures() const noexcept;
 
-    // Starts over: no search, the list at the top, nothing in focus.
-    void reset();
+    // Starts over for a guild's custom emoji: no search, the list at the top, nothing in focus.
+    void reset(CustomEmojis custom);
+
+    // A custom emoji's picture URL once it is on this device (fetching it if not); else empty.
+    Q_INVOKABLE QString picture_of(const QString& hash, int pictures) const;
 
     // The line where a category's section starts, leaving a search; -1 when it is not shown.
     Q_INVOKABLE int line_of_category(int category);
@@ -116,6 +142,7 @@ public:
 
 signals:
     void query_changed();
+    void pictures_changed();
     void changed();
     void current_changed();
 
@@ -129,25 +156,33 @@ signals:
     void close_requested();
 
 private:
+    // A standard emoji, or the custom emoji at an index.
+    struct Item {
+        const emoji::Emoji* emoji = nullptr;
+        int custom = -1;
+    };
+
     struct Section {
         int category = 0;
         QString title;
-        std::vector<const emoji::Emoji*> emoji;
+        std::vector<Item> emoji;
         int first = 0;
         int heading_line = 0;
     };
 
     void rebuild();
     void set_current(int index);
-    [[nodiscard]] const emoji::Emoji* emoji_at(int index) const;
+    [[nodiscard]] const Item* item_at(int index) const;
     [[nodiscard]] int section_of(int index) const;
     [[nodiscard]] int line_of(int index) const;
 
     EmojiLines* lines_;
     QString query_;
     std::vector<Section> sections_;
-    std::vector<const emoji::Emoji*> emoji_;
+    std::vector<Item> emoji_;
     std::vector<int> line_categories_;
+    CustomEmojis custom_;
+    int pictures_ = 0;
     int category_ = -1;
     int current_ = -1;
 };
@@ -175,7 +210,7 @@ public:
     explicit EmojiPicker(QObject* parent = nullptr);
 
     // Opens the panel for `receiver`, which gets what is picked through `chosen` while it lives.
-    void open(QPointF corner, bool from_right, QObject* receiver, Chosen chosen);
+    void open(QPointF corner, bool from_right, QObject* receiver, CustomEmojis custom, Chosen chosen);
 
     [[nodiscard]] EmojiChooser* chooser() const noexcept { return chooser_; }
     [[nodiscard]] bool shown() const noexcept { return shown_; }

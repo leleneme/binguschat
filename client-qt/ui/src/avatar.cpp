@@ -153,6 +153,11 @@ AvatarStore::AvatarStore(Bridge& bridge, QObject* parent)
         emit guild_changed(origin);
     });
 
+    connect(&bridge_, &Bridge::guild_emoji_ready, this, [this](const QString& origin, const QString& hash, const QString& path) {
+        emoji_files_.insert(origin + u'/' + hash, path);
+        emit emoji_changed(origin);
+    });
+
     // Signing out deletes the downloaded pictures with the rest of the account's files.
     connect(&bridge_, &Bridge::signed_out, this, [this](const QString&, bool requested) {
         if (requested) {
@@ -160,6 +165,8 @@ AvatarStore::AvatarStore(Bridge& bridge, QObject* parent)
             asked_.clear();
             guild_files_.clear();
             guild_asked_.clear();
+            emoji_files_.clear();
+            emoji_asked_.clear();
         }
     });
 }
@@ -216,6 +223,35 @@ QString AvatarStore::guild_file(const QString& origin, const QString& hash)
     // A busy core is asked again on the next paint.
     if (bridge_.fetch_guild_icon(origin, hash) != 0) {
         guild_asked_.insert(key);
+    }
+
+    return { };
+}
+
+QString AvatarStore::emoji_file(const QString& origin, const QString& hash)
+{
+    if (hash.isEmpty()) {
+        return { };
+    }
+
+    QString key = origin + u'/' + hash;
+
+    if (auto found = emoji_files_.constFind(key); found != emoji_files_.constEnd()) {
+        return *found;
+    }
+
+    if (emoji_asked_.contains(key)) {
+        return { };
+    }
+
+    if (QString cached = bridge_.cached_guild_emoji(origin, hash); !cached.isEmpty()) {
+        emoji_files_.insert(key, cached);
+        return cached;
+    }
+
+    // A busy core is asked again on the next paint.
+    if (bridge_.fetch_guild_emoji(origin, hash) != 0) {
+        emoji_asked_.insert(key);
     }
 
     return { };

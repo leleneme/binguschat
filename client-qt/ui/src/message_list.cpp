@@ -290,6 +290,16 @@ const MessageRow* MessageList::row_of(const QString& key) const
     return index < 0 ? nullptr : &model_->row(index);
 }
 
+void MessageList::set_custom_image(MessageText::CustomImage image)
+{
+    custom_image_ = std::move(image);
+}
+
+void MessageList::custom_images_changed()
+{
+    emit pictures_changed();
+}
+
 std::shared_ptr<const MessageText> MessageList::text_of(const QString& key) const
 {
     const MessageRow* row = row_of(key);
@@ -326,7 +336,7 @@ std::shared_ptr<const MessageText> MessageList::text_of(const QString& key) cons
     palette.setColor(QPalette::Highlight, selection_color_);
     palette.setColor(QPalette::HighlightedText, on_selection_color_);
 
-    auto text = std::make_shared<const MessageText>(shown, std::max(1, text_width_), font_, palette, revealed);
+    auto text = std::make_shared<const MessageText>(shown, std::max(1, text_width_), font_, palette, revealed, custom_image_);
     texts_.insert(key, new Laid { row->version, generation_, revealed.size(), text });
     return text;
 }
@@ -507,7 +517,7 @@ int MessageList::measure(const MessageRow& row) const
         };
 
         for (const ReactionChip& reaction : row.reactions) {
-            qreal picture = EmojiMarkup::source(reaction.emoji).isEmpty() ? emoji_font.horizontalAdvance(reaction.emoji) : icon;
+            qreal picture = EmojiMarkup::source(reaction.emoji).isEmpty() && !reaction.emoji.startsWith(QLatin1String("custom:")) ? emoji_font.horizontalAdvance(reaction.emoji) : icon;
             place(picture + spacing + count_font.horizontalAdvance(QLocale().toString(reaction.count)) + padding * 2);
         }
 
@@ -567,7 +577,8 @@ QVariantMap MessageList::hit(const QString& key, QPointF point) const
     std::optional<MessageText::Hit> found = text->hit(point.toPoint());
 
     if (!found) {
-        return { };
+        QString name = text->emoji_name_at(point.toPoint());
+        return name.isEmpty() ? QVariantMap { } : QVariantMap { { QStringLiteral("tip"), name } };
     }
 
     return {

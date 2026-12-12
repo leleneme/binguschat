@@ -26,11 +26,23 @@ namespace {
         return (c.unicode() < 128 && c.isLetterOrNumber()) || c == u'-';
     }
 
+    bool is_emoji_name_character(QChar c)
+    {
+        return (c.unicode() < 128 && c.isLetterOrNumber()) || c == u'_';
+    }
+
+    bool is_emoji_id(QStringView id)
+    {
+        static const QRegularExpression PATTERN { QStringLiteral("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$") };
+        return PATTERN.matchView(id).hasMatch();
+    }
+
     class InlineParser {
     public:
-        InlineParser(const QString& text, const MentionName& mention_name, int& spoilers)
+        InlineParser(const QString& text, const MentionName& mention_name, const EmojiName& emoji_name, int& spoilers)
             : text_ { text }
             , mention_name_ { mention_name }
+            , emoji_name_ { emoji_name }
             , spoilers_ { spoilers }
         {
         }
@@ -63,6 +75,8 @@ namespace {
                 } else if (c == u'`') {
                     i = code(i, to, context);
                 } else if (c == u'<' && mention(i, to, context)) {
+                    i = mention_end_;
+                } else if (c == u'<' && custom_emoji(i, to, context)) {
                     i = mention_end_;
                 } else if ((c == u'h' || c == u'H') && bare_url(i, to, context)) {
                     i = url_end_;
@@ -175,6 +189,45 @@ namespace {
 
             append(mention_name_(text_.mid(i + 2, end - i - 2)), context, MENTION);
             mention_end_ = end + 1;
+            return true;
+        }
+
+        // <:name:id>, shown as :name: and drawn as the guild's picture when the guild has it.
+        bool custom_emoji(qsizetype i, qsizetype to, const Context& context)
+        {
+            if (i + 2 >= to || text_[i + 1] != u':') {
+                return false;
+            }
+
+            qsizetype name_end = i + 2;
+
+            while (name_end < to && is_emoji_name_character(text_[name_end])) {
+                ++name_end;
+            }
+
+            qsizetype id_end = name_end + 1 + 36;
+
+            if (name_end - (i + 2) < 2 || name_end - (i + 2) > 32 || id_end >= to || text_[name_end] != u':' || text_[id_end] != u'>' ||
+                !is_emoji_id(QStringView { text_ }.mid(name_end + 1, 36))) {
+                return false;
+            }
+
+            QString id = text_.mid(name_end + 1, 36);
+            QString name = emoji_name_ ? emoji_name_(id) : QString { };
+            QString shown = QStringLiteral(":%1:").arg(name.isEmpty() ? text_.mid(i + 2, name_end - i - 2) : name);
+
+            if (name.isEmpty()) {
+                append(shown, context);
+            } else {
+                Run run = styled(shown, context.style | CUSTOM_EMOJI);
+                run.url = context.url;
+                run.masked = context.masked;
+                run.spoiler = context.spoiler;
+                run.emoji = id;
+                runs_.push_back(std::move(run));
+            }
+
+            mention_end_ = id_end + 1;
             return true;
         }
 
@@ -372,6 +425,7 @@ namespace {
 
         const QString& text_;
         const MentionName& mention_name_;
+        const EmojiName& emoji_name_;
         int& spoilers_;
         std::vector<Run> runs_;
 
@@ -383,8 +437,9 @@ namespace {
 
     class BlockParser {
     public:
-        explicit BlockParser(const MentionName& mention_name)
+        BlockParser(const MentionName& mention_name, const EmojiName& emoji_name)
             : mention_name_ { mention_name }
+            , emoji_name_ { emoji_name }
         {
         }
 
@@ -443,7 +498,7 @@ namespace {
     private:
         std::vector<Run> inline_runs(const QString& text)
         {
-            return InlineParser { text, mention_name_, spoilers_ }.parse();
+            return InlineParser { text, mention_name_, emoji_name_, spoilers_ }.parse();
         }
 
         void add(Block block)
@@ -535,6 +590,7 @@ namespace {
         }
 
         const MentionName& mention_name_;
+        const EmojiName& emoji_name_;
         Document document_;
         QStringList paragraph_;
         bool paragraph_quote_ = false;
@@ -543,9 +599,9 @@ namespace {
 
 } // namespace
 
-Document parse(const QString& content, const MentionName& mention_name)
+Document parse(const QString& content, const MentionName& mention_name, const EmojiName& emoji_name)
 {
-    return BlockParser { mention_name }.parse(content);
+    return BlockParser { mention_name, emoji_name }.parse(content);
 }
 
 QString plain_text(const Document& document)
@@ -583,7 +639,7 @@ void mark_matches(Document& document, const QRegularExpression& pattern)
         std::vector<Run> runs;
 
         for (Run& run : block.runs) {
-            if ((run.style & CODE) != 0) {
+            if ((run.style & (CODE | CUSTOM_EMOJI)) != 0) {
                 runs.push_back(std::move(run));
                 continue;
             }

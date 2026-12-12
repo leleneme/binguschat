@@ -373,6 +373,43 @@ void Coordinator::advance(RequestId request, GuildIconFlow& flow, net::HttpResul
     }
 }
 
+void Coordinator::handle_fetch_guild_emoji(FetchGuildEmoji&& command)
+{
+    auto path = cache_directory_ ? guild_emoji_path(*cache_directory_, command.origin, command.hash) : std::nullopt;
+
+    if (!guilds_.contains(command.origin) || !path) {
+        outbox_->push(GuildEmojiFailed { command.request, command.origin, command.hash,
+            Failure { .kind = FailureKind::INVALID_INPUT, .code = "invalid_input", .message = "fetching an emoji needs a guild session, an image hash and a cache directory" } });
+        return;
+    }
+
+    if (std::error_code error; std::filesystem::exists(*path, error)) {
+        touch_cached_file(*path);
+        outbox_->push(GuildEmojiReady { command.request, command.origin, command.hash, *path });
+        return;
+    }
+
+    flows_[command.request.value] = GuildEmojiFlow { .origin = command.origin, .hash = command.hash };
+    send_guild(command.request, command.origin, net::guild_api::download_emoji(command.origin, command.hash, *path));
+}
+
+void Coordinator::advance(RequestId request, GuildEmojiFlow& flow, net::HttpResult&& result)
+{
+    auto downloaded = net::decode_response<net::NoContent>(std::move(result));
+
+    if (!downloaded) {
+        fail(request, failure_from(downloaded.error()));
+        return;
+    }
+
+    GuildEmojiFlow done = std::move(flow);
+    flows_.erase(request.value);
+
+    if (auto path = cache_directory_ ? guild_emoji_path(*cache_directory_, done.origin, done.hash) : std::nullopt) {
+        outbox_->push(GuildEmojiReady { request, std::move(done.origin), std::move(done.hash), std::move(*path) });
+    }
+}
+
 void Coordinator::run_member_avatars()
 {
     // A guild's member list can name hundreds: a few at a time, so they never crowd out messages.

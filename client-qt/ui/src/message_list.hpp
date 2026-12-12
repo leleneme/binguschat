@@ -108,6 +108,10 @@ public:
     void set_selection_color(const QColor& color);
     void set_on_selection_color(const QColor& color);
     [[nodiscard]] QVariantMap row_metrics() const;
+
+    // How the texts draw their custom emoji.
+    void set_custom_image(MessageText::CustomImage image);
+    void custom_images_changed();
     [[nodiscard]] qint64 layout_generation() const noexcept;
     void set_row_metrics(const QVariantMap& metrics);
 
@@ -145,7 +149,7 @@ public:
     [[nodiscard]] static QString plain_text(const MessageRow& row);
 
     // What is under `point` in a row's text (relative to its top left): a link's "url" and whether
-    // it is "masked", or a hidden "spoiler"'s index. Empty when nothing is.
+    // it is "masked", or a hidden "spoiler"'s index; the "tip" of a custom emoji. Empty when nothing is.
     Q_INVOKABLE QVariantMap hit(const QString& key, QPointF point) const;
 
     // The links and hidden spoilers in a row's text, in reading order: what hit() gives for each,
@@ -198,6 +202,9 @@ public:
 signals:
     void status_changed();
     void texts_changed();
+
+    // Custom emoji pictures arrived: the texts draw again.
+    void pictures_changed();
     void heights_changed();
     void selection_changed();
     void current_key_changed();
@@ -298,6 +305,7 @@ private:
     std::optional<Cursor> anchor_;
     std::optional<Cursor> focus_;
     QHash<QString, MessageText::Range> selection_;
+    MessageText::CustomImage custom_image_;
 
     QString current_key_;
     bool tab_kept_ = false;

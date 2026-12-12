@@ -101,6 +101,7 @@ add_library(binguschat_ui STATIC
     src/formatted_text.cpp
     src/formatted_text.hpp
     src/guild_channels_page.cpp
+    src/guild_emojis_page.cpp
     src/guild_lists_pages.cpp
     src/guild_members_page.cpp
     src/guild_overview_page.cpp
@@ -248,6 +249,7 @@ qt_add_qml_module(binguschat_ui
         qml/GuildAuditPage.qml
         qml/GuildBansPage.qml
         qml/GuildChannelsPage.qml
+        qml/GuildEmojisPage.qml
         qml/GuildIcon.qml
         qml/GuildInvitesPage.qml
         qml/GuildMembersPage.qml

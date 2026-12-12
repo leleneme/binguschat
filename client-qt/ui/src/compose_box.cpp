@@ -227,11 +227,18 @@ QVariantList ComposeBox::completion_list() const
             avatar = avatar_url(file, entry.label, entry.key);
         }
 
+        QString picture = entry.emoji != nullptr ? EmojiMarkup::source(emoji::text(*entry.emoji)) : QString { };
+
+        if (!entry.custom_hash.isEmpty() && avatars_ != nullptr) {
+            QString file = avatars_->emoji_file(origin_, entry.custom_hash);
+            picture = file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString();
+        }
+
         list.push_back(QVariantMap {
             { QStringLiteral("label"), entry.label },
             { QStringLiteral("detail"), entry.detail },
             { QStringLiteral("avatar"), avatar },
-            { QStringLiteral("picture"), entry.emoji != nullptr ? EmojiMarkup::source(emoji::text(*entry.emoji)) : QString { } },
+            { QStringLiteral("picture"), picture },
         });
     }
 
@@ -244,6 +251,12 @@ void ComposeBox::set_avatars(AvatarStore* avatars)
 
     connect(avatars, &AvatarStore::changed, this, [this] {
         if (completing_mention_) {
+            emit completions_changed();
+        }
+    });
+
+    connect(avatars, &AvatarStore::emoji_changed, this, [this] {
+        if (!entries_.empty() && !completing_mention_) {
             emit completions_changed();
         }
     });
@@ -300,8 +313,22 @@ void ComposeBox::set_channel(const GuildStatePtr& state, const QString& channel_
     members_.clear();
     names_by_id_.clear();
     suggestions_.clear();
+    emoji_ids_.clear();
+    emoji_ids_lower_.clear();
+    emoji_names_.clear();
+    emoji_hashes_.clear();
 
     if (state) {
+        for (const core::Emoji& emoji : state->emojis) {
+            QString name = QString::fromStdString(emoji.name);
+            QString id = QString::fromStdString(emoji.id);
+
+            emoji_ids_.insert(name, id);
+            emoji_ids_lower_.insert(name.toLower(), id);
+            emoji_names_.insert(id, name);
+            emoji_hashes_.insert(id, QString::fromStdString(emoji.hash));
+        }
+
         auto add = [&](const core::Member& member) {
             QString name = member_name(member);
             QString id = QString::fromStdString(member.id);
@@ -613,6 +640,49 @@ void ComposeBox::request_emoji(QPointF corner)
 
 QString ComposeBox::to_wire(const QString& text) const
 {
+    return mentions_to_wire(emoji_to_wire(text));
+}
+
+// :name: of the guild's custom emoji as <:name:id>; the same name in code stays as it is.
+QString ComposeBox::emoji_to_wire(const QString& text) const
+{
+    if (emoji_ids_.isEmpty() || !text.contains(u':')) {
+        return text;
+    }
+
+    QString wire;
+    qsizetype i = 0;
+
+    while (i < text.size()) {
+        if (text[i] == u':' && (i == 0 || !word_character(text[i - 1]))) {
+            qsizetype end = i + 1;
+
+            while (end < text.size() && word_character(text[end])) {
+                ++end;
+            }
+
+            if (end < text.size() && text[end] == u':' && end > i + 1 && (end + 1 >= text.size() || !word_character(text[end + 1]))) {
+                QString name = text.mid(i + 1, end - i - 1);
+                auto found = emoji_ids_.constFind(name);
+                QString id = found != emoji_ids_.constEnd() ? *found : emoji_ids_lower_.value(name.toLower());
+
+                if (!id.isEmpty() && !emoji::in_code(QStringView { text }.first(i))) {
+                    wire += QStringLiteral("<:%1:%2>").arg(emoji_names_.value(id), id);
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+
+        wire += text[i];
+        ++i;
+    }
+
+    return wire;
+}
+
+QString ComposeBox::mentions_to_wire(const QString& text) const
+{
     if (!text.contains(u'@')) {
         return text;
     }
@@ -665,10 +735,35 @@ QString ComposeBox::to_wire(const QString& text) const
     return wire;
 }
 
-QString ComposeBox::from_wire(const QString& content)
+QString ComposeBox::custom_from_wire(const QString& content) const
+{
+    static const QRegularExpression CUSTOM { QStringLiteral("<:[A-Za-z0-9_]{2,32}:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>") };
+
+    QString text;
+    qsizetype from = 0;
+
+    for (const auto& match : CUSTOM.globalMatch(content)) {
+        auto name = emoji_names_.constFind(match.captured(1));
+
+        // Unknown emoji stay as they were, so editing keeps them.
+        if (name == emoji_names_.constEnd()) {
+            continue;
+        }
+
+        text += content.mid(from, match.capturedStart() - from);
+        text += QStringLiteral(":%1:").arg(*name);
+        from = match.capturedEnd();
+    }
+
+    text += content.mid(from);
+    return text;
+}
+
+QString ComposeBox::from_wire(const QString& content_on_wire)
 {
     static const QRegularExpression MENTION { QStringLiteral("<@([0-9A-Za-z-]{1,64})>") };
 
+    QString content = custom_from_wire(content_on_wire);
     QString text;
     qsizetype from = 0;
 
@@ -962,6 +1057,22 @@ void ComposeBox::update_shortcode_completion()
     // Shorter names first: they are the nearer to what was typed.
     std::vector<Completion> entries;
 
+    for (auto it = emoji_ids_.constBegin(); it != emoji_ids_.constEnd(); ++it) {
+        if (!it.key().toLower().startsWith(typed->name)) {
+            continue;
+        }
+
+        Completion completion;
+        completion.value = it.key();
+        completion.label = QStringLiteral(":%1:").arg(it.key());
+        completion.key = it.value();
+        completion.custom_hash = emoji_hashes_.value(it.value());
+        entries.push_back(std::move(completion));
+    }
+
+    std::ranges::sort(entries, [](const Completion& a, const Completion& b) { return a.value.size() != b.value.size() ? a.value.size() < b.value.size() : a.value < b.value; });
+    qsizetype custom_count = static_cast<qsizetype>(entries.size());
+
     for (const emoji::ShortcodeEntry& entry : emoji::shortcodes_starting_with(typed->name)) {
         Completion completion;
         completion.value = QString::fromUtf8(entry.shortcode.data(), static_cast<qsizetype>(entry.shortcode.size()));
@@ -975,7 +1086,7 @@ void ComposeBox::update_shortcode_completion()
         entries.push_back(std::move(completion));
     }
 
-    std::ranges::stable_sort(entries, [](const Completion& a, const Completion& b) { return a.value.size() < b.value.size(); });
+    std::stable_sort(entries.begin() + custom_count, entries.end(), [](const Completion& a, const Completion& b) { return a.value.size() < b.value.size(); });
 
     if (entries.size() > MAX_SUGGESTIONS) {
         entries.resize(MAX_SUGGESTIONS);
@@ -1029,6 +1140,8 @@ void ComposeBox::pick_completion(int index)
 
     if (completing_mention_) {
         complete(picked.value, picked.key);
+    } else if (!picked.custom_hash.isEmpty()) {
+        complete_custom(picked.value);
     } else {
         complete_shortcode(picked.value);
     }
@@ -1071,12 +1184,30 @@ void ComposeBox::complete_shortcode(const QString& name)
     apply(cursor);
 }
 
+void ComposeBox::complete_custom(const QString& name)
+{
+    QTextCursor cursor = this->cursor();
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { text() }.first(cursor.position()));
+
+    if (!typed || typed->closed) {
+        return;
+    }
+
+    cursor.setPosition(static_cast<int>(typed->start), QTextCursor::KeepAnchor);
+    cursor.insertText(QStringLiteral(":%1: ").arg(name));
+    apply(cursor);
+}
+
 void ComposeBox::convert_shortcode()
 {
     QTextCursor cursor = this->cursor();
     std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { text() }.first(cursor.position()));
 
     if (!typed || !typed->closed) {
+        return;
+    }
+
+    if (emoji_ids_lower_.contains(typed->name)) {
         return;
     }
 

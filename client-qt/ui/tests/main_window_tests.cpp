@@ -69,6 +69,7 @@ binguschat::ui::GuildStatePtr fake_state(const QString& origin, bool cached = fa
         .top_role_position = 0,
         .channels = { channel("c1", "general", 0, true), channel("c2", "random", 1, false) },
         .roles = { role("r2", "Mods", 2, false), role("r0", "@everyone", 0, true) },
+        .emojis = { },
         .members = { member("m1", "Lena", { }), member("m2", "Henrique", { "r2" }), member("m3", "Emily", { }) },
         .members_complete = true,
         .cursor = "1",

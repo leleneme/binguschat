@@ -215,6 +215,7 @@ private:
 
     // Lets the user choose an emoji to react to the message with, the picker's corner at `global`.
     void choose_reaction(const QString& message_id, QPointF point);
+    [[nodiscard]] static QString reaction_key(const QString& picked);
     void edit_last();
     void update_typing();
 
@@ -258,6 +259,7 @@ private:
     Composer* composer_ = nullptr;
     QTimer* draft_timer_ = nullptr;
     EmojiPicker& emoji_;
+    AvatarStore* avatars_ = nullptr;
 
     // Who is typing where, for every channel heard of, so switching channels shows it at once.
     QHash<QPair<QString, QString>, QStringList> typists_;

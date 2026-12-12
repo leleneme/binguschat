@@ -309,6 +309,15 @@ struct FetchGuildIcon {
     std::string hash;
 };
 
+// Downloads a custom emoji's image (Emoji::hash) with the guild session, into Config::cache_directory.
+// Answered by GuildEmojiReady or GuildEmojiFailed. Core::cached_guild_emoji finds images earlier runs
+// downloaded.
+struct FetchGuildEmoji {
+    RequestId request;
+    std::string origin;
+    std::string hash;
+};
+
 // Asks the user's own ID server (`issuer`, a canonical origin) by the account ID guilds call
 // `subject`; nothing identifying the signed-in user is sent. Answered by ProfileFetched or
 // ProfileFetchFailed. Answers are cached for 60 seconds.
@@ -446,6 +455,26 @@ namespace manage {
 
     struct RemoveGuildIcon { };
 
+    // Adds a custom emoji from a PNG, JPEG, WebP or GIF image of at most 256 KiB; the guild stores it
+    // as a WebP of at most 128×128, animated if the image was. `name` is 2 to 32 letters, digits or
+    // underscores, unique in the guild. Needs manage_emojis.
+    struct CreateEmoji {
+        std::string name;
+        std::string image;
+
+        // "image/png", "image/jpeg", "image/webp" or "image/gif".
+        std::string content_type;
+    };
+
+    struct RenameEmoji {
+        std::string emoji_id;
+        std::string name;
+    };
+
+    struct DeleteEmoji {
+        std::string emoji_id;
+    };
+
     // An override with no values removes it.
     struct SetChannelOverride {
         std::string channel_id;
@@ -523,7 +552,7 @@ namespace manage {
 
 } // namespace manage
 
-using GuildAction = std::variant<manage::UpdateGuild, manage::SetGuildIcon, manage::RemoveGuildIcon, manage::CreateChannel, manage::UpdateChannel, manage::DeleteChannel,
+using GuildAction = std::variant<manage::UpdateGuild, manage::SetGuildIcon, manage::RemoveGuildIcon, manage::CreateEmoji, manage::RenameEmoji, manage::DeleteEmoji, manage::CreateChannel, manage::UpdateChannel, manage::DeleteChannel,
     manage::SetChannelOverride, manage::CreateRole, manage::UpdateRole, manage::DeleteRole, manage::SetMemberRoles, manage::KickMember,
     manage::BanMember, manage::UnbanMember, manage::ListBans, manage::ListInvites, manage::CreateInvite, manage::RevokeInvite,
     manage::ListAudit, manage::ServerMuteVoice, manage::DisconnectVoice>;
@@ -744,7 +773,7 @@ struct CheckMicrophone {
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
-    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
+    RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchGuildEmoji, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, CheckMicrophone>;
 
 // Events: what the core tells the UI.
@@ -844,6 +873,20 @@ struct GuildIconReady {
 };
 
 struct GuildIconFailed {
+    RequestId request;
+    std::string origin;
+    std::string hash;
+    Failure failure;
+};
+
+struct GuildEmojiReady {
+    RequestId request;
+    std::string origin;
+    std::string hash;
+    std::filesystem::path path;
+};
+
+struct GuildEmojiFailed {
     RequestId request;
     std::string origin;
     std::string hash;
@@ -1268,7 +1311,7 @@ struct VoiceFailed {
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
-    IdSessionsListed, AvatarReady, AvatarFailed, GuildIconReady, GuildIconFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
+    IdSessionsListed, AvatarReady, AvatarFailed, GuildIconReady, GuildIconFailed, GuildEmojiReady, GuildEmojiFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
     VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel>;
 
 struct Config {
@@ -1327,6 +1370,9 @@ public:
 
     // Like cached_avatar, for a guild's picture.
     [[nodiscard]] std::optional<std::filesystem::path> cached_guild_icon(const std::string& origin, const std::string& hash) const;
+
+    // Like cached_avatar, for a custom emoji's image.
+    [[nodiscard]] std::optional<std::filesystem::path> cached_guild_emoji(const std::string& origin, const std::string& hash) const;
 
     // The same input for the core's lifetime; thread-safe.
     [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;

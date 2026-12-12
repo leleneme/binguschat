@@ -9,9 +9,11 @@
 #include <QPalette>
 #include <QPoint>
 #include <QRectF>
+#include <QPixmap>
 #include <QSet>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -41,8 +43,13 @@ public:
         int to = 0;
     };
 
+    // The picture of a custom emoji (its ID) `size` pixels wide at a device pixel ratio; null while it
+    // is not on this device.
+    using CustomImage = std::function<QPixmap(const QString& id, int size, qreal ratio)>;
+
     // `revealed` holds the spoilers shown instead of hidden.
-    MessageText(const markdown::Document& document, int width, const QFont& font, const QPalette& palette, const QSet<int>& revealed);
+    MessageText(const markdown::Document& document, int width, const QFont& font, const QPalette& palette, const QSet<int>& revealed,
+        CustomImage custom_image = { });
     ~MessageText();
 
     MessageText(const MessageText&) = delete;
@@ -71,6 +78,9 @@ public:
     // `point` is relative to the top left.
     [[nodiscard]] std::optional<Hit> hit(QPoint point) const;
 
+    // The name, between colons, of the custom emoji under a point (relative to the top left); else empty.
+    [[nodiscard]] QString emoji_name_at(QPoint point) const;
+
     // The links and hidden spoilers, in reading order; each one's rectangle is its first line's part.
     [[nodiscard]] std::vector<Target> targets() const;
 
@@ -79,6 +89,7 @@ private:
 
     QPalette palette_;
     QSet<int> revealed_;
+    CustomImage custom_image_;
     std::vector<std::unique_ptr<Box>> boxes_;
     std::vector<QRectF> bars_;
     int height_ = 0;

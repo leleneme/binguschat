@@ -36,6 +36,9 @@ inline constexpr std::uintmax_t CACHE_SWEEP_TARGET_BYTES = CACHE_LIMIT_BYTES / 1
 // cannot leave the folder.
 [[nodiscard]] std::optional<std::filesystem::path> guild_icon_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash);
 
+// A custom emoji's image, named by its hash; unset like guild_icon_path.
+[[nodiscard]] std::optional<std::filesystem::path> guild_emoji_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash);
+
 void touch_cached_file(const std::filesystem::path& file);
 
 struct SweepResult {

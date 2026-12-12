@@ -23,6 +23,7 @@ struct GuildPermissions {
     bool kick_members = false;
     bool ban_members = false;
     bool manage_channels = false;
+    bool manage_emojis = false;
     bool view_channel = false;
     bool read_history = false;
     bool send_messages = false;
@@ -83,6 +84,14 @@ struct Role {
     int position = 0;
     bool is_everyone = false;
     GuildPermissions permissions;
+};
+
+// A custom emoji, written `<:name:id>` in messages. `hash` names its image file (FetchGuildEmoji).
+struct Emoji {
+    std::string id;
+    std::string name;
+    std::string hash;
+    bool animated = false;
 };
 
 struct Member {
@@ -149,6 +158,9 @@ struct GuildState {
     // Visible channels by position; roles from highest to lowest.
     std::vector<Channel> channels;
     std::vector<Role> roles;
+
+    // The guild's custom emojis by name.
+    std::vector<Emoji> emojis;
 
     // Active members by ID. False when the guild had more than the client loads at once.
     std::vector<Member> members;

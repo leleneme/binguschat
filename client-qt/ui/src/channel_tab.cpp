@@ -24,6 +24,7 @@
 #include <QGuiApplication>
 #include <QWindow>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include <algorithm>
@@ -132,6 +133,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     notice_ = new TabNotice { this };
 
     message_view_ = new MessageView { to_screen_, false, this };
+    avatars_ = &avatars;
     message_view_->set_avatars(&avatars);
     previews_ = new AttachmentPreviews { bridge_, this };
     message_view_->set_previews(previews_);
@@ -829,10 +831,22 @@ void ChannelTab::pin(const QString& message_id, bool pin)
     }
 }
 
+// The emoji panel gives a custom emoji as <:name:id>; reactions know it as "custom:" and its ID.
+QString ChannelTab::reaction_key(const QString& picked)
+{
+    static const QRegularExpression CUSTOM { QStringLiteral("^<:[A-Za-z0-9_]{2,32}:([0-9a-f-]{36})>$") };
+
+    QRegularExpressionMatch match = CUSTOM.match(picked);
+    return match.hasMatch() ? QString { CUSTOM_REACTION_PREFIX } + match.captured(1) : picked;
+}
+
 void ChannelTab::choose_reaction(const QString& message_id, QPointF point)
 {
     // Choosing an emoji the user already reacted with takes the reaction back, as clicking its chip does.
-    emoji_.open(point, false, this, [this, message_id](const QString& text, bool) {
+    const GuildEntry* guild = store_.find(open_origin_);
+
+    emoji_.open(point, false, this, CustomEmojis::of(guild != nullptr ? guild->state : GuildStatePtr { }, avatars_), [this, message_id](const QString& picked, bool) {
+        QString text = reaction_key(picked);
         int index = message_view_->messages()->find(QStringLiteral("m:") + message_id);
 
         if (index < 0) {

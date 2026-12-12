@@ -2,6 +2,7 @@
 // Copyright (c) 2026 leleneme
 
 #include "message_view.hpp"
+#include "avatar.hpp"
 #include "context_menu.hpp"
 
 #include "message_list.hpp"
@@ -99,7 +100,11 @@ void MessageView::set_self_avatar(const QString& file)
 
 void MessageView::set_avatars(AvatarStore* avatars)
 {
-    list_->model()->set_avatars(avatars);
+    MessageModel* model = list_->model();
+    model->set_avatars(avatars);
+
+    list_->set_custom_image([model](const QString& id, int size, qreal ratio) { return model->custom_emoji_image(id, size, ratio); });
+    connect(avatars, &AvatarStore::emoji_changed, list_, &MessageList::custom_images_changed);
 }
 
 void MessageView::set_previews(AttachmentPreviews* previews)

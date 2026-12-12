@@ -3,11 +3,15 @@
 
 #include "emoji_panel.hpp"
 
+#include "avatar.hpp"
 #include "emoji.hpp"
 #include "emoji_markup.hpp"
 #include "emoji_preferences.hpp"
+#include "guild_rail.hpp"
+#include "quick.hpp"
 
 #include <QGuiApplication>
+#include <QUrl>
 
 #include <algorithm>
 #include <array>
@@ -21,6 +25,9 @@ namespace {
     // The tab for frequently used emoji, then one for each group.
     constexpr int FREQUENT = 0;
     constexpr int CATEGORY_COUNT = 10;
+
+    // The guild's custom emoji, a section ahead of the others.
+    constexpr int CUSTOM = 100;
 
     int category_of(emoji::Group group)
     {
@@ -160,7 +167,43 @@ namespace {
         return QString::fromUtf8(emoji.name.data(), static_cast<qsizetype>(emoji.name.size()));
     }
 
+    // How well a query fits a custom emoji's name: lower is better, -1 for not at all.
+    int custom_rank(const core::Emoji& emoji, const QString& query)
+    {
+        QString name = QString::fromStdString(emoji.name).toLower();
+
+        if (name == query) {
+            return 0;
+        }
+
+        if (name.startsWith(query)) {
+            return 1;
+        }
+
+        return name.contains(query) ? 4 : -1;
+    }
+
 } // namespace
+
+CustomEmojis CustomEmojis::of(const GuildStatePtr& state, AvatarStore* avatars)
+{
+    if (!state || state->emojis.empty()) {
+        return { };
+    }
+
+    QString origin = QString::fromStdString(state->origin);
+    QString name = QString::fromStdString(state->name);
+    QString hash = state->icon_hash ? QString::fromStdString(*state->icon_hash) : QString { };
+    QString file = avatars != nullptr && !hash.isEmpty() ? avatars->guild_file(origin, hash) : QString { };
+
+    return { .origin = origin,
+        .guild_name = name,
+        .initials = GuildRailModel::initials(name),
+        .color = GuildRailModel::color_for(QString::fromStdString(state->guild_id)),
+        .picture = file.isEmpty() ? QString { } : avatar_url(file, name, origin),
+        .emojis = state->emojis,
+        .avatars = avatars };
+}
 
 void EmojiLines::set_lines(std::vector<Line> lines)
 {
@@ -237,6 +280,12 @@ QVariantList EmojiChooser::categories() const
     QVariantList list;
     bool frequent = !EmojiPreferences::instance().frequent().empty();
 
+    if (!custom_.emojis.empty()) {
+        list.push_back(QVariantMap { { QStringLiteral("category"), CUSTOM }, { QStringLiteral("icon"), QString { } },
+            { QStringLiteral("title"), custom_.guild_name }, { QStringLiteral("custom"), true }, { QStringLiteral("initials"), custom_.initials },
+            { QStringLiteral("color"), custom_.color }, { QStringLiteral("picture"), custom_.picture } });
+    }
+
     for (int category = frequent ? FREQUENT : FREQUENT + 1; category < CATEGORY_COUNT; ++category) {
         list.push_back(QVariantMap { { QStringLiteral("category"), category }, { QStringLiteral("icon"), category_icon(category) },
             { QStringLiteral("title"), category_title(category) } });
@@ -257,18 +306,33 @@ int EmojiChooser::current() const noexcept
 
 QString EmojiChooser::current_source() const
 {
-    const emoji::Emoji* emoji = emoji_at(current_);
-    return emoji ? EmojiMarkup::source(emoji::text(*emoji)) : QString { };
+    const Item* item = item_at(current_);
+
+    if (item == nullptr) {
+        return { };
+    }
+
+    if (item->custom >= 0) {
+        return picture_of(QString::fromStdString(custom_.emojis[static_cast<std::size_t>(item->custom)].hash), pictures_);
+    }
+
+    return EmojiMarkup::source(emoji::text(*item->emoji));
 }
 
 // With a shortcode, the shortcode and the name under it; else the name alone.
 QString EmojiChooser::current_title() const
 {
-    const emoji::Emoji* emoji = emoji_at(current_);
+    const Item* item = item_at(current_);
 
-    if (emoji == nullptr) {
+    if (item == nullptr) {
         return tr("Pick an emoji");
     }
+
+    if (item->custom >= 0) {
+        return QStringLiteral(":%1:").arg(QString::fromStdString(custom_.emojis[static_cast<std::size_t>(item->custom)].name));
+    }
+
+    const emoji::Emoji* emoji = item->emoji;
 
     std::span<const std::string_view> codes = emoji::shortcodes(base_of(*emoji));
     return codes.empty() ? name_of(*emoji) : QStringLiteral(":%1:").arg(QString::fromUtf8(codes.front().data(), static_cast<qsizetype>(codes.front().size())));
@@ -276,7 +340,13 @@ QString EmojiChooser::current_title() const
 
 QString EmojiChooser::current_detail() const
 {
-    const emoji::Emoji* emoji = emoji_at(current_);
+    const Item* item = item_at(current_);
+
+    if (item != nullptr && item->custom >= 0) {
+        return custom_.guild_name;
+    }
+
+    const emoji::Emoji* emoji = item != nullptr ? item->emoji : nullptr;
     return emoji && !emoji::shortcodes(base_of(*emoji)).empty() ? name_of(*emoji) : QString { };
 }
 
@@ -306,8 +376,34 @@ QVariantList EmojiChooser::tones() const
     return list;
 }
 
-void EmojiChooser::reset()
+int EmojiChooser::pictures() const noexcept
 {
+    return pictures_;
+}
+
+QString EmojiChooser::picture_of(const QString& hash, int) const
+{
+    QString file = custom_.avatars != nullptr ? custom_.avatars->emoji_file(custom_.origin, hash) : QString { };
+    return file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString();
+}
+
+void EmojiChooser::reset(CustomEmojis custom)
+{
+    if (custom_.avatars != custom.avatars) {
+        if (custom_.avatars != nullptr) {
+            disconnect(custom_.avatars, &AvatarStore::emoji_changed, this, nullptr);
+        }
+
+        if (custom.avatars != nullptr) {
+            connect(custom.avatars, &AvatarStore::emoji_changed, this, [this] {
+                ++pictures_;
+                emit pictures_changed();
+            });
+        }
+    }
+
+    custom_ = std::move(custom);
+
     if (!query_.isEmpty()) {
         query_.clear();
         emit query_changed();
@@ -352,16 +448,37 @@ void EmojiChooser::rebuild()
 
     sections_.clear();
 
+    auto standard = [](const std::vector<const emoji::Emoji*>& emoji) {
+        std::vector<Item> items;
+        items.reserve(emoji.size());
+
+        for (const emoji::Emoji* entry : emoji) {
+            items.push_back({ entry, -1 });
+        }
+
+        return items;
+    };
+
     if (query.isEmpty()) {
+        if (!custom_.emojis.empty()) {
+            Section section { CUSTOM, custom_.guild_name, { } };
+
+            for (std::size_t i = 0; i < custom_.emojis.size(); ++i) {
+                section.emoji.push_back({ nullptr, static_cast<int>(i) });
+            }
+
+            sections_.push_back(std::move(section));
+        }
+
         if (!preferences.frequent().empty()) {
-            sections_.push_back({ FREQUENT, category_title(FREQUENT), preferences.frequent() });
+            sections_.push_back({ FREQUENT, category_title(FREQUENT), standard(preferences.frequent()) });
         }
 
         for (int category = 1; category < CATEGORY_COUNT; ++category) {
             Section section { category, category_title(category), { } };
 
             for (const emoji::Emoji* emoji : group_emoji(static_cast<emoji::Group>(category - 1))) {
-                section.emoji.push_back(&emoji::with_skin_tone(*emoji, preferences.skin_tone()));
+                section.emoji.push_back({ &emoji::with_skin_tone(*emoji, preferences.skin_tone()), -1 });
             }
 
             sections_.push_back(std::move(section));
@@ -369,7 +486,13 @@ void EmojiChooser::rebuild()
     } else {
         std::string utf8 = query.toStdString();
         QString word_query = QLatin1Char(' ') + query;
-        std::vector<std::pair<int, const emoji::Emoji*>> found;
+        std::vector<std::pair<int, Item>> found;
+
+        for (std::size_t i = 0; i < custom_.emojis.size(); ++i) {
+            if (int fit = custom_rank(custom_.emojis[i], query); fit >= 0) {
+                found.emplace_back(fit, Item { nullptr, static_cast<int>(i) });
+            }
+        }
 
         for (const emoji::Emoji& emoji : emoji::EMOJI) {
             if (emoji.skin_tone) {
@@ -377,16 +500,16 @@ void EmojiChooser::rebuild()
             }
 
             if (int fit = rank(emoji, query, word_query, utf8); fit >= 0) {
-                found.emplace_back(fit, &emoji);
+                found.emplace_back(fit, Item { &emoji, -1 });
             }
         }
 
-        std::ranges::stable_sort(found, { }, &std::pair<int, const emoji::Emoji*>::first);
+        std::ranges::stable_sort(found, { }, &std::pair<int, Item>::first);
 
         Section section { -1, found.empty() ? tr("No emoji found") : tr("Search Results"), { } };
 
-        for (const auto& [fit, emoji] : found) {
-            section.emoji.push_back(&emoji::with_skin_tone(*emoji, preferences.skin_tone()));
+        for (const auto& [fit, item] : found) {
+            section.emoji.push_back(item.custom >= 0 ? item : Item { &emoji::with_skin_tone(*item.emoji, preferences.skin_tone()), -1 });
         }
 
         sections_.push_back(std::move(section));
@@ -406,10 +529,20 @@ void EmojiChooser::rebuild()
             QVariantList cells;
 
             for (std::size_t i = start; i < std::min(section.emoji.size(), start + COLUMNS); ++i) {
-                const emoji::Emoji* emoji = section.emoji[i];
-                cells.push_back(QVariantMap { { QStringLiteral("index"), static_cast<int>(emoji_.size()) },
-                    { QStringLiteral("source"), EmojiMarkup::source(emoji::text(*emoji)) }, { QStringLiteral("name"), name_of(*emoji) } });
-                emoji_.push_back(emoji);
+                const Item& item = section.emoji[i];
+
+                if (item.custom >= 0) {
+                    const core::Emoji& custom = custom_.emojis[static_cast<std::size_t>(item.custom)];
+                    cells.push_back(QVariantMap { { QStringLiteral("index"), static_cast<int>(emoji_.size()) }, { QStringLiteral("source"), QString { } },
+                        { QStringLiteral("custom"), true }, { QStringLiteral("hash"), QString::fromStdString(custom.hash) },
+                        { QStringLiteral("name"), QString::fromStdString(custom.name) } });
+                } else {
+                    cells.push_back(QVariantMap { { QStringLiteral("index"), static_cast<int>(emoji_.size()) },
+                        { QStringLiteral("source"), EmojiMarkup::source(emoji::text(*item.emoji)) }, { QStringLiteral("custom"), false },
+                        { QStringLiteral("hash"), QString { } }, { QStringLiteral("name"), name_of(*item.emoji) } });
+                }
+
+                emoji_.push_back(item);
             }
 
             lines.push_back({ false, { }, { }, std::move(cells) });
@@ -427,9 +560,9 @@ void EmojiChooser::rebuild()
     emit rebuilt();
 }
 
-const emoji::Emoji* EmojiChooser::emoji_at(int index) const
+const EmojiChooser::Item* EmojiChooser::item_at(int index) const
 {
-    return index >= 0 && index < static_cast<int>(emoji_.size()) ? emoji_[static_cast<std::size_t>(index)] : nullptr;
+    return index >= 0 && index < static_cast<int>(emoji_.size()) ? &emoji_[static_cast<std::size_t>(index)] : nullptr;
 }
 
 int EmojiChooser::section_of(int index) const
@@ -461,21 +594,26 @@ void EmojiChooser::set_current(int index)
 
 void EmojiChooser::point_at(int index)
 {
-    if (emoji_at(index) != nullptr) {
+    if (item_at(index) != nullptr) {
         set_current(index);
     }
 }
 
 void EmojiChooser::pick(int index, bool keep_open)
 {
-    const emoji::Emoji* emoji = emoji_at(index);
+    const Item* item = item_at(index);
 
-    if (emoji == nullptr) {
+    if (item == nullptr) {
         return;
     }
 
-    EmojiPreferences::instance().used(*emoji);
-    emit chosen(emoji::text(*emoji), keep_open);
+    if (item->custom >= 0) {
+        const core::Emoji& custom = custom_.emojis[static_cast<std::size_t>(item->custom)];
+        emit chosen(QStringLiteral("<:%1:%2>").arg(QString::fromStdString(custom.name), QString::fromStdString(custom.id)), keep_open);
+    } else {
+        EmojiPreferences::instance().used(*item->emoji);
+        emit chosen(emoji::text(*item->emoji), keep_open);
+    }
 
     if (!keep_open) {
         emit close_requested();
@@ -508,7 +646,7 @@ QVariantMap EmojiChooser::move(int key)
     }
 
     // Nothing in focus yet: the first emoji.
-    if (emoji_at(current_) == nullptr) {
+    if (item_at(current_) == nullptr) {
         set_current(0);
         return reveal(0);
     }
@@ -608,9 +746,9 @@ EmojiPicker::EmojiPicker(QObject* parent)
     connect(chooser_, &EmojiChooser::close_requested, this, [this] { set_shown(false); });
 }
 
-void EmojiPicker::open(QPointF corner, bool from_right, QObject* receiver, Chosen chosen)
+void EmojiPicker::open(QPointF corner, bool from_right, QObject* receiver, CustomEmojis custom, Chosen chosen)
 {
-    chooser_->reset();
+    chooser_->reset(std::move(custom));
     corner_ = corner;
     from_right_ = from_right;
     receiver_ = receiver;

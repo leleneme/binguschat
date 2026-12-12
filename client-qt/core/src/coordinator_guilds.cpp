@@ -36,6 +36,7 @@ namespace {
             .kick_members = set.kick_members,
             .ban_members = set.ban_members,
             .manage_channels = set.manage_channels,
+            .manage_emojis = set.manage_emojis,
             .view_channel = set.view_channel,
             .read_history = set.read_history,
             .send_messages = set.send_messages,
@@ -108,6 +109,7 @@ namespace {
             .top_role_position = snapshot.self.top_role_position,
             .channels = { },
             .roles = { },
+            .emojis = { },
             .members = { },
             .members_complete = true,
             .cursor = std::move(snapshot.cursor),
@@ -175,8 +177,17 @@ namespace {
             });
         }
 
+        for (auto& emoji : snapshot.emojis) {
+            if (!is_uuid(emoji.id)) {
+                return std::unexpected { protocol_failure("an emoji has a malformed ID") };
+            }
+
+            state.emojis.push_back(Emoji { .id = std::move(emoji.id), .name = std::move(emoji.name), .hash = std::move(emoji.hash), .animated = emoji.animated });
+        }
+
         std::ranges::sort(state.channels, { }, [](const Channel& channel) { return std::tie(channel.position, channel.id); });
         std::ranges::sort(state.roles, std::greater { }, [](const Role& role) { return std::tie(role.position, role.id); });
+        std::ranges::sort(state.emojis, { }, [](const Emoji& emoji) { return std::tie(emoji.name, emoji.id); });
         return state;
     }
 

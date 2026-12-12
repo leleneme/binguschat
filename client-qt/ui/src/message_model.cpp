@@ -12,10 +12,13 @@
 
 #include <QImageReader>
 #include <QLocale>
+#include <QPainter>
+#include <QPixmapCache>
 #include <QUrl>
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <ranges>
 #include <span>
 #include <string_view>
@@ -39,6 +42,35 @@ namespace {
         const core::GuildState* state = nullptr;
         std::unordered_map<std::string_view, const core::Member*> members;
         std::unordered_map<std::string_view, const core::Message*> messages;
+        std::unordered_map<std::string_view, const core::Emoji*> emojis;
+
+        void index_emojis()
+        {
+            if (state == nullptr) {
+                return;
+            }
+
+            emojis.reserve(state->emojis.size());
+
+            for (const auto& emoji : state->emojis) {
+                emojis.emplace(emoji.id, &emoji);
+            }
+        }
+
+        [[nodiscard]] const core::Emoji* emoji(const std::string& id) const
+        {
+            if (state == nullptr) {
+                return nullptr;
+            }
+
+            if (emojis.empty()) {
+                auto found = std::ranges::find(state->emojis, id, &core::Emoji::id);
+                return found == state->emojis.end() ? nullptr : &*found;
+            }
+
+            auto found = emojis.find(id);
+            return found == emojis.end() ? nullptr : found->second;
+        }
 
         // Without an index, the state is searched.
         [[nodiscard]] const core::Member* member(const std::string& id) const
@@ -60,7 +92,12 @@ namespace {
 
     markdown::Document parse_content(const Directory& directory, const QString& content)
     {
-        return markdown::parse(content, [&directory](const QString& id) { return QStringLiteral("@") + author_name(directory, id.toStdString()); });
+        return markdown::parse(
+            content, [&directory](const QString& id) { return QStringLiteral("@") + author_name(directory, id.toStdString()); },
+            [&directory](const QString& id) {
+                const core::Emoji* emoji = directory.emoji(id.toStdString());
+                return emoji ? QString::fromStdString(emoji->name) : QString { };
+            });
     }
 
     void render_text(const Directory& directory, const QString& content, MessageRow& row)
@@ -209,28 +246,25 @@ namespace {
             return MessageModel::tr("You reacted");
         }
 
-        QString name = shortcode_of(chip.emoji);
+        QString name = chip.name.isEmpty() ? shortcode_of(chip.emoji) : chip.name;
         QString who = chip.me ? MessageModel::tr("You and %n other(s) reacted", nullptr, chip.count - 1)
                               : MessageModel::tr("%n member(s) reacted", nullptr, chip.count);
 
         return name.isEmpty() ? who : QStringLiteral("%1 %2").arg(who, MessageModel::tr("with %1").arg(name));
     }
 
-    QVariantList reactions_of(const MessageRow& row)
+    ReactionChip reaction_chip(const Directory& directory, const core::Reaction& reaction)
     {
-        QVariantList list;
-        QLocale locale;
+        ReactionChip chip { QString::fromStdString(reaction.emoji), reaction.count, reaction.me, { }, { } };
 
-        for (const ReactionChip& chip : row.reactions) {
-            list.push_back(QVariantMap {
-                { QStringLiteral("emoji"), chip.emoji },
-                { QStringLiteral("count"), locale.toString(chip.count) },
-                { QStringLiteral("me"), chip.me },
-                { QStringLiteral("tip"), reaction_tip(chip) },
-            });
+        if (chip.emoji.startsWith(CUSTOM_REACTION_PREFIX)) {
+            const core::Emoji* emoji = directory.emoji(reaction.emoji.substr(CUSTOM_REACTION_PREFIX.size()));
+
+            chip.name = QStringLiteral(":%1:").arg(emoji ? QString::fromStdString(emoji->name) : MessageModel::tr("emoji"));
+            chip.hash = emoji ? QString::fromStdString(emoji->hash) : QString { };
         }
 
-        return list;
+        return chip;
     }
 
     QVariant reply_of(const MessageRow& row)
@@ -346,7 +380,7 @@ QString member_name(const core::Member& member)
 
 QString readable_text(const core::GuildState* state, const QString& content)
 {
-    return markdown::plain_text(parse_content(Directory { .state = state, .members = { }, .messages = { } }, content));
+    return markdown::plain_text(parse_content(Directory { .state = state, .members = { }, .messages = { }, .emojis = { } }, content));
 }
 
 bool MessageRow::same_as(const MessageRow& other) const
@@ -526,6 +560,7 @@ void MessageModel::set_avatars(AvatarStore* avatars)
 {
     avatars_ = avatars;
     connect(avatars, &AvatarStore::changed, this, [this] { refresh(AVATAR); });
+    connect(avatars, &AvatarStore::emoji_changed, this, [this] { refresh(REACTIONS); });
     refresh(AVATAR);
 }
 
@@ -556,6 +591,75 @@ QString MessageModel::avatar_of(const MessageRow& row) const
                                                        : QString { };
 
     return avatar_url(file, row.author, row.author_id);
+}
+
+QVariantList MessageModel::reactions_of(const MessageRow& row) const
+{
+    QVariantList list;
+    QLocale locale;
+    QString origin = messages_ ? QString::fromStdString(messages_->origin) : QString { };
+
+    for (const ReactionChip& chip : row.reactions) {
+        QString file = !chip.hash.isEmpty() && avatars_ != nullptr ? avatars_->emoji_file(origin, chip.hash) : QString { };
+
+        list.push_back(QVariantMap {
+            { QStringLiteral("emoji"), chip.emoji },
+            { QStringLiteral("count"), locale.toString(chip.count) },
+            { QStringLiteral("me"), chip.me },
+            { QStringLiteral("tip"), reaction_tip(chip) },
+            { QStringLiteral("name"), chip.name },
+            { QStringLiteral("custom"), !chip.hash.isEmpty() },
+            { QStringLiteral("picture"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
+        });
+    }
+
+    return list;
+}
+
+QPixmap MessageModel::custom_emoji_image(const QString& id, int size, qreal ratio) const
+{
+    if (!guild_ || avatars_ == nullptr || size <= 0) {
+        return { };
+    }
+
+    auto emoji = std::ranges::find(guild_->emojis, id.toStdString(), &core::Emoji::id);
+
+    if (emoji == guild_->emojis.end()) {
+        return { };
+    }
+
+    QString file = avatars_->emoji_file(QString::fromStdString(guild_->origin), QString::fromStdString(emoji->hash));
+
+    if (file.isEmpty()) {
+        return { };
+    }
+
+    int pixels = std::max(1, static_cast<int>(std::lround(size * ratio)));
+    QString key = QStringLiteral("custom-emoji/%1/%2").arg(file).arg(pixels);
+    QPixmap pixmap;
+
+    if (!QPixmapCache::find(key, &pixmap)) {
+        QImage image { file };
+
+        if (image.isNull()) {
+            return { };
+        }
+
+        // Centered in a square, as large as it fits.
+        QImage scaled = image.scaled(pixels, pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        QImage square { pixels, pixels, QImage::Format_ARGB32_Premultiplied };
+        square.fill(Qt::transparent);
+
+        QPainter painter { &square };
+        painter.drawImage((pixels - scaled.width()) / 2, (pixels - scaled.height()) / 2, scaled);
+        painter.end();
+
+        pixmap = QPixmap::fromImage(std::move(square));
+        pixmap.setDevicePixelRatio(ratio);
+        QPixmapCache::insert(key, pixmap);
+    }
+
+    return pixmap;
 }
 
 QVariantList MessageModel::attachments_of(const MessageRow& row) const
@@ -597,7 +701,8 @@ std::vector<MessageRow> MessageModel::build_found()
 {
     std::vector<MessageRow> rows;
     const core::GuildState* state = guild_.get();
-    Directory directory { .state = state, .members = { }, .messages = { } };
+    Directory directory { .state = state, .members = { }, .messages = { }, .emojis = { } };
+    directory.index_emojis();
     QHash<QString, Parsed> parsed;
     const MessageRow* previous = nullptr;
 
@@ -670,7 +775,8 @@ std::vector<MessageRow> MessageModel::build()
 
     const core::GuildState* state = guild_.get();
 
-    Directory directory { .state = state, .members = { }, .messages = { } };
+    Directory directory { .state = state, .members = { }, .messages = { }, .emojis = { } };
+    directory.index_emojis();
 
     if (state != nullptr) {
         directory.members.reserve(state->members.size() + 1);
@@ -761,7 +867,7 @@ std::vector<MessageRow> MessageModel::build()
 
         if (!message.deleted) {
             for (const auto& reaction : message.reactions) {
-                row.reactions.push_back({ QString::fromStdString(reaction.emoji), reaction.count, reaction.me });
+                row.reactions.push_back(reaction_chip(directory, reaction));
             }
         }
 

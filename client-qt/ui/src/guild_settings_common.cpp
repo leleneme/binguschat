@@ -104,15 +104,17 @@ void GuildSection::save(core::GuildAction action)
         });
 }
 
-const std::array<PermissionText, 7>& guild_permission_texts()
+const std::array<PermissionText, 8>& guild_permission_texts()
 {
-    static const std::array<PermissionText, 7> TEXTS { {
+    static const std::array<PermissionText, 8> TEXTS { {
         { &core::GuildPermissions::manage_guild, QT_TRANSLATE_NOOP("GuildSettings", "Manage Guild"),
             QT_TRANSLATE_NOOP("GuildSettings", "Rename the guild, choose who can join and read the audit log.") },
         { &core::GuildPermissions::manage_roles, QT_TRANSLATE_NOOP("GuildSettings", "Manage Roles"),
             QT_TRANSLATE_NOOP("GuildSettings", "Create, edit and assign roles below their own highest role.") },
         { &core::GuildPermissions::manage_channels, QT_TRANSLATE_NOOP("GuildSettings", "Manage Channels"),
             QT_TRANSLATE_NOOP("GuildSettings", "Create, edit, reorder and delete channels, and set who can use them.") },
+        { &core::GuildPermissions::manage_emojis, QT_TRANSLATE_NOOP("GuildSettings", "Manage Emojis"),
+            QT_TRANSLATE_NOOP("GuildSettings", "Add, rename and delete the guild's custom emojis.") },
         { &core::GuildPermissions::manage_invites, QT_TRANSLATE_NOOP("GuildSettings", "Manage Invites"),
             QT_TRANSLATE_NOOP("GuildSettings", "Create and revoke invites.") },
         { &core::GuildPermissions::kick_members, QT_TRANSLATE_NOOP("GuildSettings", "Kick Members"),

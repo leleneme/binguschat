@@ -20,6 +20,9 @@ enum Style : unsigned {
     SPOILER = 32,
     MENTION = 64,
     EDITED = 128,
+
+    // A custom emoji the guild has; the run's text is its name between colons.
+    CUSTOM_EMOJI = 256,
 };
 
 struct Run {
@@ -32,6 +35,9 @@ struct Run {
 
     // Runs of one spoiler share a number, unique in the document; -1 outside spoilers.
     int spoiler = -1;
+
+    // For CUSTOM_EMOJI runs: the emoji's ID.
+    QString emoji;
 
     bool operator==(const Run&) const = default;
 };
@@ -70,7 +76,11 @@ using Document = std::vector<Block>;
 // The name to show for the member ID in a mention (<@id>).
 using MentionName = std::function<QString(const QString& id)>;
 
-[[nodiscard]] Document parse(const QString& content, const MentionName& mention_name);
+// The current name of the guild's custom emoji with this ID (<:name:id>); empty when it has none.
+// Unknown emoji are shown as :name:, plain text.
+using EmojiName = std::function<QString(const QString& id)>;
+
+[[nodiscard]] Document parse(const QString& content, const MentionName& mention_name, const EmojiName& emoji_name = { });
 
 // The document as people read it: no markup, list markers kept.
 [[nodiscard]] QString plain_text(const Document& document);
