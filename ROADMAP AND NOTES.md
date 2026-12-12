@@ -18,7 +18,7 @@ ROADMAP AND NOTES
 - [X] Allow changing screen sharing settings without stoping
 - [~] Hardware encoding
   > Problems on Windows!
-- [ ] Per-member voice volume
+- [X] Per-member voice volume
 - [ ] Custom emojis
 - [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
 - [ ] URL previews (embeds) and Youtube preview (will it need webviews?)
