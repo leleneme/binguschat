@@ -47,17 +47,42 @@ namespace {
     constexpr int EMOJI_GAP = 1;
     constexpr std::array<double, 3> HEADING_SCALE { 1.5, 1.3, 1.15 };
 
-    // A message of up to JUMBO_MAX emoji and nothing else.
+    // A message of up to JUMBO_MAX emoji, standard or custom, and nothing else.
     bool is_jumbo(const markdown::Document& document)
     {
         if (document.size() != 1 || document.front().kind != Block::Kind::PARAGRAPH || document.front().quote) {
             return false;
         }
 
+        int count = 0;
         QString text;
+
+        auto count_text = [&] {
+            if (!text.trimmed().isEmpty()) {
+                int found = emoji::count_if_only_emoji(text);
+
+                if (found == 0) {
+                    return false;
+                }
+
+                count += found;
+            }
+
+            text.clear();
+            return true;
+        };
 
         for (const Run& run : document.front().runs) {
             if (run.style & markdown::EDITED) {
+                continue;
+            }
+
+            if (run.style == markdown::CUSTOM_EMOJI && run.url.isEmpty() && run.spoiler < 0) {
+                if (!count_text()) {
+                    return false;
+                }
+
+                ++count;
                 continue;
             }
 
@@ -68,8 +93,7 @@ namespace {
             text += run.text;
         }
 
-        int count = emoji::count_if_only_emoji(text);
-        return count >= 1 && count <= JUMBO_MAX;
+        return count_text() && count >= 1 && count <= JUMBO_MAX;
     }
 
     QColor alpha(QColor color, int value)
