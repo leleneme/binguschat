@@ -15,8 +15,9 @@ ROADMAP AND NOTES
 - [X] Improve screen sharing UI and voice settings
 - [X] Enter/exit a stream
 - [X] QtWidgets -> QML rewrite
-- [ ] Allow changing screen sharing settings without stoping
-- [X] Hardware encoding
+- [X] Allow changing screen sharing settings without stoping
+- [~] Hardware encoding
+  > Problems on Windows!
 - [ ] Per-member voice volume
 - [ ] Custom emojis
 - [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
