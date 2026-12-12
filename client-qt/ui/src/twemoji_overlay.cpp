@@ -3,14 +3,18 @@
 
 #include "twemoji_overlay.hpp"
 
+#include "compose_box.hpp"
+#include "custom_emoji_object.hpp"
 #include "emoji.hpp"
 #include "emoji_image.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QFontMetricsF>
 #include <QPainter>
+#include <QPixmap>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
+#include <QTextFragment>
 #include <QTextDocument>
 #include <QTextLayout>
 
@@ -81,6 +85,26 @@ void TwemojiOverlay::set_document(QQuickTextDocument* document)
     update();
 }
 
+void TwemojiOverlay::set_box(ComposeBox* box)
+{
+    if (box == box_) {
+        return;
+    }
+
+    if (box_ != nullptr) {
+        box_->disconnect(this);
+    }
+
+    box_ = box;
+
+    if (box_ != nullptr) {
+        connect(box_, &ComposeBox::custom_images_changed, this, [this] { update(); });
+    }
+
+    emit box_changed();
+    update();
+}
+
 void TwemojiOverlay::set_font(const QFont& font)
 {
     if (font != font_) {
@@ -126,6 +150,43 @@ void TwemojiOverlay::set_selection_color(const QColor& color)
     if (color != selection_color_) {
         selection_color_ = color;
         emit appearance_changed();
+    }
+}
+
+void TwemojiOverlay::paint_custom(QPainter* painter, const QTextBlock& block, const QRectF& area, const QFontMetricsF& text_metrics)
+{
+    QTextLayout* lines = block.layout();
+    int size = CustomEmojiObject::picture_size(font_);
+    qreal ratio = painter->device()->devicePixelRatioF();
+
+    for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+        QTextFragment fragment = it.fragment();
+        QString id = CustomEmojiObject::id_of(fragment.charFormat());
+
+        if (id.isEmpty()) {
+            continue;
+        }
+
+        QString characters = fragment.text();
+
+        for (qsizetype i = characters.indexOf(QChar::ObjectReplacementCharacter); i >= 0; i = characters.indexOf(QChar::ObjectReplacementCharacter, i + 1)) {
+            int start = fragment.position() - block.position() + static_cast<int>(i);
+            QTextLine line = lines->lineForTextPosition(start);
+
+            if (!line.isValid()) {
+                continue;
+            }
+
+            qreal left = line.cursorToX(start);
+            qreal advance = line.cursorToX(start + 1) - left;
+            qreal box_top = line.y() + std::max(line.ascent(), text_metrics.ascent()) - text_metrics.ascent();
+
+            QPixmap picture = box_->custom_image(id, size, ratio);
+
+            if (!picture.isNull()) {
+                painter->drawPixmap(QPointF { std::round(area.left() + left + (advance - size) / 2), std::round(area.top() + box_top + (text_metrics.height() - size) / 2) }, picture);
+            }
+        }
     }
 }
 
@@ -184,6 +245,10 @@ void TwemojiOverlay::paint(QPainter* painter)
 
             QRectF target { area.left() + left + (advance - size) / 2, area.top() + box_top + (box_height - size) / 2, size, size };
             emoji::draw(*painter, *match.emoji, target);
+        }
+
+        if (box_ != nullptr) {
+            paint_custom(painter, block, area, text_metrics);
         }
     }
 }

@@ -360,6 +360,8 @@ Item {
                             event.accepted = true
                         } else if (event.matches(StandardKey.Paste)) {
                             event.accepted = area.box.paste()
+                        } else if (event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut)) {
+                            event.accepted = area.box.copy(event.matches(StandardKey.Cut))
                         } else {
                             event.accepted = area.box.key(event.key, event.modifiers)
                         }
@@ -372,6 +374,7 @@ Item {
                         y: text.topPadding
                         width: text.contentWidth
                         height: text.contentHeight + text.bottomPadding
+                        box: area.box
                         document: text.textDocument
                         font: text.font
                         selection_start: text.selectionStart

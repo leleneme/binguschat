@@ -181,7 +181,7 @@ QString Composer::from_wire(const QString& content)
 void Composer::open_emoji_panel(QPointF corner)
 {
     emoji_.open(corner, true, this, CustomEmojis::of(state_, avatars_), [this](const QString& text, bool keep_open) {
-        box_->insert(box_->custom_from_wire(text));
+        box_->insert(text);
 
         if (!keep_open) {
             emit box_->focus_requested();

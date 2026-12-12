@@ -62,4 +62,8 @@ void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture,
 
 [[nodiscard]] bool avatar_readable(const QString& path);
 
+// A custom emoji's image file drawn whole, centered in a square of `size` pixels for a screen with
+// `ratio` device pixels per pixel, cached per size. Null for a file Qt cannot read.
+[[nodiscard]] QPixmap emoji_pixmap(const QString& file, int size, qreal ratio);
+
 } // namespace binguschat::ui

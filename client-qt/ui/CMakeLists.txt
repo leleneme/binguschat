@@ -80,6 +80,8 @@ add_library(binguschat_ui STATIC
     src/composer.hpp
     src/context_menu.cpp
     src/context_menu.hpp
+    src/custom_emoji_object.cpp
+    src/custom_emoji_object.hpp
     src/debug_model.cpp
     src/debug_model.hpp
     src/debug_window.cpp

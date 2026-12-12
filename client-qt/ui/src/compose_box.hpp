@@ -22,11 +22,13 @@
 
 class QImage;
 class QMimeData;
+class QPixmap;
 class QTextCursor;
 
 namespace binguschat::ui {
 
 class AvatarStore;
+class CustomEmojiObject;
 
 namespace emoji {
     struct Emoji;
@@ -34,7 +36,8 @@ namespace emoji {
 
 // What the composer shows and does, for its QML: the text (in the QML's own text document), the files
 // to send, editing and replying, and suggestions. Mentions are written as @Name and sent as
-// <@member-id>.
+// <@member-id>. A custom emoji is one character of the document, drawn as its picture, and sent as
+// <:name:id>.
 class ComposeBox : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -122,10 +125,11 @@ public:
     void set_bottom_margin(int margin);
     void set_typing(const QString& typing);
 
-    // The text in the box, as typed.
+    // The text in the box, as typed; a custom emoji is :name:.
     [[nodiscard]] QString text() const;
 
-    // Replaces the text as the user would: a draft to save.
+    // Replaces the text as the user would: a draft to save. Custom emoji of the guild are written
+    // <:name:id>.
     void set_text(const QString& text);
 
     // The text as it would be sent (mentions as <@member-id>). While editing, the draft put aside.
@@ -144,8 +148,9 @@ public:
     [[nodiscard]] QString to_wire(const QString& text) const;
     [[nodiscard]] QString from_wire(const QString& content);
 
-    // A custom emoji's <:name:id> as :name: when the guild has it: what the composer shows.
-    [[nodiscard]] QString custom_from_wire(const QString& content) const;
+    // The picture of a custom emoji (its ID) `size` pixels wide at a device pixel ratio; null while it
+    // is not on this device.
+    [[nodiscard]] QPixmap custom_image(const QString& id, int size, qreal ratio) const;
 
     // Local files in a drag or paste, or none when it holds anything else.
     [[nodiscard]] static QStringList local_files(const QMimeData* data);
@@ -159,7 +164,12 @@ public:
 
     Q_INVOKABLE void set_cursor(int position, int selection_start, int selection_end);
 
+    // Inserts at the cursor; <:name:id> of an emoji the guild has becomes the emoji.
     Q_INVOKABLE void insert(const QString& text);
+
+    // Copies or cuts the selection as text when it holds a custom emoji, so it goes out as :name:.
+    // False when it holds none: the field does it.
+    Q_INVOKABLE bool copy(bool cut);
     Q_INVOKABLE void remove_file(const QString& path);
     Q_INVOKABLE void view_file(const QString& path);
     Q_INVOKABLE void pick_completion(int index);
@@ -181,6 +191,7 @@ signals:
     void typing_changed();
     void completions_changed();
     void files_changed();
+    void custom_images_changed();
 
     void cursor_requested(int position);
     void focus_requested();
@@ -223,6 +234,14 @@ private:
     [[nodiscard]] QTextCursor cursor() const;
     void apply(const QTextCursor& cursor);
     void load(const QString& text);
+
+    // The document's text, a custom emoji as the one character that stands for it; and with each as
+    // <:name:id>.
+    [[nodiscard]] QString plain() const;
+    [[nodiscard]] QString wire_text() const;
+    [[nodiscard]] QString flatten(const QString& piece, qsizetype offset, bool wire) const;
+    void insert_emoji(QTextCursor& cursor, const QString& id) const;
+    void insert_text(QTextCursor& cursor, const QString& text, bool shortcodes) const;
     void attach_image(const QImage& image);
     void submit();
     void text_changed();
@@ -239,6 +258,7 @@ private:
     [[nodiscard]] QString mentions_to_wire(const QString& text) const;
 
     QPointer<QQuickTextDocument> document_;
+    CustomEmojiObject* emoji_object_;
     QRectF field_rect_;
     int field_height_ = 0;
 

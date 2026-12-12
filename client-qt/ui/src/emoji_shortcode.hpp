@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringView>
 
+#include <functional>
 #include <optional>
 
 namespace binguschat::ui::emoji {
@@ -26,8 +27,8 @@ struct Typed {
 [[nodiscard]] bool in_code(QStringView text);
 
 // The shortcode that ends `before`, the text before the cursor: ":name" after the start of a text,
-// a space or punctuation, with at least two characters, and ":name:" with any known name. Nothing
-// inside code, or in a word that is a URL.
-[[nodiscard]] std::optional<Typed> typed_shortcode(QStringView before);
+// a space or punctuation, with at least two characters, and ":name:" with any known name, or one
+// `extra` accepts (lower case). Nothing inside code, or in a word that is a URL.
+[[nodiscard]] std::optional<Typed> typed_shortcode(QStringView before, const std::function<bool(const QString&)>& extra = { });
 
 } // namespace binguschat::ui::emoji

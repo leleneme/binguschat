@@ -59,7 +59,7 @@ bool in_code(QStringView text)
     return fence || inline_code;
 }
 
-std::optional<Typed> typed_shortcode(QStringView before)
+std::optional<Typed> typed_shortcode(QStringView before, const std::function<bool(const QString&)>& extra)
 {
     bool closed = before.endsWith(u':');
     qsizetype end = closed ? before.size() - 1 : before.size();
@@ -76,7 +76,7 @@ std::optional<Typed> typed_shortcode(QStringView before)
     qsizetype start = begin - 1;
     QString name = before.sliced(begin, end - begin).toString().toLower();
 
-    if (name.isEmpty() || (!closed && name.size() < MIN_OPEN_NAME) || (closed && find_shortcode(name) == nullptr)) {
+    if (name.isEmpty() || (!closed && name.size() < MIN_OPEN_NAME) || (closed && find_shortcode(name) == nullptr && !(extra && extra(name)))) {
         return std::nullopt;
     }
 

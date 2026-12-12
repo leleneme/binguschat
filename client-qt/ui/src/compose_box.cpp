@@ -4,6 +4,7 @@
 #include "compose_box.hpp"
 
 #include "avatar.hpp"
+#include "custom_emoji_object.hpp"
 #include "emoji.hpp"
 #include "emoji_markup.hpp"
 #include "emoji_shortcode.hpp"
@@ -12,6 +13,7 @@
 #include "message_model.hpp"
 #include "quick.hpp"
 
+#include <QAbstractTextDocumentLayout>
 #include <QClipboard>
 #include <QDateTime>
 #include <QDir>
@@ -22,6 +24,7 @@
 #include <QImageReader>
 #include <QLocale>
 #include <QMimeData>
+#include <QPixmap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTextBlock>
@@ -60,6 +63,7 @@ namespace {
 
 ComposeBox::ComposeBox(QObject* parent)
     : QObject { parent }
+    , emoji_object_ { new CustomEmojiObject { this } }
 {
 }
 
@@ -81,6 +85,8 @@ void ComposeBox::set_document(QQuickTextDocument* document)
     document_ = document;
 
     if (QTextDocument* text = text_document()) {
+        text->documentLayout()->registerHandler(CustomEmojiObject::TYPE, emoji_object_);
+
         connect(text, &QTextDocument::contentsChanged, this, &ComposeBox::text_changed);
 
         // A colon typed (not pasted, not deleted back to) may close a shortcode.
@@ -137,16 +143,125 @@ void ComposeBox::apply(const QTextCursor& cursor)
     emit cursor_requested(cursor.position());
 }
 
-QString ComposeBox::text() const
+QString ComposeBox::plain() const
 {
     QTextDocument* text = text_document();
     return text != nullptr ? text->toPlainText() : QString { };
 }
 
+QString ComposeBox::text() const
+{
+    return flatten(plain(), 0, false);
+}
+
+QString ComposeBox::wire_text() const
+{
+    return flatten(plain(), 0, true);
+}
+
+// `piece` is the document's text from `offset`; each emoji is one character in it.
+QString ComposeBox::flatten(const QString& piece, qsizetype offset, bool wire) const
+{
+    if (!piece.contains(QChar::ObjectReplacementCharacter)) {
+        return piece;
+    }
+
+    QString flat;
+    qsizetype from = 0;
+
+    for (qsizetype at = piece.indexOf(QChar::ObjectReplacementCharacter); at >= 0; at = piece.indexOf(QChar::ObjectReplacementCharacter, at + 1)) {
+        flat += piece.mid(from, at - from);
+        from = at + 1;
+
+        QTextCursor cursor { text_document() };
+        cursor.setPosition(static_cast<int>(offset + at) + 1);
+
+        QString id = CustomEmojiObject::id_of(cursor.charFormat());
+
+        if (id.isEmpty()) {
+            continue;
+        }
+
+        QString name = emoji_names_.value(id, cursor.charFormat().stringProperty(CustomEmojiObject::NAME));
+        flat += wire ? QStringLiteral("<:%1:%2>").arg(name, id) : QStringLiteral(":%1:").arg(name);
+    }
+
+    flat += piece.mid(from);
+    return flat;
+}
+
+void ComposeBox::insert_emoji(QTextCursor& cursor, const QString& id) const
+{
+    cursor.insertText(QString { QChar::ObjectReplacementCharacter }, CustomEmojiObject::format(id, emoji_names_.value(id)));
+}
+
+// <:name:id> of the guild's emoji, and with `shortcodes` :name:, become the emoji; other text stays.
+void ComposeBox::insert_text(QTextCursor& cursor, const QString& text, bool shortcodes) const
+{
+    static const QString UUID = QStringLiteral("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    static const QRegularExpression WIRE { QStringLiteral("<:[A-Za-z0-9_]{2,32}:(%1)>").arg(UUID) };
+    static const QRegularExpression ANY { QStringLiteral("<:[A-Za-z0-9_]{2,32}:(%1)>|(?<!\\w):([A-Za-z0-9_]{2,32}):(?!\\w)").arg(UUID), QRegularExpression::UseUnicodePropertiesOption };
+
+    QTextCharFormat base;
+    qsizetype from = 0;
+
+    if (!emoji_names_.isEmpty()) {
+        for (const auto& match : (shortcodes ? ANY : WIRE).globalMatch(text)) {
+            QString id = match.captured(1);
+
+            if (id.isEmpty()) {
+                QString name = match.captured(2);
+                auto found = emoji_ids_.constFind(name);
+                id = found != emoji_ids_.constEnd() ? *found : emoji_ids_lower_.value(name.toLower());
+            }
+
+            // Unknown emoji stay as they were, so editing keeps them.
+            if (!emoji_names_.contains(id)) {
+                continue;
+            }
+
+            cursor.insertText(text.mid(from, match.capturedStart() - from), base);
+            insert_emoji(cursor, id);
+            from = match.capturedEnd();
+        }
+    }
+
+    cursor.insertText(text.mid(from), base);
+}
+
+bool ComposeBox::copy(bool cut)
+{
+    QTextCursor cursor = this->cursor();
+
+    if (!cursor.hasSelection()) {
+        return false;
+    }
+
+    QString selected = plain().mid(cursor.selectionStart(), cursor.selectionEnd() - cursor.selectionStart());
+
+    if (!selected.contains(QChar::ObjectReplacementCharacter)) {
+        return false;
+    }
+
+    QGuiApplication::clipboard()->setText(flatten(selected, cursor.selectionStart(), false));
+
+    if (cut) {
+        cursor.removeSelectedText();
+        apply(cursor);
+    }
+
+    return true;
+}
+
 void ComposeBox::set_text(const QString& text)
 {
     if (QTextDocument* document = text_document()) {
-        document->setPlainText(text);
+        document->clear();
+
+        QTextCursor cursor { document };
+        insert_text(cursor, text, false);
+        document->clearUndoRedoStacks();
+
         emit cursor_requested(document->characterCount() - 1);
     }
 }
@@ -189,7 +304,7 @@ bool ComposeBox::can_attach() const noexcept
 
 int ComposeBox::remaining() const
 {
-    return MAX_LENGTH - static_cast<int>(to_wire(text()).toUcs4().size());
+    return MAX_LENGTH - static_cast<int>(to_wire(wire_text()).toUcs4().size());
 }
 
 bool ComposeBox::counter_shown() const
@@ -245,6 +360,16 @@ QVariantList ComposeBox::completion_list() const
     return list;
 }
 
+QPixmap ComposeBox::custom_image(const QString& id, int size, qreal ratio) const
+{
+    if (avatars_ == nullptr || size <= 0) {
+        return { };
+    }
+
+    QString file = avatars_->emoji_file(origin_, emoji_hashes_.value(id));
+    return file.isEmpty() ? QPixmap { } : emoji_pixmap(file, size, ratio);
+}
+
 void ComposeBox::set_avatars(AvatarStore* avatars)
 {
     avatars_ = avatars;
@@ -256,6 +381,8 @@ void ComposeBox::set_avatars(AvatarStore* avatars)
     });
 
     connect(avatars, &AvatarStore::emoji_changed, this, [this] {
+        emit custom_images_changed();
+
         if (!entries_.empty() && !completing_mention_) {
             emit completions_changed();
         }
@@ -372,7 +499,7 @@ void ComposeBox::set_channel(const GuildStatePtr& state, const QString& channel_
 
 QString ComposeBox::draft() const
 {
-    return editing() ? stashed_draft_ : to_wire(text());
+    return editing() ? stashed_draft_ : to_wire(wire_text());
 }
 
 void ComposeBox::set_draft(const QString& content)
@@ -443,6 +570,19 @@ bool ComposeBox::paste()
         }
 
         return true;
+    }
+
+    // :name: of the guild's emoji in pasted text becomes the emoji.
+    if (data != nullptr && data->hasText() && !emoji_ids_.isEmpty() && data->text().contains(u':')) {
+        QTextCursor cursor = this->cursor();
+
+        if (!cursor.isNull()) {
+            cursor.beginEditBlock();
+            insert_text(cursor, data->text(), true);
+            cursor.endEditBlock();
+            apply(cursor);
+            return true;
+        }
     }
 
     return false;
@@ -565,7 +705,7 @@ void ComposeBox::view_file(const QString& path)
 void ComposeBox::start_edit(const QString& message_id, const QString& content, int revision)
 {
     if (!editing()) {
-        stashed_draft_ = to_wire(text());
+        stashed_draft_ = to_wire(wire_text());
         stashed_files_ = files_;
         files_.clear();
     }
@@ -735,35 +875,10 @@ QString ComposeBox::mentions_to_wire(const QString& text) const
     return wire;
 }
 
-QString ComposeBox::custom_from_wire(const QString& content) const
-{
-    static const QRegularExpression CUSTOM { QStringLiteral("<:[A-Za-z0-9_]{2,32}:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>") };
-
-    QString text;
-    qsizetype from = 0;
-
-    for (const auto& match : CUSTOM.globalMatch(content)) {
-        auto name = emoji_names_.constFind(match.captured(1));
-
-        // Unknown emoji stay as they were, so editing keeps them.
-        if (name == emoji_names_.constEnd()) {
-            continue;
-        }
-
-        text += content.mid(from, match.capturedStart() - from);
-        text += QStringLiteral(":%1:").arg(*name);
-        from = match.capturedEnd();
-    }
-
-    text += content.mid(from);
-    return text;
-}
-
-QString ComposeBox::from_wire(const QString& content_on_wire)
+QString ComposeBox::from_wire(const QString& content)
 {
     static const QRegularExpression MENTION { QStringLiteral("<@([0-9A-Za-z-]{1,64})>") };
 
-    QString content = custom_from_wire(content_on_wire);
     QString text;
     qsizetype from = 0;
 
@@ -869,7 +984,7 @@ void ComposeBox::insert(const QString& text)
         return;
     }
 
-    cursor.insertText(text);
+    insert_text(cursor, text, false);
     apply(cursor);
 }
 
@@ -892,7 +1007,7 @@ void ComposeBox::submit()
         return;
     }
 
-    QString text = this->text();
+    QString text = wire_text();
 
     // Trailing blanks are dropped; leading ones may be indentation.
     while (!text.isEmpty() && text.back().isSpace()) {
@@ -1037,7 +1152,7 @@ void ComposeBox::update_shortcode_completion()
         return;
     }
 
-    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { text() }.first(cursor.position()));
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { plain() }.first(cursor.position()), [this](const QString& name) { return emoji_ids_lower_.contains(name); });
 
     if (!typed) {
         hide_completions();
@@ -1173,7 +1288,7 @@ void ComposeBox::complete_shortcode(const QString& name)
 {
     const emoji::Emoji* found = emoji::find_shortcode(name);
     QTextCursor cursor = this->cursor();
-    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { text() }.first(cursor.position()));
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { plain() }.first(cursor.position()));
 
     if (found == nullptr || !typed || typed->closed) {
         return;
@@ -1187,27 +1302,36 @@ void ComposeBox::complete_shortcode(const QString& name)
 void ComposeBox::complete_custom(const QString& name)
 {
     QTextCursor cursor = this->cursor();
-    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { text() }.first(cursor.position()));
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { plain() }.first(cursor.position()));
 
     if (!typed || typed->closed) {
         return;
     }
 
     cursor.setPosition(static_cast<int>(typed->start), QTextCursor::KeepAnchor);
-    cursor.insertText(QStringLiteral(":%1: ").arg(name));
+    cursor.removeSelectedText();
+    insert_emoji(cursor, emoji_ids_.value(name));
+    cursor.insertText(QStringLiteral(" "), QTextCharFormat { });
     apply(cursor);
 }
 
 void ComposeBox::convert_shortcode()
 {
     QTextCursor cursor = this->cursor();
-    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { text() }.first(cursor.position()));
+    std::optional<emoji::Typed> typed = emoji::typed_shortcode(QStringView { plain() }.first(cursor.position()), [this](const QString& name) { return emoji_ids_lower_.contains(name); });
 
     if (!typed || !typed->closed) {
         return;
     }
 
-    if (emoji_ids_lower_.contains(typed->name)) {
+    if (auto custom = emoji_ids_lower_.constFind(typed->name); custom != emoji_ids_lower_.constEnd()) {
+        if (!emoji::in_code(QStringView { plain() }.first(typed->start))) {
+            cursor.setPosition(static_cast<int>(typed->start), QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+            insert_emoji(cursor, *custom);
+            apply(cursor);
+        }
+
         return;
     }
 

@@ -257,4 +257,34 @@ QString AvatarStore::emoji_file(const QString& origin, const QString& hash)
     return { };
 }
 
+QPixmap emoji_pixmap(const QString& file, int size, qreal ratio)
+{
+    int pixels = std::max(1, static_cast<int>(std::lround(size * ratio)));
+    QString key = QStringLiteral("custom-emoji/%1/%2").arg(file).arg(pixels);
+    QPixmap pixmap;
+
+    if (!QPixmapCache::find(key, &pixmap)) {
+        QImage image { file };
+
+        if (image.isNull()) {
+            return { };
+        }
+
+        // Centered in a square, as large as it fits.
+        QImage scaled = image.scaled(pixels, pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        QImage square { pixels, pixels, QImage::Format_ARGB32_Premultiplied };
+        square.fill(Qt::transparent);
+
+        QPainter painter { &square };
+        painter.drawImage((pixels - scaled.width()) / 2, (pixels - scaled.height()) / 2, scaled);
+        painter.end();
+
+        pixmap = QPixmap::fromImage(std::move(square));
+        pixmap.setDevicePixelRatio(ratio);
+        QPixmapCache::insert(key, pixmap);
+    }
+
+    return pixmap;
+}
+
 } // namespace binguschat::ui
