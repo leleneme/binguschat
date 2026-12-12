@@ -252,6 +252,7 @@ struct Emoji {
     std::string name;
     std::string hash;
     bool animated = false;
+    std::optional<std::string> creator_id;
 };
 
 struct Member {

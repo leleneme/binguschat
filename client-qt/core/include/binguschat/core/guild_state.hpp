@@ -87,11 +87,13 @@ struct Role {
 };
 
 // A custom emoji, written `<:name:id>` in messages. `hash` names its image file (FetchGuildEmoji).
+// `creator_id` is the member who uploaded it; none when the guild does not know.
 struct Emoji {
     std::string id;
     std::string name;
     std::string hash;
     bool animated = false;
+    std::optional<std::string> creator_id;
 };
 
 struct Member {

@@ -104,7 +104,8 @@ class GuildEmojis : public GuildSection {
     QML_ELEMENT
     QML_UNCREATABLE("Made by GuildSettings")
 
-    // Each emoji: id, name, picture (a file URL, empty until it is downloaded).
+    // Each emoji: id, name, picture (a file URL, empty until it is downloaded), and who uploaded it:
+    // creator_known, creator_name, creator_username (with its @), creator_avatar.
     Q_PROPERTY(QVariantList emojis READ emojis NOTIFY emojis_changed)
 
     // The name for the next one added, and what is wrong with it; empty when nothing is.
@@ -112,7 +113,7 @@ class GuildEmojis : public GuildSection {
     Q_PROPERTY(QString name_problem READ name_problem NOTIFY draft_changed)
 
 public:
-    GuildEmojis(GuildActions& actions, AvatarStore& avatars, QObject* parent);
+    GuildEmojis(GuildActions& actions, AvatarStore& avatars, std::function<QString()> own_avatar, QObject* parent);
 
     // The window file requests stay above.
     void set_window(QWindow* window) noexcept { window_ = window; }
@@ -137,7 +138,10 @@ signals:
     void draft_changed();
 
 private:
+    [[nodiscard]] QString avatar(const core::Member& member) const;
+
     AvatarStore& avatars_;
+    std::function<QString()> own_avatar_;
     QPointer<QWindow> window_;
     QString name_;
 };

@@ -5,6 +5,8 @@
 
 #include "avatar.hpp"
 #include "context_menu.hpp"
+#include "message_model.hpp"
+#include "quick.hpp"
 
 #include <QFile>
 #include <QMimeDatabase>
@@ -27,15 +29,30 @@ namespace {
 
 } // namespace
 
-GuildEmojis::GuildEmojis(GuildActions& actions, AvatarStore& avatars, QObject* parent)
+GuildEmojis::GuildEmojis(GuildActions& actions, AvatarStore& avatars, std::function<QString()> own_avatar, QObject* parent)
     : GuildSection { actions, parent }
     , avatars_ { avatars }
+    , own_avatar_ { std::move(own_avatar) }
 {
     connect(&avatars_, &AvatarStore::emoji_changed, this, [this](const QString& origin) {
         if (origin == actions_.origin()) {
             emit emojis_changed();
         }
     });
+
+    connect(&avatars_, &AvatarStore::changed, this, [this] { emit emojis_changed(); });
+}
+
+QString GuildEmojis::avatar(const core::Member& member) const
+{
+    QString id = QString::fromStdString(member.id);
+    QString file = state_ && member.id == state_->self.id && own_avatar_ ? own_avatar_() : QString { };
+
+    if (file.isEmpty() && member.avatar) {
+        file = avatars_.file(QString::fromStdString(member.issuer), QString::fromStdString(*member.avatar));
+    }
+
+    return avatar_url(file, ui::member_name(member), id);
 }
 
 void GuildEmojis::set_state(const GuildStatePtr& state)
@@ -56,10 +73,16 @@ QVariantList GuildEmojis::emojis() const
     for (const core::Emoji& emoji : state_->emojis) {
         QString file = avatars_.emoji_file(actions_.origin(), QString::fromStdString(emoji.hash));
 
+        const core::Member* creator = emoji.creator_id ? find_member(state_.get(), *emoji.creator_id) : nullptr;
+
         list.append(QVariantMap {
             { QStringLiteral("id"), QString::fromStdString(emoji.id) },
             { QStringLiteral("name"), QString::fromStdString(emoji.name) },
             { QStringLiteral("picture"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
+            { QStringLiteral("creator_known"), creator != nullptr },
+            { QStringLiteral("creator_name"), creator != nullptr ? ui::member_name(*creator) : QString { } },
+            { QStringLiteral("creator_username"), creator != nullptr && creator->username ? QStringLiteral("@") + QString::fromStdString(*creator->username) : QString { } },
+            { QStringLiteral("creator_avatar"), creator != nullptr ? avatar(*creator) : QString { } },
         });
     }
 

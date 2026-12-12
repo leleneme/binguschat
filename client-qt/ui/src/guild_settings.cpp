@@ -61,7 +61,7 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     actions_ = new GuildActions { bridge, origin, this };
     overview_ = new GuildOverview { *actions_, avatars, this };
     channels_ = new GuildChannels { *actions_, this };
-    emojis_ = new GuildEmojis { *actions_, avatars, this };
+    emojis_ = new GuildEmojis { *actions_, avatars, own_avatar, this };
     roles_ = new GuildRoles { *actions_, this };
     members_ = new GuildMembers { *actions_, avatars, std::move(own_avatar), this };
     invites_ = new GuildInvites { *actions_, this };

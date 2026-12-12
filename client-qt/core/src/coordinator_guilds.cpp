@@ -182,7 +182,12 @@ namespace {
                 return std::unexpected { protocol_failure("an emoji has a malformed ID") };
             }
 
-            state.emojis.push_back(Emoji { .id = std::move(emoji.id), .name = std::move(emoji.name), .hash = std::move(emoji.hash), .animated = emoji.animated });
+            if (emoji.creator_id && !is_uuid(*emoji.creator_id)) {
+                emoji.creator_id.reset();
+            }
+
+            state.emojis.push_back(Emoji { .id = std::move(emoji.id), .name = std::move(emoji.name), .hash = std::move(emoji.hash), .animated = emoji.animated,
+                .creator_id = std::move(emoji.creator_id) });
         }
 
         std::ranges::sort(state.channels, { }, [](const Channel& channel) { return std::tie(channel.position, channel.id); });
