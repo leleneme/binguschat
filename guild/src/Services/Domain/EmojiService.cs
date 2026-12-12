@@ -29,7 +29,7 @@ public sealed class EmojiService(
     }
 
     public static EmojiResponse Describe(GuildEmoji emoji, string origin) =>
-        new(emoji.Id, emoji.Name, $"{origin}/emojis/{emoji.Hash}.webp", emoji.Hash, emoji.Animated);
+        new(emoji.Id, emoji.Name, $"{origin}/emojis/{emoji.Hash}.webp", emoji.Hash, emoji.Animated, emoji.CreatedByMemberId);
 
     public async Task<Outcome<EmojiResponse>> CreateAsync(
         Guid actorId, string? name, Stream input, string contentType, CancellationToken cancellationToken)

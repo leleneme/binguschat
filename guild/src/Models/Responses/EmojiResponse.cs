@@ -6,4 +6,4 @@
 
 namespace Binguschat.Guild.Models.Responses;
 
-public sealed record EmojiResponse(Guid Id, string Name, string Url, string Hash, bool Animated);
+public sealed record EmojiResponse(Guid Id, string Name, string Url, string Hash, bool Animated, Guid? CreatorId);
