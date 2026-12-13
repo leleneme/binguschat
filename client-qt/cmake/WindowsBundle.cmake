@@ -31,6 +31,7 @@ function(binguschat_windows_bundle target)
         imageformats/qico.dll
         imageformats/qjpeg.dll
         imageformats/qsvg.dll
+        imageformats/qwebp.dll
         iconengines/qsvgicon.dll
         multimedia/ffmpegmediaplugin.dll)
 

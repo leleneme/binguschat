@@ -33,6 +33,7 @@ WANTED = [
         f"windows_x86/desktop/qt6_{VERSION}/qt6_{VERSION}_msvc2022_64",
         {
             f"qt.qt6.{VERSION}.win64_msvc2022_64": ["qtbase-", "qtsvg-", "qtdeclarative-"],
+            f"qt.qt6.{VERSION}.addons.qtimageformats.win64_msvc2022_64": ["qtimageformats-"],
             f"qt.qt6.{VERSION}.addons.qtmultimedia.win64_msvc2022_64": ["qtmultimedia-"],
             f"qt.qt6.{VERSION}.addons.qtshadertools.win64_msvc2022_64": ["qtshadertools-"],
         },
