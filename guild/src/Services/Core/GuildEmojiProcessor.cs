@@ -15,14 +15,14 @@ public sealed record ProcessedEmoji(byte[] Content, bool Animated);
 /// <summary>Normalizes an uploaded emoji to a WebP of at most 128x128 without metadata, keeping animation.</summary>
 public sealed class GuildEmojiProcessor : IDisposable
 {
-    public const int MaxUploadBytes = 256 * 1024;
+    public const int MaxUploadBytes = 1024 * 1024;
     public const int MaxSize = 128;
 
     public static readonly ApiFailure Busy = new(503, "service_busy", "The server is busy, try again shortly", RetryAfter: 5);
     public static readonly ApiFailure InvalidImage = new(400, "invalid_image", "Image is malformed or unsupported");
     public static readonly ApiFailure UnsupportedImage = new(415, "unsupported_media_type", "Content-Type must match PNG, JPEG, WebP or GIF image data");
-    public static readonly ApiFailure TooManyPixels = new(422, "image_too_large", "Image must contain at most 16 megapixels in total, and the result at most 256 KiB");
-    public static readonly ApiFailure TooLarge = new(413, "request_too_large", "Emoji exceeds the 256 KiB upload limit");
+    public static readonly ApiFailure TooManyPixels = new(422, "image_too_large", "Image must contain at most 16 megapixels in total, and the result at most 1 MiB");
+    public static readonly ApiFailure TooLarge = new(413, "request_too_large", "Emoji exceeds the 1 MiB upload limit");
 
     private const long MaxPixels = 16_000_000;
     private const int BufferSlots = 4;

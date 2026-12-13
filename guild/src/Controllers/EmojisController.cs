@@ -23,7 +23,7 @@ public sealed class EmojisController(EmojiService emojis) : MemberControllerBase
     /// <summary>
     /// Adds an emoji named <c>name</c> from a PNG, JPEG, WebP or GIF sent as the raw body. Requires manage_emojis.
     /// </summary>
-    /// <remarks>Maximum 256 KiB. Stored as a WebP of at most 128x128, animated if the upload was.</remarks>
+    /// <remarks>Maximum 1 MiB. Stored as a WebP of at most 128x128, animated if the upload was.</remarks>
     [HttpPost("api/v1/emojis")]
     [RequestSizeLimit(GuildEmojiProcessor.MaxUploadBytes)]
     [ProducesResponseType<EmojiResponse>(StatusCodes.Status201Created)]
