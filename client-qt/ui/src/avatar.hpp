@@ -6,10 +6,13 @@
 #include <QHash>
 #include <QObject>
 #include <QPixmap>
+#include <QRectF>
 #include <QSet>
 #include <QString>
 
+class QImage;
 class QPainter;
+class QQuickPaintedItem;
 
 namespace binguschat::ui {
 
@@ -62,8 +65,13 @@ void paint_avatar(QPainter& painter, const QRectF& rect, const QPixmap& picture,
 
 [[nodiscard]] bool avatar_readable(const QString& path);
 
+// An image drawn whole, centered in a square of `pixels` pixels.
+[[nodiscard]] QPixmap emoji_square(const QImage& image, int pixels, qreal ratio);
+
 // A custom emoji's image file drawn whole, centered in a square of `size` pixels for a screen with
-// `ratio` device pixels per pixel, cached per size. Null for a file Qt cannot read.
-[[nodiscard]] QPixmap emoji_pixmap(const QString& file, int size, qreal ratio);
+// `ratio` device pixels per pixel, cached per size. Null for a file Qt cannot read. An animated file
+// gives the frame showing now, when a `viewer` (the item painting, with the `area` of it that shows
+// the emoji) is given: it is updated as the frames change (EmojiAnimator); otherwise the first frame.
+[[nodiscard]] QPixmap emoji_pixmap(const QString& file, int size, qreal ratio, QQuickPaintedItem* viewer = nullptr, const QRectF& area = { });
 
 } // namespace binguschat::ui

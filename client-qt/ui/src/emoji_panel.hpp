@@ -90,6 +90,7 @@ class EmojiChooser : public QObject {
     // The emoji in focus, or -1; and its picture and names for the footer.
     Q_PROPERTY(int current READ current NOTIFY current_changed)
     Q_PROPERTY(QString current_source READ current_source NOTIFY current_changed)
+    Q_PROPERTY(bool current_animated READ current_animated NOTIFY current_changed)
     Q_PROPERTY(QString current_title READ current_title NOTIFY current_changed)
     Q_PROPERTY(QString current_detail READ current_detail NOTIFY current_changed)
 
@@ -114,6 +115,7 @@ public:
     [[nodiscard]] int category() const noexcept;
     [[nodiscard]] int current() const noexcept;
     [[nodiscard]] QString current_source() const;
+    [[nodiscard]] bool current_animated() const;
     [[nodiscard]] QString current_title() const;
     [[nodiscard]] QString current_detail() const;
     [[nodiscard]] int tone() const noexcept;

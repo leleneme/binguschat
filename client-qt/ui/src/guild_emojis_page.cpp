@@ -79,6 +79,7 @@ QVariantList GuildEmojis::emojis() const
             { QStringLiteral("id"), QString::fromStdString(emoji.id) },
             { QStringLiteral("name"), QString::fromStdString(emoji.name) },
             { QStringLiteral("picture"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
+            { QStringLiteral("animated"), emoji.animated },
             { QStringLiteral("creator_known"), creator != nullptr },
             { QStringLiteral("creator_name"), creator != nullptr ? ui::member_name(*creator) : QString { } },
             { QStringLiteral("creator_username"), creator != nullptr && creator->username ? QStringLiteral("@") + QString::fromStdString(*creator->username) : QString { } },

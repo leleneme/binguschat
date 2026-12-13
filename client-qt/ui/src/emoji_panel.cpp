@@ -327,6 +327,12 @@ QString EmojiChooser::current_source() const
     return EmojiMarkup::source(emoji::text(*item->emoji));
 }
 
+bool EmojiChooser::current_animated() const
+{
+    const Item* item = item_at(current_);
+    return item != nullptr && item->custom >= 0 && custom_.emojis[static_cast<std::size_t>(item->custom)].animated;
+}
+
 // With a shortcode, the shortcode and the name under it; else the name alone.
 QString EmojiChooser::current_title() const
 {
@@ -543,11 +549,11 @@ void EmojiChooser::rebuild()
                     const core::Emoji& custom = custom_.emojis[static_cast<std::size_t>(item.custom)];
                     cells.push_back(QVariantMap { { QStringLiteral("index"), static_cast<int>(emoji_.size()) }, { QStringLiteral("source"), QString { } },
                         { QStringLiteral("custom"), true }, { QStringLiteral("hash"), QString::fromStdString(custom.hash) },
-                        { QStringLiteral("name"), QString::fromStdString(custom.name) } });
+                        { QStringLiteral("name"), QString::fromStdString(custom.name) }, { QStringLiteral("animated"), custom.animated } });
                 } else {
                     cells.push_back(QVariantMap { { QStringLiteral("index"), static_cast<int>(emoji_.size()) },
                         { QStringLiteral("source"), EmojiMarkup::source(emoji::text(*item.emoji)) }, { QStringLiteral("custom"), false },
-                        { QStringLiteral("hash"), QString { } }, { QStringLiteral("name"), name_of(*item.emoji) } });
+                        { QStringLiteral("hash"), QString { } }, { QStringLiteral("name"), name_of(*item.emoji) }, { QStringLiteral("animated"), false } });
                 }
 
                 emoji_.push_back(item);

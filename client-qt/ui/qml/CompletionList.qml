@@ -70,12 +70,21 @@ Item {
                 Image {
                     x: Theme.space_2
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: row.modelData.picture !== ""
+                    visible: row.modelData.picture !== "" && !row.modelData.animated
                     width: Theme.icon_medium
                     height: Theme.icon_medium
                     sourceSize.width: Theme.icon_medium
                     sourceSize.height: Theme.icon_medium
-                    source: row.modelData.picture
+                    source: row.modelData.animated ? "" : row.modelData.picture
+                }
+
+                AnimatedEmoji {
+                    x: Theme.space_2
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: row.modelData.picture !== "" && row.modelData.animated
+                    width: Theme.icon_medium
+                    height: Theme.icon_medium
+                    source: row.modelData.animated ? row.modelData.picture : ""
                 }
 
                 Label {

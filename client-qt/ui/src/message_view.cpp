@@ -103,7 +103,9 @@ void MessageView::set_avatars(AvatarStore* avatars)
     MessageModel* model = list_->model();
     model->set_avatars(avatars);
 
-    list_->set_custom_image([model](const QString& id, int size, qreal ratio) { return model->custom_emoji_image(id, size, ratio); });
+    list_->set_custom_image([model](const QString& id, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area) {
+        return model->custom_emoji_image(id, size, ratio, viewer, area);
+    });
     connect(avatars, &AvatarStore::emoji_changed, list_, &MessageList::custom_images_changed);
 }
 

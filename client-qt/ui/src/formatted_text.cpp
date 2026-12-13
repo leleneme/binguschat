@@ -3,6 +3,8 @@
 
 #include "formatted_text.hpp"
 
+#include "emoji_animator.hpp"
+
 #include <QPainter>
 
 namespace binguschat::ui {
@@ -105,8 +107,10 @@ void FormattedText::paint(QPainter* painter)
         return;
     }
 
+    EmojiAnimator::instance().begin_paint(this);
+
     painter->setRenderHint(QPainter::Antialiasing);
-    text->paint(*painter, { 0, 0 }, quiet_ ? list->quiet_color() : list->text_color(), list->selection_of(key_));
+    text->paint(*painter, { 0, 0 }, quiet_ ? list->quiet_color() : list->text_color(), list->selection_of(key_), this);
 }
 
 } // namespace binguschat::ui

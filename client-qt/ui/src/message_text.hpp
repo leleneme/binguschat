@@ -19,6 +19,7 @@
 #include <vector>
 
 class QPainter;
+class QQuickPaintedItem;
 
 namespace binguschat::ui {
 
@@ -44,8 +45,8 @@ public:
     };
 
     // The picture of a custom emoji (its ID) `size` pixels wide at a device pixel ratio; null while it
-    // is not on this device.
-    using CustomImage = std::function<QPixmap(const QString& id, int size, qreal ratio)>;
+    // is not on this device. An animated one is for the item showing it, in the `area` of it.
+    using CustomImage = std::function<QPixmap(const QString& id, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area)>;
 
     // `revealed` holds the spoilers shown instead of hidden.
     MessageText(const markdown::Document& document, int width, const QFont& font, const QPalette& palette, const QSet<int>& revealed,
@@ -58,8 +59,10 @@ public:
     [[nodiscard]] int height() const noexcept;
 
     // Draws it with its top left at `origin`; text without a color of its own is drawn in `color`.
-    // `selection` is drawn highlighted.
-    void paint(QPainter& painter, QPoint origin, const QColor& color, std::optional<Range> selection = std::nullopt) const;
+    // `selection` is drawn highlighted. `viewer` is the item it is drawn in, which is updated as
+    // the animated emoji in it move.
+    void paint(QPainter& painter, QPoint origin, const QColor& color, std::optional<Range> selection = std::nullopt,
+        QQuickPaintedItem* viewer = nullptr) const;
 
     // The number of characters a selection can cover.
     [[nodiscard]] int length() const noexcept;

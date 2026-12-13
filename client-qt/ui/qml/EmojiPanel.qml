@@ -288,16 +288,33 @@ Item {
                 Repeater {
                     model: line.cells
 
-                    delegate: Image {
+                    delegate: Item {
+                        id: slot
+
                         required property var modelData
+
+                        readonly property string picture: modelData.custom ? panel.chooser.picture_of(modelData.hash, panel.chooser.pictures) : modelData.source
 
                         width: panel.cell
                         height: panel.cell
-                        fillMode: Image.Pad
-                        sourceSize.width: panel.picture
-                        sourceSize.height: panel.picture
-                        source: modelData.custom ? panel.chooser.picture_of(modelData.hash, panel.chooser.pictures) : modelData.source
-                        asynchronous: true
+
+                        Image {
+                            anchors.fill: parent
+                            visible: !slot.modelData.animated
+                            fillMode: Image.Pad
+                            sourceSize.width: panel.picture
+                            sourceSize.height: panel.picture
+                            source: slot.modelData.animated ? "" : slot.picture
+                            asynchronous: true
+                        }
+
+                        AnimatedEmoji {
+                            anchors.centerIn: parent
+                            visible: slot.modelData.animated
+                            width: panel.picture
+                            height: panel.picture
+                            source: slot.modelData.animated ? slot.picture : ""
+                        }
                     }
                 }
             }
@@ -337,13 +354,21 @@ Item {
             height: panel.picture
             sourceSize.width: panel.picture
             sourceSize.height: panel.picture
-            visible: panel.chooser.current >= 0
-            source: panel.chooser.current_source
+            visible: panel.chooser.current >= 0 && !panel.chooser.current_animated
+            source: panel.chooser.current_animated ? "" : panel.chooser.current_source
+        }
+
+        AnimatedEmoji {
+            anchors.verticalCenter: parent.verticalCenter
+            width: panel.picture
+            height: panel.picture
+            visible: panel.chooser.current >= 0 && panel.chooser.current_animated
+            source: panel.chooser.current_animated ? panel.chooser.current_source : ""
         }
 
         Column {
-            anchors.left: preview.visible ? preview.right : parent.left
-            anchors.leftMargin: preview.visible ? Theme.space_2 : Theme.space_1
+            anchors.left: panel.chooser.current >= 0 ? preview.right : parent.left
+            anchors.leftMargin: panel.chooser.current >= 0 ? Theme.space_2 : Theme.space_1
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
 

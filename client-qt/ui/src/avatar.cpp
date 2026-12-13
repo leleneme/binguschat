@@ -5,6 +5,7 @@
 #include "style.hpp"
 
 #include "bridge.hpp"
+#include "emoji_animator.hpp"
 #include "emoji_image.hpp"
 #include "guild_rail.hpp"
 
@@ -257,8 +258,30 @@ QString AvatarStore::emoji_file(const QString& origin, const QString& hash)
     return { };
 }
 
-QPixmap emoji_pixmap(const QString& file, int size, qreal ratio)
+QPixmap emoji_square(const QImage& image, int pixels, qreal ratio)
 {
+    // Centered in a square, as large as it fits.
+    QImage scaled = image.scaled(pixels, pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QImage square { pixels, pixels, QImage::Format_ARGB32_Premultiplied };
+    square.fill(Qt::transparent);
+
+    QPainter painter { &square };
+    painter.drawImage((pixels - scaled.width()) / 2, (pixels - scaled.height()) / 2, scaled);
+    painter.end();
+
+    QPixmap pixmap = QPixmap::fromImage(std::move(square));
+    pixmap.setDevicePixelRatio(ratio);
+    return pixmap;
+}
+
+QPixmap emoji_pixmap(const QString& file, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area)
+{
+    if (viewer != nullptr) {
+        if (QPixmap frame = EmojiAnimator::instance().frame(file, size, ratio, viewer, area); !frame.isNull()) {
+            return frame;
+        }
+    }
+
     int pixels = std::max(1, static_cast<int>(std::lround(size * ratio)));
     QString key = QStringLiteral("custom-emoji/%1/%2").arg(file).arg(pixels);
     QPixmap pixmap;
@@ -270,17 +293,7 @@ QPixmap emoji_pixmap(const QString& file, int size, qreal ratio)
             return { };
         }
 
-        // Centered in a square, as large as it fits.
-        QImage scaled = image.scaled(pixels, pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        QImage square { pixels, pixels, QImage::Format_ARGB32_Premultiplied };
-        square.fill(Qt::transparent);
-
-        QPainter painter { &square };
-        painter.drawImage((pixels - scaled.width()) / 2, (pixels - scaled.height()) / 2, scaled);
-        painter.end();
-
-        pixmap = QPixmap::fromImage(std::move(square));
-        pixmap.setDevicePixelRatio(ratio);
+        pixmap = emoji_square(image, pixels, ratio);
         QPixmapCache::insert(key, pixmap);
     }
 

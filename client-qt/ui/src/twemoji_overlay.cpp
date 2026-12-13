@@ -6,6 +6,7 @@
 #include "compose_box.hpp"
 #include "custom_emoji_object.hpp"
 #include "emoji.hpp"
+#include "emoji_animator.hpp"
 #include "emoji_image.hpp"
 
 #include <QAbstractTextDocumentLayout>
@@ -181,10 +182,11 @@ void TwemojiOverlay::paint_custom(QPainter* painter, const QTextBlock& block, co
             qreal advance = line.cursorToX(start + 1) - left;
             qreal box_top = line.y() + std::max(line.ascent(), text_metrics.ascent()) - text_metrics.ascent();
 
-            QPixmap picture = box_->custom_image(id, size, ratio);
+            QPointF corner { std::round(area.left() + left + (advance - size) / 2), std::round(area.top() + box_top + (text_metrics.height() - size) / 2) };
+            QPixmap picture = box_->custom_image(id, size, ratio, this, QRectF { corner, QSizeF { static_cast<qreal>(size), static_cast<qreal>(size) } });
 
             if (!picture.isNull()) {
-                painter->drawPixmap(QPointF { std::round(area.left() + left + (advance - size) / 2), std::round(area.top() + box_top + (text_metrics.height() - size) / 2) }, picture);
+                painter->drawPixmap(corner, picture);
             }
         }
     }
@@ -197,6 +199,8 @@ void TwemojiOverlay::paint(QPainter* painter)
     if (text == nullptr) {
         return;
     }
+
+    EmojiAnimator::instance().begin_paint(this);
 
     painter->setRenderHint(QPainter::Antialiasing);
 

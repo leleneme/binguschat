@@ -601,6 +601,12 @@ QVariantList MessageModel::reactions_of(const MessageRow& row) const
 
     for (const ReactionChip& chip : row.reactions) {
         QString file = !chip.hash.isEmpty() && avatars_ != nullptr ? avatars_->emoji_file(origin, chip.hash) : QString { };
+        bool animated = false;
+
+        if (guild_ && !chip.hash.isEmpty()) {
+            auto emoji = std::ranges::find(guild_->emojis, chip.hash.toStdString(), &core::Emoji::hash);
+            animated = emoji != guild_->emojis.end() && emoji->animated;
+        }
 
         list.push_back(QVariantMap {
             { QStringLiteral("emoji"), chip.emoji },
@@ -610,13 +616,14 @@ QVariantList MessageModel::reactions_of(const MessageRow& row) const
             { QStringLiteral("name"), chip.name },
             { QStringLiteral("custom"), !chip.hash.isEmpty() },
             { QStringLiteral("picture"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
+            { QStringLiteral("animated"), animated },
         });
     }
 
     return list;
 }
 
-QPixmap MessageModel::custom_emoji_image(const QString& id, int size, qreal ratio) const
+QPixmap MessageModel::custom_emoji_image(const QString& id, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area) const
 {
     if (!guild_ || avatars_ == nullptr || size <= 0) {
         return { };
@@ -634,7 +641,7 @@ QPixmap MessageModel::custom_emoji_image(const QString& id, int size, qreal rati
         return { };
     }
 
-    return emoji_pixmap(file, size, ratio);
+    return emoji_pixmap(file, size, ratio, viewer, area);
 }
 
 QVariantList MessageModel::attachments_of(const MessageRow& row) const

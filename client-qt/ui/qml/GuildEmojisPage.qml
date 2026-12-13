@@ -195,11 +195,19 @@ SettingsPage {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Theme.control_small
                                 height: Theme.control_small
-                                visible: row.modelData.picture !== ""
-                                source: row.modelData.picture
+                                visible: row.modelData.picture !== "" && !row.modelData.animated
+                                source: row.modelData.animated ? "" : row.modelData.picture
                                 sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
                                 fillMode: Image.PreserveAspectFit
                                 asynchronous: true
+                            }
+
+                            AnimatedEmoji {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Theme.control_small
+                                height: Theme.control_small
+                                visible: row.modelData.picture !== "" && row.modelData.animated
+                                source: row.modelData.animated ? row.modelData.picture : ""
                             }
                         }
 

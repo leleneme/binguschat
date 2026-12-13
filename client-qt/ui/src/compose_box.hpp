@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QQuickTextDocument>
 #include <QRectF>
+#include <QSet>
 #include <QStringList>
 #include <QVariantList>
 #include <QtQmlIntegration>
@@ -23,6 +24,7 @@
 class QImage;
 class QMimeData;
 class QPixmap;
+class QQuickPaintedItem;
 class QTextCursor;
 
 namespace binguschat::ui {
@@ -149,8 +151,8 @@ public:
     [[nodiscard]] QString from_wire(const QString& content);
 
     // The picture of a custom emoji (its ID) `size` pixels wide at a device pixel ratio; null while it
-    // is not on this device.
-    [[nodiscard]] QPixmap custom_image(const QString& id, int size, qreal ratio) const;
+    // is not on this device. An animated one is for the item showing it, in the `area` of it.
+    [[nodiscard]] QPixmap custom_image(const QString& id, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area) const;
 
     // Local files in a drag or paste, or none when it holds anything else.
     [[nodiscard]] static QStringList local_files(const QMimeData* data);
@@ -228,6 +230,7 @@ private:
 
         // A custom emoji of the guild: its image's hash (`value` is its name and `key` its ID).
         QString custom_hash;
+        bool custom_animated = false;
     };
 
     [[nodiscard]] QTextDocument* text_document() const;
@@ -297,6 +300,7 @@ private:
     QHash<QString, QString> emoji_ids_lower_;
     QHash<QString, QString> emoji_names_;
     QHash<QString, QString> emoji_hashes_;
+    QSet<QString> animated_emojis_;
 
     QString origin_;
     QStringList files_;

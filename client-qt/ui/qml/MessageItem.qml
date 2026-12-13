@@ -317,6 +317,7 @@ Item {
                 custom: modelData.custom || modelData.name !== ""
                 custom_name: modelData.custom ? "" : modelData.name
                 custom_picture: modelData.picture
+                custom_animated: modelData.animated
                 count: modelData.count
                 mine: modelData.me
                 hovered: row.hovered && row.stage.hovered_reaction === index

@@ -17,6 +17,7 @@ Rectangle {
     property bool custom: false
     property string custom_name
     property string custom_picture
+    property bool custom_animated: false
     property bool mine: false
     property bool hovered: false
 
@@ -42,13 +43,21 @@ Rectangle {
         spacing: Theme.space_1
 
         Image {
-            visible: chip.picture !== ""
+            visible: chip.picture !== "" && !chip.custom_animated
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.icon_small
             height: Theme.icon_small
-            source: chip.picture
+            source: chip.custom_animated ? "" : chip.picture
             sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
             fillMode: Image.PreserveAspectFit
+        }
+
+        AnimatedEmoji {
+            visible: chip.picture !== "" && chip.custom_animated
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.icon_small
+            height: Theme.icon_small
+            source: chip.custom_animated ? chip.picture : ""
         }
 
         // A custom emoji not yet on this device keeps its room, so chips do not move when it arrives.

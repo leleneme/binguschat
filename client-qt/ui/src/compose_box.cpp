@@ -354,20 +354,21 @@ QVariantList ComposeBox::completion_list() const
             { QStringLiteral("detail"), entry.detail },
             { QStringLiteral("avatar"), avatar },
             { QStringLiteral("picture"), picture },
+            { QStringLiteral("animated"), entry.custom_animated },
         });
     }
 
     return list;
 }
 
-QPixmap ComposeBox::custom_image(const QString& id, int size, qreal ratio) const
+QPixmap ComposeBox::custom_image(const QString& id, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area) const
 {
     if (avatars_ == nullptr || size <= 0) {
         return { };
     }
 
     QString file = avatars_->emoji_file(origin_, emoji_hashes_.value(id));
-    return file.isEmpty() ? QPixmap { } : emoji_pixmap(file, size, ratio);
+    return file.isEmpty() ? QPixmap { } : emoji_pixmap(file, size, ratio, viewer, area);
 }
 
 void ComposeBox::set_avatars(AvatarStore* avatars)
@@ -444,6 +445,7 @@ void ComposeBox::set_channel(const GuildStatePtr& state, const QString& channel_
     emoji_ids_lower_.clear();
     emoji_names_.clear();
     emoji_hashes_.clear();
+    animated_emojis_.clear();
 
     if (state) {
         for (const core::Emoji& emoji : state->emojis) {
@@ -454,6 +456,10 @@ void ComposeBox::set_channel(const GuildStatePtr& state, const QString& channel_
             emoji_ids_lower_.insert(name.toLower(), id);
             emoji_names_.insert(id, name);
             emoji_hashes_.insert(id, QString::fromStdString(emoji.hash));
+
+            if (emoji.animated) {
+                animated_emojis_.insert(id);
+            }
         }
 
         auto add = [&](const core::Member& member) {
@@ -1182,6 +1188,7 @@ void ComposeBox::update_shortcode_completion()
         completion.label = QStringLiteral(":%1:").arg(it.key());
         completion.key = it.value();
         completion.custom_hash = emoji_hashes_.value(it.value());
+        completion.custom_animated = animated_emojis_.contains(it.value());
         entries.push_back(std::move(completion));
     }
 

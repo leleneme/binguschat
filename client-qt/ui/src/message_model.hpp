@@ -12,6 +12,7 @@
 #include <QHash>
 #include <QList>
 #include <QPixmap>
+#include <QRectF>
 #include <QRegularExpression>
 #include <QSize>
 #include <QString>
@@ -20,6 +21,8 @@
 #include <memory>
 #include <optional>
 #include <vector>
+
+class QQuickPaintedItem;
 
 namespace binguschat::ui {
 
@@ -186,8 +189,9 @@ public:
     void set_avatars(AvatarStore* avatars);
     void set_previews(AttachmentPreviews* previews);
 
-    // The picture of one of the guild's custom emoji; null until it is on this device.
-    [[nodiscard]] QPixmap custom_emoji_image(const QString& id, int size, qreal ratio) const;
+    // The picture of one of the guild's custom emoji; null until it is on this device. For an animated
+    // one, the frame showing now for the `viewer` painting it in `area`.
+    [[nodiscard]] QPixmap custom_emoji_image(const QString& id, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area) const;
 
     // The user's own picture is the account's, which is newer than what guilds were last told.
     void set_self_avatar(const QString& file);

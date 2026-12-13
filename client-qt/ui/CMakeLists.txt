@@ -56,6 +56,8 @@ add_subdirectory(design)
 
 # Everything except main(), so the tests use the same code as the application.
 add_library(binguschat_ui STATIC
+    src/animated_emoji.cpp
+    src/animated_emoji.hpp
     src/attachment_previews.cpp
     src/attachment_previews.hpp
     src/attachment_save.cpp
@@ -88,6 +90,8 @@ add_library(binguschat_ui STATIC
     src/debug_window.hpp
     src/emoji.cpp
     src/emoji.hpp
+    src/emoji_animator.cpp
+    src/emoji_animator.hpp
     src/emoji_data.cpp
     src/emoji_data.hpp
     src/emoji_image.cpp

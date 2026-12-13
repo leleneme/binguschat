@@ -417,7 +417,7 @@ int MessageText::height() const noexcept
     return height_;
 }
 
-void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color, std::optional<Range> selection) const
+void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color, std::optional<Range> selection, QQuickPaintedItem* viewer) const
 {
     painter.save();
     painter.translate(origin);
@@ -469,7 +469,7 @@ void MessageText::paint(QPainter& painter, QPoint origin, const QColor& color, s
             if (slot.emoji != nullptr) {
                 emoji::draw(painter, *slot.emoji, slot.area);
             } else if (custom_image_) {
-                QPixmap picture = custom_image_(slot.custom, static_cast<int>(std::lround(slot.area.width())), painter.device()->devicePixelRatioF());
+                QPixmap picture = custom_image_(slot.custom, static_cast<int>(std::lround(slot.area.width())), painter.device()->devicePixelRatioF(), viewer, slot.area.translated(origin));
                 painter.drawPixmap(slot.area.topLeft(), picture);
             }
         }
