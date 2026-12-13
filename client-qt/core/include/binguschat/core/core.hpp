@@ -455,7 +455,7 @@ namespace manage {
 
     struct RemoveGuildIcon { };
 
-    // Adds a custom emoji from a PNG, JPEG, WebP or GIF image of at most 256 KiB; the guild stores it
+    // Adds a custom emoji from a PNG, JPEG, WebP or GIF image of at most 1 MiB; the guild stores it
     // as a WebP of at most 128×128, animated if the image was. `name` is 2 to 32 letters, digits or
     // underscores, unique in the guild. Needs manage_emojis.
     struct CreateEmoji {

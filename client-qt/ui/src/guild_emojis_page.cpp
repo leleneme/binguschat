@@ -19,7 +19,7 @@ namespace binguschat::ui {
 
 namespace {
 
-    constexpr qint64 MAX_IMAGE_BYTES = 256 * 1024;
+    constexpr qint64 MAX_IMAGE_BYTES = 1024 * 1024;
 
     bool valid_name(const QString& name)
     {
@@ -133,7 +133,7 @@ void GuildEmojis::add()
         QFile file { paths.front() };
 
         if (file.size() > MAX_IMAGE_BYTES) {
-            set_status(tr("Emoji images are at most 256 KiB."), true);
+            set_status(tr("Emoji images are at most 1 MiB."), true);
             return;
         }
 

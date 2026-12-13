@@ -53,7 +53,7 @@ SettingsPage {
     }
 
     Hint {
-        text: qsTr("PNG, JPEG, WebP or GIF, up to 256 KiB. The guild resizes it to 128 pixels, and keeps GIF and WebP animations.")
+        text: qsTr("PNG, JPEG, WebP or GIF, up to 1 MiB. The guild resizes it to 128 pixels, and keeps GIF and WebP animations.")
     }
 
     Label {
