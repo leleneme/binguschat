@@ -192,7 +192,7 @@ than the current one answers `404 icon_not_found`.
 url, hash, animated, creator_id}`, where `creator_id` is the uploader or null;
 `name` is 2–32 characters of `A-Z`, `a-z`, `0-9` and `_`, unique in the guild (`422 invalid_emoji_name`, `409 emoji_name_taken`,
 `404 emoji_not_found`). Uploads are PNG, JPEG, WebP or GIF images up to
-256 KiB (`400 invalid_image`, `415 unsupported_media_type`,
+1 MiB (`400 invalid_image`, `415 unsupported_media_type`,
 `413 request_too_large`, `422 image_too_large`); animated GIF and WebP stay
 animated. Creating answers `201` with the emoji. Images are cached by `hash`
 like the icon, and a hash no emoji uses answers `404 emoji_not_found`.
