@@ -16,8 +16,8 @@ ROADMAP AND NOTES
 - [X] Enter/exit a stream
 - [X] QtWidgets -> QML rewrite
 - [X] Allow changing screen sharing settings without stoping
-- [~] Hardware encoding
-  > Problems on Windows!
+- [~] Hardware acceleration
+  > Problems on Windows! Disabled at compile-time
 - [X] Per-member voice volume
 - [X] Guild picture
 - [X] Custom emojis
