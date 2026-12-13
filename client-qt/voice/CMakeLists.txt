@@ -51,10 +51,17 @@ else()
     set(binguschat_voice_crate_type staticlib)
 endif()
 
+option(BINGUSCHAT_HARDWARE_VIDEO "Encode and decode H.264 through the GPU with FFmpeg" OFF)
+
+if(BINGUSCHAT_HARDWARE_VIDEO)
+    set(binguschat_voice_features FEATURES hardware-video)
+endif()
+
 corrosion_import_crate(
     MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
     CRATES binguschat_voice
     CRATE_TYPES ${binguschat_voice_crate_type}
+    ${binguschat_voice_features}
     LOCKED)
 
 # The DLL's link also leaves out timestamps and the build folder (/Brepro, /pdbaltpath), and does not

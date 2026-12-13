@@ -121,7 +121,8 @@ fn main() {
 
     // Binguschat: the hardware H.264 encoder and decoder on FFmpeg, loaded at runtime (see BINGUSCHAT.md).
     println!("cargo:rerun-if-changed=src/ffmpeg");
-    if (target_os == "linux" || target_os == "windows") && target_arch == "x86_64" {
+    let hardware_video = env::var("CARGO_FEATURE_HARDWARE_VIDEO").is_ok();
+    if hardware_video && (target_os == "linux" || target_os == "windows") && target_arch == "x86_64" {
         builder
             .include("ffmpeg/include")
             .file("src/ffmpeg/ffmpeg_library.cpp")

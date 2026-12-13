@@ -30,6 +30,7 @@ mode = "powerset"
 
 [features]
 default = []
+hardware-video = ["webrtc-sys/hardware-video"]
 glib-main-loop = ["dep:glib"]
 
 [lib]

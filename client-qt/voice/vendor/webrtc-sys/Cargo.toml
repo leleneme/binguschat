@@ -30,6 +30,7 @@ mode = "powerset"
 
 [features]
 default = []
+hardware-video = []
 
 [lib]
 name = "webrtc_sys"
