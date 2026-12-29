@@ -57,6 +57,15 @@ endforeach()
 option(BINGUSCHAT_BUILD_UI "Build the Qt desktop application" ON)
 option(BINGUSCHAT_BUILD_TESTS "Build the test suites" ON)
 
+# The voice engine has a libwebrtc archive for Linux x86-64 only so far.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    set(binguschat_voice_default ON)
+else()
+    set(binguschat_voice_default OFF)
+endif()
+
+option(BINGUSCHAT_BUILD_VOICE "Build the voice engine (libwebrtc)" ${binguschat_voice_default})
+
 if(BINGUSCHAT_BUILD_TESTS)
     enable_testing()
 endif()
@@ -70,6 +79,10 @@ if(BINGUSCHAT_LINK_COMPILE_COMMANDS)
         "${CMAKE_BINARY_DIR}/compile_commands.json"
         "${CMAKE_SOURCE_DIR}/compile_commands.json"
         SYMBOLIC COPY_ON_ERROR)
+endif()
+
+if(BINGUSCHAT_BUILD_VOICE)
+    add_subdirectory(voice)
 endif()
 
 add_subdirectory(core)

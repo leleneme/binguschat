@@ -7,11 +7,11 @@ then `ctest --preset clang-debug --parallel`; presets are listed in `CMakePreset
 
 - CMake 3.31, Ninja, Clang 21 or newer (no other compiler), Qt 6.8 or newer
   (`-DBINGUSCHAT_BUILD_UI=OFF` for the core alone).
-- The voice engine is being rewritten in C++, as a static library in `voice/` over LiveKit's prebuilt
-  libwebrtc. For now it covers Linux x86-64 only, with audio only. `BINGUSCHAT_BUILD_VOICE` is on
-  there and off elsewhere.
+- The voice engine, a static library in `voice/` over LiveKit's prebuilt libwebrtc, covers Linux x86-64
+  only and audio only for now. `BINGUSCHAT_BUILD_VOICE` is on there and off elsewhere. It also needs
+  Git and the libX11 development files.
 - The first configure with voice on needs network access: it downloads libwebrtc (`webrtc-a545de4`,
-  156 MB), pinned by SHA-256.
+  156 MB) and RNNoise, both pinned by SHA-256.
 - The sources in `voice/vendor` are for reference only and are not built.
 - Windows builds use clang-cl with the MSVC runtime and SDK, and have no voice for now. They are
   cross-compiled from Linux in a Podman container (`tools/windows/build.sh`); porting and building
