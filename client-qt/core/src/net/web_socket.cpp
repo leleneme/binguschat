@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-#include "net/guild_socket.hpp"
+#include "net/web_socket.hpp"
 
 #include "net/curl.hpp"
 #include "net/origin.hpp"
@@ -31,14 +31,21 @@ namespace {
     // A refused upgrade's body is an error envelope; anything larger is not one.
     constexpr std::size_t MAX_REFUSAL_BYTES = 64 * 1024;
 
-    // Nobody sends to the socket; the inbox only exists so stopping can wake it.
-    struct NoMessage { };
+    // How long closing may take to get the queued messages out.
+    constexpr std::chrono::milliseconds FLUSH_TIMEOUT = 500ms;
+
+    // How soon a send that could not finish is continued.
+    constexpr std::chrono::milliseconds RETRY_SEND = 10ms;
+
+    struct Outgoing {
+        std::string data;
+    };
 
     // The socket's behavior. The easy handle is created on the socket's own thread (on_start),
     // after the behavior has been moved into the actor, so the pointers curl keeps stay valid.
     class Connection {
     public:
-        Connection(GuildSocketConfig config, SocketSink sink)
+        Connection(WebSocketConfig config, SocketSink sink)
             : config_ { std::move(config) }
             , sink_ { std::move(sink) }
         {
@@ -50,7 +57,7 @@ namespace {
             }
         }
 
-        void on_start(Address<NoMessage>)
+        void on_start(Address<Outgoing>)
         {
             last_received_ = Clock::now();
             easy_.reset(curl_easy_init());
@@ -71,12 +78,24 @@ namespace {
             running_ = true;
         }
 
-        void handle(NoMessage&&) { }
+        void handle(Outgoing&& message)
+        {
+            outbox_.push_back(std::move(message.data));
+        }
+
+        void on_unhandled(Outgoing&& message)
+        {
+            handle(std::move(message));
+        }
 
         void wait_until(Deadline deadline)
         {
             if (running_) {
                 deadline = std::min({ deadline, last_received_ + config_.dead_after, next_ping_ });
+
+                if (upgraded_ && !outbox_.empty()) {
+                    deadline = std::min(deadline, Clock::now() + RETRY_SEND);
+                }
             }
 
             if (held_.empty()) {
@@ -98,10 +117,20 @@ namespace {
                 finish(SocketClosed { .code = std::nullopt,
                     .reason = { },
                     .refused = std::nullopt,
-                    .error = HttpError { HttpErrorKind::TIMEOUT, "nothing arrived on the event socket" } });
+                    .error = HttpError { HttpErrorKind::TIMEOUT, "nothing arrived on the socket" } });
             }
 
-            if (running_ && upgraded_ && Clock::now() >= next_ping_) {
+            if (running_ && upgraded_ && !close_received_) {
+                if (CURLcode code = flush(); code != CURLE_OK && code != CURLE_AGAIN) {
+                    finish(SocketClosed { .code = std::nullopt,
+                        .reason = { },
+                        .refused = std::nullopt,
+                        .error = HttpError { curl::error_kind(code, false), curl_easy_strerror(code) } });
+                }
+            }
+
+            // A ping cannot go into the middle of a message.
+            if (running_ && upgraded_ && sent_ == 0 && Clock::now() >= next_ping_) {
                 ping();
             }
 
@@ -120,7 +149,9 @@ namespace {
             held_.clear();
 
             if (running_ && upgraded_ && !close_received_) {
-                // Best effort: a normal closure, so the guild knows this was deliberate.
+                drain();
+
+                // Best effort: a normal closure, so the server knows this was deliberate.
                 constexpr std::array<char, 2> NORMAL { 0x03, static_cast<char>(0xE8) };
                 std::size_t sent = 0;
                 static_cast<void>(curl_ws_send(easy_.get(), NORMAL.data(), NORMAL.size(), &sent, 0, CURLWS_CLOSE));
@@ -136,6 +167,37 @@ namespace {
         }
 
     private:
+        // CURLE_AGAIN when the rest has to wait for the connection.
+        CURLcode flush()
+        {
+            while (!outbox_.empty()) {
+                const std::string& message = outbox_.front();
+                std::size_t sent = 0;
+                CURLcode code = curl_ws_send(easy_.get(), message.data() + sent_, message.size() - sent_, &sent, 0, CURLWS_BINARY);
+                sent_ += sent;
+
+                if (code != CURLE_OK) {
+                    return code;
+                }
+
+                if (sent_ >= message.size()) {
+                    outbox_.pop_front();
+                    sent_ = 0;
+                }
+            }
+
+            return CURLE_OK;
+        }
+
+        void drain()
+        {
+            Deadline give_up = Clock::now() + FLUSH_TIMEOUT;
+
+            while (flush() == CURLE_AGAIN && Clock::now() < give_up) {
+                poll(Clock::now() + RETRY_SEND);
+            }
+        }
+
         void poll(Deadline deadline)
         {
             auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
@@ -160,7 +222,7 @@ namespace {
             curl::Url url { curl_url() };
 
             if (!url || curl_url_set(url.get(), CURLUPART_URL, config_.url.c_str(), CURLU_NON_SUPPORT_SCHEME) != CURLUE_OK) {
-                return std::unexpected { HttpError { HttpErrorKind::INVALID_REQUEST, "malformed event socket URL" } };
+                return std::unexpected { HttpError { HttpErrorKind::INVALID_REQUEST, "malformed WebSocket URL" } };
             }
 
             auto scheme = curl::url_part(url.get(), CURLUPART_SCHEME).value_or("");
@@ -238,7 +300,7 @@ namespace {
             std::string detail = error_[0] != '\0' ? error_.data() : curl_easy_strerror(code);
 
             if (code == CURLE_OK) {
-                detail = "the guild ended the connection";
+                detail = "the server ended the connection";
             }
 
             return SocketClosed { .code = std::nullopt, .reason = { }, .refused = std::nullopt, .error = HttpError { curl::error_kind(code, false), std::move(detail) } };
@@ -337,7 +399,7 @@ namespace {
             }
 
             if (chunk.size() > config_.max_message_bytes - message_.size()) {
-                failure_ = HttpError { HttpErrorKind::TOO_LARGE, "an event message was too large" };
+                failure_ = HttpError { HttpErrorKind::TOO_LARGE, "a message was too large" };
                 return CURL_WRITEFUNC_ERROR;
             }
 
@@ -348,14 +410,14 @@ namespace {
                 return chunk.size();
             }
 
-            held_.emplace_back(SocketFrame { std::move(message_) });
+            held_.emplace_back(SocketFrame { std::move(message_), (meta->flags & CURLWS_BINARY) != 0 });
             message_.clear();
             offer_report();
 
             return chunk.size();
         }
 
-        GuildSocketConfig config_;
+        WebSocketConfig config_;
         SocketSink sink_;
         curl::Multi multi_;
         curl::Easy easy_;
@@ -376,25 +438,35 @@ namespace {
         std::string close_reason_;
         std::optional<HttpError> failure_;
         std::deque<SocketEvent> held_;
+        std::deque<std::string> outbox_;
+
+        // How much of the first queued message has been sent.
+        std::size_t sent_ = 0;
     };
 
 } // namespace
 
-struct GuildSocket::Impl {
-    Actor<NoMessage, Connection> actor;
+struct WebSocket::Impl {
+    Actor<Outgoing, Connection> actor;
 
-    Impl(std::string name, GuildSocketConfig config, SocketSink sink)
-        : actor { std::move(name), 1, Connection { std::move(config), std::move(sink) } }
+    Impl(std::string name, WebSocketConfig config, SocketSink sink)
+        : actor { std::move(name), 64, Connection { std::move(config), std::move(sink) } }
     {
     }
 };
 
-GuildSocket::GuildSocket(std::string name, GuildSocketConfig config, SocketSink sink)
+WebSocket::WebSocket(std::string name, WebSocketConfig config, SocketSink sink)
     : impl_ { std::make_unique<Impl>(std::move(name), std::move(config), std::move(sink)) }
 {
 }
 
-GuildSocket::~GuildSocket() = default;
+WebSocket::~WebSocket() = default;
+
+void WebSocket::send(std::string message)
+{
+    // Only fails once the socket is being destroyed.
+    static_cast<void>(impl_->actor.address().reply(Outgoing { std::move(message) }));
+}
 
 std::optional<std::string> event_socket_url(const std::string& origin, const std::optional<std::string>& after)
 {

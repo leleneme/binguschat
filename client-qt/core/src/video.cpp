@@ -3,17 +3,11 @@
 
 #include "video_hub.hpp"
 
-#include "voice_engine.hpp"
-
-#include <shared_mutex>
 #include <utility>
 
 namespace binguschat::core {
 
-struct VideoInput::Impl {
-    std::shared_mutex mutex;
-    detail::VoiceEngine* engine = nullptr;
-};
+struct VideoInput::Impl { };
 
 struct VideoFeed::Impl {
     std::mutex mutex;
@@ -30,11 +24,11 @@ VideoInput::VideoInput(std::shared_ptr<Impl> impl, VideoSource source)
 
 VideoInput::~VideoInput() = default;
 
-bool VideoInput::push(const VideoFrameView& frame)
+// No video is sent yet, so no frame is taken.
+bool VideoInput::push(const VideoFrameView&)
 {
-    std::shared_lock lock { impl_->mutex };
-
-    return impl_->engine != nullptr && impl_->engine->push_frame(source_, frame);
+    static_cast<void>(source_);
+    return false;
 }
 
 VideoFrame::VideoFrame(void* handle, Release release, std::array<Plane, 3> planes, std::uint32_t width, std::uint32_t height, int rotation,
@@ -118,18 +112,6 @@ namespace detail {
         auto created = std::make_shared<VideoFeed>(std::make_shared<VideoFeed::Impl>());
         slot = created;
         return created;
-    }
-
-    void VideoHub::attach(VoiceEngine& engine)
-    {
-        std::unique_lock lock { input_impl_->mutex };
-        input_impl_->engine = &engine;
-    }
-
-    void VideoHub::detach()
-    {
-        std::unique_lock lock { input_impl_->mutex };
-        input_impl_->engine = nullptr;
     }
 
     void VideoHub::deliver(std::string_view identity, VideoSource source, std::unique_ptr<VideoFrame> frame)

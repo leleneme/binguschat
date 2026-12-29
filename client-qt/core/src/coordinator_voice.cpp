@@ -4,6 +4,7 @@
 #include "coordinator.hpp"
 
 #include "binguschat/core/overloaded.hpp"
+#include "backoff.hpp"
 #include "validation.hpp"
 
 #include <algorithm>
@@ -29,14 +30,22 @@ namespace {
 
     constexpr float LEVEL_STEP = 0.02F;
 
+    // A lost call is joined again at once, then with these waits, for about a minute.
+    constexpr Backoff REJOIN_BACKOFF { .first = 1s, .cap = 8s, .max_doublings = 3 };
+    constexpr std::chrono::seconds REJOIN_LIMIT = 60s;
+
+    // A call connected this long starts over with the waits when it drops.
+    constexpr std::chrono::seconds STABLE_AFTER = 30s;
+
+    bool is_final(const std::string& reason)
+    {
+        return reason == "duplicate_identity" || reason == "participant_removed" || reason == "room_deleted" || reason == "join_unauthorized"
+            || reason == "join_unsupported";
+    }
+
     std::size_t slot(AudioKind kind)
     {
         return kind == AudioKind::INPUT ? 0 : 1;
-    }
-
-    bool is_device_error(const std::string& code)
-    {
-        return code == "device_not_found" || code == "device_failed" || code == "audio_unavailable";
     }
 
     std::optional<VoiceState> to_voice_state(const net::guild_api::VoiceStateData& data)
@@ -95,23 +104,20 @@ void Coordinator::save_voice_setting(const std::string& key, const std::string& 
     save(storage::SaveSetting { key, value });
 }
 
-bool Coordinator::ensure_engine()
+bool Coordinator::ensure_media()
 {
-    if (engine_) {
+    if (media_) {
         return true;
     }
 
     auto self = *self_;
 
     // Runs on an engine thread: must never wait for room.
-    engine_ = VoiceEngine::create([self](VoiceEngineEvent&& event) { static_cast<void>(self.reply(CoordinatorMessage { std::move(event) })); },
-        [hub = video_](std::string_view identity, VideoSource source, std::unique_ptr<VideoFrame> frame) { hub->deliver(identity, source, std::move(frame)); });
+    media_ = media::MediaEngine::create([self](media::Event&& event) { static_cast<void>(self.reply(CoordinatorMessage { std::move(event) })); });
 
-    if (!engine_) {
+    if (!media_) {
         return false;
     }
-
-    video_->attach(*engine_);
 
     // Lists both kinds once, which calls wait for.
     for (AudioKind kind : { AudioKind::INPUT, AudioKind::OUTPUT }) {
@@ -130,17 +136,13 @@ bool Coordinator::ensure_engine()
     apply_voice_audio();
     apply_voice_processing();
 
-    for (const auto& [member_id, volume] : screen_volumes_) {
-        engine_->set_screen_volume(member_id, volume);
-    }
-
     return true;
 }
 
 void Coordinator::preload_audio_devices()
 {
-    if (VoiceEngine::supported()) {
-        static_cast<void>(ensure_engine());
+    if (media::MediaEngine::supported()) {
+        static_cast<void>(ensure_media());
     }
 }
 
@@ -152,27 +154,36 @@ void Coordinator::ask_devices(RequestId request, DeviceRequest device_request)
         std::string name = *device_request.selecting;
         selecting_[slot(kind)] = request;
         device_requests_[request.value] = std::move(device_request);
-        engine_->select_device(kind, name, request.value);
+        media_->select_audio_device(kind, name, request.value);
         return;
     }
 
     device_requests_[request.value] = std::move(device_request);
-    engine_->list_devices(kind, request.value);
+    media_->list_audio_devices(kind, request.value);
 }
 
 void Coordinator::apply_voice_audio()
 {
-    if (engine_) {
-        engine_->set_muted(voice_muted_ || voice_deafened_);
-        engine_->set_deafened(voice_deafened_);
+    if (!media_) {
+        return;
+    }
+
+    media_->set_deafened(voice_deafened_);
+
+    // The room also tells the server.
+    if (room_) {
+        room_->set_muted(voice_muted_ || voice_deafened_);
+        dispatch_room_events();
+    } else {
+        media_->set_muted(voice_muted_ || voice_deafened_);
     }
 }
 
 void Coordinator::apply_voice_processing()
 {
-    if (engine_) {
-        engine_->set_noise_suppression(voice_processing_.noise_suppression);
-        engine_->set_input_sensitivity(voice_processing_.automatic_sensitivity, voice_processing_.sensitivity_db);
+    if (media_) {
+        media_->set_noise_suppression(voice_processing_.noise_suppression);
+        media_->set_input_sensitivity(voice_processing_.automatic_sensitivity, voice_processing_.sensitivity_db);
     }
 }
 
@@ -187,37 +198,9 @@ void Coordinator::handle_voice_processing(SetVoiceProcessing&& command)
 
 void Coordinator::handle_check_microphone(CheckMicrophone&& command)
 {
-    auto refuse = [&](std::string code, std::string message) {
-        outbox_->push(VoiceFailed { command.request, std::move(code), std::move(message) });
-    };
-
-    if (command.mode == MicrophoneCheck::OFF) {
-        check_request_.reset();
-
-        if (engine_) {
-            engine_->set_microphone_check(MicrophoneCheck::OFF, command.request.value);
-        }
-
-        return;
+    if (command.mode != MicrophoneCheck::OFF) {
+        outbox_->push(VoiceFailed { command.request, "voice_unsupported", "the microphone check is not available in this build yet" });
     }
-
-    if (!VoiceEngine::supported()) {
-        refuse("voice_unsupported", "this build has no voice support");
-        return;
-    }
-
-    if (command.mode == MicrophoneCheck::LISTEN && voice_) {
-        refuse("in_call", "the microphone cannot be played back during a call");
-        return;
-    }
-
-    if (!ensure_engine()) {
-        refuse("engine_failed", "the voice engine could not start");
-        return;
-    }
-
-    check_request_ = command.request;
-    engine_->set_microphone_check(command.mode, command.request.value);
 }
 
 void Coordinator::handle_join_voice(JoinVoice&& command)
@@ -226,7 +209,7 @@ void Coordinator::handle_join_voice(JoinVoice&& command)
         outbox_->push(VoiceFailed { command.request, std::move(code), std::move(message) });
     };
 
-    if (!VoiceEngine::supported()) {
+    if (!media::MediaEngine::supported()) {
         refuse("voice_unsupported", "this build has no voice support");
         return;
     }
@@ -243,7 +226,7 @@ void Coordinator::handle_join_voice(JoinVoice&& command)
 
     end_voice("client");
 
-    if (!ensure_engine()) {
+    if (!ensure_media()) {
         refuse("engine_failed", "the voice engine could not start");
         return;
     }
@@ -295,6 +278,10 @@ void Coordinator::request_voice_token()
 
 void Coordinator::advance(RequestId request, VoiceJoinFlow&, net::HttpResult&& result)
 {
+    if (voice_ && voice_->token_request == request && result && (result->status == 403 || result->status == 404)) {
+        voice_->refused = true;
+    }
+
     auto join = net::decode_response<net::guild_api::VoiceJoin>(std::move(result));
 
     if (!join) {
@@ -316,9 +303,85 @@ void Coordinator::advance(RequestId request, VoiceJoinFlow&, net::HttpResult&& r
     }
 
     voice_->token_request.reset();
-    voice_->renewing = false;
     voice_->phase = VoiceCall::Phase::CONNECTING;
-    engine_->connect(join->url, join->token);
+    open_room(join->url, join->token);
+}
+
+void Coordinator::open_room(const std::string& url, const std::string& token)
+{
+    if (!voice_->video_tracks.empty()) {
+        voice_->video_tracks.clear();
+        publish_video_tracks();
+    }
+
+    std::uint64_t connection = ++voice_connection_;
+    auto self = *self_;
+
+    net::SocketSink sink = [self, connection](net::SocketEvent& event) {
+        VoiceSocketReport report { connection, std::move(event) };
+
+        if (self.send(std::move(report))) {
+            return true;
+        }
+
+        event = std::move(report.event);
+        return false;
+    };
+
+    voice::RoomConfig config {
+        .url = url,
+        .token = token,
+        .connection = connection,
+        .muted = voice_muted_ || voice_deafened_,
+        .volume = [this](std::string_view member_id) { return member_volume(member_id); },
+    };
+
+    room_ = std::make_unique<voice::Room>(*media_, std::move(config), std::move(sink));
+}
+
+void Coordinator::handle_voice_socket(VoiceSocketReport&& report)
+{
+    if (room_ && report.connection == voice_connection_) {
+        room_->socket_event(std::move(report.event));
+        dispatch_room_events();
+    }
+}
+
+void Coordinator::handle_media_event(media::Event&& event)
+{
+    if (auto* devices = std::get_if<media::Devices>(&event.data)) {
+        voice_devices(std::move(*devices));
+        return;
+    }
+
+    // Errors of device commands are about no connection in particular.
+    if (auto* error = std::get_if<media::Error>(&event.data); error != nullptr && (error->request != 0 || event.connection == 0)) {
+        voice_error(std::move(*error));
+        return;
+    }
+
+    if (room_) {
+        room_->media_event(std::move(event));
+        dispatch_room_events();
+    }
+}
+
+// The room's reports are handled once it has returned, as they may end it.
+void Coordinator::dispatch_room_events()
+{
+    if (!room_) {
+        return;
+    }
+
+    std::uint64_t connection = voice_connection_;
+
+    for (auto& event : room_->take_events()) {
+        if (!room_ || connection != voice_connection_) {
+            return;
+        }
+
+        handle_voice_event(std::move(event));
+    }
 }
 
 void Coordinator::voice_join_failed(RequestId request, Failure reason)
@@ -327,10 +390,17 @@ void Coordinator::voice_join_failed(RequestId request, Failure reason)
         return;
     }
 
-    outbox_->push(VoiceFailed { voice_->request, reason.code, std::move(reason.message) });
+    flows_.erase(request.value);
+    voice_->token_request.reset();
 
-    // After a lost connection the engine is already out of the room.
-    finish_voice(voice_->renewing ? "connection_lost" : reason.code);
+    // While rejoining only a definite refusal ends the call: the guild may be restarting.
+    if (voice_->rejoining && !voice_->refused) {
+        retry_voice();
+        return;
+    }
+
+    outbox_->push(VoiceFailed { voice_->request, reason.code, std::move(reason.message) });
+    finish_voice(voice_->rejoining ? "connection_lost" : reason.code);
 }
 
 void Coordinator::handle_leave_voice(LeaveVoice&&)
@@ -344,13 +414,15 @@ void Coordinator::end_voice(const std::string& reason)
         return;
     }
 
-    // Still waiting for the devices or the token: the engine knows nothing yet, and the JoinVoice gets its answer.
-    bool waiting = voice_->phase == VoiceCall::Phase::PREPARING || (voice_->phase == VoiceCall::Phase::REQUESTING && !voice_->renewing);
+    // Still waiting for the devices or the first token: the JoinVoice gets its answer.
+    bool waiting = voice_->phase == VoiceCall::Phase::PREPARING || (voice_->phase == VoiceCall::Phase::REQUESTING && !voice_->rejoining);
 
     if (waiting) {
         outbox_->push(VoiceFailed { voice_->request, "cancelled", "the call ended before it started" });
-    } else {
-        engine_->disconnect();
+    }
+
+    if (room_) {
+        room_->leave();
     }
 
     finish_voice(reason);
@@ -371,8 +443,11 @@ void Coordinator::finish_voice(const std::string& reason)
 
     VoiceCall call = std::move(*voice_);
     voice_.reset();
+    room_.reset();
 
-    finish_video(call);
+    if (!call.video_tracks.empty()) {
+        outbox_->push(VideoTracksChanged { call.origin, call.channel_id, { } });
+    }
 
     if (call.token_request) {
         cancel_transfer(call.token_request->value);
@@ -384,7 +459,11 @@ void Coordinator::finish_voice(const std::string& reason)
     voice_self_retry_at_.reset();
 
     publish_voice(call, VoiceConnection::DISCONNECTED, reason);
+    clear_voice_activity();
+}
 
+void Coordinator::clear_voice_activity()
+{
     if (!speaking_.empty()) {
         speaking_.clear();
         outbox_->push(VoiceSpeakers { });
@@ -403,7 +482,7 @@ void Coordinator::publish_voice(const VoiceCall& call, VoiceConnection state, co
 
 void Coordinator::handle_voice_muted(SetVoiceMuted&& command)
 {
-    if (!VoiceEngine::supported()) {
+    if (!media::MediaEngine::supported()) {
         outbox_->push(VoiceFailed { command.request, "voice_unsupported", "this build has no voice support" });
         return;
     }
@@ -415,7 +494,7 @@ void Coordinator::handle_voice_muted(SetVoiceMuted&& command)
 
 void Coordinator::handle_voice_deafened(SetVoiceDeafened&& command)
 {
-    if (!VoiceEngine::supported()) {
+    if (!media::MediaEngine::supported()) {
         outbox_->push(VoiceFailed { command.request, "voice_unsupported", "this build has no voice support" });
         return;
     }
@@ -433,10 +512,6 @@ void Coordinator::handle_screen_volume(SetScreenVolume&& command)
     }
 
     screen_volumes_[command.member_id] = command.volume;
-
-    if (engine_) {
-        engine_->set_screen_volume(command.member_id, command.volume);
-    }
 }
 
 void Coordinator::handle_member_volume(SetMemberVolume&& command)
@@ -461,26 +536,31 @@ void Coordinator::handle_member_volume(SetMemberVolume&& command)
     }
 }
 
-// The engine knows the call's guild members by their member IDs there.
 void Coordinator::apply_member_volumes(const std::string& origin)
 {
-    auto state = states_.find(origin);
-
-    if (!engine_ || state == states_.end()) {
-        return;
+    if (room_ && voice_ && voice_->origin == origin) {
+        room_->apply_volumes();
     }
+}
 
-    for (const Member& member : state->second->members) {
-        auto kept = member_volumes_.find({ member.issuer, member.subject });
-        bool was_applied = applied_member_ids_.erase(member.id) > 0;
+// The room knows the guild's members by their member IDs there.
+float Coordinator::member_volume(std::string_view member_id) const
+{
+    auto state = voice_ ? states_.find(voice_->origin) : states_.end();
 
-        if (kept != member_volumes_.end()) {
-            applied_member_ids_.insert(member.id);
-            engine_->set_member_volume(member.id, static_cast<float>(kept->second) / 100.0F);
-        } else if (was_applied) {
-            engine_->set_member_volume(member.id, 1.0F);
+    if (state != states_.end()) {
+        for (const Member& member : state->second->members) {
+            if (member.id != member_id) {
+                continue;
+            }
+
+            if (auto kept = member_volumes_.find({ member.issuer, member.subject }); kept != member_volumes_.end()) {
+                return static_cast<float>(kept->second) / 100.0F;
+            }
         }
     }
+
+    return 1.0F;
 }
 
 void Coordinator::report_voice_self()
@@ -537,6 +617,16 @@ void Coordinator::voice_self_finished(std::optional<Failure> failure)
 
 void Coordinator::run_voice()
 {
+    if (voice_ && voice_->retry_at && Clock::now() >= *voice_->retry_at) {
+        voice_->retry_at.reset();
+        request_voice_token();
+    }
+
+    if (room_) {
+        room_->on_deadline(Clock::now());
+        dispatch_room_events();
+    }
+
     if (voice_self_retry_at_ && wall_now() >= *voice_self_retry_at_) {
         voice_self_retry_at_.reset();
         report_voice_self();
@@ -545,12 +635,12 @@ void Coordinator::run_voice()
 
 void Coordinator::handle_list_devices(ListAudioDevices&& command)
 {
-    if (!VoiceEngine::supported()) {
+    if (!media::MediaEngine::supported()) {
         outbox_->push(VoiceFailed { command.request, "voice_unsupported", "this build has no voice support" });
         return;
     }
 
-    if (!ensure_engine()) {
+    if (!ensure_media()) {
         outbox_->push(VoiceFailed { command.request, "engine_failed", "the voice engine could not start" });
         return;
     }
@@ -564,7 +654,7 @@ void Coordinator::handle_select_device(SelectAudioDevice&& command)
         outbox_->push(VoiceFailed { command.request, std::move(code), std::move(message) });
     };
 
-    if (!VoiceEngine::supported()) {
+    if (!media::MediaEngine::supported()) {
         refuse("voice_unsupported", "this build has no voice support");
         return;
     }
@@ -574,7 +664,7 @@ void Coordinator::handle_select_device(SelectAudioDevice&& command)
         return;
     }
 
-    if (!ensure_engine()) {
+    if (!ensure_media()) {
         refuse("engine_failed", "the voice engine could not start");
         return;
     }
@@ -588,7 +678,7 @@ void Coordinator::handle_select_device(SelectAudioDevice&& command)
     ask_devices(command.request, { .kind = command.kind, .selecting = command.name });
 }
 
-void Coordinator::handle_voice_event(VoiceEngineEvent&& event)
+void Coordinator::handle_voice_event(voice::Event&& event)
 {
     std::visit(Overloaded {
                    [this](voice::Connected&) { voice_connected(); },
@@ -621,20 +711,11 @@ void Coordinator::handle_voice_event(VoiceEngineEvent&& event)
                            outbox_->push(VoiceLevel { stepped });
                        }
                    },
-                   [this](voice::Devices& devices) { voice_devices(std::move(devices)); },
-                   [this](voice::Error& error) { voice_error(std::move(error)); },
                    [this](voice::TrackPublished& track) { video_track_published(std::move(track)); },
                    [this](voice::TrackUnpublished& track) { video_track_unpublished(track); },
-                   [this](voice::TrackMuted& track) { video_track_muted(track); },
-                   [this](voice::TrackResized& track) { video_track_resized(track); },
-                   [this](voice::MicrophoneLevel& level) {
-                       if (check_request_) {
-                           outbox_->push(MicrophoneLevel { level.level_db, level.open });
-                       }
-                   },
-                   [this](voice::ShareableApps& apps) {
-                       if (voice_ && voice_->watching_apps) {
-                           outbox_->push(ShareableAppsChanged { std::move(apps.apps) });
+                   [this](voice::Error& error) {
+                       if (voice_) {
+                           outbox_->push(VoiceFailed { voice_->request, std::move(error.code), std::move(error.message) });
                        }
                    },
                },
@@ -648,58 +729,75 @@ void Coordinator::voice_connected()
     }
 
     voice_->phase = VoiceCall::Phase::CONNECTED;
-    voice_->renewed = false;
+    voice_->rejoining = false;
+    voice_->connected_at = Clock::now();
     voice_self_attempts_ = 0;
 
-    apply_voice_audio();
-    apply_member_volumes(voice_->origin);
-    start_video();
     publish_voice(*voice_, VoiceConnection::CONNECTED, "");
     report_voice_self();
 }
 
 void Coordinator::voice_disconnected(const std::string& reason)
 {
-    // "client" answers our own disconnect, which already ended the call. Anything else about a call
-    // that is not connected (or waiting for the engine) is left over from an earlier one.
-    if (reason == "client" || !voice_ || voice_->phase == VoiceCall::Phase::PREPARING || voice_->phase == VoiceCall::Phase::REQUESTING) {
+    if (!voice_) {
         return;
     }
 
-    // Once the engine gives up reconnecting, its token may be too old: one new token per call, staying
-    // "reconnecting" meanwhile.
-    bool final = reason == "duplicate_identity" || reason == "participant_removed" || reason == "room_deleted";
+    room_.reset();
 
-    if (!final && !voice_->renewed && guilds_.contains(voice_->origin)) {
-        voice_->renewed = true;
-        voice_->renewing = true;
-        voice_->phase = VoiceCall::Phase::REQUESTING;
-        publish_voice(*voice_, VoiceConnection::RECONNECTING, "");
-        request_voice_token();
+    bool joining = !voice_->rejoining && !voice_->connected_at;
+
+    if (joining && reason == "connect_failed") {
+        outbox_->push(VoiceFailed { voice_->request, reason, "could not connect to the voice server" });
+    }
+
+    if (joining || is_final(reason) || !guilds_.contains(voice_->origin)) {
+        finish_voice(reason);
         return;
     }
 
-    finish_voice(reason);
+    retry_voice();
 }
 
-void Coordinator::voice_error(voice::Error&& error)
+void Coordinator::retry_voice()
+{
+    Deadline now = Clock::now();
+
+    if (voice_->connected_at && now - *voice_->connected_at >= STABLE_AFTER) {
+        voice_->attempts = 0;
+        voice_->lost_at.reset();
+    }
+
+    voice_->connected_at.reset();
+
+    if (!voice_->lost_at) {
+        voice_->lost_at = now;
+    }
+
+    auto wait = voice_->attempts == 0 ? std::chrono::milliseconds { 0 } : REJOIN_BACKOFF.delay(voice_->attempts - 1);
+
+    if (now + wait - *voice_->lost_at > REJOIN_LIMIT) {
+        finish_voice("connection_lost");
+        return;
+    }
+
+    bool announced = voice_->rejoining || voice_->phase == VoiceCall::Phase::RECONNECTING;
+
+    ++voice_->attempts;
+    voice_->rejoining = true;
+    voice_->phase = VoiceCall::Phase::REQUESTING;
+    voice_->retry_at = now + wait;
+
+    if (!announced) {
+        publish_voice(*voice_, VoiceConnection::RECONNECTING, "");
+    }
+
+    clear_voice_activity();
+}
+
+void Coordinator::voice_error(media::Error&& error)
 {
     RequestId request;
-
-    if (screen_audio_error(error)) {
-        return;
-    }
-
-    if (auto video = video_error(error)) {
-        outbox_->push(VoiceFailed { *video, std::move(error.code), std::move(error.message) });
-        return;
-    }
-
-    if (check_request_ && error.request == check_request_->value) {
-        check_request_.reset();
-        outbox_->push(VoiceFailed { RequestId { error.request }, std::move(error.code), std::move(error.message) });
-        return;
-    }
 
     if (error.request != 0) {
         auto pending = device_requests_.find(error.request);
@@ -713,8 +811,7 @@ void Coordinator::voice_error(voice::Error&& error)
         bool listing = !pending->second.selecting;
         device_requests_.erase(pending);
 
-        // A list that failed is all there will be; a call waiting for it goes ahead and reports the audio
-        // it cannot use when publishing.
+        // A list that failed is all there will be; a call waiting for it goes ahead.
         if (listing || error.code == "audio_unavailable") {
             devices_loaded(kind);
         }
@@ -724,9 +821,6 @@ void Coordinator::voice_error(voice::Error&& error)
         }
 
         request = RequestId { error.request };
-    } else if (is_device_error(error.code)) {
-        // Audio that failed while publishing, which the publish failure after it reports.
-        return;
     } else if (voice_) {
         request = voice_->request;
     }
@@ -734,7 +828,7 @@ void Coordinator::voice_error(voice::Error&& error)
     outbox_->push(VoiceFailed { request, std::move(error.code), std::move(error.message) });
 }
 
-void Coordinator::voice_devices(voice::Devices&& devices)
+void Coordinator::voice_devices(media::Devices&& devices)
 {
     RequestId request;
 

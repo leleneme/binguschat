@@ -14,11 +14,9 @@
 #include <string_view>
 #include <unordered_map>
 
-// Where the frames meet the voice engine, outside the coordinator: the camera input, which pushes to
-// whichever engine is attached, and the feeds that received frames are delivered to.
+// Where frames meet the UI, outside the coordinator: the camera and screen inputs, and the feeds
+// that received frames are delivered to.
 namespace binguschat::core::detail {
-
-class VoiceEngine;
 
 class VideoHub {
 public:
@@ -32,11 +30,6 @@ public:
 
     // The feed of a track, the same one for as long as someone holds it.
     [[nodiscard]] std::shared_ptr<VideoFeed> feed(const std::string& identity, VideoSource source);
-
-    // Pushes go to `engine` until detach(), which waits for the pushes still running. Detach before
-    // destroying the engine.
-    void attach(VoiceEngine& engine);
-    void detach();
 
     // From an engine thread. A frame nobody holds a feed for is released at once.
     void deliver(std::string_view identity, VideoSource source, std::unique_ptr<VideoFrame> frame);

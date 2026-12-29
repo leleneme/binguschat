@@ -15,13 +15,14 @@
 
 namespace binguschat::core::net {
 
-// One complete text message from the guild, not interpreted.
+// One complete message, not interpreted.
 struct SocketFrame {
     std::string text;
+    bool binary = false;
 };
 
 // The connection is over; nothing follows. Exactly one of `code`, `refused` and `error` explains
-// why: the guild's close frame, the guild's answer when it refused the upgrade, or a transport
+// why: the server's close frame, the server's answer when it refused the upgrade, or a transport
 // failure (TIMEOUT when nothing arrived for too long).
 struct SocketClosed {
     std::optional<int> code;
@@ -37,7 +38,7 @@ using SocketEvent = std::variant<SocketFrame, SocketClosed>;
 // nothing more and offers it again shortly.
 using SocketSink = std::function<bool(SocketEvent& event)>;
 
-struct GuildSocketConfig {
+struct WebSocketConfig {
     // ws:// (loopback only) or wss://.
     std::string url;
     std::string token;
@@ -51,21 +52,24 @@ struct GuildSocketConfig {
     std::chrono::milliseconds dead_after { 60'000 };
 };
 
-// One guild event WebSocket on its own thread; messages are forwarded whole. TLS verification is
-// always on and redirects are never followed. Our own pings make something arrive regularly even
-// when the guild is quiet, so a silent connection is a dead one.
+// One WebSocket on its own thread; messages are forwarded whole. TLS verification is always on
+// and redirects are never followed. Our own pings make something arrive regularly even when the
+// server is quiet, so a silent connection is a dead one.
 //
-// Destroying the socket closes the connection normally (1000) and joins its thread; the sink is
-// not called after that.
-class GuildSocket {
+// Destroying the socket sends what is still queued (best effort), closes the connection normally
+// (1000) and joins its thread; the sink is not called after that.
+class WebSocket {
 public:
-    GuildSocket(std::string name, GuildSocketConfig config, SocketSink sink);
-    ~GuildSocket();
+    WebSocket(std::string name, WebSocketConfig config, SocketSink sink);
+    ~WebSocket();
 
-    GuildSocket(const GuildSocket&) = delete;
-    GuildSocket& operator=(const GuildSocket&) = delete;
-    GuildSocket(GuildSocket&&) = delete;
-    GuildSocket& operator=(GuildSocket&&) = delete;
+    WebSocket(const WebSocket&) = delete;
+    WebSocket& operator=(const WebSocket&) = delete;
+    WebSocket(WebSocket&&) = delete;
+    WebSocket& operator=(WebSocket&&) = delete;
+
+    // A binary message. Thread-safe, never blocks; messages leave in order.
+    void send(std::string message);
 
 private:
     struct Impl;

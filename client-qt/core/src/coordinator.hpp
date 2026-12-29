@@ -6,7 +6,7 @@
 #include "binguschat/core/actor.hpp"
 #include "binguschat/core/core.hpp"
 #include "net/api.hpp"
-#include "net/guild_socket.hpp"
+#include "net/web_socket.hpp"
 #include "net/http_client.hpp"
 #include "net/origin.hpp"
 #include "net/protocol.hpp"
@@ -18,7 +18,9 @@
 #include "poll_ranking.hpp"
 #include "storage/storage.hpp"
 #include "video_hub.hpp"
-#include "voice_engine.hpp"
+#include "voice/events.hpp"
+#include "voice/media_engine.hpp"
+#include "voice/room.hpp"
 
 #include <algorithm>
 #include <array>
@@ -54,6 +56,12 @@ struct SocketReport {
     net::SocketEvent event;
 };
 
+// Something happened on the voice socket of the room numbered `connection`.
+struct VoiceSocketReport {
+    std::uint64_t connection = 0;
+    net::SocketEvent event;
+};
+
 struct CachedChannelLoaded {
     std::string origin;
     std::string channel_id;
@@ -66,7 +74,7 @@ struct CachedChannelLoaded {
     return std::ranges::find(messages, id, [](const std::shared_ptr<const Message>& message) -> const std::string& { return message->id; });
 }
 
-using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceEngineEvent>;
+using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceSocketReport, media::Event>;
 
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
 [[nodiscard]] Failure failure_from(const net::ApiFailure& failure);
@@ -369,7 +377,7 @@ private:
     };
 
     struct Live {
-        std::unique_ptr<net::GuildSocket> socket;
+        std::unique_ptr<net::WebSocket> socket;
         std::uint64_t generation = 0;
 
         bool ready = false;
@@ -408,18 +416,6 @@ private:
         std::uint64_t generation = 0;
     };
 
-    struct VideoKey {
-        std::string member_id;
-        VideoSource source = VideoSource::CAMERA;
-
-        auto operator<=>(const VideoKey&) const = default;
-    };
-
-    struct VideoWatch {
-        std::map<std::uint64_t, VideoQuality> views;
-        std::optional<VideoQuality> sent;
-    };
-
     struct VoiceCall {
         enum class Phase {
             // Waiting for the audio devices to load, before the guild hears of the call.
@@ -427,6 +423,7 @@ private:
             REQUESTING,
             CONNECTING,
             CONNECTED,
+            // The connection is interrupted and may recover.
             RECONNECTING,
         };
 
@@ -439,22 +436,18 @@ private:
 
         std::optional<RequestId> token_request;
 
-        // A fresh token after a lost connection, once per connected call.
-        bool renewing = false;
-        bool renewed = false;
+        // The guild will not give a token.
+        bool refused = false;
 
-        // Published again after every connect.
-        std::optional<SetCamera> camera;
-        LocalVideoState local_video = LocalVideoState::OFF;
-
-        std::optional<SetScreen> screen;
-        LocalVideoState local_screen = LocalVideoState::OFF;
-
-        bool watching_apps = false;
+        // The connection was lost and the call is being joined again.
+        bool rejoining = false;
+        int attempts = 0;
+        std::optional<Deadline> lost_at;
+        std::optional<Deadline> retry_at;
+        std::optional<Deadline> connected_at;
 
         // In publish order.
         std::vector<VideoTrack> video_tracks;
-        std::map<VideoKey, VideoWatch> watches;
     };
 
     struct VoiceSettings {
@@ -548,18 +541,25 @@ private:
     void handle_select_device(SelectAudioDevice&& command);
     void handle_voice_processing(SetVoiceProcessing&& command);
     void handle_check_microphone(CheckMicrophone&& command);
-    void handle_voice_event(VoiceEngineEvent&& event);
+    void handle_voice_event(voice::Event&& event);
+    void handle_voice_socket(VoiceSocketReport&& report);
+    void handle_media_event(media::Event&& event);
+    void dispatch_room_events();
+    void open_room(const std::string& url, const std::string& token);
+    void retry_voice();
+    void clear_voice_activity();
+    [[nodiscard]] float member_volume(std::string_view member_id) const;
     void voice_connected();
     void voice_disconnected(const std::string& reason);
-    void voice_error(voice::Error&& error);
-    void voice_devices(voice::Devices&& devices);
+    void voice_error(media::Error&& error);
+    void voice_devices(media::Devices&& devices);
     void advance(RequestId request, VoiceJoinFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, VoiceStatesFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, VoiceSelfFlow& flow, net::HttpResult&& result);
     void voice_join_failed(RequestId request, Failure reason);
     void finish_voice_states(const std::string& origin, std::optional<std::vector<VoiceState>>&& states);
     void voice_self_finished(std::optional<Failure> failure);
-    bool ensure_engine();
+    bool ensure_media();
     void request_voice_token();
     [[nodiscard]] bool audio_ready() const noexcept;
     void devices_loaded(AudioKind kind);
@@ -583,25 +583,9 @@ private:
     void handle_set_screen(SetScreen&& command);
     void handle_watch_shareable_apps(WatchShareableApps&& command);
     void handle_watch_video(WatchVideo&& command);
-    void handle_unwatch_video(UnwatchVideo&& command);
     void video_track_published(voice::TrackPublished&& track);
     void video_track_unpublished(const voice::TrackUnpublished& track);
-    void video_track_muted(const voice::TrackMuted& track);
-    void video_track_resized(const voice::TrackResized& track);
-    // The request whose camera or screen failed to publish; it then stays off.
-    std::optional<RequestId> video_error(const voice::Error& error);
-    // False when the error is not about screen audio.
-    bool screen_audio_error(voice::Error& error);
-
-    void start_video();
-
-    void finish_video(VoiceCall& call);
-    void send_watch(const VideoKey& key, VideoWatch& watch);
-    void set_local_video(VideoSource source, LocalVideoState state);
-    void send_screen();
-    void stop_screen();
     void publish_video_tracks();
-    [[nodiscard]] std::string voice_self_id() const;
     void load_voice_states(const std::string& origin);
 
     // False if malformed.
@@ -834,22 +818,21 @@ private:
     std::function<WallTime()> wall_clock_;
     std::mt19937_64 random_;
 
-    // The engine starts with the first voice command.
     std::shared_ptr<VideoHub> video_;
-    std::unique_ptr<VoiceEngine> engine_;
+
+    // The engine starts with the first voice command.
+    std::unique_ptr<media::MediaEngine> media_;
+    std::unique_ptr<voice::Room> room_;
+    std::uint64_t voice_connection_ = 0;
     std::optional<VoiceCall> voice_;
     VoiceSettings voice_settings_;
     SetVoiceProcessing voice_processing_;
-    std::optional<RequestId> check_request_;
     bool voice_muted_ = false;
     bool voice_deafened_ = false;
     std::unordered_map<std::string, float> screen_volumes_;
 
     // Percent by user (issuer, subject); the default is never kept.
     std::map<std::pair<std::string, std::string>, int> member_volumes_;
-
-    // Members the engine was given a volume for, which it keeps until told otherwise.
-    std::unordered_set<std::string> applied_member_ids_;
 
     std::unordered_map<std::uint64_t, DeviceRequest> device_requests_;
     std::array<std::optional<RequestId>, 2> selecting_;

@@ -216,8 +216,8 @@ void Coordinator::open_socket(const std::string& origin)
         return false;
     };
 
-    live.socket = std::make_unique<net::GuildSocket>(std::format("socket {}", origin),
-        net::GuildSocketConfig { .url = std::move(*url), .token = record.token }, std::move(sink));
+    live.socket = std::make_unique<net::WebSocket>(std::format("socket {}", origin),
+        net::WebSocketConfig { .url = std::move(*url), .token = record.token }, std::move(sink));
 }
 
 void Coordinator::handle_socket(SocketReport&& report)
@@ -603,8 +603,12 @@ void Coordinator::on_stop()
 
     // Each socket's thread is joined here, while what its sink uses still exists.
     live_.clear();
-    video_->detach();
-    engine_.reset();
+    if (room_) {
+        room_->leave();
+        room_.reset();
+    }
+
+    media_.reset();
 }
 
 } // namespace binguschat::core::detail

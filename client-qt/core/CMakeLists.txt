@@ -131,7 +131,8 @@ add_library(binguschat_core
     src/coordinator_voice.cpp
     src/coordinator_video.cpp
     src/video.cpp
-    src/voice_engine_stub.cpp
+    src/voice/livekit.cpp
+    src/voice/room.cpp
     src/coordinator_presence.cpp
     src/coordinator_typing.cpp
     src/poll_ranking.cpp
@@ -146,7 +147,7 @@ add_library(binguschat_core
     src/net/curl.cpp
     src/net/http.cpp
     src/net/http_client.cpp
-    src/net/guild_socket.cpp
+    src/net/web_socket.cpp
     src/net/origin.cpp
     src/net/protocol.cpp
     src/net/timestamp.cpp
@@ -163,6 +164,13 @@ target_include_directories(binguschat_core
 target_link_libraries(binguschat_core
     PUBLIC Threads::Threads
     PRIVATE CURL::libcurl_static glaze::glaze SQLite::SQLite3 binguschat::options)
+
+if(BINGUSCHAT_BUILD_VOICE)
+    target_sources(binguschat_core PRIVATE src/voice/media_engine.cpp)
+    target_link_libraries(binguschat_core PRIVATE binguschat::voice)
+else()
+    target_sources(binguschat_core PRIVATE src/voice/media_engine_stub.cpp)
+endif()
 
 if(WIN32)
     target_link_libraries(binguschat_core PRIVATE shell32 ole32 advapi32)

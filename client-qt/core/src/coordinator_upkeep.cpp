@@ -127,6 +127,17 @@ std::optional<Deadline> Coordinator::next_deadline()
         consider(*voice_self_retry_at_);
     }
 
+    // The call's timers run on the steady clock.
+    std::optional<Deadline> voice_due = room_ ? room_->next_deadline() : std::nullopt;
+
+    if (voice_ && voice_->retry_at) {
+        voice_due = voice_->retry_at;
+    }
+
+    if (voice_due) {
+        consider(wall_now() + std::chrono::ceil<milliseconds>(*voice_due - Clock::now()));
+    }
+
     consider_presence(consider);
     consider_typing(consider);
 

@@ -198,7 +198,8 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SetScreen& screen) { handle_set_screen(std::move(screen)); },
                                       [this](WatchShareableApps& watch) { handle_watch_shareable_apps(std::move(watch)); },
                                       [this](WatchVideo& watch) { handle_watch_video(std::move(watch)); },
-                                      [this](UnwatchVideo& unwatch) { handle_unwatch_video(std::move(unwatch)); },
+                                      // Nothing is being watched.
+                                      [](UnwatchVideo&) { },
                                       [this](SetScreenVolume& volume) { handle_screen_volume(std::move(volume)); },
                                       [this](SetMemberVolume& volume) { handle_member_volume(std::move(volume)); },
                                       [this](SetVoiceProcessing& processing) { handle_voice_processing(std::move(processing)); },
@@ -270,7 +271,8 @@ void Coordinator::handle(CoordinatorMessage&& message)
                    [this](HttpDone& done) { handle_http(std::move(done)); },
                    [this](SocketReport& report) { handle_socket(std::move(report)); },
                    [this](CachedChannelLoaded& loaded) { handle_cached_channel(std::move(loaded)); },
-                   [this](VoiceEngineEvent& event) { handle_voice_event(std::move(event)); },
+                   [this](VoiceSocketReport& report) { handle_voice_socket(std::move(report)); },
+                   [this](media::Event& event) { handle_media_event(std::move(event)); },
                },
         message);
 
