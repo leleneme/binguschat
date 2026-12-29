@@ -7,8 +7,8 @@
 include_guard(GLOBAL)
 include(CheckCXXCompilerFlag)
 
-if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
-    message(FATAL_ERROR "Binguschat supports GCC and Clang only (found ${CMAKE_CXX_COMPILER_ID})")
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    message(FATAL_ERROR "Binguschat supports Clang only (found ${CMAKE_CXX_COMPILER_ID})")
 endif()
 
 # clang-cl reports Clang but takes MSVC-style options, and there -Wall means -Weverything.
@@ -23,8 +23,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# The release DLL runtime (/MD), as Qt's DLLs use; the debug one would need debug builds of them. The
-# voice engine's DLL keeps libwebrtc's static runtime to itself.
+# The release DLL runtime (/MD), as Qt's DLLs use; the debug one would need debug builds of them.
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 endif()
@@ -66,14 +65,6 @@ target_compile_options(binguschat_options INTERFACE
     -Wformat=2
     -Wimplicit-fallthrough
     -Wmissing-declarations)
-
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(binguschat_options INTERFACE
-        -Wduplicated-cond
-        -Wduplicated-branches
-        -Wlogical-op
-        -Wuseless-cast)
-endif()
 
 # windows.h, which libcurl's headers bring in, defines min and max as macros unless told not to;
 # and the C runtime deprecates standard functions such as getenv in favour of its own.

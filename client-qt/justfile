@@ -1,12 +1,12 @@
-# Presets: gcc-debug, gcc-release, clang-debug, clang-release, asan (ASan+UBSan), tsan.
+# Presets: clang-debug, clang-release, asan (ASan+UBSan), tsan.
 # Configures only a new build directory; after that, the build itself re-runs CMake when a CMake file changes.
-build preset="gcc-debug":
+build preset="clang-debug":
     test -f build/{{preset}}/build.ninja || cmake --preset {{preset}}
     cmake --build --preset {{preset}}
 
-test preset="gcc-debug": (build preset)
+test preset="clang-debug": (build preset)
     ctest --preset {{preset}} --parallel
 
-# Extra arguments reach the client, e.g. a second account: just client run gcc-debug --data-dir /tmp/other-client
-run preset="gcc-debug" *args: (build preset)
+# Extra arguments reach the client, e.g. a second account: just client run clang-debug --data-dir /tmp/other-client
+run preset="clang-debug" *args: (build preset)
     ./build/{{preset}}/ui/binguschat {{args}}
