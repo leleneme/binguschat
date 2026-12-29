@@ -10,19 +10,13 @@ has not run on Windows yet. Statements about Windows behavior that were not trie
 
 ## State of the code
 
-- `BINGUSCHAT_BUILD_VOICE` defaults to ON on Windows x86-64 with an MSVC-style compiler. The
-  configure refuses MinGW, because LiveKit's prebuilt libwebrtc
-  (`webrtc-win-x64-release.zip`, pinned by SHA-256 in `voice/CMakeLists.txt`) is built for the MSVC
-  ABI. Everything uses the release C runtime as a DLL (`/MD`), except the voice engine (below).
+- Windows builds have no voice for now: `BINGUSCHAT_BUILD_VOICE` is off. When voice returns on
+  Windows it will again be a DLL, because libwebrtc uses the static C runtime (`/MT`) and Qt the DLL
+  one (`/MD`).
+- Everything uses the release C runtime as a DLL (`/MD`).
 - `cmake/BinguschatOptions.cmake` knows clang-cl's MSVC-style options. Warnings become errors
   there too.
 - libcurl uses Schannel and the Windows certificate store.
-- **The voice engine is a DLL**, `binguschat_voice.dll`. LiveKit's libwebrtc is built with the
-  static C runtime (`/MT`) and Qt with the DLL one (`/MD`); the linker refuses to mix them in one
-  binary. So the crate is a `cdylib` that links the static runtime (`+crt-static`), and only the
-  `bv_*` C API crosses into the executable. The DLL imports only Windows' own DLLs. The Linux
-  symbol isolation step (`ld -r` and `objcopy`) is not needed: the DLL keeps libwebrtc's names to
-  itself.
 - `binguschat.exe` is a GUI program (no console window), with version information from
   `ui/src/binguschat.rc.in`.
 - User folders (`core/src/paths.cpp`):
@@ -37,61 +31,22 @@ has not run on Windows yet. Statements about Windows behavior that were not trie
   `-shm` files are covered too.
 - Screen and window capture, and the camera, go through Qt Multimedia, which has Windows
   backends.
-- **Application audio in screen sharing** uses WASAPI process loopback
-  (`voice/src/app_audio/wasapi.rs`), where Linux uses PipeWire (`linux.rs`). Both share the mixer
-  in `mixer.rs`.
-  - "All applications" is one stream that excludes our own process tree.
-  - Chosen applications are one stream per process, including its children, mixed together.
-  - The list comes from each output device's audio sessions. Names come from the executable's
-    `FileDescription`, or its file name. Icons are taken from the executable
-    (`SHDefExtractIconW` in `ui/src/quick.cpp`).
-  - Process loopback needs Windows 10 version 2004 (build 19041) or newer. On older builds the
-    screen share dialog shows the option as unavailable.
-- **Hardware video** goes through FFmpeg (`voice/vendor/webrtc-sys/src/ffmpeg`), loaded at runtime
-  from the `avcodec-63.dll` and `avutil-61.dll` Qt ships: H.264 encoding with `h264_mf` (Media
-  Foundation) and decoding with D3D11VA. Without a usable GPU, libwebrtc's software H.264 is used.
 - **Desktop notifications** are WinRT toasts (`ui/src/notifications_windows.cpp`). The app
   registers its AppUserModelID under `HKCU\Software\Classes\AppUserModelId\Binguschat`, so it
   needs no Start Menu shortcut. A toast shows the sender's avatar, and clicking it opens the
   channel while the app is running.
-- The patched `webrtc-sys` (`voice/vendor/webrtc-sys/BINGUSCHAT.md`) is not Linux-specific:
-  - RNNoise and the capture step;
-  - the audio device proxy keeping the chosen devices (it handles both the index and the Windows
-    default-device overloads);
-  - `Terminate` doing nothing.
 
 ## Missing
 
 - **An icon.** The repository has none yet. Once it does, add an `ICON` line to
   `ui/src/binguschat.rc.in` (a `.ico` with 16 to 256 px sizes), so Explorer, the taskbar, Alt-Tab
   and toasts show it.
-- **NVENC, AMF and Quick Sync on Windows.** Qt's FFmpeg has only Media Foundation for encoding, so
-  quality and latency depend on the GPU vendor's Media Foundation encoder. An FFmpeg build of our own
-  with NVENC and AMF would fix that.
-- **Preselecting a shared window's audio**, as Discord does: when a window is shared, select its
-  process's audio (`GetWindowThreadProcessId` on the captured window).
 - **Toast clicks when the app is closed.** They would need a COM activator, which fits better once
   an installer creates a Start Menu shortcut.
 
 ### Things to check in the first runs
 
-- **Application audio.**
-  - That the list shows the applications that are playing, with their names and icons.
-  - That the other side hears them, and never hears the call itself.
-  - That 48 kHz float stereo works without conversion problems (`AUTOCONVERTPCM`).
 - **Notifications.** That toasts show, group, and open the right channel.
-- **Audio devices.**
-  - The Windows device module lists its own "default" and "default communication" entries. Check
-    how they show in the device list, and that a chosen device survives joining a call (the proxy
-    patch covers the `WindowsDeviceType` overload too).
-  - Device IDs are GUIDs on Windows, but the store matches devices by name, as on Linux.
-- **Microphone privacy.** "Let desktop apps access your microphone" (Settings → Privacy) turned
-  off gives silence or a failed start. The microphone check should show that as an error, not a
-  silent meter.
-- **Echo cancellation and RNNoise** under clang-cl:
-  - `voice/vendor/webrtc-sys/build.rs` compiles RNNoise with `cc`, and `-Wno-cpp` is only added
-    if supported. Check that it builds without warnings breaking the build.
-  - Check that the 48 kHz processing rate holds with the Windows capture path.
 - **Screen capture.** Qt uses Windows Graphics Capture or DXGI duplication. Check:
   - the frame format (BGRA is expected);
   - that the mouse cursor shows;
@@ -131,7 +86,6 @@ Everything in it is pinned:
 
 - **Arch Linux** by image digest, with pacman reading the Arch archive of one day. That gives
   clang-cl, lld-link and the LLVM tools (`llvm-rc`, `llvm-lib`, `llvm-objdump`), CMake and Ninja.
-- **Rust** at an exact version, with the `x86_64-pc-windows-msvc` target.
 - **The MSVC runtime and the Windows SDK** from `xwin` (a checked release binary) at fixed
   manifest, CRT and SDK versions, in `/opt/xwin`.
 - **Microsoft's C++ runtime DLLs** (`Microsoft.VC143.CRT`, the same version as xwin's CRT) from
@@ -150,16 +104,11 @@ publish the image.
 
 - `cmake/windows-cross.cmake` is the toolchain file, used by the `windows-cross-release` preset
   (RelWithDebInfo, no tests).
-- The voice crate is built by Corrosion for `x86_64-pc-windows-msvc`. The `cc` crate uses
-  clang-cl through the `CC_x86_64_pc_windows_msvc` variables, and Rust links with lld-link. The
-  linker finds the system libraries through `LIB`, set in the image, since Corrosion replaces
-  `RUSTFLAGS`.
 - `cmake --install` lays out the program folder (`cmake/WindowsBundle.cmake`): the executable, the
   Qt plugins the client loads (a fixed list), Qt's QML modules in `qml/` (those
   `qmlimportscanner` finds in the QML under `ui/`), a `qt.conf` pointing Qt at them, Microsoft's
-  runtime DLLs, and every DLL the executable, plugins and QML modules import from Qt's folder or
-  the voice engine's, found by reading the imports with `llvm-objdump`. That brings Qt's own DLLs,
-  FFmpeg's and `binguschat_voice.dll`.
+  runtime DLLs, and every DLL the executable, plugins and QML modules import from Qt's folder,
+  found by reading the imports with `llvm-objdump`. That brings Qt's own DLLs and FFmpeg's.
 
 To add a Qt plugin, add it to the list in `cmake/WindowsBundle.cmake`; the DLLs it needs follow on
 their own.
@@ -170,8 +119,7 @@ A Windows machine is needed to run and test the zip, and for a native build if t
 ever gets something wrong. Running the zip needs Windows 10 or newer and nothing installed. Nothing
 below needs the Microsoft Store or winget.
 
-Application audio needs Windows 10 version 2004 or newer. An "N" edition of Windows needs the
-Media Feature Pack for the camera.
+An "N" edition of Windows needs the Media Feature Pack for the camera.
 
 For a native build:
 
@@ -196,7 +144,6 @@ Tools, each from its own installer:
 | CMake 3.31 or newer | cmake.org, the `.msi` | Add it to `PATH` for all users. |
 | Ninja | github.com/ninja-build/ninja/releases, `ninja-win.zip` | A single `ninja.exe` on `PATH`. |
 | Git for Windows | git-scm.com | Run `git config --global core.autocrlf false` and `git config --global core.longpaths true` before cloning. |
-| Rust | rustup.rs, `rustup-init.exe` | Host `x86_64-pc-windows-msvc`, the stable channel. |
 | Qt 6.12.1, MSVC 64-bit | The Qt online installer (needs a Qt account) | Modules: Qt Multimedia, Qt Shader Tools; Qt SVG and Qt Quick if offered separately. Debug symbols are optional. |
 | Python 3 | python.org | Only for `tools/generate_emoji.py`; the build itself does not run Python. |
 
@@ -217,22 +164,18 @@ Two goals:
 
 - **Tools** are pinned by the image (see "The image").
 - **Dependencies.** Every `FetchContent_Declare` has a `URL_HASH`: curl, glaze, SQLite, Adwaita
-  fonts, Twemoji, Corrosion and libwebrtc. The crates come from `voice/Cargo.lock` with `--locked`.
-  libwebrtc reaches webrtc-sys through `LK_CUSTOM_WEBRTC`, so the crate downloads nothing of its
-  own.
+  fonts and Twemoji.
 - **Not done yet: proving nothing else is downloaded.** Fill the caches once, then build with the
-  network off (`podman run --network=none`), `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` and
-  `CARGO_NET_OFFLINE=true`.
+  network off (`podman run --network=none`) and
+  `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`.
 
 ### Outputs
 
 - **No timestamps in binaries.** clang-cl and lld-link get `/Brepro` (the PE timestamp becomes a
-  hash), in the toolchain file for C++ and through Corrosion for the voice DLL.
-- **No build paths in binaries.** The source is always at `/src/client-qt` in the container, and
-  `CARGO_HOME` is inside the build folder, so the paths that end up in binaries are the same on
-  every machine. lld-link's `/pdbaltpath:%_PDB%` makes binaries name their PDB without a folder.
-  rustc links from a temporary folder with a random name, which would end up in the voice DLL's
-  PDB, so Rust links through `tools/windows/rust-link.sh`, which gives that folder a fixed name.
+  hash), in the toolchain file.
+- **No build paths in binaries.** The source is always at `/src/client-qt` in the container, so the
+  paths that end up in binaries are the same on every machine. lld-link's `/pdbaltpath:%_PDB%` makes
+  binaries name their PDB without a folder.
 - **Flags of a fresh configure.** The toolchain file's flags only reach a new CMake cache. After
   changing them, run `clean` first.
 - **Times from the commit.** `SOURCE_DATE_EPOCH` and `QT_RCC_SOURCE_DATE_OVERRIDE` are the last
@@ -246,9 +189,8 @@ Two goals:
 
 ## Order of work
 
-1. Done: the cross build, the release zip, reproducible zips, application audio, notifications.
+1. Done: the cross build, the release zip, reproducible zips, notifications.
 2. A first run on Windows that starts and logs in; an icon.
-3. Testing on Windows: voice, devices, camera, screen sharing, application audio, notifications,
-   high DPI.
+3. Testing on Windows: camera, screen sharing, notifications, high DPI.
 4. Later: an installer and updater (Velopack; its default install folder
    `%LOCALAPPDATA%\<pack id>` must not be `Binguschat`, which holds the user's data).

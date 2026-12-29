@@ -2,8 +2,8 @@
 # Copyright (c) 2026 leleneme
 
 # The program folder of a Windows release, laid out by `cmake --install`: the executable, Qt's QML
-# modules in qml/, the DLLs it, its Qt plugins and the QML modules load (Qt's, FFmpeg's, the voice
-# engine's), and Microsoft's C++ runtime. DLLs found in none of these folders are Windows' own and
+# modules in qml/, the DLLs it, its Qt plugins and the QML modules load (Qt's and
+# FFmpeg's), and Microsoft's C++ runtime. DLLs found in none of these folders are Windows' own and
 # stay out.
 
 if(DEFINED ENV{VCToolsRedistDir})

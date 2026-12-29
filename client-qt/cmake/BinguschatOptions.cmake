@@ -7,8 +7,8 @@
 include_guard(GLOBAL)
 include(CheckCXXCompilerFlag)
 
-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    message(FATAL_ERROR "Binguschat supports Clang only (found ${CMAKE_CXX_COMPILER_ID})")
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS 21)
+    message(FATAL_ERROR "Binguschat needs Clang 21 or newer (found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION})")
 endif()
 
 # clang-cl reports Clang but takes MSVC-style options, and there -Wall means -Weverything.
