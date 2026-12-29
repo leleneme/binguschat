@@ -57,17 +57,6 @@ endforeach()
 option(BINGUSCHAT_BUILD_UI "Build the Qt desktop application" ON)
 option(BINGUSCHAT_BUILD_TESTS "Build the test suites" ON)
 
-# The voice engine needs Rust and a libwebrtc archive, which only Linux and Windows x86-64 have; on
-# Linux also clang 21 or newer, and on Windows an MSVC-compatible toolchain (clang-cl).
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$" AND
-    (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (WIN32 AND MSVC)))
-    set(binguschat_voice_default ON)
-else()
-    set(binguschat_voice_default OFF)
-endif()
-
-option(BINGUSCHAT_BUILD_VOICE "Build the voice engine (Rust crate and libwebrtc)" ${binguschat_voice_default})
-
 if(BINGUSCHAT_BUILD_TESTS)
     enable_testing()
 endif()
@@ -84,10 +73,6 @@ if(BINGUSCHAT_LINK_COMPILE_COMMANDS)
 endif()
 
 add_subdirectory(core)
-
-if(BINGUSCHAT_BUILD_VOICE)
-    add_subdirectory(voice)
-endif()
 
 if(BINGUSCHAT_BUILD_UI)
     add_subdirectory(ui)

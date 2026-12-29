@@ -1,5 +1,5 @@
 # Cross-compiles the client for Windows x86-64 from Linux: clang-cl and lld-link, Microsoft's C
-# runtime and Windows SDK (from xwin), Rust's MSVC target, and Qt for MSVC with a Linux Qt of the
+# runtime and Windows SDK (from xwin), and Qt for MSVC with a Linux Qt of the
 # same version for the host tools. Every version is pinned. See WINDOWS.md.
 
 FROM docker.io/library/archlinux:base-20261129.0.632636@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7
@@ -7,15 +7,9 @@ FROM docker.io/library/archlinux:base-20261129.0.632636@sha256:2c5ac1ad1892a11f2
 # The packages as they were on the base image's date.
 RUN echo 'Server = https://archive.archlinux.org/repos/2026/11/29/$repo/os/$arch' > /etc/pacman.d/mirrorlist \
     && pacman -Syyuu --noconfirm --needed \
-        clang lld llvm cmake ninja git python rustup unzip \
+        clang lld llvm cmake ninja git python unzip \
         libglvnd fontconfig freetype2 libxkbcommon glib2 dbus \
     && pacman -Scc --noconfirm
-
-ENV RUSTUP_HOME=/opt/rustup \
-    PATH=/opt/cargo/bin:$PATH
-
-RUN CARGO_HOME=/opt/cargo rustup toolchain install 1.99.1 --profile minimal --target x86_64-pc-windows-msvc \
-    && CARGO_HOME=/opt/cargo rustup default 1.99.1
 
 # By accepting here, the image's user accepts Microsoft's license for the C runtime and the SDK.
 # Keep the image to yourself: it is not to be published.
@@ -51,15 +45,3 @@ RUN python -I /tmp/qt/fetch_qt.py install /tmp/qt/qt.lock /opt/qt \
     && find /opt/qt/6.12.1/msvc2022_64 \( -name '*d.dll' -o -name '*d.lib' \) | while read -r file; do \
         release="${file%d.*}.${file##*.}"; if [ -e "$release" ]; then rm "$file"; fi; done \
     && find /opt/qt/6.12.1/msvc2022_64/lib/cmake -name '*Targets-debug.cmake' -delete
-
-# For the C and C++ that Rust build scripts compile through the cc crate, and linking the voice
-# engine's DLL.
-ENV CC_x86_64_pc_windows_msvc=clang-cl \
-    CXX_x86_64_pc_windows_msvc=clang-cl \
-    AR_x86_64_pc_windows_msvc=llvm-lib \
-    CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link \
-    LIB="/opt/xwin/crt/lib/x86_64;/opt/xwin/sdk/lib/um/x86_64;/opt/xwin/sdk/lib/ucrt/x86_64" \
-    CL_FLAGS="/imsvc /opt/xwin/crt/include /imsvc /opt/xwin/sdk/include/ucrt /imsvc /opt/xwin/sdk/include/um /imsvc /opt/xwin/sdk/include/shared /imsvc /opt/xwin/sdk/include/winrt"
-
-ENV CFLAGS_x86_64_pc_windows_msvc="$CL_FLAGS" \
-    CXXFLAGS_x86_64_pc_windows_msvc="$CL_FLAGS"

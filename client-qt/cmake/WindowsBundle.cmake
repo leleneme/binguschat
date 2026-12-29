@@ -52,7 +52,7 @@ function(binguschat_windows_bundle target)
     file(WRITE "${qt_conf}" "[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n")
     install(FILES "${qt_conf}" DESTINATION .)
 
-    set(directories "${qt}/bin" "$<TARGET_FILE_DIR:binguschat_voice-shared>")
+    set(directories "${qt}/bin")
 
     # From Linux, CMake reads the imports with llvm-objdump.
     if(CMAKE_CROSSCOMPILING)

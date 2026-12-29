@@ -35,8 +35,8 @@ build_image() {
 }
 
 # The source is always at /src/client-qt in the container, so paths in the output do not depend on
-# where the checkout is. Cargo's downloads stay in the build folder. Times that end up in the output
-# (Qt's resources, the zip) are the last commit's. Rust links through rust-link.sh.
+# where the checkout is. Times that end up in the output (Qt's resources, the zip) are the
+# last commit's.
 run() {
     build_image
     mkdir -p "$build"
@@ -46,10 +46,8 @@ run() {
 
     podman run --rm --userns=keep-id --security-opt label=disable \
         -v "$client:/src/client-qt" \
-        -e CARGO_HOME="/src/client-qt/build/$preset/cargo-home" \
         -e SOURCE_DATE_EPOCH="$epoch" \
         -e QT_RCC_SOURCE_DATE_OVERRIDE="$epoch" \
-        -e CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=/src/client-qt/tools/windows/rust-link.sh \
         -w /src/client-qt \
         "$image" "$@"
 }
@@ -69,7 +67,7 @@ package_script="
     python -I tools/windows/make_zip.py \$out/$name \$out/$name.zip
 
     mkdir \$out/symbols
-    cp \$out/ui/binguschat.pdb \$out/voice/binguschat_voice.pdb \$out/symbols/
+    cp \$out/ui/binguschat.pdb \$out/symbols/
     python -I tools/windows/make_zip.py \$out/symbols \$out/$name-symbols.zip
     rm -rf \$out/$name \$out/symbols
 "
