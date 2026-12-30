@@ -45,6 +45,11 @@ struct TrackRemoved {
     std::string track;
 };
 
+struct MicrophoneLevel {
+    float level_db = -100;
+    bool open = false;
+};
+
 // `request` is the device command answered, 0 for none.
 struct Devices {
     std::uint64_t request = 0;
@@ -67,9 +72,9 @@ struct Error {
 };
 
 struct Event {
-    // As given to open(); 0 for devices.
+    // As given to open(); 0 for devices and the microphone check.
     std::uint64_t connection = 0;
-    std::variant<Offer, Candidate, ConnectionState, TrackAdded, TrackRemoved, VideoSize, Devices, Error> data;
+    std::variant<Offer, Candidate, ConnectionState, TrackAdded, TrackRemoved, VideoSize, Devices, MicrophoneLevel, Error> data;
 };
 
 struct VideoLayer {
@@ -115,6 +120,11 @@ public:
     void open(std::uint64_t connection, const std::vector<livekit::IceServer>& servers, bool relay_only);
     void close();
     void add_microphone(const std::string& track);
+    void add_screen_audio(const std::string& track, std::uint32_t kbps);
+    void set_screen_audio_bitrate(const std::string& track, std::uint32_t kbps);
+
+    // On the calling thread: APP_AUDIO_SAMPLES samples. False when there is no track for them.
+    bool push_screen_audio(const std::int16_t* samples);
     void add_video(VideoSource source, const std::string& track, const VideoSettings& settings);
     void update_video(const std::string& track, const VideoSettings& settings);
     void set_video_layers(const std::string& track, std::uint32_t active);
@@ -131,6 +141,7 @@ public:
     void set_deafened(bool deafened);
     void set_noise_suppression(NoiseSuppression suppression);
     void set_input_sensitivity(bool automatic, float threshold_db);
+    void set_microphone_check(MicrophoneCheck mode, std::uint64_t request);
     void list_audio_devices(AudioKind kind, std::uint64_t request);
     void select_audio_device(AudioKind kind, const std::string& name, std::uint64_t request);
 

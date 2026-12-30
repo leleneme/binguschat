@@ -30,12 +30,14 @@ enum class Selection {
 // connections, keeps the chosen devices and can create the platform module late.
 class AudioDevice : public webrtc::AudioDeviceModule {
 public:
-    // The three below run on the worker thread.
+    // The four below run on the worker thread.
 
     // False while there is no audio system; each call tries again.
     virtual bool ensure() = 0;
     virtual DeviceList list(BvAudioKind kind) = 0;
     virtual Selection select(BvAudioKind kind, const std::string& name) = 0;
+    // Over what libwebrtc asks: recording starts only if `allowed`, and does not stop while `held`.
+    virtual void limit_recording(bool allowed, bool held) = 0;
 };
 
 webrtc::scoped_refptr<AudioDevice> create_audio_device(const webrtc::Environment& env, webrtc::Thread* worker);

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "binguschat_voice.h"
+#include "screen_audio.hpp"
 #include "video_sink.hpp"
 #include "video_source.hpp"
 
@@ -37,8 +38,13 @@ public:
 
     uint64_t id() const { return id_; }
     uint64_t serial() const { return serial_; }
+    bool has_microphone() const { return microphone_ != nullptr; }
 
     void add_microphone(webrtc::PeerConnectionFactoryInterface& factory, const std::string& track);
+    // Replaces the screen audio already sent.
+    void add_screen_audio(webrtc::PeerConnectionFactoryInterface& factory, const std::string& track,
+        webrtc::scoped_refptr<ScreenAudioSource> source, uint32_t kbps);
+    void set_screen_audio_bitrate(const std::string& track, uint32_t kbps);
     void add_video(webrtc::PeerConnectionFactoryInterface& factory, BvVideoSource kind, const std::string& track,
         webrtc::scoped_refptr<VideoSource> source, const VideoOptions& options);
     void update_video(const std::string& track, const VideoOptions& options);
@@ -78,6 +84,7 @@ private:
         uint32_t height = 0;
     };
 
+    void stop_screen_audio();
     void add_video_receiver(webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver);
     void report_video_sizes();
     void stop_sending(const LocalVideo& video);
@@ -106,6 +113,8 @@ private:
 
     webrtc::scoped_refptr<webrtc::PeerConnectionInterface> peer_;
     webrtc::scoped_refptr<webrtc::AudioTrackInterface> microphone_;
+    webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> screen_audio_;
+    std::string screen_audio_track_;
 
     std::vector<LocalVideo> local_videos_;
     std::vector<Receiver> video_receivers_;

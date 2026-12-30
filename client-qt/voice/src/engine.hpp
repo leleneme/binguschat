@@ -6,6 +6,8 @@
 #include "audio_device.hpp"
 #include "binguschat_voice.h"
 #include "capture_processor.hpp"
+#include "microphone_check.hpp"
+#include "screen_audio.hpp"
 #include "video_source.hpp"
 
 #include "absl/functional/any_invocable.h"
@@ -16,11 +18,32 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 
 namespace binguschat::voice {
 
 class Connection;
+
+// The open connection's tracks that are fed from outside, as the push commands see them.
+struct PushedTracks {
+    struct Video {
+        std::string track;
+        webrtc::scoped_refptr<VideoSource> source;
+    };
+
+    struct ScreenAudio {
+        std::string track;
+        webrtc::scoped_refptr<ScreenAudioSource> source;
+    };
+
+    std::mutex mutex;
+    bool open = false;
+
+    // By BvVideoSource.
+    Video videos[2];
+    ScreenAudio screen_audio;
+};
 
 class Engine {
 public:
@@ -45,13 +68,17 @@ public:
     void add_microphone(const std::string& track);
     void add_video(BvVideoSource kind, const std::string& track, webrtc::scoped_refptr<VideoSource> source,
         const VideoOptions& options);
+    void add_screen_audio(
+        const std::string& track, webrtc::scoped_refptr<ScreenAudioSource> source, uint32_t kbps);
+    void set_microphone_check(BvMicrophoneCheck mode, uint64_t request);
+    void remove_track(const std::string& track);
     void set_muted(bool muted);
     void set_deafened(bool deafened);
     void list_devices(BvAudioKind kind, uint64_t request);
     void select_device(BvAudioKind kind, const std::string& name, uint64_t request);
 
     CaptureSettings& capture_settings() { return *capture_settings_; }
-    VideoInputs& video_inputs() { return video_inputs_; }
+    PushedTracks& pushed_tracks() { return pushed_tracks_; }
 
     // Any thread.
     BvFrameCallback frame_callback() const { return frames_; }
@@ -71,6 +98,10 @@ private:
 
     bool start();
     bool ensure_audio(uint64_t request);
+    // To what a call and the check need of the microphone now.
+    void update_recording();
+    void stop_check();
+    void start_check(bool listen, uint64_t request);
 
     const BvEventCallback callback_;
     const BvFrameCallback frames_;
@@ -82,10 +113,13 @@ private:
     std::unique_ptr<webrtc::Thread> thread_;
 
     std::shared_ptr<CaptureSettings> capture_settings_ = std::make_shared<CaptureSettings>();
+    std::shared_ptr<CaptureLevel> capture_level_ = std::make_shared<CaptureLevel>();
+    webrtc::scoped_refptr<webrtc::AudioProcessing> processing_;
     webrtc::scoped_refptr<AudioDevice> audio_;
     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory_;
     std::unique_ptr<Connection> connection_;
-    VideoInputs video_inputs_;
+    std::unique_ptr<MicrophoneCheck> check_;
+    PushedTracks pushed_tracks_;
 
     uint64_t serial_ = 0;
     bool muted_ = false;

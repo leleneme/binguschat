@@ -83,6 +83,8 @@ add_library(binguschat_voice_objects STATIC
     src/connection.cpp
     src/connection_video.cpp
     src/engine.cpp
+    src/microphone_check.cpp
+    src/screen_audio.cpp
     src/video_codecs.cpp
     src/video_sink.cpp
     src/video_source.cpp)

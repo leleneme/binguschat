@@ -201,8 +201,32 @@ void Coordinator::handle_voice_processing(SetVoiceProcessing&& command)
 
 void Coordinator::handle_check_microphone(CheckMicrophone&& command)
 {
+    auto refuse = [&](std::string code, std::string message) {
+        outbox_->push(VoiceFailed { command.request, std::move(code), std::move(message) });
+    };
+
     if (command.mode != MicrophoneCheck::OFF) {
-        outbox_->push(VoiceFailed { command.request, "voice_unsupported", "the microphone check is not available in this build yet" });
+        if (!media::MediaEngine::supported()) {
+            refuse("voice_unsupported", "this build has no voice support");
+            return;
+        }
+
+        if (command.mode == MicrophoneCheck::LISTEN && voice_) {
+            refuse("in_call", "the microphone cannot be played back during a call");
+            return;
+        }
+
+        if (!ensure_media()) {
+            refuse("engine_failed", "the voice engine could not start");
+            return;
+        }
+    }
+
+    check_mode_ = command.mode;
+    check_request_ = command.request;
+
+    if (media_) {
+        media_->set_microphone_check(check_mode_, check_request_.value);
     }
 }
 
@@ -232,6 +256,11 @@ void Coordinator::handle_join_voice(JoinVoice&& command)
     if (!ensure_media()) {
         refuse("engine_failed", "the voice engine could not start");
         return;
+    }
+
+    if (check_mode_ == MicrophoneCheck::LISTEN) {
+        check_mode_ = MicrophoneCheck::METER;
+        media_->set_microphone_check(check_mode_, check_request_.value);
     }
 
     VoiceCall call;
@@ -339,6 +368,11 @@ void Coordinator::open_room(const std::string& url, const std::string& token)
         .connection = connection,
         .muted = voice_muted_ || voice_deafened_,
         .volume = [this](std::string_view member_id) { return member_volume(member_id); },
+        .screen_volume =
+            [this](std::string_view member_id) {
+                auto kept = screen_volumes_.find(std::string { member_id });
+                return kept != screen_volumes_.end() ? kept->second : 1.0F;
+            },
     };
 
     room_ = std::make_unique<voice::Room>(*media_, std::move(config), std::move(sink));
@@ -357,6 +391,14 @@ void Coordinator::handle_media_event(media::Event&& event)
 {
     if (auto* devices = std::get_if<media::Devices>(&event.data)) {
         voice_devices(std::move(*devices));
+        return;
+    }
+
+    if (const auto* level = std::get_if<media::MicrophoneLevel>(&event.data)) {
+        if (check_mode_ != MicrophoneCheck::OFF) {
+            outbox_->push(MicrophoneLevel { level->level_db, level->open });
+        }
+
         return;
     }
 
@@ -451,6 +493,7 @@ void Coordinator::finish_voice(const std::string& reason)
     voice_.reset();
     room_.reset();
     video_->stop();
+    static_cast<void>(sync_app_audio());
 
     for (auto source : { VideoSource::CAMERA, VideoSource::SCREEN }) {
         if (call.own(source).state != LocalVideoState::OFF) {
@@ -525,6 +568,10 @@ void Coordinator::handle_screen_volume(SetScreenVolume&& command)
     }
 
     screen_volumes_[command.member_id] = command.volume;
+
+    if (room_) {
+        room_->apply_volumes();
+    }
 }
 
 void Coordinator::handle_member_volume(SetMemberVolume&& command)
@@ -730,7 +777,9 @@ void Coordinator::handle_voice_event(voice::Event&& event)
                    [this](voice::VideoStream& stream) { video_->bind(stream.track, stream.identity, stream.source); },
                    [this](voice::VideoStreamEnded& stream) { video_->unbind(stream.track); },
                    [this](voice::Error& error) {
-                       if (error.source) {
+                       if (error.screen_audio) {
+                           stop_screen_audio(std::move(error.message));
+                       } else if (error.source) {
                            video_failed(*error.source, std::move(error));
                        } else if (voice_) {
                            outbox_->push(VoiceFailed { voice_->request, std::move(error.code), std::move(error.message) });
@@ -824,6 +873,13 @@ void Coordinator::retry_voice()
 void Coordinator::voice_error(media::Error&& error)
 {
     RequestId request;
+
+    // A check that fails is left off.
+    if (error.request != 0 && check_mode_ != MicrophoneCheck::OFF && error.request == check_request_.value) {
+        check_mode_ = MicrophoneCheck::OFF;
+        outbox_->push(VoiceFailed { check_request_, std::move(error.code), std::move(error.message) });
+        return;
+    }
 
     if (error.request != 0) {
         auto pending = device_requests_.find(error.request);

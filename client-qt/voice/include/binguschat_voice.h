@@ -30,6 +30,13 @@ typedef enum BvNoiseSuppression {
     BV_NOISE_SUPPRESSION_HIGH = 2,
 } BvNoiseSuppression;
 
+typedef enum BvMicrophoneCheck {
+    BV_MICROPHONE_CHECK_OFF = 0,
+    BV_MICROPHONE_CHECK_METER = 1,
+    // Also plays the microphone back as a call would send it, with echo cancellation off.
+    BV_MICROPHONE_CHECK_LISTEN = 2,
+} BvMicrophoneCheck;
+
 typedef enum BvVideoSource {
     BV_VIDEO_CAMERA = 0,
     BV_VIDEO_SCREEN = 1,
@@ -74,6 +81,8 @@ typedef enum BvEventKind {
     BV_EVENT_ERROR = 7,
     // The size a remote video track arrives at, upright: at first and on every change.
     BV_EVENT_VIDEO_SIZE = 8,
+    // Every 50 ms while the microphone is checked.
+    BV_EVENT_MICROPHONE_LEVEL = 9,
 } BvEventKind;
 
 // The media section a local track is sent in.
@@ -85,7 +94,8 @@ typedef struct BvTrackSection {
 typedef struct BvEvent {
     BvEventKind kind;
 
-    // The connection the event is about, as given to bv_open; 0 for devices.
+    // The connection the event is about, as given to bv_open; 0 for devices and the
+    // microphone check.
     uint64_t connection;
 
     union {
@@ -126,7 +136,14 @@ typedef struct BvEvent {
         } video_size;
 
         struct {
-            // The device command that failed, or 0.
+            // The loudest since the last one, in dBFS (-100 to 0), after processing.
+            float level_db;
+            // Whether the input sensitivity let anything through.
+            bool open;
+        } microphone_level;
+
+        struct {
+            // The device or microphone check command that failed, or 0.
             uint64_t request;
             BvErrorCode code;
             const char* message;
@@ -193,6 +210,20 @@ void bv_close(BvEngine* engine);
 
 // Adds the microphone, sent once negotiated. `track` is the caller's ID for it.
 void bv_add_microphone(BvEngine* engine, const char* track);
+
+// Adds the sound of bv_push_screen_audio, sent once negotiated as stereo Opus, unprocessed and without
+// pausing for silence. `track` is the caller's ID for it. Adding another replaces it.
+void bv_add_screen_audio(BvEngine* engine, const char* track, uint32_t kbps);
+
+// Without negotiating again.
+void bv_set_screen_audio_bitrate(BvEngine* engine, const char* track, uint32_t kbps);
+
+#define BV_SCREEN_AUDIO_RATE 48000
+#define BV_SCREEN_AUDIO_FRAME 480
+
+// 10 ms of sound: BV_SCREEN_AUDIO_FRAME interleaved stereo pairs, read only during the call. From one
+// thread at a time; it never waits on the network. False when there is no such track.
+bool bv_push_screen_audio(BvEngine* engine, const int16_t* samples);
 
 // One size a video track is sent at.
 typedef struct BvVideoLayer {
@@ -272,6 +303,10 @@ void bv_set_noise_suppression(BvEngine* engine, BvNoiseSuppression suppression);
 
 // Automatic lets speech through; otherwise what is at or above the threshold, in dBFS (-100 to 0).
 void bv_set_input_sensitivity(BvEngine* engine, bool automatic, float threshold_db);
+
+// Opens the microphone, also without a connection, and reports its level until turned off. A failure is
+// an error with `request`, and leaves the check off. It works next to a connection, except LISTEN.
+void bv_set_microphone_check(BvEngine* engine, BvMicrophoneCheck mode, uint64_t request);
 
 // Both are answered by BV_EVENT_AUDIO_DEVICES or BV_EVENT_ERROR with `request`, which is not 0.
 void bv_list_audio_devices(BvEngine* engine, BvAudioKind kind, uint64_t request);

@@ -531,6 +531,22 @@ std::string encode_add_microphone(std::string_view cid, bool muted)
             .bytes(17, STEREO_FEATURE));
 }
 
+std::string encode_add_screen_audio(std::string_view cid)
+{
+    // stereo, disable_dtx, and audio_features: TF_STEREO and TF_NO_DTX.
+    constexpr std::string_view FEATURES { "\0\1", 2 };
+
+    return request(4,
+        Writer { }
+            .bytes(1, cid)
+            .bytes(2, "screen_audio")
+            .number(3, static_cast<std::uint64_t>(TrackType::AUDIO))
+            .number(7, 1)
+            .number(8, static_cast<std::uint64_t>(TrackSource::SCREEN_SHARE_AUDIO))
+            .number(12, 1)
+            .bytes(17, FEATURES));
+}
+
 std::string encode_add_video(
     std::string_view cid, TrackSource source, std::uint32_t width, std::uint32_t height, std::span<const VideoLayer> layers)
 {

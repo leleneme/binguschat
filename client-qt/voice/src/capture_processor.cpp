@@ -51,8 +51,27 @@ namespace {
 
 } // namespace
 
-CaptureProcessor::CaptureProcessor(std::shared_ptr<const CaptureSettings> settings)
+void CaptureLevel::report(float level_db, bool open)
+{
+    float peak = peak_db_.load(std::memory_order_relaxed);
+
+    while (level_db > peak && !peak_db_.compare_exchange_weak(peak, level_db, std::memory_order_relaxed)) { }
+
+    if (open) {
+        open_.store(true, std::memory_order_relaxed);
+    }
+}
+
+CaptureLevel::Reading CaptureLevel::take()
+{
+    return { peak_db_.exchange(silence_db, std::memory_order_relaxed),
+        open_.exchange(false, std::memory_order_relaxed) };
+}
+
+CaptureProcessor::CaptureProcessor(
+    std::shared_ptr<const CaptureSettings> settings, std::shared_ptr<CaptureLevel> level)
     : settings_(std::move(settings))
+    , level_(std::move(level))
 {
 }
 
@@ -88,8 +107,9 @@ void CaptureProcessor::Process(webrtc::AudioBuffer* audio)
         voice = denoise(audio, suppression);
     }
 
+    const float level_db = level_of(audio);
     const bool loud = automatic ? voice >= voice_probability
-                                : level_of(audio) >= settings_->threshold_db.load(std::memory_order_relaxed);
+                                : level_db >= settings_->threshold_db.load(std::memory_order_relaxed);
 
     if (loud) {
         hold_ = hold_frames;
@@ -98,6 +118,7 @@ void CaptureProcessor::Process(webrtc::AudioBuffer* audio)
     }
 
     apply_gate(audio, hold_ > 0);
+    level_->report(level_db, hold_ > 0);
 }
 
 // The highest voice probability of the channels. With suppression off RNNoise only listens, on a

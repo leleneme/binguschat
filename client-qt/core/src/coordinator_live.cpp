@@ -609,6 +609,7 @@ void Coordinator::on_stop()
     }
 
     video_->detach();
+    app_audio_.reset();
     media_.reset();
 }
 

@@ -34,8 +34,9 @@ struct RoomConfig {
     std::uint64_t connection = 0;
     bool muted = false;
 
-    // How loud a participant plays, from 0 to 2.
+    // How loud a participant and the sound of their screen play, from 0 to 2.
     std::function<float(std::string_view identity)> volume;
+    std::function<float(std::string_view identity)> screen_volume;
 };
 
 // One connection to a LiveKit room, on the thread of its owner. The owner passes it what the socket
@@ -64,6 +65,9 @@ public:
     // Sends the camera or the screen, changes how it is sent, or stops it.
     void set_video(VideoSource source, std::optional<VideoOptions> options);
 
+    // Sends the screen's sound at this bitrate while the screen is sent; nothing stops it.
+    void set_screen_audio(std::optional<std::uint32_t> kbps);
+
     // Receives a member's camera or screen at this quality, now or once published; nothing stops it.
     void watch(const std::string& identity, VideoSource source, std::optional<VideoQuality> quality);
 
@@ -80,6 +84,7 @@ private:
         MICROPHONE,
         CAMERA,
         SCREEN,
+        SCREEN_AUDIO,
     };
 
     struct LocalTrack {
@@ -99,6 +104,15 @@ private:
         std::optional<VideoOptions> options;
         std::uint32_t watched = 0;
         bool server_muted = false;
+
+        // The screen's sound only: what is wanted.
+        std::optional<std::uint32_t> kbps;
+    };
+
+    // A remote audio track of the engine's.
+    struct RemoteAudio {
+        std::string participant_sid;
+        std::string track_sid;
     };
 
     // A remote video track of the engine's.
@@ -151,7 +165,7 @@ private:
     void video_size(const media::VideoSize& size);
     [[nodiscard]] bool effective_mute() const noexcept;
     void apply_mute();
-    void apply_volume(const std::string& track, const std::string& participant_sid);
+    void apply_volume(const std::string& track, const RemoteAudio& audio);
     void report_level(float level);
     void end(std::string reason);
 
@@ -171,8 +185,8 @@ private:
     // Remote participants by identity.
     std::unordered_map<std::string, Participant> participants_;
 
-    // The sid of the participant each remote audio track is from.
-    std::unordered_map<std::string, std::string> audio_tracks_;
+    // By the engine's track ID.
+    std::unordered_map<std::string, RemoteAudio> audio_tracks_;
 
     // The levels of who is speaking, by sid.
     std::unordered_map<std::string, float> speaking_;
@@ -183,10 +197,11 @@ private:
     std::uint32_t offer_id_ = 0;
     std::uint32_t receivers_ = 0;
 
-    std::array<LocalTrack, 3> local_;
+    std::array<LocalTrack, 4> local_;
     std::uint32_t published_ = 0;
 
-    // What is watched, by identity and source, and the quality asked for each subscribed track, by sid.
+    // What is watched, by identity and source, and the quality asked for each subscribed track, by sid;
+    // that of a screen's sound means nothing.
     std::map<std::pair<std::string, VideoSource>, VideoQuality> watches_;
     std::unordered_map<std::string, VideoQuality> subscribed_;
 

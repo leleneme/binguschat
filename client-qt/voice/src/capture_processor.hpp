@@ -21,11 +21,28 @@ struct CaptureSettings {
     std::atomic<float> threshold_db { -50.0F };
 };
 
+// The microphone as processed, after noise suppression and before the gate.
+class CaptureLevel {
+public:
+    struct Reading {
+        float peak_db = -100.0F;
+        bool open = false;
+    };
+
+    void report(float level_db, bool open);
+    // The loudest since the last one, and whether the gate let anything through.
+    Reading take();
+
+private:
+    std::atomic<float> peak_db_ { -100.0F };
+    std::atomic<bool> open_ { false };
+};
+
 // The microphone's last step, after echo cancellation and gain control: RNNoise, then a gate that
 // lets through only what is loud enough, or only speech.
 class CaptureProcessor final : public webrtc::CustomProcessing {
 public:
-    explicit CaptureProcessor(std::shared_ptr<const CaptureSettings> settings);
+    CaptureProcessor(std::shared_ptr<const CaptureSettings> settings, std::shared_ptr<CaptureLevel> level);
     ~CaptureProcessor() override;
 
     void Initialize(int sample_rate_hz, int num_channels) override;
@@ -41,6 +58,7 @@ private:
     void apply_gate(webrtc::AudioBuffer* audio, bool open);
 
     std::shared_ptr<const CaptureSettings> settings_;
+    std::shared_ptr<CaptureLevel> level_;
     bool rnnoise_rate_ = false;
     std::vector<std::unique_ptr<DenoiseState, Destroy>> states_;
     std::vector<float> scratch_;

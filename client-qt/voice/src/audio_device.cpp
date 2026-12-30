@@ -196,6 +196,14 @@ namespace {
             return Selection::done;
         }
 
+        // libwebrtc starts recording for any unmuted audio it sends, screen sound included, and stops it
+        // once all of one connection is muted, whatever another sends.
+        void limit_recording(bool allowed, bool held) override
+        {
+            recording_allowed_ = allowed;
+            recording_held_ = held;
+        }
+
         int32_t RegisterAudioCallback(webrtc::AudioTransport* transport) override
         {
             return on_worker([this, transport] {
@@ -262,6 +270,10 @@ namespace {
         int32_t StartRecording() override
         {
             return on_worker([this] {
+                if (!recording_allowed_) {
+                    return 0;
+                }
+
                 recording_ = true;
                 return device_ ? device_->StartRecording() : 0;
             });
@@ -270,6 +282,10 @@ namespace {
         int32_t StopRecording() override
         {
             return on_worker([this] {
+                if (recording_held_) {
+                    return 0;
+                }
+
                 recording_ = false;
                 return device_ ? device_->StopRecording() : 0;
             });
@@ -330,7 +346,7 @@ namespace {
         }
         int32_t InitRecording() override
         {
-            return forward<int32_t>(0, [&](Adm& adm) { return adm.InitRecording(); });
+            return forward<int32_t>(0, [&](Adm& adm) { return recording_allowed_ ? adm.InitRecording() : 0; });
         }
         int32_t InitSpeaker() override
         {
@@ -502,6 +518,8 @@ namespace {
         webrtc::AudioTransport* transport_ = nullptr;
         bool playing_ = false;
         bool recording_ = false;
+        bool recording_allowed_ = false;
+        bool recording_held_ = false;
     };
 
 } // namespace

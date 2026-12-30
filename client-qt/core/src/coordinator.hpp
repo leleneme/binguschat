@@ -18,6 +18,7 @@
 #include "poll_ranking.hpp"
 #include "storage/storage.hpp"
 #include "video_hub.hpp"
+#include "voice/app_audio.hpp"
 #include "voice/events.hpp"
 #include "voice/media_engine.hpp"
 #include "voice/room.hpp"
@@ -74,7 +75,14 @@ struct CachedChannelLoaded {
     return std::ranges::find(messages, id, [](const std::shared_ptr<const Message>& message) -> const std::string& { return message->id; });
 }
 
-using CoordinatorMessage = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceSocketReport, media::Event>;
+// From the application audio numbered `instance`. Without apps, it lost the audio server.
+struct AppAudioReport {
+    std::uint64_t instance = 0;
+    std::optional<std::vector<ShareableApp>> apps;
+};
+
+using CoordinatorMessage
+    = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceSocketReport, media::Event, AppAudioReport>;
 
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
 [[nodiscard]] Failure failure_from(const net::ApiFailure& failure);
@@ -464,6 +472,10 @@ private:
         OwnVideo camera;
         OwnVideo screen;
 
+        // The sound shared with the screen, and whether the applications are listed.
+        std::optional<ScreenAudio> screen_audio;
+        bool watching_apps = false;
+
         // In publish order.
         std::vector<VideoTrack> video_tracks;
         std::map<VideoKey, VideoViews> watches;
@@ -564,6 +576,7 @@ private:
     void handle_check_microphone(CheckMicrophone&& command);
     void handle_voice_event(voice::Event&& event);
     void handle_voice_socket(VoiceSocketReport&& report);
+    void handle_app_audio(AppAudioReport&& report);
     void handle_media_event(media::Event&& event);
     void dispatch_room_events();
     void open_room(const std::string& url, const std::string& token);
@@ -605,6 +618,8 @@ private:
     void local_video_changed(const voice::LocalVideo& video);
     void video_failed(VideoSource source, voice::Error&& error);
     void restore_video();
+    [[nodiscard]] bool sync_app_audio();
+    void stop_screen_audio(std::string message);
     void handle_watch_shareable_apps(WatchShareableApps&& command);
     void handle_watch_video(WatchVideo&& command);
     void handle_unwatch_video(UnwatchVideo&& command);
@@ -849,6 +864,13 @@ private:
 
     // The engine starts with the first voice command.
     std::unique_ptr<media::MediaEngine> media_;
+
+    // Feeds the engine, so it goes first.
+    std::unique_ptr<media::AppAudio> app_audio_;
+    std::uint64_t app_audio_instance_ = 0;
+
+    MicrophoneCheck check_mode_ = MicrophoneCheck::OFF;
+    RequestId check_request_;
     std::unique_ptr<voice::Room> room_;
     std::uint64_t voice_connection_ = 0;
     std::optional<VoiceCall> voice_;

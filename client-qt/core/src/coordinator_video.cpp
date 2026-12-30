@@ -28,6 +28,14 @@ namespace {
             && options.kbps <= MAX_KBPS;
     }
 
+    bool valid_audio(const ScreenAudio& audio)
+    {
+        constexpr std::uint32_t MIN_KBPS = 6;
+        constexpr std::uint32_t MAX_KBPS = 510;
+
+        return audio.kbps >= MIN_KBPS && audio.kbps <= MAX_KBPS;
+    }
+
 } // namespace
 
 void Coordinator::publish_video_tracks()
@@ -63,9 +71,18 @@ void Coordinator::handle_set_video(SetVideo&& command)
     if (!command.video) {
         own.wanted.reset();
         set_local_video(command.source, LocalVideoState::OFF);
+
+        if (screen) {
+            voice_->screen_audio.reset();
+        }
     } else {
         if (!valid_options(*command.video)) {
             outbox_->push(VoiceFailed { command.request, "invalid_input", "not a valid size, frame rate or bitrate" });
+            return;
+        }
+
+        if (screen && command.audio && !valid_audio(*command.audio)) {
+            outbox_->push(VoiceFailed { command.request, "invalid_input", "not a valid sound bitrate" });
             return;
         }
 
@@ -86,14 +103,105 @@ void Coordinator::handle_set_video(SetVideo&& command)
             set_local_video(command.source, LocalVideoState::STARTING);
         }
 
-        if (screen && command.audio) {
-            outbox_->push(VoiceFailed { command.request, "screen_audio_failed", "application sound cannot be shared in this build yet" });
+        if (screen) {
+            voice_->screen_audio = std::move(command.audio);
         }
+    }
+
+    // Before the room hears of the sound: without the capture it is not published.
+    if (screen && !sync_app_audio()) {
+        stop_screen_audio("the applications' sound cannot be captured");
     }
 
     if (room_) {
         room_->set_video(command.source, own.wanted);
+
+        if (screen) {
+            room_->set_screen_audio(voice_->screen_audio.transform(&ScreenAudio::kbps));
+        }
+
         dispatch_room_events();
+    }
+}
+
+// Runs the application audio while its list is watched or its sound is shared. False when it was
+// needed and could not start.
+bool Coordinator::sync_app_audio()
+{
+    if (!voice_ || (!voice_->watching_apps && !voice_->screen_audio)) {
+        app_audio_.reset();
+        return true;
+    }
+
+    if (!app_audio_) {
+        if (!media_) {
+            return false;
+        }
+
+        std::uint64_t instance = ++app_audio_instance_;
+        auto self = *self_;
+
+        // Runs on the audio thread: must never wait for room.
+        media::AppAudio::Sinks sinks {
+            .apps =
+                [self, instance](std::vector<ShareableApp>&& apps) {
+                    static_cast<void>(self.reply(CoordinatorMessage { AppAudioReport { instance, std::move(apps) } }));
+                },
+            .frames = [engine = media_.get()](std::span<const std::int16_t, media::APP_AUDIO_SAMPLES> frame) { static_cast<void>(engine->push_screen_audio(frame.data())); },
+            .lost = [self, instance] { static_cast<void>(self.reply(CoordinatorMessage { AppAudioReport { instance, std::nullopt } })); },
+        };
+
+        app_audio_ = media::AppAudio::create(std::move(sinks));
+
+        if (!app_audio_) {
+            return false;
+        }
+
+        app_audio_->watch(voice_->watching_apps);
+    }
+
+    app_audio_->capture(voice_->screen_audio);
+    return true;
+}
+
+// The screen goes on without its sound.
+void Coordinator::stop_screen_audio(std::string message)
+{
+    if (!voice_ || !voice_->screen_audio) {
+        return;
+    }
+
+    voice_->screen_audio.reset();
+
+    if (room_) {
+        room_->set_screen_audio(std::nullopt);
+        dispatch_room_events();
+    }
+
+    if (voice_) {
+        static_cast<void>(sync_app_audio());
+        outbox_->push(VoiceFailed { voice_->screen.request, "screen_audio_failed", std::move(message) });
+    }
+}
+
+void Coordinator::handle_app_audio(AppAudioReport&& report)
+{
+    if (!voice_ || !app_audio_ || report.instance != app_audio_instance_) {
+        return;
+    }
+
+    bool lost = !report.apps.has_value();
+
+    if (lost) {
+        app_audio_.reset();
+    }
+
+    if (voice_->watching_apps) {
+        outbox_->push(ShareableAppsChanged { lost ? std::vector<ShareableApp> { } : std::move(*report.apps) });
+    }
+
+    if (lost) {
+        stop_screen_audio("the connection to the audio server was lost");
     }
 }
 
@@ -118,6 +226,12 @@ void Coordinator::video_failed(VideoSource source, voice::Error&& error)
 
     own.wanted.reset();
     set_local_video(source, LocalVideoState::OFF);
+
+    if (source == VideoSource::SCREEN) {
+        voice_->screen_audio.reset();
+        static_cast<void>(sync_app_audio());
+    }
+
     outbox_->push(VoiceFailed { own.request, std::move(error.code), std::move(error.message) });
 }
 
@@ -127,6 +241,8 @@ void Coordinator::restore_video()
     for (auto source : { VideoSource::CAMERA, VideoSource::SCREEN }) {
         room_->set_video(source, voice_->own(source).wanted);
     }
+
+    room_->set_screen_audio(voice_->screen_audio.transform(&ScreenAudio::kbps));
 
     for (const auto& [key, views] : voice_->watches) {
         watch_in_room(key);
@@ -216,8 +332,25 @@ void Coordinator::handle_unwatch_video(UnwatchVideo&& command)
 
 void Coordinator::handle_watch_shareable_apps(WatchShareableApps&& command)
 {
-    if (command.watching) {
-        outbox_->push(ShareableAppsChanged { });
+    if (!voice_) {
+        if (command.watching) {
+            outbox_->push(ShareableAppsChanged { });
+        }
+
+        return;
+    }
+
+    voice_->watching_apps = command.watching;
+
+    // One just started is already watching.
+    bool running = app_audio_ != nullptr;
+
+    if (!sync_app_audio()) {
+        if (command.watching) {
+            outbox_->push(ShareableAppsChanged { });
+        }
+    } else if (running && app_audio_) {
+        app_audio_->watch(command.watching);
     }
 }
 

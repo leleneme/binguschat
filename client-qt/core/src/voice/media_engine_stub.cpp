@@ -33,6 +33,15 @@ void MediaEngine::close() { }
 
 void MediaEngine::add_microphone(const std::string&) { }
 
+void MediaEngine::add_screen_audio(const std::string&, std::uint32_t) { }
+
+void MediaEngine::set_screen_audio_bitrate(const std::string&, std::uint32_t) { }
+
+bool MediaEngine::push_screen_audio(const std::int16_t*)
+{
+    return false;
+}
+
 void MediaEngine::add_video(VideoSource, const std::string&, const VideoSettings&) { }
 
 void MediaEngine::update_video(const std::string&, const VideoSettings&) { }
@@ -63,6 +72,8 @@ void MediaEngine::set_deafened(bool) { }
 void MediaEngine::set_noise_suppression(NoiseSuppression) { }
 
 void MediaEngine::set_input_sensitivity(bool, float) { }
+
+void MediaEngine::set_microphone_check(MicrophoneCheck, std::uint64_t) { }
 
 void MediaEngine::list_audio_devices(AudioKind, std::uint64_t) { }
 

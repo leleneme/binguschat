@@ -271,6 +271,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                    [this](CachedChannelLoaded& loaded) { handle_cached_channel(std::move(loaded)); },
                    [this](VoiceSocketReport& report) { handle_voice_socket(std::move(report)); },
                    [this](media::Event& event) { handle_media_event(std::move(event)); },
+                   [this](AppAudioReport& report) { handle_app_audio(std::move(report)); },
                },
         message);
 

@@ -91,6 +91,25 @@ namespace {
         }
     }
 
+    // Screen sound is sent through quiet parts too, whatever the server asks for.
+    void forbid_dtx(webrtc::SessionDescription& description, const std::string& mid)
+    {
+        for (webrtc::ContentInfo& content : description.contents()) {
+            if (content.mid() != mid) {
+                continue;
+            }
+
+            webrtc::MediaContentDescription* media = content.media_description();
+            std::vector<webrtc::Codec> codecs = media->codecs();
+
+            for (webrtc::Codec& codec : codecs) {
+                codec.RemoveParam("usedtx");
+            }
+
+            media->set_codecs(codecs);
+        }
+    }
+
     // Without its content, which holds addresses.
     void drop_candidate()
     {
@@ -165,8 +184,72 @@ void Connection::add_microphone(webrtc::PeerConnectionFactoryInterface& factory,
     microphone_ = created;
 }
 
+void Connection::add_screen_audio(webrtc::PeerConnectionFactoryInterface& factory, const std::string& track,
+    webrtc::scoped_refptr<ScreenAudioSource> source, uint32_t kbps)
+{
+    stop_screen_audio();
+    auto created = factory.CreateAudioTrack(track, source.get());
+
+    webrtc::RtpTransceiverInit init;
+    init.direction = webrtc::RtpTransceiverDirection::kSendOnly;
+    init.stream_ids = { track };
+    init.send_encodings.emplace_back();
+    init.send_encodings.back().max_bitrate_bps = static_cast<int>(kbps * 1000);
+
+    auto added = peer_->AddTransceiver(created, init);
+
+    if (!added.ok()) {
+        fail(added.error().message());
+        return;
+    }
+
+    screen_audio_ = added.MoveValue();
+    screen_audio_track_ = track;
+}
+
+void Connection::set_screen_audio_bitrate(const std::string& track, uint32_t kbps)
+{
+    if (!screen_audio_ || screen_audio_track_ != track) {
+        return;
+    }
+
+    const auto sender = screen_audio_->sender();
+    webrtc::RtpParameters parameters = sender->GetParameters();
+
+    for (webrtc::RtpEncodingParameters& encoding : parameters.encodings) {
+        encoding.max_bitrate_bps = static_cast<int>(kbps * 1000);
+    }
+
+    const webrtc::RTCError error = sender->SetParameters(parameters);
+
+    if (!error.ok()) {
+        engine_.emit_error(id_, 0, BV_ERROR_INVALID_ARGUMENT, error.message());
+    }
+}
+
+void Connection::stop_screen_audio()
+{
+    if (!screen_audio_) {
+        return;
+    }
+
+    const webrtc::RTCError error = peer_->RemoveTrackOrError(screen_audio_->sender());
+
+    if (!error.ok()) {
+        fail(error.message());
+    }
+
+    screen_audio_ = nullptr;
+    screen_audio_track_.clear();
+}
+
 void Connection::remove_track(const std::string& track)
 {
+    if (screen_audio_ && screen_audio_track_ == track) {
+        stop_screen_audio();
+        return;
+    }
+
     if (const LocalVideo* video = local_video(track)) {
         stop_sending(*video);
         std::erase_if(local_videos_, [&](const LocalVideo& other) { return other.track->id() == track; });
@@ -291,6 +374,11 @@ void Connection::set_answer(const std::string& sdp)
     }
 
     prefer_stereo_opus(*answer->description());
+
+    if (screen_audio_ && screen_audio_->mid()) {
+        forbid_dtx(*answer->description(), *screen_audio_->mid());
+    }
+
     // The sending side reads it from the remote description.
     add_start_bitrate(*answer->description(), webrtc::RtpTransceiverDirection::kRecvOnly);
 

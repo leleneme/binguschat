@@ -18,7 +18,6 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
-#include <string>
 #include <vector>
 
 namespace binguschat::voice {
@@ -79,20 +78,6 @@ private:
     // Sent again to whoever starts to need it, as a still screen brings no new one.
     webrtc::scoped_refptr<webrtc::I420Buffer> last_;
     webrtc::VideoRotation rotation_ = webrtc::kVideoRotation_0;
-};
-
-// The local video tracks of the open connection, as bv_push_frame sees them.
-struct VideoInputs {
-    struct Input {
-        std::string track;
-        webrtc::scoped_refptr<VideoSource> source;
-    };
-
-    std::mutex mutex;
-    bool open = false;
-
-    // By BvVideoSource.
-    Input inputs[2];
 };
 
 } // namespace binguschat::voice

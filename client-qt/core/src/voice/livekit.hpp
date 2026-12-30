@@ -162,6 +162,8 @@ using ServerMessage = std::variant<std::monostate, Join, Answer, Trickle, Partic
 [[nodiscard]] std::string encode_offer(std::string_view sdp, std::uint32_t id);
 [[nodiscard]] std::string encode_trickle(std::string_view candidate_init);
 [[nodiscard]] std::string encode_add_microphone(std::string_view cid, bool muted);
+// Stereo, and never stopped for silence.
+[[nodiscard]] std::string encode_add_screen_audio(std::string_view cid);
 // With more than one layer they are declared as simulcast.
 [[nodiscard]] std::string encode_add_video(
     std::string_view cid, TrackSource source, std::uint32_t width, std::uint32_t height, std::span<const VideoLayer> layers);

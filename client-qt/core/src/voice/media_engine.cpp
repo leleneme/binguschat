@@ -3,9 +3,13 @@
 
 #include "voice/media_engine.hpp"
 
+#include "voice/app_audio.hpp"
+
 #include "binguschat_voice.h"
 
 namespace binguschat::core::detail::media {
+
+static_assert(APP_AUDIO_SAMPLES == 2 * BV_SCREEN_AUDIO_FRAME);
 
 struct MediaEngine::Impl {
     Sink sink;
@@ -157,6 +161,9 @@ namespace {
             out.data = std::move(devices);
             return out;
         }
+        case BV_EVENT_MICROPHONE_LEVEL:
+            out.data = MicrophoneLevel { event.data.microphone_level.level_db, event.data.microphone_level.open };
+            return out;
         case BV_EVENT_ERROR:
             out.data = Error { event.data.error.request, error_code(event.data.error.code), text(event.data.error.message) };
             return out;
@@ -240,6 +247,21 @@ void MediaEngine::close()
 void MediaEngine::add_microphone(const std::string& track)
 {
     bv_add_microphone(impl_->engine, track.c_str());
+}
+
+void MediaEngine::add_screen_audio(const std::string& track, std::uint32_t kbps)
+{
+    bv_add_screen_audio(impl_->engine, track.c_str(), kbps);
+}
+
+void MediaEngine::set_screen_audio_bitrate(const std::string& track, std::uint32_t kbps)
+{
+    bv_set_screen_audio_bitrate(impl_->engine, track.c_str(), kbps);
+}
+
+bool MediaEngine::push_screen_audio(const std::int16_t* samples)
+{
+    return bv_push_screen_audio(impl_->engine, samples);
 }
 
 void MediaEngine::add_video(VideoSource source, const std::string& track, const VideoSettings& settings)
@@ -328,6 +350,15 @@ void MediaEngine::set_noise_suppression(NoiseSuppression suppression)
 void MediaEngine::set_input_sensitivity(bool automatic, float threshold_db)
 {
     bv_set_input_sensitivity(impl_->engine, automatic, threshold_db);
+}
+
+void MediaEngine::set_microphone_check(MicrophoneCheck mode, std::uint64_t request)
+{
+    BvMicrophoneCheck check = mode == MicrophoneCheck::LISTEN ? BV_MICROPHONE_CHECK_LISTEN
+        : mode == MicrophoneCheck::METER                      ? BV_MICROPHONE_CHECK_METER
+                                                              : BV_MICROPHONE_CHECK_OFF;
+
+    bv_set_microphone_check(impl_->engine, check, request);
 }
 
 void MediaEngine::list_audio_devices(AudioKind kind, std::uint64_t request)

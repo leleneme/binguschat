@@ -71,6 +71,9 @@ struct Error {
 
     // Set when a video of the user's could not be sent, and is no longer wanted.
     std::optional<VideoSource> source = std::nullopt;
+
+    // Set when the screen's sound could not be sent, and is no longer wanted.
+    bool screen_audio = false;
 };
 
 using Event = std::variant<Connected, Reconnecting, Reconnected, Disconnected, Speakers, Level, TrackPublished, TrackUnpublished, LocalVideo, VideoStream, VideoStreamEnded, Error>;

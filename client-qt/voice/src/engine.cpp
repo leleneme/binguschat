@@ -111,8 +111,13 @@ bool Engine::start()
 
     webrtc::AudioProcessing::Config config;
     config.pipeline.maximum_internal_processing_rate = 48000;
-    auto processing = std::make_unique<webrtc::BuiltinAudioProcessingBuilder>(config);
-    processing->SetCapturePostProcessing(std::make_unique<CaptureProcessor>(capture_settings_));
+    webrtc::BuiltinAudioProcessingBuilder processing(config);
+    processing.SetCapturePostProcessing(std::make_unique<CaptureProcessor>(capture_settings_, capture_level_));
+    processing_ = processing.Build(env);
+
+    if (!processing_) {
+        return false;
+    }
 
     webrtc::PeerConnectionFactoryDependencies dependencies;
     dependencies.network_thread = network_.get();
@@ -126,7 +131,7 @@ bool Engine::start()
     dependencies.audio_decoder_factory = webrtc::CreateBuiltinAudioDecoderFactory();
     dependencies.video_encoder_factory = create_video_encoder_factory();
     dependencies.video_decoder_factory = create_video_decoder_factory();
-    dependencies.audio_processing_builder = std::move(processing);
+    dependencies.audio_processing_builder = webrtc::CustomAudioProcessing(processing_);
     webrtc::EnableMedia(dependencies);
 
     factory_ = webrtc::CreateModularPeerConnectionFactory(std::move(dependencies));
@@ -145,6 +150,7 @@ Engine::~Engine()
 {
     if (thread_) {
         thread_->BlockingCall([this] {
+            stop_check();
             connection_.reset();
             factory_ = nullptr;
         });
@@ -215,6 +221,11 @@ void Engine::open(uint64_t connection, const webrtc::PeerConnectionInterface::RT
 {
     connection_.reset();
 
+    // A call needs its echo cancellation.
+    if (check_ && check_->listening()) {
+        set_microphone_check(BV_MICROPHONE_CHECK_METER, 0);
+    }
+
     // Listening may work without it, and bv_add_microphone reports its absence.
     worker_->BlockingCall([this] { audio_->ensure(); });
 
@@ -223,17 +234,21 @@ void Engine::open(uint64_t connection, const webrtc::PeerConnectionInterface::RT
     if (opened->open(*factory_, configuration)) {
         connection_ = std::move(opened);
     }
+
+    update_recording();
 }
 
 void Engine::close()
 {
     connection_.reset();
+    update_recording();
 }
 
 void Engine::add_microphone(const std::string& track)
 {
     if (connection_ && ensure_audio(0)) {
         connection_->add_microphone(*factory_, track);
+        update_recording();
     }
 }
 
@@ -245,9 +260,87 @@ void Engine::add_video(BvVideoSource kind, const std::string& track, webrtc::sco
     }
 }
 
+void Engine::add_screen_audio(
+    const std::string& track, webrtc::scoped_refptr<ScreenAudioSource> source, uint32_t kbps)
+{
+    if (connection_) {
+        connection_->add_screen_audio(*factory_, track, std::move(source), kbps);
+    }
+}
+
+void Engine::set_microphone_check(BvMicrophoneCheck mode, uint64_t request)
+{
+    const bool listen = mode == BV_MICROPHONE_CHECK_LISTEN;
+
+    if (mode != BV_MICROPHONE_CHECK_OFF && check_ && check_->listening() == listen) {
+        return;
+    }
+
+    stop_check();
+
+    if (mode != BV_MICROPHONE_CHECK_OFF) {
+        start_check(listen, request);
+    }
+
+    update_recording();
+
+    // libwebrtc was not let stop it for a muted call while the check held it.
+    if (!check_ && connection_ && connection_->has_microphone() && muted_) {
+        worker_->BlockingCall([this] { audio_->StopRecording(); });
+    }
+}
+
+void Engine::start_check(bool listen, uint64_t request)
+{
+    if (listen && connection_) {
+        emit_error(0, request, BV_ERROR_INVALID_ARGUMENT, "the microphone cannot be played back during a call");
+        return;
+    }
+
+    if (!ensure_audio(request)) {
+        return;
+    }
+
+    if (worker_->BlockingCall([this] { return audio_->list(BV_AUDIO_INPUT).names.empty(); })) {
+        emit_error(0, request, BV_ERROR_DEVICE_FAILED, "there is no microphone");
+        return;
+    }
+
+    worker_->BlockingCall([this] { audio_->limit_recording(true, true); });
+    check_ = MicrophoneCheck::start(*this, *factory_, processing_, capture_level_, listen);
+
+    if (!check_) {
+        emit_error(0, request, BV_ERROR_DEVICE_FAILED, "could not start the microphone check");
+    }
+}
+
+// Released first: closing the check is what stops the microphone nothing else uses.
+void Engine::stop_check()
+{
+    worker_->BlockingCall([this] { audio_->limit_recording(false, false); });
+    check_.reset();
+}
+
+void Engine::update_recording()
+{
+    const bool held = check_ != nullptr;
+    const bool allowed = held || (!muted_ && connection_ && connection_->has_microphone());
+
+    worker_->BlockingCall([this, allowed, held] { audio_->limit_recording(allowed, held); });
+}
+
+void Engine::remove_track(const std::string& track)
+{
+    if (connection_) {
+        connection_->remove_track(track);
+        update_recording();
+    }
+}
+
 void Engine::set_muted(bool muted)
 {
     muted_ = muted;
+    update_recording();
 
     if (connection_) {
         connection_->apply_muted();
@@ -307,8 +400,9 @@ void Engine::select_device(BvAudioKind kind, const std::string& name, uint64_t r
 
 using binguschat::voice::Connection;
 using binguschat::voice::Engine;
+using binguschat::voice::PushedTracks;
+using binguschat::voice::ScreenAudioSource;
 using binguschat::voice::video_options;
-using binguschat::voice::VideoInputs;
 using binguschat::voice::VideoSource;
 
 struct BvEngine {
@@ -337,15 +431,34 @@ void reject(Engine& engine, const char* message)
     engine.post([&engine, message] { engine.emit_error(0, 0, BV_ERROR_INVALID_ARGUMENT, message); });
 }
 
-// The pushable tracks change at once, in the order of the commands, with the lock held.
+// The pushed tracks change at once, in the order of the commands, with the lock held.
 void set_open(Engine& engine, bool open)
 {
-    VideoInputs& videos = engine.video_inputs();
-    videos.open = open;
+    PushedTracks& pushed = engine.pushed_tracks();
+    pushed.open = open;
+    pushed.screen_audio = { };
 
-    for (VideoInputs::Input& input : videos.inputs) {
-        input = { };
+    for (PushedTracks::Video& video : pushed.videos) {
+        video = { };
     }
+}
+
+void forget(PushedTracks& pushed, const std::string& track)
+{
+    if (pushed.screen_audio.track == track) {
+        pushed.screen_audio = { };
+    }
+
+    for (PushedTracks::Video& video : pushed.videos) {
+        if (video.track == track) {
+            video = { };
+        }
+    }
+}
+
+uint32_t screen_audio_bitrate(uint32_t kbps)
+{
+    return std::clamp<uint32_t>(kbps, 6, 510);
 }
 
 } // namespace
@@ -394,7 +507,7 @@ void bv_open(BvEngine* handle, uint64_t connection, const BvConnectionOptions* o
     }
 
     Engine& engine = *handle->engine;
-    std::lock_guard lock(engine.video_inputs().mutex);
+    std::lock_guard lock(engine.pushed_tracks().mutex);
     set_open(engine, true);
     engine.post([&engine, connection, configuration] { engine.open(connection, configuration); });
 }
@@ -402,7 +515,7 @@ void bv_open(BvEngine* handle, uint64_t connection, const BvConnectionOptions* o
 void bv_close(BvEngine* handle)
 {
     Engine& engine = *handle->engine;
-    std::lock_guard lock(engine.video_inputs().mutex);
+    std::lock_guard lock(engine.pushed_tracks().mutex);
     set_open(engine, false);
     engine.post([&engine] { engine.close(); });
 }
@@ -411,6 +524,62 @@ void bv_add_microphone(BvEngine* handle, const char* track)
 {
     Engine& engine = *handle->engine;
     engine.post([&engine, track = text(track)] { engine.add_microphone(track); });
+}
+
+void bv_add_screen_audio(BvEngine* handle, const char* track, uint32_t kbps)
+{
+    Engine& engine = *handle->engine;
+    std::string id = text(track);
+
+    if (id.empty()) {
+        reject(engine, "invalid screen audio track");
+        return;
+    }
+
+    PushedTracks& pushed = engine.pushed_tracks();
+    std::lock_guard lock(pushed.mutex);
+
+    if (!pushed.open) {
+        return;
+    }
+
+    auto source = webrtc::make_ref_counted<ScreenAudioSource>();
+    forget(pushed, id);
+    pushed.screen_audio = { id, source };
+
+    engine.post([&engine, id, source, kbps = screen_audio_bitrate(kbps)] {
+        engine.add_screen_audio(id, source, kbps);
+    });
+}
+
+void bv_set_screen_audio_bitrate(BvEngine* handle, const char* track, uint32_t kbps)
+{
+    handle->engine->post_to_open([track = text(track), kbps = screen_audio_bitrate(kbps)](Connection& connection) {
+        connection.set_screen_audio_bitrate(track, kbps);
+    });
+}
+
+bool bv_push_screen_audio(BvEngine* handle, const int16_t* samples)
+{
+    if (!samples) {
+        return false;
+    }
+
+    PushedTracks& pushed = handle->engine->pushed_tracks();
+    webrtc::scoped_refptr<ScreenAudioSource> target;
+
+    {
+        std::lock_guard lock(pushed.mutex);
+        target = pushed.screen_audio.source;
+    }
+
+    if (!target) {
+        return false;
+    }
+
+    target->push(samples);
+
+    return true;
 }
 
 void bv_add_video(BvEngine* handle, BvVideoSource source, const char* track, const BvVideoOptions* options)
@@ -424,22 +593,17 @@ void bv_add_video(BvEngine* handle, BvVideoSource source, const char* track, con
         return;
     }
 
-    VideoInputs& videos = engine.video_inputs();
-    std::lock_guard lock(videos.mutex);
+    PushedTracks& pushed = engine.pushed_tracks();
+    std::lock_guard lock(pushed.mutex);
 
-    if (!videos.open) {
+    if (!pushed.open) {
         return;
     }
 
     auto frames = webrtc::make_ref_counted<VideoSource>(source == BV_VIDEO_SCREEN);
     frames->configure(*parsed);
-    for (VideoInputs::Input& input : videos.inputs) {
-        if (input.track == id) {
-            input = { };
-        }
-    }
-
-    videos.inputs[source] = { id, frames };
+    forget(pushed, id);
+    pushed.videos[source] = { id, frames };
 
     engine.post([&engine, source, id, frames, options = std::move(*parsed)] {
         engine.add_video(source, id, frames, options);
@@ -473,12 +637,12 @@ bool bv_push_frame(BvEngine* handle, BvVideoSource source, const BvFrameInput* f
         return false;
     }
 
-    VideoInputs& videos = handle->engine->video_inputs();
+    PushedTracks& pushed = handle->engine->pushed_tracks();
     webrtc::scoped_refptr<VideoSource> target;
 
     {
-        std::lock_guard lock(videos.mutex);
-        target = videos.inputs[source].source;
+        std::lock_guard lock(pushed.mutex);
+        target = pushed.videos[source].source;
     }
 
     return target && target->push(*frame);
@@ -489,16 +653,10 @@ void bv_remove_track(BvEngine* handle, const char* track)
     Engine& engine = *handle->engine;
     std::string id = text(track);
 
-    VideoInputs& videos = engine.video_inputs();
-    std::lock_guard lock(videos.mutex);
-
-    for (VideoInputs::Input& input : videos.inputs) {
-        if (input.track == id) {
-            input = { };
-        }
-    }
-
-    engine.post_to_open([id](Connection& connection) { connection.remove_track(id); });
+    PushedTracks& pushed = engine.pushed_tracks();
+    std::lock_guard lock(pushed.mutex);
+    forget(pushed, id);
+    engine.post([&engine, id] { engine.remove_track(id); });
 }
 
 void bv_add_receivers(BvEngine* handle, uint32_t audio, uint32_t video)
@@ -560,6 +718,19 @@ void bv_set_input_sensitivity(BvEngine* handle, bool automatic, float threshold_
 
     settings.automatic.store(automatic, std::memory_order_relaxed);
     settings.threshold_db.store(threshold, std::memory_order_relaxed);
+}
+
+void bv_set_microphone_check(BvEngine* handle, BvMicrophoneCheck mode, uint64_t request)
+{
+    Engine& engine = *handle->engine;
+
+    engine.post([&engine, mode, request] {
+        if (mode >= BV_MICROPHONE_CHECK_OFF && mode <= BV_MICROPHONE_CHECK_LISTEN) {
+            engine.set_microphone_check(mode, request);
+        } else {
+            engine.emit_error(0, request, BV_ERROR_INVALID_ARGUMENT, "unknown microphone check");
+        }
+    });
 }
 
 void bv_list_audio_devices(BvEngine* handle, BvAudioKind kind, uint64_t request)
