@@ -25,26 +25,6 @@ namespace binguschat::voice {
 
 class Connection;
 
-// The open connection's tracks that are fed from outside, as the push commands see them.
-struct PushedTracks {
-    struct Video {
-        std::string track;
-        webrtc::scoped_refptr<VideoSource> source;
-    };
-
-    struct ScreenAudio {
-        std::string track;
-        webrtc::scoped_refptr<ScreenAudioSource> source;
-    };
-
-    std::mutex mutex;
-    bool open = false;
-
-    // By BvVideoSource.
-    Video videos[2];
-    ScreenAudio screen_audio;
-};
-
 class Engine {
 public:
     using Task = absl::AnyInvocable<void() &&>;
@@ -63,22 +43,27 @@ public:
     // As post, dropped unless the connection with this serial is still open.
     void post_to(uint64_t serial, ConnectionTask task);
 
-    void open(uint64_t connection, const webrtc::PeerConnectionInterface::RTCConfiguration& configuration);
+    // From any thread. These change at once what the pushes reach, and post the rest, in the order of
+    // the commands.
+    void open(uint64_t connection, webrtc::PeerConnectionInterface::RTCConfiguration configuration);
     void close();
+    void add_video(BvVideoSource kind, std::string track, VideoOptions options);
+    void add_screen_audio(std::string track, uint32_t kbps);
+    void remove_track(std::string track);
+
+    // Any thread; false when there is no such track, or the frame is not valid.
+    bool push_video(BvVideoSource kind, const BvFrameInput& frame);
+    bool push_screen_audio(const int16_t* samples);
+
+    // Engine thread only.
     void add_microphone(const std::string& track);
-    void add_video(BvVideoSource kind, const std::string& track, webrtc::scoped_refptr<VideoSource> source,
-        const VideoOptions& options);
-    void add_screen_audio(
-        const std::string& track, webrtc::scoped_refptr<ScreenAudioSource> source, uint32_t kbps);
     void set_microphone_check(BvMicrophoneCheck mode, uint64_t request);
-    void remove_track(const std::string& track);
     void set_muted(bool muted);
     void set_deafened(bool deafened);
     void list_devices(BvAudioKind kind, uint64_t request);
     void select_device(BvAudioKind kind, const std::string& name, uint64_t request);
 
     CaptureSettings& capture_settings() { return *capture_settings_; }
-    PushedTracks& pushed_tracks() { return pushed_tracks_; }
 
     // Any thread.
     BvFrameCallback frame_callback() const { return frames_; }
@@ -94,11 +79,33 @@ public:
     webrtc::Thread* signaling_thread() const { return signaling_.get(); }
 
 private:
+    // The open connection's tracks that are fed from outside, as the push commands see them.
+    struct Pushed {
+        struct Video {
+            std::string track;
+            webrtc::scoped_refptr<VideoSource> source;
+        };
+
+        struct ScreenAudio {
+            std::string track;
+            webrtc::scoped_refptr<ScreenAudioSource> source;
+        };
+
+        bool open = false;
+
+        // By BvVideoSource.
+        Video videos[2] { };
+        ScreenAudio screen_audio { };
+
+        void forget(const std::string& track);
+    };
+
     Engine(BvEventCallback callback, BvFrameCallback frames, void* user);
 
     bool start();
+    void open_connection(uint64_t connection, const webrtc::PeerConnectionInterface::RTCConfiguration& configuration);
     bool ensure_audio(uint64_t request);
-    // To what a call and the check need of the microphone now.
+    // Opens the microphone only while a call or the check needs it.
     void update_recording();
     void stop_check();
     void start_check(bool listen, uint64_t request);
@@ -119,7 +126,9 @@ private:
     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory_;
     std::unique_ptr<Connection> connection_;
     std::unique_ptr<MicrophoneCheck> check_;
-    PushedTracks pushed_tracks_;
+
+    std::mutex pushed_mutex_;
+    Pushed pushed_;
 
     uint64_t serial_ = 0;
     bool muted_ = false;

@@ -29,8 +29,9 @@ public:
     // `resized` is called on a decoder thread when the size changes.
     VideoSink(BvFrameCallback callback, void* user, std::function<void()> resized);
 
-    // The track now received, or empty for none. No callback for the previous one runs after this.
-    void set_track(const std::string& track);
+    // The track now received, or empty for none; true when it is another one. No callback for the previous
+    // one runs after this.
+    bool set_track(const std::string& track);
     State state() const;
 
     void OnFrame(const webrtc::VideoFrame& frame) override;

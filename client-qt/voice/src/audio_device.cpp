@@ -139,19 +139,6 @@ namespace {
             return true;
         }
 
-        uint16_t chosen_index(BvAudioKind kind, uint16_t fallback) const
-        {
-            const auto& name = chosen_[kind];
-
-            if (!name || !device_) {
-                return fallback;
-            }
-
-            const int index = index_of(device_names(*device_, kind), *name);
-
-            return index < 0 ? fallback : static_cast<uint16_t>(index);
-        }
-
         DeviceList list(BvAudioKind kind) override
         {
             DeviceList list;
@@ -495,6 +482,19 @@ namespace {
         }
 
     private:
+        uint16_t chosen_index(BvAudioKind kind, uint16_t fallback) const
+        {
+            const auto& name = chosen_[kind];
+
+            if (!name || !device_) {
+                return fallback;
+            }
+
+            const int index = index_of(device_names(*device_, kind), *name);
+
+            return index < 0 ? fallback : static_cast<uint16_t>(index);
+        }
+
         void configure()
         {
             device_->SetPlayoutDevice(chosen_index(BV_AUDIO_OUTPUT, 0));

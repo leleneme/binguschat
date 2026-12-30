@@ -13,13 +13,6 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES 
         "Configure with -DBINGUSCHAT_BUILD_VOICE=OFF.")
 endif()
 
-# The libc++ shipped with libwebrtc needs a recent Clang.
-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS 21)
-    message(FATAL_ERROR
-        "The voice engine needs Clang 21 or newer (found ${CMAKE_CXX_COMPILER_ID} "
-        "${CMAKE_CXX_COMPILER_VERSION}).")
-endif()
-
 include(FetchContent)
 
 # libwebrtc's audio device modules ask X11 whether a key is down, to tell typing from speech.
@@ -79,6 +72,7 @@ target_compile_options(binguschat_rnnoise PRIVATE -O2 -g0 -w)
 
 add_library(binguschat_voice_objects STATIC
     src/audio_device.cpp
+    src/c_api.cpp
     src/capture_processor.cpp
     src/connection.cpp
     src/connection_video.cpp

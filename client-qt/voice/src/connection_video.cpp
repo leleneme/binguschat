@@ -4,11 +4,10 @@
 #include "connection.hpp"
 
 #include "engine.hpp"
+#include "sdp.hpp"
 #include "video_codecs.hpp"
 
-#include "media/base/codec.h"
 #include "media/base/media_constants.h"
-#include "pc/session_description.h"
 
 #include <algorithm>
 #include <utility>
@@ -46,15 +45,14 @@ void Connection::add_video(webrtc::PeerConnectionFactoryInterface& factory, BvVi
             return false;
         }
 
-        stop_sending(video);
+        stop_sending(*video.transceiver);
         return true;
     });
 
     auto created = factory.CreateVideoTrack(source, track);
 
-    webrtc::RtpTransceiverInit init;
-    init.direction = webrtc::RtpTransceiverDirection::kSendOnly;
-    init.stream_ids = { track };
+    std::vector<webrtc::RtpEncodingParameters> encodings;
+    encodings.reserve(options.layers.size());
 
     for (size_t i = 0; i < options.layers.size(); ++i) {
         webrtc::RtpEncodingParameters encoding;
@@ -64,17 +62,17 @@ void Connection::add_video(webrtc::PeerConnectionFactoryInterface& factory, BvVi
             encoding.rid = RIDS[i];
         }
 
-        init.send_encodings.push_back(std::move(encoding));
+        encodings.push_back(std::move(encoding));
     }
 
-    auto added = peer_->AddTransceiver(created, init);
+    auto transceiver = add_sender(created, std::move(encodings));
 
-    if (!added.ok()) {
-        fail(added.error().message());
+    if (!transceiver) {
         return;
     }
 
-    local_videos_.push_back({ kind, std::move(source), std::move(created), added.MoveValue(), options.layers.size() });
+    local_videos_.push_back(
+        { kind, std::move(source), std::move(created), std::move(transceiver), options.layers.size() });
     const LocalVideo& video = local_videos_.back();
 
     auto codecs = video_send_codecs(factory);
@@ -131,11 +129,7 @@ void Connection::set_video_layers(const std::string& track, uint32_t active)
         parameters.encodings[i].active = (active >> i & 1) != 0;
     }
 
-    const webrtc::RTCError error = sender->SetParameters(parameters);
-
-    if (!error.ok()) {
-        engine_.emit_error(id_, 0, BV_ERROR_INVALID_ARGUMENT, error.message());
-    }
+    set_parameters(*sender, parameters);
 }
 
 Connection::LocalVideo* Connection::local_video(const std::string& track)
@@ -144,15 +138,6 @@ Connection::LocalVideo* Connection::local_video(const std::string& track)
         [&](const LocalVideo& video) { return video.track->id() == track; });
 
     return found == local_videos_.end() ? nullptr : &*found;
-}
-
-void Connection::stop_sending(const LocalVideo& video)
-{
-    const webrtc::RTCError error = peer_->RemoveTrackOrError(video.transceiver->sender());
-
-    if (!error.ok()) {
-        fail(error.message());
-    }
 }
 
 void Connection::add_video_receiver(webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver)
@@ -173,10 +158,9 @@ void Connection::report_video_sizes()
 {
     for (Receiver& receiver : video_receivers_) {
         const VideoSink::State state = receiver.sink->state();
-        const auto mid = receiver.transceiver->mid();
-        const auto remote = mid ? remote_tracks_.find(*mid) : remote_tracks_.end();
+        const RemoteTrack* remote = remote_at(receiver.transceiver->mid());
 
-        if (state.width == 0 || remote == remote_tracks_.end() || remote->second.track != state.track
+        if (state.width == 0 || !remote || remote->track != state.track
             || (state.width == receiver.width && state.height == receiver.height)) {
             continue;
         }
@@ -228,15 +212,11 @@ void Connection::add_start_bitrate(
             continue;
         }
 
-        std::vector<webrtc::Codec> codecs = media->codecs();
-
-        for (webrtc::Codec& codec : codecs) {
+        change_codecs(*media, [this](webrtc::Codec& codec) {
             if (codec.name == "H264" || codec.name == "VP8") {
                 codec.SetParam(webrtc::kCodecParamStartBitrate, *start_kbps_);
             }
-        }
-
-        media->set_codecs(codecs);
+        });
     }
 }
 

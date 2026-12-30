@@ -23,13 +23,17 @@ VideoSink::VideoSink(BvFrameCallback callback, void* user, std::function<void()>
 {
 }
 
-void VideoSink::set_track(const std::string& track)
+bool VideoSink::set_track(const std::string& track)
 {
     std::lock_guard lock(mutex_);
 
-    if (state_.track != track) {
-        state_ = { track, 0, 0 };
+    if (state_.track == track) {
+        return false;
     }
+
+    state_ = { track, 0, 0 };
+
+    return true;
 }
 
 VideoSink::State VideoSink::state() const

@@ -4,67 +4,16 @@
 #include "connection.hpp"
 
 #include "engine.hpp"
+#include "sdp.hpp"
 
-#include "api/audio_options.h"
 #include "api/make_ref_counted.h"
-#include "api/set_local_description_observer_interface.h"
-#include "api/set_remote_description_observer_interface.h"
-#include "media/base/codec.h"
-#include "pc/session_description.h"
 
 #include <cstdio>
-#include <functional>
 #include <utility>
 
 namespace binguschat::voice {
 
 namespace {
-
-    class CreateObserver : public webrtc::CreateSessionDescriptionObserver {
-    public:
-        using Done = std::function<void(std::unique_ptr<webrtc::SessionDescriptionInterface>, webrtc::RTCError)>;
-
-        explicit CreateObserver(Done done)
-            : done_(std::move(done))
-        {
-        }
-
-        void OnSuccess(webrtc::SessionDescriptionInterface* description) override
-        {
-            done_(std::unique_ptr<webrtc::SessionDescriptionInterface>(description), webrtc::RTCError::OK());
-        }
-
-        void OnFailure(webrtc::RTCError error) override { done_(nullptr, std::move(error)); }
-
-    private:
-        Done done_;
-    };
-
-    class LocalObserver : public webrtc::SetLocalDescriptionObserverInterface {
-    public:
-        explicit LocalObserver(std::function<void(webrtc::RTCError)> done)
-            : done_(std::move(done))
-        {
-        }
-
-        void OnSetLocalDescriptionComplete(webrtc::RTCError error) override { done_(std::move(error)); }
-
-    private:
-        std::function<void(webrtc::RTCError)> done_;
-    };
-
-    class RemoteObserver : public webrtc::SetRemoteDescriptionObserverInterface {
-    public:
-        explicit RemoteObserver(std::function<void(webrtc::RTCError)> done)
-            : done_(std::move(done))
-        {
-        }
-
-        void OnSetRemoteDescriptionComplete(webrtc::RTCError error) override { done_(std::move(error)); }
-
-    private:
-        std::function<void(webrtc::RTCError)> done_;
-    };
 
     // Every audio track is stereo Opus with retransmissions. In our description this asks to receive it,
     // in the remote one it makes us send it; libwebrtc offers neither by itself.
@@ -77,17 +26,13 @@ namespace {
                 continue;
             }
 
-            std::vector<webrtc::Codec> codecs = media->codecs();
-
-            for (webrtc::Codec& codec : codecs) {
+            change_codecs(*media, [](webrtc::Codec& codec) {
                 if (codec.name == "opus") {
                     codec.SetParam("stereo", "1");
                     codec.SetParam("sprop-stereo", "1");
                     codec.AddFeedbackParam(webrtc::FeedbackParam("nack"));
                 }
-            }
-
-            media->set_codecs(codecs);
+            });
         }
     }
 
@@ -95,18 +40,9 @@ namespace {
     void forbid_dtx(webrtc::SessionDescription& description, const std::string& mid)
     {
         for (webrtc::ContentInfo& content : description.contents()) {
-            if (content.mid() != mid) {
-                continue;
+            if (content.mid() == mid) {
+                change_codecs(*content.media_description(), [](webrtc::Codec& codec) { codec.RemoveParam("usedtx"); });
             }
-
-            webrtc::MediaContentDescription* media = content.media_description();
-            std::vector<webrtc::Codec> codecs = media->codecs();
-
-            for (webrtc::Codec& codec : codecs) {
-                codec.RemoveParam("usedtx");
-            }
-
-            media->set_codecs(codecs);
         }
     }
 
@@ -159,52 +95,31 @@ void Connection::add_microphone(webrtc::PeerConnectionFactoryInterface& factory,
         return;
     }
 
-    webrtc::AudioOptions options;
-    options.echo_cancellation = true;
-    options.auto_gain_control = true;
-    options.noise_suppression = false;
-
-    auto source = factory.CreateAudioSource(options);
+    auto source = factory.CreateAudioSource(microphone_options(true));
     auto created = factory.CreateAudioTrack(track, source.get());
     created->set_enabled(!engine_.muted());
 
-    webrtc::RtpTransceiverInit init;
-    init.direction = webrtc::RtpTransceiverDirection::kSendOnly;
-    init.stream_ids = { track };
-    init.send_encodings.emplace_back();
-    init.send_encodings.back().max_bitrate_bps = 48000;
+    webrtc::RtpEncodingParameters encoding;
+    encoding.max_bitrate_bps = MICROPHONE_BPS;
+    microphone_sender_ = add_sender(created, { encoding });
 
-    auto added = peer_->AddTransceiver(created, init);
-
-    if (!added.ok()) {
-        fail(added.error().message());
-        return;
+    if (microphone_sender_) {
+        microphone_ = std::move(created);
     }
-
-    microphone_ = created;
 }
 
 void Connection::add_screen_audio(webrtc::PeerConnectionFactoryInterface& factory, const std::string& track,
     webrtc::scoped_refptr<ScreenAudioSource> source, uint32_t kbps)
 {
     stop_screen_audio();
-    auto created = factory.CreateAudioTrack(track, source.get());
 
-    webrtc::RtpTransceiverInit init;
-    init.direction = webrtc::RtpTransceiverDirection::kSendOnly;
-    init.stream_ids = { track };
-    init.send_encodings.emplace_back();
-    init.send_encodings.back().max_bitrate_bps = static_cast<int>(kbps * 1000);
+    webrtc::RtpEncodingParameters encoding;
+    encoding.max_bitrate_bps = static_cast<int>(kbps * 1000);
+    screen_audio_ = add_sender(factory.CreateAudioTrack(track, source.get()), { encoding });
 
-    auto added = peer_->AddTransceiver(created, init);
-
-    if (!added.ok()) {
-        fail(added.error().message());
-        return;
+    if (screen_audio_) {
+        screen_audio_track_ = track;
     }
-
-    screen_audio_ = added.MoveValue();
-    screen_audio_track_ = track;
 }
 
 void Connection::set_screen_audio_bitrate(const std::string& track, uint32_t kbps)
@@ -220,7 +135,42 @@ void Connection::set_screen_audio_bitrate(const std::string& track, uint32_t kbp
         encoding.max_bitrate_bps = static_cast<int>(kbps * 1000);
     }
 
-    const webrtc::RTCError error = sender->SetParameters(parameters);
+    set_parameters(*sender, parameters);
+}
+
+webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> Connection::add_sender(
+    webrtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track,
+    std::vector<webrtc::RtpEncodingParameters> encodings)
+{
+    webrtc::RtpTransceiverInit init;
+    init.direction = webrtc::RtpTransceiverDirection::kSendOnly;
+    init.stream_ids = { track->id() };
+    init.send_encodings = std::move(encodings);
+
+    auto added = peer_->AddTransceiver(std::move(track), init);
+
+    if (!added.ok()) {
+        fail(added.error().message());
+        return nullptr;
+    }
+
+    return added.MoveValue();
+}
+
+bool Connection::stop_sending(webrtc::RtpTransceiverInterface& transceiver)
+{
+    const webrtc::RTCError error = peer_->RemoveTrackOrError(transceiver.sender());
+
+    if (!error.ok()) {
+        fail(error.message());
+    }
+
+    return error.ok();
+}
+
+void Connection::set_parameters(webrtc::RtpSenderInterface& sender, const webrtc::RtpParameters& parameters)
+{
+    const webrtc::RTCError error = sender.SetParameters(parameters);
 
     if (!error.ok()) {
         engine_.emit_error(id_, 0, BV_ERROR_INVALID_ARGUMENT, error.message());
@@ -233,12 +183,7 @@ void Connection::stop_screen_audio()
         return;
     }
 
-    const webrtc::RTCError error = peer_->RemoveTrackOrError(screen_audio_->sender());
-
-    if (!error.ok()) {
-        fail(error.message());
-    }
-
+    stop_sending(*screen_audio_);
     screen_audio_ = nullptr;
     screen_audio_track_.clear();
 }
@@ -247,33 +192,13 @@ void Connection::remove_track(const std::string& track)
 {
     if (screen_audio_ && screen_audio_track_ == track) {
         stop_screen_audio();
-        return;
-    }
-
-    if (const LocalVideo* video = local_video(track)) {
-        stop_sending(*video);
+    } else if (const LocalVideo* video = local_video(track)) {
+        stop_sending(*video->transceiver);
         std::erase_if(local_videos_, [&](const LocalVideo& other) { return other.track->id() == track; });
-        return;
+    } else if (microphone_ && microphone_->id() == track && stop_sending(*microphone_sender_)) {
+        microphone_ = nullptr;
+        microphone_sender_ = nullptr;
     }
-
-    if (!microphone_ || microphone_->id() != track) {
-        return;
-    }
-
-    for (const auto& transceiver : peer_->GetTransceivers()) {
-        if (transceiver->sender()->track() != microphone_) {
-            continue;
-        }
-
-        const webrtc::RTCError error = peer_->RemoveTrackOrError(transceiver->sender());
-
-        if (!error.ok()) {
-            fail(error.message());
-            return;
-        }
-    }
-
-    microphone_ = nullptr;
 }
 
 void Connection::add_receivers(uint32_t audio, uint32_t video)
@@ -322,9 +247,9 @@ void Connection::offer_created(std::unique_ptr<webrtc::SessionDescriptionInterfa
     add_start_bitrate(*offer->description(), webrtc::RtpTransceiverDirection::kSendOnly);
     std::string sdp = offer->ToString();
 
-    auto observer = webrtc::make_ref_counted<LocalObserver>(
-        [&engine = engine_, serial = serial_, sdp = std::move(sdp)](webrtc::RTCError error) {
-            engine.post_to(serial, [sdp, error = std::move(error)](Connection& self) {
+    auto observer = webrtc::make_ref_counted<ApplyObserver>(
+        [&engine = engine_, serial = serial_, sdp = std::move(sdp)](webrtc::RTCError error) mutable {
+            engine.post_to(serial, [sdp = std::move(sdp), error = std::move(error)](Connection& self) {
                 if (error.ok()) {
                     self.offer_applied(sdp);
                 } else {
@@ -403,20 +328,18 @@ void Connection::set_answer(const std::string& sdp)
     for (Receiver& receiver : video_receivers_) {
         const auto mid = receiver.transceiver->mid();
         const auto found = mid ? tracks.find(*mid) : tracks.end();
-        const std::string track = found == tracks.end() ? std::string() : found->second.track;
 
-        if (receiver.sink->state().track != track) {
+        if (receiver.sink->set_track(found == tracks.end() ? std::string() : found->second.track)) {
             receiver.width = 0;
             receiver.height = 0;
-            receiver.sink->set_track(track);
         }
     }
 
-    auto observer = webrtc::make_ref_counted<RemoteObserver>(
-        [&engine = engine_, serial = serial_, tracks = std::move(tracks)](webrtc::RTCError error) {
-            engine.post_to(serial, [tracks, error = std::move(error)](Connection& self) {
+    auto observer = webrtc::make_ref_counted<ApplyObserver>(
+        [&engine = engine_, serial = serial_, tracks = std::move(tracks)](webrtc::RTCError error) mutable {
+            engine.post_to(serial, [tracks = std::move(tracks), error = std::move(error)](Connection& self) mutable {
                 if (error.ok()) {
-                    self.answer_applied(tracks);
+                    self.answer_applied(std::move(tracks));
                 } else {
                     self.fail(error.message());
                 }
@@ -428,24 +351,24 @@ void Connection::set_answer(const std::string& sdp)
 
 void Connection::answer_applied(std::map<std::string, RemoteTrack> tracks)
 {
-    const auto same = [](const std::map<std::string, RemoteTrack>& map, const std::string& mid,
-                          const RemoteTrack& track) {
-        const auto found = map.find(mid);
+    const auto contains = [](const std::map<std::string, RemoteTrack>& tracks_by_mid, const std::string& mid,
+                              const RemoteTrack& track) {
+        const auto found = tracks_by_mid.find(mid);
 
-        return found != map.end() && found->second.track == track.track && found->second.stream == track.stream;
+        return found != tracks_by_mid.end() && found->second == track;
     };
 
     const auto previous = std::exchange(remote_tracks_, std::move(tracks));
     apply_playback();
 
     for (const auto& [mid, track] : previous) {
-        if (!same(remote_tracks_, mid, track)) {
+        if (!contains(remote_tracks_, mid, track)) {
             emit_remote(BV_EVENT_REMOTE_TRACK_REMOVED, track);
         }
     }
 
     for (const auto& [mid, track] : remote_tracks_) {
-        if (!same(previous, mid, track)) {
+        if (!contains(previous, mid, track)) {
             emit_remote(BV_EVENT_REMOTE_TRACK_ADDED, track);
         }
     }
@@ -513,18 +436,24 @@ void Connection::apply_playback()
         auto* audio = static_cast<webrtc::AudioTrackInterface*>(track.get());
         audio->set_enabled(!engine_.deafened());
 
-        const auto mid = transceiver->mid();
-        const auto remote = mid ? remote_tracks_.find(*mid) : remote_tracks_.end();
+        const RemoteTrack* remote = remote_at(transceiver->mid());
 
-        if (remote == remote_tracks_.end()) {
+        if (!remote) {
             continue;
         }
 
-        const auto found = volumes_.find(remote->second.track);
+        const auto found = volumes_.find(remote->track);
         const double volume = found == volumes_.end() ? 1.0 : static_cast<double>(found->second);
 
         engine_.signaling_thread()->BlockingCall([audio, volume] { audio->GetSource()->SetVolume(volume); });
     }
+}
+
+const Connection::RemoteTrack* Connection::remote_at(const std::optional<std::string>& mid) const
+{
+    const auto found = mid ? remote_tracks_.find(*mid) : remote_tracks_.end();
+
+    return found == remote_tracks_.end() ? nullptr : &found->second;
 }
 
 void Connection::emit_remote(BvEventKind kind, const RemoteTrack& track)

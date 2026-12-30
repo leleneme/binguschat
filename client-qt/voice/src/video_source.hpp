@@ -10,6 +10,7 @@
 #include "api/scoped_refptr.h"
 #include "api/video/i420_buffer.h"
 #include "api/video/video_rotation.h"
+#include "common_video/include/video_frame_buffer_pool.h"
 #include "media/base/video_adapter.h"
 #include "media/base/video_broadcaster.h"
 #include "rtc_base/timestamp_aligner.h"
@@ -60,13 +61,17 @@ public:
 
 private:
     webrtc::scoped_refptr<webrtc::I420Buffer> to_i420(const BvFrameInput& frame);
+    webrtc::scoped_refptr<webrtc::I420Buffer> buffer_from(webrtc::VideoFrameBufferPool& pool, int width, int height);
     void deliver_last(int64_t timestamp_us);
 
     const bool screencast_;
     std::atomic<uint64_t> bounds_ { 0 };
 
-    std::mutex scratch_mutex_;
-    webrtc::scoped_refptr<webrtc::I420Buffer> scratch_;
+    // Frames are recycled once the encoders and last_ let go of them. A pool drops buffers of other sizes and
+    // is not thread-safe, hence one per size, and pool_mutex_ as pushes can overlap.
+    std::mutex pool_mutex_;
+    webrtc::VideoFrameBufferPool captured_pool_;
+    webrtc::VideoFrameBufferPool target_pool_;
 
     // Keeps frames in order, and guards what follows.
     std::mutex mutex_;
@@ -74,6 +79,7 @@ private:
     webrtc::VideoAdapter adapter_ { 2 };
     webrtc::TimestampAligner aligner_;
     std::vector<const void*> sinks_;
+    webrtc::VideoFrameBufferPool adapted_pool_;
 
     // Sent again to whoever starts to need it, as a still screen brings no new one.
     webrtc::scoped_refptr<webrtc::I420Buffer> last_;

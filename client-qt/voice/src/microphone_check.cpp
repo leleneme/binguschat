@@ -4,12 +4,9 @@
 #include "microphone_check.hpp"
 
 #include "engine.hpp"
+#include "sdp.hpp"
 
-#include "api/audio_options.h"
-#include "api/jsep.h"
 #include "api/make_ref_counted.h"
-#include "api/set_local_description_observer_interface.h"
-#include "api/set_remote_description_observer_interface.h"
 #include "api/units/time_delta.h"
 #include "rtc_base/event.h"
 
@@ -20,8 +17,8 @@ namespace binguschat::voice {
 
 namespace {
 
-    constexpr webrtc::TimeDelta level_interval = webrtc::TimeDelta::Millis(50);
-    constexpr webrtc::TimeDelta step_timeout = webrtc::TimeDelta::Seconds(5);
+    constexpr webrtc::TimeDelta LEVEL_INTERVAL = webrtc::TimeDelta::Millis(50);
+    constexpr webrtc::TimeDelta STEP_TIMEOUT = webrtc::TimeDelta::Seconds(5);
 
     // What one asynchronous step leaves behind, held by both sides in case the wait gives up.
     struct Step {
@@ -29,54 +26,17 @@ namespace {
         bool ok = false;
         std::unique_ptr<webrtc::SessionDescriptionInterface> description;
 
-        bool wait() { return done.Wait(step_timeout) && ok; }
-    };
-
-    class Created : public webrtc::CreateSessionDescriptionObserver {
-    public:
-        explicit Created(std::shared_ptr<Step> step)
-            : step_(std::move(step))
-        {
-        }
-
-        void OnSuccess(webrtc::SessionDescriptionInterface* description) override
-        {
-            step_->description.reset(description);
-            step_->ok = true;
-            step_->done.Set();
-        }
-
-        void OnFailure(webrtc::RTCError) override { step_->done.Set(); }
-
-    private:
-        std::shared_ptr<Step> step_;
-    };
-
-    class Applied : public webrtc::SetLocalDescriptionObserverInterface,
-                    public webrtc::SetRemoteDescriptionObserverInterface {
-    public:
-        explicit Applied(std::shared_ptr<Step> step)
-            : step_(std::move(step))
-        {
-        }
-
-        void OnSetLocalDescriptionComplete(webrtc::RTCError error) override { finish(error); }
-        void OnSetRemoteDescriptionComplete(webrtc::RTCError error) override { finish(error); }
-
-    private:
-        void finish(const webrtc::RTCError& error)
-        {
-            step_->ok = error.ok();
-            step_->done.Set();
-        }
-
-        std::shared_ptr<Step> step_;
+        bool wait() { return done.Wait(STEP_TIMEOUT) && ok; }
     };
 
     std::unique_ptr<webrtc::SessionDescriptionInterface> create(webrtc::PeerConnectionInterface& peer, bool offer)
     {
         auto step = std::make_shared<Step>();
-        auto observer = webrtc::make_ref_counted<Created>(step);
+        auto observer = webrtc::make_ref_counted<CreateObserver>([step](auto description, const webrtc::RTCError&) {
+            step->ok = description != nullptr;
+            step->description = std::move(description);
+            step->done.Set();
+        });
 
         if (offer) {
             peer.CreateOffer(observer.get(), webrtc::PeerConnectionInterface::RTCOfferAnswerOptions());
@@ -87,11 +47,19 @@ namespace {
         return step->wait() ? std::move(step->description) : nullptr;
     }
 
+    auto applied(const std::shared_ptr<Step>& step)
+    {
+        return webrtc::make_ref_counted<ApplyObserver>([step](const webrtc::RTCError& error) {
+            step->ok = error.ok();
+            step->done.Set();
+        });
+    }
+
     bool apply_local(
         webrtc::PeerConnectionInterface& peer, std::unique_ptr<webrtc::SessionDescriptionInterface> description)
     {
         auto step = std::make_shared<Step>();
-        peer.SetLocalDescription(std::move(description), webrtc::make_ref_counted<Applied>(step));
+        peer.SetLocalDescription(std::move(description), applied(step));
 
         return step->wait();
     }
@@ -100,7 +68,7 @@ namespace {
         webrtc::PeerConnectionInterface& peer, std::unique_ptr<webrtc::SessionDescriptionInterface> description)
     {
         auto step = std::make_shared<Step>();
-        peer.SetRemoteDescription(std::move(description), webrtc::make_ref_counted<Applied>(step));
+        peer.SetRemoteDescription(std::move(description), applied(step));
 
         return step->wait();
     }
@@ -177,7 +145,7 @@ std::unique_ptr<MicrophoneCheck> MicrophoneCheck::start(Engine& engine,
 
     level->take();
     check->report_ = webrtc::RepeatingTaskHandle::DelayedStart(
-        webrtc::TaskQueueBase::Current(), level_interval,
+        webrtc::TaskQueueBase::Current(), LEVEL_INTERVAL,
         [&engine, level = std::move(level), processing = check->processing_] {
             // A muted call says nobody uses the output, and the microphone then reads as silent.
             processing->set_output_will_be_muted(false);
@@ -189,7 +157,7 @@ std::unique_ptr<MicrophoneCheck> MicrophoneCheck::start(Engine& engine,
             event.data.microphone_level = { reading.peak_db, reading.open };
             engine.emit(event);
 
-            return level_interval;
+            return LEVEL_INTERVAL;
         });
 
     return check;
@@ -231,18 +199,13 @@ bool MicrophoneCheck::connect(webrtc::PeerConnectionFactoryInterface& factory)
     }
 
     // Echo cancellation would take the played back microphone for echo.
-    webrtc::AudioOptions audio;
-    audio.echo_cancellation = !listen_;
-    audio.auto_gain_control = true;
-    audio.noise_suppression = false;
-
-    auto source = factory.CreateAudioSource(audio);
+    auto source = factory.CreateAudioSource(microphone_options(!listen_));
     auto track = factory.CreateAudioTrack("microphone-check", source.get());
 
     webrtc::RtpTransceiverInit init;
     init.direction = webrtc::RtpTransceiverDirection::kSendOnly;
     init.send_encodings.emplace_back();
-    init.send_encodings.back().max_bitrate_bps = 48000;
+    init.send_encodings.back().max_bitrate_bps = MICROPHONE_BPS;
 
     webrtc::PeerConnectionInterface& sender = *sender_->connection;
     webrtc::PeerConnectionInterface& receiver = *receiver_->connection;
@@ -252,7 +215,7 @@ bool MicrophoneCheck::connect(webrtc::PeerConnectionFactoryInterface& factory)
     }
 
     // The offer carries the sender's candidates; the receiver's are learned from its checks.
-    if (!apply_local(sender, create(sender, true)) || !sender_->gathered.Wait(step_timeout)) {
+    if (!apply_local(sender, create(sender, true)) || !sender_->gathered.Wait(STEP_TIMEOUT)) {
         return false;
     }
 

@@ -4,7 +4,9 @@
 #pragma once
 
 #include "api/audio/audio_processing.h"
+#include "api/audio_options.h"
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <string>
@@ -13,6 +15,19 @@
 struct DenoiseState;
 
 namespace binguschat::voice {
+
+inline constexpr int MICROPHONE_BPS = 48000;
+
+// libwebrtc's noise suppression stays off, as CaptureProcessor does it.
+inline webrtc::AudioOptions microphone_options(bool echo_cancellation)
+{
+    webrtc::AudioOptions options;
+    options.echo_cancellation = echo_cancellation;
+    options.auto_gain_control = true;
+    options.noise_suppression = false;
+
+    return options;
+}
 
 struct CaptureSettings {
     // A BvNoiseSuppression.
@@ -54,6 +69,7 @@ private:
         void operator()(DenoiseState* state) const;
     };
 
+    void add_states(size_t count);
     float denoise(webrtc::AudioBuffer* audio, int suppression);
     void apply_gate(webrtc::AudioBuffer* audio, bool open);
 
@@ -61,7 +77,9 @@ private:
     std::shared_ptr<CaptureLevel> level_;
     bool rnnoise_rate_ = false;
     std::vector<std::unique_ptr<DenoiseState, Destroy>> states_;
-    std::vector<float> scratch_;
+
+    // Takes RNNoise's output when it only listens.
+    std::array<float, 480> scratch_ { };
     int hold_ = 0;
     float gain_ = 0;
 };

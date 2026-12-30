@@ -187,7 +187,7 @@ webrtc::scoped_refptr<webrtc::I420Buffer> VideoSource::to_i420(const BvFrameInpu
     const int width = static_cast<int>(frame.width);
     const int height = static_cast<int>(frame.height);
 
-    auto result = webrtc::I420Buffer::Create(target.width, target.height);
+    auto result = buffer_from(target_pool_, target.width, target.height);
 
     if (target.width == width && target.height == height) {
         return convert(frame, *result) ? result : nullptr;
@@ -202,14 +202,7 @@ webrtc::scoped_refptr<webrtc::I420Buffer> VideoSource::to_i420(const BvFrameInpu
         return status == 0 ? result : nullptr;
     }
 
-    // Pushes can overlap: one that finds the scratch busy uses its own instead of waiting.
-    std::unique_lock lock(scratch_mutex_, std::try_to_lock);
-    webrtc::scoped_refptr<webrtc::I420Buffer> own;
-    auto& full = lock ? scratch_ : own;
-
-    if (!full || full->width() != width || full->height() != height) {
-        full = webrtc::I420Buffer::Create(width, height);
-    }
+    const auto full = buffer_from(captured_pool_, width, height);
 
     if (!convert(frame, *full)) {
         return nullptr;
@@ -218,6 +211,14 @@ webrtc::scoped_refptr<webrtc::I420Buffer> VideoSource::to_i420(const BvFrameInpu
     result->ScaleFrom(*full);
 
     return result;
+}
+
+webrtc::scoped_refptr<webrtc::I420Buffer> VideoSource::buffer_from(
+    webrtc::VideoFrameBufferPool& pool, int width, int height)
+{
+    std::lock_guard lock(pool_mutex_);
+
+    return pool.CreateI420Buffer(width, height);
 }
 
 bool VideoSource::push(const BvFrameInput& frame)
@@ -260,7 +261,7 @@ void VideoSource::deliver_last(int64_t timestamp_us)
     webrtc::scoped_refptr<webrtc::I420Buffer> buffer = last_;
 
     if (width != last_->width() || height != last_->height()) {
-        buffer = webrtc::I420Buffer::Create(width, height);
+        buffer = adapted_pool_.CreateI420Buffer(width, height);
         buffer->CropAndScaleFrom(*last_, (last_->width() - crop_width) / 2, (last_->height() - crop_height) / 2,
             crop_width, crop_height);
     }

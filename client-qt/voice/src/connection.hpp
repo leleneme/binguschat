@@ -65,6 +65,8 @@ private:
         std::string track;
         std::string stream;
         bool audio = false;
+
+        bool operator==(const RemoteTrack&) const = default;
     };
 
     struct LocalVideo {
@@ -84,10 +86,16 @@ private:
         uint32_t height = 0;
     };
 
+    // A send-only section in a stream named after the track; null after failing.
+    webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> add_sender(
+        webrtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track,
+        std::vector<webrtc::RtpEncodingParameters> encodings);
+    bool stop_sending(webrtc::RtpTransceiverInterface& transceiver);
+    void set_parameters(webrtc::RtpSenderInterface& sender, const webrtc::RtpParameters& parameters);
     void stop_screen_audio();
+    const RemoteTrack* remote_at(const std::optional<std::string>& mid) const;
     void add_video_receiver(webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver);
     void report_video_sizes();
-    void stop_sending(const LocalVideo& video);
     LocalVideo* local_video(const std::string& track);
     bool set_encodings(const LocalVideo& video, const VideoOptions& options);
     void choose_start_bitrate();
@@ -113,6 +121,7 @@ private:
 
     webrtc::scoped_refptr<webrtc::PeerConnectionInterface> peer_;
     webrtc::scoped_refptr<webrtc::AudioTrackInterface> microphone_;
+    webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> microphone_sender_;
     webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> screen_audio_;
     std::string screen_audio_track_;
 

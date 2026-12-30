@@ -15,18 +15,18 @@ namespace binguschat::voice {
 
 namespace {
 
-    constexpr int rnnoise_rate = 48000;
-    constexpr size_t rnnoise_frame = 480;
+    constexpr int RNNOISE_RATE = 48000;
+    constexpr size_t RNNOISE_FRAME = 480;
 
     // Low keeps noise 15 dB down instead of removing it, which sounds more natural on hard noise.
-    constexpr float low_gain_floor = 0.178F;
+    constexpr float LOW_GAIN_FLOOR = 0.178F;
 
-    constexpr float silence_db = -100.0F;
-    constexpr float voice_probability = 0.5F;
+    constexpr float SILENCE_DB = -100.0F;
+    constexpr float VOICE_PROBABILITY = 0.5F;
 
     // The gate stays open this many 10 ms frames after the last loud or spoken one, so word endings
     // and short pauses are kept.
-    constexpr int hold_frames = 25;
+    constexpr int HOLD_FRAMES = 25;
 
     float level_of(webrtc::AudioBuffer* audio)
     {
@@ -43,10 +43,10 @@ namespace {
         const size_t count = audio->num_channels() * audio->num_frames();
 
         if (count == 0 || sum <= 0) {
-            return silence_db;
+            return SILENCE_DB;
         }
 
-        return std::max(silence_db, static_cast<float>(10.0 * std::log10(sum / static_cast<double>(count))));
+        return std::max(SILENCE_DB, static_cast<float>(10.0 * std::log10(sum / static_cast<double>(count))));
     }
 
 } // namespace
@@ -64,7 +64,7 @@ void CaptureLevel::report(float level_db, bool open)
 
 CaptureLevel::Reading CaptureLevel::take()
 {
-    return { peak_db_.exchange(silence_db, std::memory_order_relaxed),
+    return { peak_db_.exchange(SILENCE_DB, std::memory_order_relaxed),
         open_.exchange(false, std::memory_order_relaxed) };
 }
 
@@ -85,12 +85,16 @@ void CaptureProcessor::Destroy::operator()(DenoiseState* state) const
 // RNNoise runs only at 48 kHz; at other rates nothing is removed and the automatic gate stays open.
 void CaptureProcessor::Initialize(int sample_rate_hz, int num_channels)
 {
-    rnnoise_rate_ = sample_rate_hz == rnnoise_rate;
+    rnnoise_rate_ = sample_rate_hz == RNNOISE_RATE;
     states_.clear();
     hold_ = 0;
     gain_ = 0;
+    add_states(static_cast<size_t>(num_channels));
+}
 
-    for (int channel = 0; channel < num_channels; ++channel) {
+void CaptureProcessor::add_states(size_t count)
+{
+    while (states_.size() < count) {
         states_.emplace_back(rnnoise_create(nullptr));
     }
 }
@@ -99,7 +103,7 @@ void CaptureProcessor::Process(webrtc::AudioBuffer* audio)
 {
     const int suppression = settings_->suppression.load(std::memory_order_relaxed);
     const bool automatic = settings_->automatic.load(std::memory_order_relaxed);
-    const bool rnnoise = rnnoise_rate_ && audio->num_frames() == rnnoise_frame;
+    const bool rnnoise = rnnoise_rate_ && audio->num_frames() == RNNOISE_FRAME;
 
     float voice = 1.0F;
 
@@ -108,11 +112,11 @@ void CaptureProcessor::Process(webrtc::AudioBuffer* audio)
     }
 
     const float level_db = level_of(audio);
-    const bool loud = automatic ? voice >= voice_probability
+    const bool loud = automatic ? voice >= VOICE_PROBABILITY
                                 : level_db >= settings_->threshold_db.load(std::memory_order_relaxed);
 
     if (loud) {
-        hold_ = hold_frames;
+        hold_ = HOLD_FRAMES;
     } else if (hold_ > 0) {
         --hold_;
     }
@@ -125,11 +129,9 @@ void CaptureProcessor::Process(webrtc::AudioBuffer* audio)
 // copy.
 float CaptureProcessor::denoise(webrtc::AudioBuffer* audio, int suppression)
 {
-    while (states_.size() < audio->num_channels()) {
-        states_.emplace_back(rnnoise_create(nullptr));
-    }
+    add_states(audio->num_channels());
 
-    const float floor = suppression == BV_NOISE_SUPPRESSION_LOW ? low_gain_floor : 0.0F;
+    const float floor = suppression == BV_NOISE_SUPPRESSION_LOW ? LOW_GAIN_FLOOR : 0.0F;
     float voice = 0.0F;
     float* const* channels = audio->channels();
 
@@ -137,13 +139,7 @@ float CaptureProcessor::denoise(webrtc::AudioBuffer* audio, int suppression)
         DenoiseState* state = states_[channel].get();
         rnnoise_set_gain_floor(state, floor);
 
-        float* out = channels[channel];
-
-        if (suppression == BV_NOISE_SUPPRESSION_OFF) {
-            scratch_.resize(audio->num_frames());
-            out = scratch_.data();
-        }
-
+        float* out = suppression == BV_NOISE_SUPPRESSION_OFF ? scratch_.data() : channels[channel];
         voice = std::max(voice, rnnoise_process_frame(state, out, channels[channel]));
     }
 
