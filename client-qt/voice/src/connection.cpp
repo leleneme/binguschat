@@ -108,6 +108,12 @@ Connection::Connection(Engine& engine, uint64_t id, uint64_t serial)
 
 Connection::~Connection()
 {
+    // Removing a sink waits for the frame callback it is in.
+    for (Receiver& receiver : video_receivers_) {
+        auto track = receiver.transceiver->receiver()->track();
+        static_cast<webrtc::VideoTrackInterface*>(track.get())->RemoveSink(receiver.sink.get());
+    }
+
     if (peer_) {
         peer_->Close();
     }
@@ -161,6 +167,12 @@ void Connection::add_microphone(webrtc::PeerConnectionFactoryInterface& factory,
 
 void Connection::remove_track(const std::string& track)
 {
+    if (const LocalVideo* video = local_video(track)) {
+        stop_sending(*video);
+        std::erase_if(local_videos_, [&](const LocalVideo& other) { return other.track->id() == track; });
+        return;
+    }
+
     if (!microphone_ || microphone_->id() != track) {
         return;
     }
@@ -193,6 +205,10 @@ void Connection::add_receivers(uint32_t audio, uint32_t video)
             fail(added.error().message());
             return;
         }
+
+        if (i >= audio) {
+            add_video_receiver(added.MoveValue());
+        }
     }
 }
 
@@ -215,6 +231,12 @@ void Connection::create_offer()
 void Connection::offer_created(std::unique_ptr<webrtc::SessionDescriptionInterface> offer)
 {
     prefer_stereo_opus(*offer->description());
+
+    if (!start_chosen_ && !local_videos_.empty()) {
+        choose_start_bitrate();
+    }
+
+    add_start_bitrate(*offer->description(), webrtc::RtpTransceiverDirection::kSendOnly);
     std::string sdp = offer->ToString();
 
     auto observer = webrtc::make_ref_counted<LocalObserver>(
@@ -269,6 +291,8 @@ void Connection::set_answer(const std::string& sdp)
     }
 
     prefer_stereo_opus(*answer->description());
+    // The sending side reads it from the remote description.
+    add_start_bitrate(*answer->description(), webrtc::RtpTransceiverDirection::kRecvOnly);
 
     std::map<std::string, RemoteTrack> tracks;
 
@@ -285,6 +309,19 @@ void Connection::set_answer(const std::string& sdp)
 
         const webrtc::StreamParams& stream = media->streams().front();
         tracks[content.mid()] = { stream.id, std::string(stream.first_stream_id()), audio };
+    }
+
+    // Before the description applies, so the first frames have their track.
+    for (Receiver& receiver : video_receivers_) {
+        const auto mid = receiver.transceiver->mid();
+        const auto found = mid ? tracks.find(*mid) : tracks.end();
+        const std::string track = found == tracks.end() ? std::string() : found->second.track;
+
+        if (receiver.sink->state().track != track) {
+            receiver.width = 0;
+            receiver.height = 0;
+            receiver.sink->set_track(track);
+        }
     }
 
     auto observer = webrtc::make_ref_counted<RemoteObserver>(
@@ -325,6 +362,7 @@ void Connection::answer_applied(std::map<std::string, RemoteTrack> tracks)
         }
     }
 
+    report_video_sizes();
     answered_ = true;
 
     for (auto& candidate : pending_candidates_) {

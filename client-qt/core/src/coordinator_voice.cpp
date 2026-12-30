@@ -113,11 +113,14 @@ bool Coordinator::ensure_media()
     auto self = *self_;
 
     // Runs on an engine thread: must never wait for room.
-    media_ = media::MediaEngine::create([self](media::Event&& event) { static_cast<void>(self.reply(CoordinatorMessage { std::move(event) })); });
+    media_ = media::MediaEngine::create([self](media::Event&& event) { static_cast<void>(self.reply(CoordinatorMessage { std::move(event) })); },
+        [video = video_](std::string_view track, std::unique_ptr<VideoFrame> frame) { video->deliver(track, std::move(frame)); });
 
     if (!media_) {
         return false;
     }
+
+    video_->attach(*media_);
 
     // Lists both kinds once, which calls wait for.
     for (AudioKind kind : { AudioKind::INPUT, AudioKind::OUTPUT }) {
@@ -314,6 +317,8 @@ void Coordinator::open_room(const std::string& url, const std::string& token)
         publish_video_tracks();
     }
 
+    video_->start();
+
     std::uint64_t connection = ++voice_connection_;
     auto self = *self_;
 
@@ -337,6 +342,7 @@ void Coordinator::open_room(const std::string& url, const std::string& token)
     };
 
     room_ = std::make_unique<voice::Room>(*media_, std::move(config), std::move(sink));
+    restore_video();
 }
 
 void Coordinator::handle_voice_socket(VoiceSocketReport&& report)
@@ -444,6 +450,13 @@ void Coordinator::finish_voice(const std::string& reason)
     VoiceCall call = std::move(*voice_);
     voice_.reset();
     room_.reset();
+    video_->stop();
+
+    for (auto source : { VideoSource::CAMERA, VideoSource::SCREEN }) {
+        if (call.own(source).state != LocalVideoState::OFF) {
+            outbox_->push(LocalVideoChanged { source, LocalVideoState::OFF });
+        }
+    }
 
     if (!call.video_tracks.empty()) {
         outbox_->push(VideoTracksChanged { call.origin, call.channel_id, { } });
@@ -713,8 +726,13 @@ void Coordinator::handle_voice_event(voice::Event&& event)
                    },
                    [this](voice::TrackPublished& track) { video_track_published(std::move(track)); },
                    [this](voice::TrackUnpublished& track) { video_track_unpublished(track); },
+                   [this](voice::LocalVideo& video) { local_video_changed(video); },
+                   [this](voice::VideoStream& stream) { video_->bind(stream.track, stream.identity, stream.source); },
+                   [this](voice::VideoStreamEnded& stream) { video_->unbind(stream.track); },
                    [this](voice::Error& error) {
-                       if (voice_) {
+                       if (error.source) {
+                           video_failed(*error.source, std::move(error));
+                       } else if (voice_) {
                            outbox_->push(VoiceFailed { voice_->request, std::move(error.code), std::move(error.message) });
                        }
                    },
@@ -744,6 +762,7 @@ void Coordinator::voice_disconnected(const std::string& reason)
     }
 
     room_.reset();
+    video_->stop();
 
     bool joining = !voice_->rejoining && !voice_->connected_at;
 
@@ -782,6 +801,13 @@ void Coordinator::retry_voice()
     }
 
     bool announced = voice_->rejoining || voice_->phase == VoiceCall::Phase::RECONNECTING;
+
+    // Nothing is sent until the call is back.
+    for (auto source : { VideoSource::CAMERA, VideoSource::SCREEN }) {
+        if (voice_->own(source).wanted) {
+            set_local_video(source, LocalVideoState::STARTING);
+        }
+    }
 
     ++voice_->attempts;
     voice_->rejoining = true;

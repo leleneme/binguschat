@@ -6,6 +6,7 @@
 #include "binguschat/core/core.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -47,11 +48,31 @@ struct TrackUnpublished {
     VideoSource source = VideoSource::CAMERA;
 };
 
+// A camera or screen of the user's was published, or is no longer.
+struct LocalVideo {
+    VideoSource source = VideoSource::CAMERA;
+    bool live = false;
+};
+
+// The engine's track `track` carries this video.
+struct VideoStream {
+    std::string track;
+    std::string identity;
+    VideoSource source = VideoSource::CAMERA;
+};
+
+struct VideoStreamEnded {
+    std::string track;
+};
+
 struct Error {
     std::string code;
     std::string message;
+
+    // Set when a video of the user's could not be sent, and is no longer wanted.
+    std::optional<VideoSource> source = std::nullopt;
 };
 
-using Event = std::variant<Connected, Reconnecting, Reconnected, Disconnected, Speakers, Level, TrackPublished, TrackUnpublished, Error>;
+using Event = std::variant<Connected, Reconnecting, Reconnected, Disconnected, Speakers, Level, TrackPublished, TrackUnpublished, LocalVideo, VideoStream, VideoStreamEnded, Error>;
 
 } // namespace binguschat::core::detail::voice

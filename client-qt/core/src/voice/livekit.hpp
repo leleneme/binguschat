@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -129,9 +130,31 @@ struct MediaSections {
     std::uint32_t videos = 0;
 };
 
+// Which qualities of a track of ours somebody watches, one bit per quality.
+struct SubscribedQualities {
+    std::string sid;
+    std::uint32_t enabled = 0;
+};
+
+// A subscription that failed.
+struct SubscriptionError {
+    std::string sid;
+    std::int32_t error = 0;
+};
+
+// Qualities count from 0, the lowest.
+struct VideoLayer {
+    std::uint32_t quality = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+
+    // Bits per second.
+    std::uint32_t bitrate = 0;
+};
+
 // std::monostate is a message the client has no use for.
 using ServerMessage = std::variant<std::monostate, Join, Answer, Trickle, ParticipantUpdate, TrackPublished, TrackUnpublished, Leave, Mute, Speakers,
-    Pong, RequestResponse, MediaSections>;
+    Pong, RequestResponse, MediaSections, SubscribedQualities, SubscriptionError>;
 
 // Nothing when the message is malformed.
 [[nodiscard]] std::optional<ServerMessage> decode(std::string_view data);
@@ -139,8 +162,12 @@ using ServerMessage = std::variant<std::monostate, Join, Answer, Trickle, Partic
 [[nodiscard]] std::string encode_offer(std::string_view sdp, std::uint32_t id);
 [[nodiscard]] std::string encode_trickle(std::string_view candidate_init);
 [[nodiscard]] std::string encode_add_microphone(std::string_view cid, bool muted);
+// With more than one layer they are declared as simulcast.
+[[nodiscard]] std::string encode_add_video(
+    std::string_view cid, TrackSource source, std::uint32_t width, std::uint32_t height, std::span<const VideoLayer> layers);
 [[nodiscard]] std::string encode_mute(std::string_view sid, bool muted);
-[[nodiscard]] std::string encode_subscribe(std::string_view participant_sid, std::string_view track_sid);
+[[nodiscard]] std::string encode_subscribe(std::string_view participant_sid, std::string_view track_sid, bool subscribe);
+[[nodiscard]] std::string encode_track_quality(std::string_view track_sid, std::uint32_t quality);
 [[nodiscard]] std::string encode_leave();
 [[nodiscard]] std::string encode_ping(std::int64_t timestamp_ms, std::int64_t rtt_ms);
 

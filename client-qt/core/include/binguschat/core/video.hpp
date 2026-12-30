@@ -56,7 +56,7 @@ struct VideoFrameView {
     std::int64_t timestamp_us = 0;
 };
 
-// Where the UI pushes camera frames while SetCamera is on, or screen frames while SetScreen is.
+// Where the UI pushes the frames of the camera or the screen while SetVideo has it on.
 // Thread-safe; a push never blocks and never waits on the coordinator. Outlives the voice engine
 // safely: pushes then return false.
 class VideoInput {

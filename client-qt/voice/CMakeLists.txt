@@ -81,7 +81,11 @@ add_library(binguschat_voice_objects STATIC
     src/audio_device.cpp
     src/capture_processor.cpp
     src/connection.cpp
-    src/engine.cpp)
+    src/connection_video.cpp
+    src/engine.cpp
+    src/video_codecs.cpp
+    src/video_sink.cpp
+    src/video_source.cpp)
 
 # The archive is built against Chromium's libc++ (std::__Cr), so these sources are too: no standard
 # library type may cross the C API.
@@ -95,7 +99,8 @@ target_include_directories(binguschat_voice_objects SYSTEM PRIVATE
     "${webrtc}/include/third_party/libc++abi/src/include"
     "${webrtc}/include/buildtools/third_party/libc++"
     "${webrtc}/include"
-    "${webrtc}/include/third_party/abseil-cpp")
+    "${webrtc}/include/third_party/abseil-cpp"
+    "${webrtc}/include/third_party/libyuv/include")
 target_compile_definitions(binguschat_voice_objects PRIVATE ${webrtc_defines})
 target_link_libraries(binguschat_voice_objects PRIVATE binguschat_rnnoise binguschat::options)
 

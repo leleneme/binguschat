@@ -263,14 +263,12 @@ public:
     void set_voice_muted(bool muted);
     void set_voice_deafened(bool deafened);
 
-    // The camera in the current call, answered by local_video_changed or voice_failed. While it is on,
-    // captured frames go to camera_input().
-    quint64 set_camera(bool enabled);
+    // The camera or the screen in the current call, off without `video`; answered by
+    // local_video_changed or voice_failed. While it is on, captured frames go to camera_input() or
+    // screen_input().
+    quint64 set_video(
+        core::VideoSource source, std::optional<core::VideoOptions> video = std::nullopt, std::optional<core::ScreenAudio> audio = std::nullopt);
     [[nodiscard]] std::shared_ptr<core::VideoInput> camera_input() const;
-
-    // The screen in the current call, like the camera; frames go to screen_input(). The request is
-    // filled in; the default stops sharing.
-    quint64 set_screen(core::SetScreen screen = { });
     [[nodiscard]] std::shared_ptr<core::VideoInput> screen_input() const;
 
     // While watching, shareable_apps_changed lists the applications playing sound.

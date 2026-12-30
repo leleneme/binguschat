@@ -10,13 +10,17 @@
 
 #include "binguschat/core/actor.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace binguschat::core::detail::voice {
@@ -57,6 +61,12 @@ public:
 
     void set_muted(bool muted);
 
+    // Sends the camera or the screen, changes how it is sent, or stops it.
+    void set_video(VideoSource source, std::optional<VideoOptions> options);
+
+    // Receives a member's camera or screen at this quality, now or once published; nothing stops it.
+    void watch(const std::string& identity, VideoSource source, std::optional<VideoQuality> quality);
+
     // Asks for every participant's volume again.
     void apply_volumes();
 
@@ -65,11 +75,39 @@ public:
     [[nodiscard]] std::vector<Event> take_events();
 
 private:
-    enum class Microphone {
-        NONE,
-        PUBLISHING,
-        PUBLISHED,
-        REFUSED,
+    // The tracks the client publishes.
+    enum Local : std::size_t {
+        MICROPHONE,
+        CAMERA,
+        SCREEN,
+    };
+
+    struct LocalTrack {
+        enum class State {
+            NONE,
+            PUBLISHING,
+            PUBLISHED,
+            REFUSED,
+        };
+
+        State state = State::NONE;
+        std::string cid;
+        std::string sid;
+        std::optional<Deadline> publish_by;
+
+        // Videos only: what is wanted, the layers somebody watches, and muted by the server.
+        std::optional<VideoOptions> options;
+        std::uint32_t watched = 0;
+        bool server_muted = false;
+    };
+
+    // A remote video track of the engine's.
+    struct RemoteVideo {
+        std::string participant_sid;
+        std::string track_sid;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        bool bound = false;
     };
 
     struct Participant {
@@ -91,6 +129,8 @@ private:
     void handle(livekit::Pong&& pong);
     void handle(livekit::RequestResponse&& response);
     void handle(livekit::MediaSections&& sections);
+    void handle(livekit::SubscribedQualities&& qualities);
+    void handle(livekit::SubscriptionError&& error);
 
     void connection_state(media::ConnectionState state);
     void socket_closed(const net::SocketClosed& closed);
@@ -100,8 +140,15 @@ private:
     void remove_participant(const std::string& identity);
     void update_tracks(const std::string& identity, Participant& participant, std::vector<livekit::TrackInfo>&& tracks);
     void update_permission(const std::optional<livekit::Permission>& permission);
-    void publish_microphone();
-    void unpublish_microphone();
+    void sync_local(Local which);
+    void publish(Local which);
+    void unpublish(Local which);
+    void refuse(Local which, std::string code, std::string message);
+    void apply_layers(const LocalTrack& track);
+    void sync_subscriptions(const std::string& identity, const Participant& participant);
+    void announce(const std::string& identity, const livekit::TrackInfo& track);
+    void bind_videos();
+    void video_size(const media::VideoSize& size);
     [[nodiscard]] bool effective_mute() const noexcept;
     void apply_mute();
     void apply_volume(const std::string& track, const std::string& participant_sid);
@@ -136,10 +183,16 @@ private:
     std::uint32_t offer_id_ = 0;
     std::uint32_t receivers_ = 0;
 
-    Microphone microphone_ = Microphone::NONE;
+    std::array<LocalTrack, 3> local_;
     std::uint32_t published_ = 0;
-    std::string cid_;
-    std::string microphone_sid_;
+
+    // What is watched, by identity and source, and the quality asked for each subscribed track, by sid.
+    std::map<std::pair<std::string, VideoSource>, VideoQuality> watches_;
+    std::unordered_map<std::string, VideoQuality> subscribed_;
+
+    // By the engine's track ID.
+    std::unordered_map<std::string, RemoteVideo> videos_;
+
     bool muted_ = false;
     bool server_muted_ = false;
 
@@ -151,7 +204,6 @@ private:
     std::optional<Deadline> next_ping_;
     std::optional<Deadline> pong_by_;
     std::optional<Deadline> answer_by_;
-    std::optional<Deadline> publish_by_;
     std::optional<Deadline> recover_by_;
 };
 

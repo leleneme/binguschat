@@ -638,34 +638,40 @@ enum class AudioKind {
     OUTPUT,
 };
 
-// Lasts for the call, republished after reconnects. The UI pushes frames into Core::camera_input().
-// Progress comes as LocalVideoChanged; VoiceFailed says why it stopped. `width`, `height` and `fps`
-// are the largest layer sent.
-struct SetCamera {
-    RequestId request;
-    bool enabled = false;
-    std::uint32_t width = 1280;
-    std::uint32_t height = 720;
+// How a camera or screen is sent. Larger frames are scaled down to fit `width` by `height` once
+// upright, 0 for no limit; a camera without one is sent at 1280x720.
+struct VideoOptions {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
     std::uint32_t fps = 30;
+
+    // The screen only; 0 is automatic_screen_kbps.
+    std::uint32_t kbps = 0;
+
+    // The screen only: favours frame rate over sharpness under pressure.
+    bool motion = false;
+
+    bool operator==(const VideoOptions&) const = default;
 };
 
-// Like SetCamera; the UI pushes frames into Core::screen_input(). `max_height` scales larger frames
-// down (0 keeps the size); `kbps` is the bitrate (automatic_screen_kbps for the usual one); `motion`
-// favours frame rate over sharpness under pressure. With `audio`, the applications in `apps` (keys
-// from ShareableAppsChanged), or all but this app with `all_apps`, are shared too; if that fails the
-// screen goes on without it and VoiceFailed "screen_audio_failed" carries this request. Sent again
-// while sharing, it changes how the same screen is sent, and its sound, without stopping it.
-struct SetScreen {
-    RequestId request;
-    bool enabled = false;
-    std::uint32_t max_height = 1080;
-    std::uint32_t fps = 30;
-    std::uint32_t kbps = 5000;
-    bool motion = false;
-    bool audio = false;
+// The applications shared with a screen: those in `apps` (keys from ShareableAppsChanged), or all
+// but this one with `all_apps`.
+struct ScreenAudio {
     bool all_apps = false;
     std::vector<std::string> apps;
-    std::uint32_t audio_kbps = 128;
+    std::uint32_t kbps = 128;
+};
+
+// Turns the camera or the screen on with `video`, off without. It lasts for the call, republished
+// after reconnects, and the UI pushes frames into Core::camera_input() or screen_input(). Progress
+// comes as LocalVideoChanged; VoiceFailed says why it stopped. Sent again while on, it changes how
+// the same video is sent without stopping it. If the sound asked for with a screen cannot be shared,
+// the screen goes on without it and VoiceFailed "screen_audio_failed" carries this request.
+struct SetVideo {
+    RequestId request;
+    VideoSource source = VideoSource::CAMERA;
+    std::optional<VideoOptions> video;
+    std::optional<ScreenAudio> audio;
 };
 
 // ShareableAppsChanged comes at once and on every change. Ends with the call.
@@ -774,7 +780,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchGuildEmoji, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, CheckMicrophone>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetVideo, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, CheckMicrophone>;
 
 // Events: what the core tells the UI.
 struct Pong {

@@ -666,20 +666,14 @@ void Bridge::set_voice_deafened(bool deafened)
     submit(core::SetVoiceDeafened { core_->next_request_id(), deafened });
 }
 
-quint64 Bridge::set_camera(bool enabled)
+quint64 Bridge::set_video(core::VideoSource source, std::optional<core::VideoOptions> video, std::optional<core::ScreenAudio> audio)
 {
-    return submit(core::SetCamera { .request = core_->next_request_id(), .enabled = enabled });
+    return submit(core::SetVideo { .request = core_->next_request_id(), .source = source, .video = video, .audio = std::move(audio) });
 }
 
 std::shared_ptr<core::VideoInput> Bridge::camera_input() const
 {
     return core_->camera_input();
-}
-
-quint64 Bridge::set_screen(core::SetScreen screen)
-{
-    screen.request = core_->next_request_id();
-    return submit(std::move(screen));
 }
 
 void Bridge::watch_shareable_apps(bool watching)

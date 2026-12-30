@@ -350,6 +350,69 @@ namespace {
         });
     }
 
+    bool parse_quality(std::string_view data, std::uint32_t& enabled)
+    {
+        std::uint32_t quality = 0;
+        bool on = false;
+
+        bool valid = fields(data, [&](const Field& field) {
+            switch (field.number) {
+            case 1:
+                return number(field, quality);
+            case 2:
+                return number(field, on);
+            default:
+                return true;
+            }
+        });
+
+        // LOW, MEDIUM and HIGH; OFF enables nothing.
+        if (on && quality < 3) {
+            enabled |= 1U << quality;
+        }
+
+        return valid;
+    }
+
+    // Every codec's qualities count: the one sent may not be the one asked for.
+    bool parse(std::string_view data, SubscribedQualities& out)
+    {
+        std::uint32_t plain = 0;
+        std::uint32_t per_codec = 0;
+        bool codecs = false;
+
+        bool valid = fields(data, [&](const Field& field) {
+            switch (field.number) {
+            case 1:
+                return text(field, out.sid);
+            case 2:
+                return parse_quality(field.bytes, plain);
+            case 3:
+                codecs = true;
+                return fields(field.bytes, [&](const Field& codec) { return codec.number != 2 || parse_quality(codec.bytes, per_codec); });
+            default:
+                return true;
+            }
+        });
+
+        out.enabled = codecs ? per_codec : plain;
+        return valid;
+    }
+
+    bool parse(std::string_view data, SubscriptionError& out)
+    {
+        return fields(data, [&](const Field& field) {
+            switch (field.number) {
+            case 1:
+                return text(field, out.sid);
+            case 2:
+                return number(field, out.error);
+            default:
+                return true;
+            }
+        });
+    }
+
     template <typename T>
     bool decode_as(const Field& field, ServerMessage& out)
     {
@@ -418,10 +481,14 @@ std::optional<ServerMessage> decode(std::string_view data)
             return decode_as<Mute>(field, message);
         case 10:
             return decode_as<Speakers>(field, message);
+        case 14:
+            return decode_as<SubscribedQualities>(field, message);
         case 17:
             return decode_as<TrackUnpublished>(field, message);
         case 20:
             return decode_as<Pong>(field, message);
+        case 21:
+            return decode_as<SubscriptionError>(field, message);
         case 22:
             return decode_as<RequestResponse>(field, message);
         case 25:
@@ -464,17 +531,51 @@ std::string encode_add_microphone(std::string_view cid, bool muted)
             .bytes(17, STEREO_FEATURE));
 }
 
+std::string encode_add_video(
+    std::string_view cid, TrackSource source, std::uint32_t width, std::uint32_t height, std::span<const VideoLayer> layers)
+{
+    Writer track;
+    track.bytes(1, cid)
+        .bytes(2, source == TrackSource::CAMERA ? "camera" : "screen")
+        .number(3, static_cast<std::uint64_t>(TrackType::VIDEO))
+        .number(4, width)
+        .number(5, height)
+        .number(8, static_cast<std::uint64_t>(source));
+
+    Writer codec;
+    codec.bytes(1, "h264").bytes(2, cid);
+
+    for (const auto& layer : layers) {
+        Writer declared;
+        declared.number(1, layer.quality).number(2, layer.width).number(3, layer.height).number(4, layer.bitrate);
+
+        track.message(9, declared);
+        codec.message(4, declared);
+    }
+
+    if (layers.size() > 1) {
+        track.message(10, codec);
+    }
+
+    return request(4, track);
+}
+
 std::string encode_mute(std::string_view sid, bool muted)
 {
     return request(5, Writer { }.bytes(1, sid).number(2, muted));
 }
 
-std::string encode_subscribe(std::string_view participant_sid, std::string_view track_sid)
+std::string encode_subscribe(std::string_view participant_sid, std::string_view track_sid, bool subscribe)
 {
     Writer participant;
     participant.bytes(1, participant_sid).bytes(2, track_sid);
 
-    return request(6, Writer { }.bytes(1, track_sid).number(2, 1).message(3, participant));
+    return request(6, Writer { }.bytes(1, track_sid).number(2, subscribe).message(3, participant));
+}
+
+std::string encode_track_quality(std::string_view track_sid, std::uint32_t quality)
+{
+    return request(7, Writer { }.bytes(1, track_sid).number(4, quality));
 }
 
 std::string encode_leave()

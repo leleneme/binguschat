@@ -74,7 +74,7 @@ public:
     void toggle_camera();
     [[nodiscard]] CameraCapture& capture() const noexcept;
 
-    // How the screen is sent; see core::SetScreen.
+    // How the screen is sent; see core::VideoOptions and core::ScreenAudio.
     struct ScreenOptions {
         std::uint32_t max_height = 1080;
         std::uint32_t fps = 30;
@@ -164,7 +164,20 @@ signals:
 private:
     void connection_changed(const QString& origin, const QString& channel_id, core::VoiceConnection state, const QString& reason);
     void failed(quint64 request, const QString& code, const QString& message);
-    void stop_camera();
+
+    // The user's camera or screen.
+    struct OwnVideo {
+        core::LocalVideoState state = core::LocalVideoState::OFF;
+        bool wanted = false;
+        quint64 request = 0;
+    };
+
+    [[nodiscard]] OwnVideo& own(core::VideoSource source) noexcept;
+    [[nodiscard]] core::LocalVideoState shown_state(const OwnVideo& video) const noexcept;
+    void stop_capture(core::VideoSource source);
+    void video_state_changed(core::VideoSource source, core::LocalVideoState state);
+    void stop_video(core::VideoSource source);
+    void emit_changed(core::VideoSource source);
     void restore_processing(const QHash<QString, QString>& settings);
     void save_processing();
 
@@ -176,14 +189,10 @@ private:
     bool deafened_ = false;
     float level_ = 0;
     QSet<QString> speakers_;
-    core::LocalVideoState camera_ = core::LocalVideoState::OFF;
-    bool camera_wanted_ = false;
-    quint64 camera_request_ = 0;
+    OwnVideo camera_;
     CameraCapture* capture_ = nullptr;
-    core::LocalVideoState screen_ = core::LocalVideoState::OFF;
-    bool screen_wanted_ = false;
+    OwnVideo screen_;
     ScreenOptions screen_options_;
-    quint64 screen_request_ = 0;
     ScreenCapture* screen_capture_ = nullptr;
     VideoFeeds* feeds_ = nullptr;
     QTimer* save_timer_ = nullptr;

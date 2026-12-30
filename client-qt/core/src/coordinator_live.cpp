@@ -608,6 +608,7 @@ void Coordinator::on_stop()
         room_.reset();
     }
 
+    video_->detach();
     media_.reset();
 }
 

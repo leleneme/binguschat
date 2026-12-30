@@ -4,14 +4,18 @@
 #pragma once
 
 #include "binguschat_voice.h"
+#include "video_sink.hpp"
+#include "video_source.hpp"
 
 #include "api/jsep.h"
 #include "api/peer_connection_interface.h"
 #include "api/scoped_refptr.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +39,10 @@ public:
     uint64_t serial() const { return serial_; }
 
     void add_microphone(webrtc::PeerConnectionFactoryInterface& factory, const std::string& track);
+    void add_video(webrtc::PeerConnectionFactoryInterface& factory, BvVideoSource kind, const std::string& track,
+        webrtc::scoped_refptr<VideoSource> source, const VideoOptions& options);
+    void update_video(const std::string& track, const VideoOptions& options);
+    void set_video_layers(const std::string& track, uint32_t active);
     void remove_track(const std::string& track);
     void add_receivers(uint32_t audio, uint32_t video);
     void create_offer();
@@ -52,6 +60,31 @@ private:
         std::string stream;
         bool audio = false;
     };
+
+    struct LocalVideo {
+        BvVideoSource kind = BV_VIDEO_CAMERA;
+        webrtc::scoped_refptr<VideoSource> source;
+        webrtc::scoped_refptr<webrtc::VideoTrackInterface> track;
+        webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver;
+        size_t layers = 0;
+    };
+
+    struct Receiver {
+        webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver;
+        std::unique_ptr<VideoSink> sink;
+
+        // The size last told in an event.
+        uint32_t width = 0;
+        uint32_t height = 0;
+    };
+
+    void add_video_receiver(webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver);
+    void report_video_sizes();
+    void stop_sending(const LocalVideo& video);
+    LocalVideo* local_video(const std::string& track);
+    bool set_encodings(const LocalVideo& video, const VideoOptions& options);
+    void choose_start_bitrate();
+    void add_start_bitrate(webrtc::SessionDescription& description, webrtc::RtpTransceiverDirection sending) const;
 
     void OnSignalingChange(webrtc::PeerConnectionInterface::SignalingState) override { }
     void OnDataChannel(webrtc::scoped_refptr<webrtc::DataChannelInterface>) override { }
@@ -73,6 +106,13 @@ private:
 
     webrtc::scoped_refptr<webrtc::PeerConnectionInterface> peer_;
     webrtc::scoped_refptr<webrtc::AudioTrackInterface> microphone_;
+
+    std::vector<LocalVideo> local_videos_;
+    std::vector<Receiver> video_receivers_;
+
+    // Of the first video sent, for the bandwidth estimate to start from; set once.
+    std::optional<int> start_kbps_;
+    bool start_chosen_ = false;
 
     // By mid.
     std::map<std::string, RemoteTrack> remote_tracks_;

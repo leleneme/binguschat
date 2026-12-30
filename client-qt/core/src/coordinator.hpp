@@ -416,6 +416,21 @@ private:
         std::uint64_t generation = 0;
     };
 
+    // A camera or screen of the user's in the call.
+    struct OwnVideo {
+        // What the user wants; nothing while it is off.
+        std::optional<VideoOptions> wanted;
+        LocalVideoState state = LocalVideoState::OFF;
+
+        // The command that set it, which failures are reported against.
+        RequestId request { };
+    };
+
+    using VideoKey = std::pair<std::string, VideoSource>;
+
+    // The quality each view of a watched track asks for.
+    using VideoViews = std::map<std::uint64_t, VideoQuality>;
+
     struct VoiceCall {
         enum class Phase {
             // Waiting for the audio devices to load, before the guild hears of the call.
@@ -446,8 +461,14 @@ private:
         std::optional<Deadline> retry_at;
         std::optional<Deadline> connected_at;
 
+        OwnVideo camera;
+        OwnVideo screen;
+
         // In publish order.
         std::vector<VideoTrack> video_tracks;
+        std::map<VideoKey, VideoViews> watches;
+
+        OwnVideo& own(VideoSource source) { return source == VideoSource::CAMERA ? camera : screen; }
     };
 
     struct VoiceSettings {
@@ -579,10 +600,16 @@ private:
     void report_voice_self();
     void run_voice();
 
-    void handle_set_camera(SetCamera&& command);
-    void handle_set_screen(SetScreen&& command);
+    void handle_set_video(SetVideo&& command);
+    void set_local_video(VideoSource source, LocalVideoState state);
+    void local_video_changed(const voice::LocalVideo& video);
+    void video_failed(VideoSource source, voice::Error&& error);
+    void restore_video();
     void handle_watch_shareable_apps(WatchShareableApps&& command);
     void handle_watch_video(WatchVideo&& command);
+    void handle_unwatch_video(UnwatchVideo&& command);
+    void watch_in_room(const VideoKey& key);
+    void mark_watched(const VideoKey& key, bool watched);
     void video_track_published(voice::TrackPublished&& track);
     void video_track_unpublished(const voice::TrackUnpublished& track);
     void publish_video_tracks();

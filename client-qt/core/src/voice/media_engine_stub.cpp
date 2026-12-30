@@ -15,7 +15,7 @@ bool MediaEngine::supported() noexcept
     return false;
 }
 
-std::unique_ptr<MediaEngine> MediaEngine::create(Sink)
+std::unique_ptr<MediaEngine> MediaEngine::create(Sink, FrameSink)
 {
     return nullptr;
 }
@@ -32,6 +32,17 @@ void MediaEngine::open(std::uint64_t, const std::vector<livekit::IceServer>&, bo
 void MediaEngine::close() { }
 
 void MediaEngine::add_microphone(const std::string&) { }
+
+void MediaEngine::add_video(VideoSource, const std::string&, const VideoSettings&) { }
+
+void MediaEngine::update_video(const std::string&, const VideoSettings&) { }
+
+void MediaEngine::set_video_layers(const std::string&, std::uint32_t) { }
+
+bool MediaEngine::push_frame(VideoSource, const VideoFrameView&)
+{
+    return false;
+}
 
 void MediaEngine::remove_track(const std::string&) { }
 

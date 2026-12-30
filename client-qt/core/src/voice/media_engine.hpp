@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -52,6 +53,13 @@ struct Devices {
     std::optional<std::string> current;
 };
 
+// The size a remote video track arrives at, upright.
+struct VideoSize {
+    std::string track;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
 struct Error {
     std::uint64_t request = 0;
     std::string code;
@@ -61,7 +69,24 @@ struct Error {
 struct Event {
     // As given to open(); 0 for devices.
     std::uint64_t connection = 0;
-    std::variant<Offer, Candidate, ConnectionState, TrackAdded, TrackRemoved, Devices, Error> data;
+    std::variant<Offer, Candidate, ConnectionState, TrackAdded, TrackRemoved, VideoSize, Devices, Error> data;
+};
+
+struct VideoLayer {
+    // How many times smaller than the largest one.
+    std::uint32_t divisor = 1;
+    std::uint32_t kbps = 0;
+};
+
+struct VideoSettings {
+    // 0 is no limit.
+    std::uint32_t max_width = 0;
+    std::uint32_t max_height = 0;
+    std::uint32_t fps = 0;
+    bool motion = false;
+
+    // From the smallest.
+    std::vector<VideoLayer> layers;
 };
 
 class MediaEngine {
@@ -70,11 +95,14 @@ public:
     // back into the engine.
     using Sink = std::function<void(Event&&)>;
 
+    // Called on engine threads with every frame of a remote video track. The same rules as Sink.
+    using FrameSink = std::function<void(std::string_view track, std::unique_ptr<VideoFrame>)>;
+
     // Without it create() always fails.
     [[nodiscard]] static bool supported() noexcept;
 
     // Null when voice is not built in, or the engine could not start.
-    [[nodiscard]] static std::unique_ptr<MediaEngine> create(Sink sink);
+    [[nodiscard]] static std::unique_ptr<MediaEngine> create(Sink sink, FrameSink frames);
 
     // Never from the sink.
     ~MediaEngine();
@@ -87,6 +115,12 @@ public:
     void open(std::uint64_t connection, const std::vector<livekit::IceServer>& servers, bool relay_only);
     void close();
     void add_microphone(const std::string& track);
+    void add_video(VideoSource source, const std::string& track, const VideoSettings& settings);
+    void update_video(const std::string& track, const VideoSettings& settings);
+    void set_video_layers(const std::string& track, std::uint32_t active);
+
+    // On the calling thread, from any thread. False when the frame was not taken.
+    bool push_frame(VideoSource source, const VideoFrameView& frame);
     void remove_track(const std::string& track);
     void add_receivers(std::uint32_t audio, std::uint32_t video);
     void create_offer();

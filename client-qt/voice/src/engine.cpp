@@ -4,6 +4,7 @@
 #include "engine.hpp"
 
 #include "connection.hpp"
+#include "video_codecs.hpp"
 
 #include "api/audio/builtin_audio_processing_builder.h"
 #include "api/audio_codecs/builtin_audio_decoder_factory.h"
@@ -11,6 +12,7 @@
 #include "api/create_modular_peer_connection_factory.h"
 #include "api/enable_media.h"
 #include "api/environment/environment_factory.h"
+#include "api/field_trials_view.h"
 #include "api/make_ref_counted.h"
 #include "api/rtc_event_log/rtc_event_log_factory.h"
 #include "rtc_base/logging.h"
@@ -64,17 +66,29 @@ namespace {
         return thread->Start() ? std::move(thread) : nullptr;
     }
 
+    // Otherwise small video silently loses its largest simulcast layers.
+    class FieldTrials final : public webrtc::FieldTrialsView {
+    public:
+        std::string Lookup(absl::string_view key) const override
+        {
+            return key == "WebRTC-LegacySimulcastLayerLimit" ? "Disabled" : "";
+        }
+
+        std::unique_ptr<webrtc::FieldTrialsView> CreateCopy() const override { return std::make_unique<FieldTrials>(); }
+    };
+
 } // namespace
 
-std::unique_ptr<Engine> Engine::create(BvEventCallback callback, void* user)
+std::unique_ptr<Engine> Engine::create(BvEventCallback callback, BvFrameCallback frames, void* user)
 {
-    std::unique_ptr<Engine> engine { new Engine(callback, user) };
+    std::unique_ptr<Engine> engine { new Engine(callback, frames, user) };
 
     return engine->start() ? std::move(engine) : nullptr;
 }
 
-Engine::Engine(BvEventCallback callback, void* user)
+Engine::Engine(BvEventCallback callback, BvFrameCallback frames, void* user)
     : callback_(callback)
+    , frames_(frames)
     , user_(user)
 {
 }
@@ -92,7 +106,7 @@ bool Engine::start()
         return false;
     }
 
-    const webrtc::Environment env = webrtc::CreateEnvironment();
+    const webrtc::Environment env = webrtc::CreateEnvironment(std::make_unique<FieldTrials>());
     audio_ = create_audio_device(env, worker_.get());
 
     webrtc::AudioProcessing::Config config;
@@ -110,6 +124,8 @@ bool Engine::start()
     dependencies.adm = audio_;
     dependencies.audio_encoder_factory = webrtc::CreateBuiltinAudioEncoderFactory();
     dependencies.audio_decoder_factory = webrtc::CreateBuiltinAudioDecoderFactory();
+    dependencies.video_encoder_factory = create_video_encoder_factory();
+    dependencies.video_decoder_factory = create_video_decoder_factory();
     dependencies.audio_processing_builder = std::move(processing);
     webrtc::EnableMedia(dependencies);
 
@@ -221,6 +237,14 @@ void Engine::add_microphone(const std::string& track)
     }
 }
 
+void Engine::add_video(BvVideoSource kind, const std::string& track, webrtc::scoped_refptr<VideoSource> source,
+    const VideoOptions& options)
+{
+    if (connection_) {
+        connection_->add_video(*factory_, kind, track, std::move(source), options);
+    }
+}
+
 void Engine::set_muted(bool muted)
 {
     muted_ = muted;
@@ -283,6 +307,9 @@ void Engine::select_device(BvAudioKind kind, const std::string& name, uint64_t r
 
 using binguschat::voice::Connection;
 using binguschat::voice::Engine;
+using binguschat::voice::video_options;
+using binguschat::voice::VideoInputs;
+using binguschat::voice::VideoSource;
 
 struct BvEngine {
     std::unique_ptr<Engine> engine;
@@ -300,17 +327,38 @@ bool valid_kind(BvAudioKind kind)
     return kind == BV_AUDIO_INPUT || kind == BV_AUDIO_OUTPUT;
 }
 
+bool valid_source(BvVideoSource source)
+{
+    return source == BV_VIDEO_CAMERA || source == BV_VIDEO_SCREEN;
+}
+
+void reject(Engine& engine, const char* message)
+{
+    engine.post([&engine, message] { engine.emit_error(0, 0, BV_ERROR_INVALID_ARGUMENT, message); });
+}
+
+// The pushable tracks change at once, in the order of the commands, with the lock held.
+void set_open(Engine& engine, bool open)
+{
+    VideoInputs& videos = engine.video_inputs();
+    videos.open = open;
+
+    for (VideoInputs::Input& input : videos.inputs) {
+        input = { };
+    }
+}
+
 } // namespace
 
 extern "C" {
 
-BvEngine* bv_engine_new(BvEventCallback callback, void* user)
+BvEngine* bv_engine_new(BvEventCallback callback, BvFrameCallback frames, void* user)
 {
-    if (!callback) {
+    if (!callback || !frames) {
         return nullptr;
     }
 
-    auto engine = Engine::create(callback, user);
+    auto engine = Engine::create(callback, frames, user);
 
     return engine ? new BvEngine { std::move(engine) } : nullptr;
 }
@@ -346,12 +394,16 @@ void bv_open(BvEngine* handle, uint64_t connection, const BvConnectionOptions* o
     }
 
     Engine& engine = *handle->engine;
+    std::lock_guard lock(engine.video_inputs().mutex);
+    set_open(engine, true);
     engine.post([&engine, connection, configuration] { engine.open(connection, configuration); });
 }
 
 void bv_close(BvEngine* handle)
 {
     Engine& engine = *handle->engine;
+    std::lock_guard lock(engine.video_inputs().mutex);
+    set_open(engine, false);
     engine.post([&engine] { engine.close(); });
 }
 
@@ -361,9 +413,92 @@ void bv_add_microphone(BvEngine* handle, const char* track)
     engine.post([&engine, track = text(track)] { engine.add_microphone(track); });
 }
 
+void bv_add_video(BvEngine* handle, BvVideoSource source, const char* track, const BvVideoOptions* options)
+{
+    Engine& engine = *handle->engine;
+    auto parsed = video_options(options);
+    std::string id = text(track);
+
+    if (!valid_source(source) || !parsed || id.empty()) {
+        reject(engine, "invalid video source, track or options");
+        return;
+    }
+
+    VideoInputs& videos = engine.video_inputs();
+    std::lock_guard lock(videos.mutex);
+
+    if (!videos.open) {
+        return;
+    }
+
+    auto frames = webrtc::make_ref_counted<VideoSource>(source == BV_VIDEO_SCREEN);
+    frames->configure(*parsed);
+    for (VideoInputs::Input& input : videos.inputs) {
+        if (input.track == id) {
+            input = { };
+        }
+    }
+
+    videos.inputs[source] = { id, frames };
+
+    engine.post([&engine, source, id, frames, options = std::move(*parsed)] {
+        engine.add_video(source, id, frames, options);
+    });
+}
+
+void bv_update_video(BvEngine* handle, const char* track, const BvVideoOptions* options)
+{
+    auto parsed = video_options(options);
+
+    if (!parsed) {
+        reject(*handle->engine, "invalid video options");
+        return;
+    }
+
+    handle->engine->post_to_open([track = text(track), options = std::move(*parsed)](Connection& connection) {
+        connection.update_video(track, options);
+    });
+}
+
+void bv_set_video_layers(BvEngine* handle, const char* track, uint32_t active)
+{
+    handle->engine->post_to_open([track = text(track), active](Connection& connection) {
+        connection.set_video_layers(track, active);
+    });
+}
+
+bool bv_push_frame(BvEngine* handle, BvVideoSource source, const BvFrameInput* frame)
+{
+    if (!valid_source(source) || !frame) {
+        return false;
+    }
+
+    VideoInputs& videos = handle->engine->video_inputs();
+    webrtc::scoped_refptr<VideoSource> target;
+
+    {
+        std::lock_guard lock(videos.mutex);
+        target = videos.inputs[source].source;
+    }
+
+    return target && target->push(*frame);
+}
+
 void bv_remove_track(BvEngine* handle, const char* track)
 {
-    handle->engine->post_to_open([track = text(track)](Connection& connection) { connection.remove_track(track); });
+    Engine& engine = *handle->engine;
+    std::string id = text(track);
+
+    VideoInputs& videos = engine.video_inputs();
+    std::lock_guard lock(videos.mutex);
+
+    for (VideoInputs::Input& input : videos.inputs) {
+        if (input.track == id) {
+            input = { };
+        }
+    }
+
+    engine.post_to_open([id](Connection& connection) { connection.remove_track(id); });
 }
 
 void bv_add_receivers(BvEngine* handle, uint32_t audio, uint32_t video)

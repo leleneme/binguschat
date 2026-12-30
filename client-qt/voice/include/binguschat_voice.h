@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-// The media engine: one WebRTC connection at a time, the microphone and the speakers.
+// The media engine: one WebRTC connection at a time, the microphone, the speakers and video.
 //
 // Commands are thread-safe, return at once and take effect in order. Strings are UTF-8 and copied.
 // Failures arrive as events. Only plain C types cross this API.
@@ -29,6 +29,24 @@ typedef enum BvNoiseSuppression {
     BV_NOISE_SUPPRESSION_LOW = 1,
     BV_NOISE_SUPPRESSION_HIGH = 2,
 } BvNoiseSuppression;
+
+typedef enum BvVideoSource {
+    BV_VIDEO_CAMERA = 0,
+    BV_VIDEO_SCREEN = 1,
+} BvVideoSource;
+
+typedef enum BvPixelFormat {
+    BV_PIXEL_I420 = 1,
+    BV_PIXEL_NV12 = 2,
+    // Bytes Y0 U Y1 V.
+    BV_PIXEL_YUY2 = 3,
+    // Bytes U Y0 V Y1.
+    BV_PIXEL_UYVY = 4,
+    // Bytes B G R A in memory.
+    BV_PIXEL_BGRA = 5,
+    // Bytes R G B A in memory.
+    BV_PIXEL_RGBA = 6,
+} BvPixelFormat;
 
 typedef enum BvConnectionState {
     BV_CONNECTION_CONNECTED = 1,
@@ -54,6 +72,8 @@ typedef enum BvEventKind {
     BV_EVENT_REMOTE_TRACK_REMOVED = 5,
     BV_EVENT_AUDIO_DEVICES = 6,
     BV_EVENT_ERROR = 7,
+    // The size a remote video track arrives at, upright: at first and on every change.
+    BV_EVENT_VIDEO_SIZE = 8,
 } BvEventKind;
 
 // The media section a local track is sent in.
@@ -100,6 +120,12 @@ typedef struct BvEvent {
         } audio_devices;
 
         struct {
+            const char* track;
+            uint32_t width;
+            uint32_t height;
+        } video_size;
+
+        struct {
             // The device command that failed, or 0.
             uint64_t request;
             BvErrorCode code;
@@ -112,8 +138,36 @@ typedef struct BvEvent {
 // must not block or call back into the engine.
 typedef void (*BvEventCallback)(void* user, const BvEvent* event);
 
+// A decoded frame, owned by whoever received it until bv_frame_free. Decoders reuse a small pool of
+// them: keep only the newest.
+typedef struct BvFrame BvFrame;
+
+typedef struct BvFramePlanes {
+    const uint8_t* y;
+    const uint8_t* u;
+    const uint8_t* v;
+    int32_t stride_y;
+    int32_t stride_u;
+    int32_t stride_v;
+    uint32_t width;
+    uint32_t height;
+
+    // Clockwise degrees the frame must be turned to show upright: 0, 90, 180 or 270.
+    int32_t rotation;
+    int64_t timestamp_us;
+} BvFramePlanes;
+
+// Valid until bv_frame_free. Both are callable from any thread, also after bv_engine_free.
+BvFramePlanes bv_frame_planes(const BvFrame* frame);
+void bv_frame_free(BvFrame* frame);
+
+// Called with every frame of a remote video track, and owns `frame`. It runs on engine threads,
+// several at once for different tracks, and may come before the track's added event. Same rules as
+// the event callback, except that it may call the frame functions.
+typedef void (*BvFrameCallback)(void* user, const char* track, BvFrame* frame);
+
 // NULL when libwebrtc could not start.
-BvEngine* bv_engine_new(BvEventCallback callback, void* user);
+BvEngine* bv_engine_new(BvEventCallback callback, BvFrameCallback frames, void* user);
 
 // Closes the connection and joins the engine's threads; no callback runs after it returns.
 void bv_engine_free(BvEngine* engine);
@@ -139,6 +193,56 @@ void bv_close(BvEngine* engine);
 
 // Adds the microphone, sent once negotiated. `track` is the caller's ID for it.
 void bv_add_microphone(BvEngine* engine, const char* track);
+
+// One size a video track is sent at.
+typedef struct BvVideoLayer {
+    // How many times smaller than the largest one: 1 or more.
+    uint32_t divisor;
+    uint32_t kbps;
+} BvVideoLayer;
+
+typedef struct BvVideoOptions {
+    // Larger frames are scaled down to fit once upright, keeping their aspect. 0 is no limit.
+    uint32_t max_width;
+    uint32_t max_height;
+    uint32_t fps;
+
+    // Keeps the frame rate rather than the sharpness when the encoder or the network cannot keep up.
+    bool motion;
+
+    // From the smallest, at most 3. Several are sent as simulcast, named "q", "h" and "f" in order.
+    const BvVideoLayer* layers;
+    size_t layer_count;
+} BvVideoOptions;
+
+// Adds the camera or the screen, sent once negotiated. `track` is the caller's ID for it. One track
+// per source: adding another replaces it.
+void bv_add_video(BvEngine* engine, BvVideoSource source, const char* track, const BvVideoOptions* options);
+
+// Changes how a video track is sent, without negotiating again. As many layers as it was added with.
+void bv_update_video(BvEngine* engine, const char* track, const BvVideoOptions* options);
+
+// Which layers are sent, by bit from the smallest; all of them at first. 0 sends nothing.
+void bv_set_video_layers(BvEngine* engine, const char* track, uint32_t active);
+
+// A captured frame, read only during the call. Unused planes are NULL.
+typedef struct BvFrameInput {
+    BvPixelFormat format;
+    uint32_t width;
+    uint32_t height;
+    const uint8_t* planes[3];
+    int32_t strides[3];
+
+    // As in BvFramePlanes.
+    int32_t rotation;
+
+    // Capture time on a monotonic clock, or 0 for now.
+    int64_t timestamp_us;
+} BvFrameInput;
+
+// Hands a frame to the track of a source, on the calling thread; it never waits on the network or
+// the encoder. False when it was not taken: there is no such track, or the frame is not valid.
+bool bv_push_frame(BvEngine* engine, BvVideoSource source, const BvFrameInput* frame);
 
 // Stops sending a local track, for good once negotiated.
 void bv_remove_track(BvEngine* engine, const char* track);

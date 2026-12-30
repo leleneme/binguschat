@@ -9,6 +9,7 @@ namespace binguschat::core::detail::media {
 
 struct MediaEngine::Impl {
     Sink sink;
+    FrameSink frames;
     BvEngine* engine = nullptr;
 
     Impl() = default;
@@ -41,6 +42,61 @@ namespace {
     BvAudioKind to_c(AudioKind kind)
     {
         return kind == AudioKind::INPUT ? BV_AUDIO_INPUT : BV_AUDIO_OUTPUT;
+    }
+
+    BvVideoSource to_c(VideoSource source)
+    {
+        return source == VideoSource::CAMERA ? BV_VIDEO_CAMERA : BV_VIDEO_SCREEN;
+    }
+
+    BvPixelFormat to_c(PixelFormat format)
+    {
+        switch (format) {
+        case PixelFormat::I420:
+            return BV_PIXEL_I420;
+        case PixelFormat::NV12:
+            return BV_PIXEL_NV12;
+        case PixelFormat::YUY2:
+            return BV_PIXEL_YUY2;
+        case PixelFormat::UYVY:
+            return BV_PIXEL_UYVY;
+        case PixelFormat::BGRA:
+            return BV_PIXEL_BGRA;
+        case PixelFormat::RGBA:
+            break;
+        }
+
+        return BV_PIXEL_RGBA;
+    }
+
+    std::vector<BvVideoLayer> to_c(const std::vector<VideoLayer>& layers)
+    {
+        std::vector<BvVideoLayer> out;
+
+        for (const auto& layer : layers) {
+            out.push_back({ layer.divisor, layer.kbps });
+        }
+
+        return out;
+    }
+
+    BvVideoOptions to_c(const VideoSettings& settings, const std::vector<BvVideoLayer>& layers)
+    {
+        return { settings.max_width, settings.max_height, settings.fps, settings.motion, layers.data(), layers.size() };
+    }
+
+    std::unique_ptr<VideoFrame> wrap(BvFrame* frame)
+    {
+        std::unique_ptr<BvFrame, decltype(&bv_frame_free)> owned { frame, &bv_frame_free };
+        BvFramePlanes planes = bv_frame_planes(frame);
+
+        auto wrapped = std::make_unique<VideoFrame>(
+            frame, [](void* handle) { bv_frame_free(static_cast<BvFrame*>(handle)); },
+            std::array<VideoFrame::Plane, 3> { { { planes.y, planes.stride_y }, { planes.u, planes.stride_u }, { planes.v, planes.stride_v } } },
+            planes.width, planes.height, planes.rotation, planes.timestamp_us);
+
+        static_cast<void>(owned.release());
+        return wrapped;
     }
 
     std::string error_code(BvErrorCode code)
@@ -83,6 +139,9 @@ namespace {
         case BV_EVENT_REMOTE_TRACK_REMOVED:
             out.data = TrackRemoved { text(event.data.remote_track.track) };
             return out;
+        case BV_EVENT_VIDEO_SIZE:
+            out.data = VideoSize { text(event.data.video_size.track), event.data.video_size.width, event.data.video_size.height };
+            return out;
         case BV_EVENT_AUDIO_DEVICES: {
             const auto& list = event.data.audio_devices;
             Devices devices { .request = list.request, .kind = from_c(list.kind), .names = { }, .current = std::nullopt };
@@ -113,10 +172,11 @@ bool MediaEngine::supported() noexcept
     return true;
 }
 
-std::unique_ptr<MediaEngine> MediaEngine::create(Sink sink)
+std::unique_ptr<MediaEngine> MediaEngine::create(Sink sink, FrameSink frames)
 {
     auto impl = std::make_unique<Impl>();
     impl->sink = std::move(sink);
+    impl->frames = std::move(frames);
 
     impl->engine = bv_engine_new(
         [](void* user, const BvEvent* event) noexcept {
@@ -126,6 +186,13 @@ std::unique_ptr<MediaEngine> MediaEngine::create(Sink sink)
                 }
             } catch (...) {
                 // Out of memory: the event is lost, and the call's timeouts notice.
+            }
+        },
+        [](void* user, const char* track, BvFrame* frame) noexcept {
+            try {
+                static_cast<Impl*>(user)->frames(text(track), wrap(frame));
+            } catch (...) {
+                // Out of memory: the frame is dropped.
             }
         },
         impl.get());
@@ -173,6 +240,40 @@ void MediaEngine::close()
 void MediaEngine::add_microphone(const std::string& track)
 {
     bv_add_microphone(impl_->engine, track.c_str());
+}
+
+void MediaEngine::add_video(VideoSource source, const std::string& track, const VideoSettings& settings)
+{
+    auto layers = to_c(settings.layers);
+    BvVideoOptions options = to_c(settings, layers);
+    bv_add_video(impl_->engine, to_c(source), track.c_str(), &options);
+}
+
+void MediaEngine::update_video(const std::string& track, const VideoSettings& settings)
+{
+    auto layers = to_c(settings.layers);
+    BvVideoOptions options = to_c(settings, layers);
+    bv_update_video(impl_->engine, track.c_str(), &options);
+}
+
+void MediaEngine::set_video_layers(const std::string& track, std::uint32_t active)
+{
+    bv_set_video_layers(impl_->engine, track.c_str(), active);
+}
+
+bool MediaEngine::push_frame(VideoSource source, const VideoFrameView& frame)
+{
+    BvFrameInput input {
+        .format = to_c(frame.format),
+        .width = frame.width,
+        .height = frame.height,
+        .planes = { frame.planes[0], frame.planes[1], frame.planes[2] },
+        .strides = { frame.strides[0], frame.strides[1], frame.strides[2] },
+        .rotation = frame.rotation,
+        .timestamp_us = frame.timestamp_us,
+    };
+
+    return bv_push_frame(impl_->engine, to_c(source), &input);
 }
 
 void MediaEngine::remove_track(const std::string& track)

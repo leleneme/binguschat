@@ -58,37 +58,7 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     save_timer_->setInterval(SAVE_DELAY);
     connect(save_timer_, &QTimer::timeout, this, &VoiceStore::save_processing);
 
-    connect(&bridge_, &Bridge::local_video_changed, this, [this](core::VideoSource source, core::LocalVideoState state) {
-        if (source == core::VideoSource::SCREEN) {
-            if (state == screen_) {
-                return;
-            }
-
-            screen_ = state;
-
-            if (state == core::LocalVideoState::OFF && screen_wanted_) {
-                screen_wanted_ = false;
-                screen_capture_->stop();
-            }
-
-            emit screen_changed();
-            return;
-        }
-
-        if (state == camera_) {
-            return;
-        }
-
-        camera_ = state;
-
-        // The call ended, or the camera could not be published.
-        if (state == core::LocalVideoState::OFF && camera_wanted_) {
-            camera_wanted_ = false;
-            capture_->stop();
-        }
-
-        emit camera_changed();
-    });
+    connect(&bridge_, &Bridge::local_video_changed, this, &VoiceStore::video_state_changed);
 
     connect(&bridge_, &Bridge::video_tracks_changed, this, [this](const QString&, const QString&, const QList<VideoTrackInfo>& tracks) {
         video_tracks_ = tracks;
@@ -109,12 +79,12 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     });
 
     connect(capture_, &CameraCapture::failed, this, [this](const QString& message) {
-        stop_camera();
+        stop_video(core::VideoSource::CAMERA);
         emit notice(message);
     });
 
     connect(screen_capture_, &ScreenCapture::failed, this, [this](const QString& message) {
-        stop_screen();
+        stop_video(core::VideoSource::SCREEN);
 
         if (!message.isEmpty()) {
             emit notice(message);
@@ -323,20 +293,83 @@ VoiceStore::~VoiceStore()
     }
 }
 
-core::LocalVideoState VoiceStore::camera() const noexcept
+VoiceStore::OwnVideo& VoiceStore::own(core::VideoSource source) noexcept
+{
+    return source == core::VideoSource::CAMERA ? camera_ : screen_;
+}
+
+void VoiceStore::stop_capture(core::VideoSource source)
+{
+    if (source == core::VideoSource::CAMERA) {
+        capture_->stop();
+    } else {
+        screen_capture_->stop();
+    }
+}
+
+core::LocalVideoState VoiceStore::shown_state(const OwnVideo& video) const noexcept
 {
     // Off as soon as the user turns it off, without waiting for the call to agree.
-    if (!camera_wanted_) {
+    if (!video.wanted) {
         return core::LocalVideoState::OFF;
     }
 
-    return camera_ == core::LocalVideoState::OFF ? core::LocalVideoState::STARTING : camera_;
+    return video.state == core::LocalVideoState::OFF ? core::LocalVideoState::STARTING : video.state;
+}
+
+void VoiceStore::emit_changed(core::VideoSource source)
+{
+    if (source == core::VideoSource::CAMERA) {
+        emit camera_changed();
+    } else {
+        emit screen_changed();
+    }
+}
+
+void VoiceStore::video_state_changed(core::VideoSource source, core::LocalVideoState state)
+{
+    OwnVideo& video = own(source);
+
+    if (state == video.state) {
+        return;
+    }
+
+    video.state = state;
+
+    // The call ended, or the video could not be published.
+    if (state == core::LocalVideoState::OFF && video.wanted) {
+        video.wanted = false;
+        stop_capture(source);
+    }
+
+    emit_changed(source);
+}
+
+void VoiceStore::stop_video(core::VideoSource source)
+{
+    // The screen is captured for its preview before it is shared.
+    stop_capture(source);
+
+    OwnVideo& video = own(source);
+
+    if (!video.wanted) {
+        return;
+    }
+
+    video.wanted = false;
+    bridge_.set_video(source);
+    emit_changed(source);
+}
+
+core::LocalVideoState VoiceStore::camera() const noexcept
+{
+    return shown_state(camera_);
 }
 
 void VoiceStore::toggle_camera()
 {
-    if (camera_wanted_) {
-        stop_camera();
+    if (camera_.wanted) {
+        stop_video(core::VideoSource::CAMERA);
         return;
     }
 
@@ -344,21 +377,9 @@ void VoiceStore::toggle_camera()
         return;
     }
 
-    camera_wanted_ = true;
-    camera_request_ = bridge_.set_camera(true);
+    camera_.wanted = true;
+    camera_.request = bridge_.set_video(core::VideoSource::CAMERA, core::VideoOptions { .width = 1280, .height = 720, .fps = 30 });
     capture_->start();
-    emit camera_changed();
-}
-
-void VoiceStore::stop_camera()
-{
-    if (!camera_wanted_) {
-        return;
-    }
-
-    camera_wanted_ = false;
-    capture_->stop();
-    bridge_.set_camera(false);
     emit camera_changed();
 }
 
@@ -369,11 +390,7 @@ CameraCapture& VoiceStore::capture() const noexcept
 
 core::LocalVideoState VoiceStore::screen() const noexcept
 {
-    if (!screen_wanted_) {
-        return core::LocalVideoState::OFF;
-    }
-
-    return screen_ == core::LocalVideoState::OFF ? core::LocalVideoState::STARTING : screen_;
+    return shown_state(screen_);
 }
 
 ScreenCapture& VoiceStore::screen_capture() const noexcept
@@ -387,46 +404,34 @@ void VoiceStore::go_live(const ScreenOptions& options)
         return;
     }
 
-    screen_wanted_ = true;
+    screen_.wanted = true;
     screen_options_ = options;
-    core::SetScreen screen {
-        .request = { },
-        .enabled = true,
-        .max_height = options.max_height,
-        .fps = options.fps,
-        .kbps = options.kbps,
-        .motion = options.motion,
-        .audio = options.audio,
-        .all_apps = options.all_apps,
-        .apps = { },
-        .audio_kbps = options.audio_kbps,
-    };
 
-    for (const QString& app : options.apps) {
-        screen.apps.push_back(app.toStdString());
+    std::optional<core::ScreenAudio> audio;
+
+    if (options.audio) {
+        audio = core::ScreenAudio { .all_apps = options.all_apps, .apps = { }, .kbps = options.audio_kbps };
+
+        for (const QString& app : options.apps) {
+            audio->apps.push_back(app.toStdString());
+        }
     }
 
-    screen_request_ = bridge_.set_screen(std::move(screen));
+    core::VideoOptions video { .height = options.max_height, .fps = options.fps, .kbps = options.kbps, .motion = options.motion };
+
+    screen_.request = bridge_.set_video(core::VideoSource::SCREEN, video, std::move(audio));
     screen_capture_->set_live(true);
     emit screen_changed();
 }
 
 std::optional<VoiceStore::ScreenOptions> VoiceStore::screen_options() const
 {
-    return screen_wanted_ ? std::optional { screen_options_ } : std::nullopt;
+    return screen_.wanted ? std::optional { screen_options_ } : std::nullopt;
 }
 
 void VoiceStore::stop_screen()
 {
-    screen_capture_->stop();
-
-    if (!screen_wanted_) {
-        return;
-    }
-
-    screen_wanted_ = false;
-    bridge_.set_screen();
-    emit screen_changed();
+    stop_video(core::VideoSource::SCREEN);
 }
 
 void VoiceStore::watch_shareable_apps(bool watching)
@@ -551,13 +556,10 @@ void VoiceStore::connection_changed(const QString& origin, const QString& channe
     }
 
     if (phase_ == Phase::IDLE) {
-        if (camera_wanted_) {
-            camera_wanted_ = false;
-            capture_->stop();
+        for (auto source : { core::VideoSource::CAMERA, core::VideoSource::SCREEN }) {
+            own(source).wanted = false;
+            stop_capture(source);
         }
-
-        screen_wanted_ = false;
-        screen_capture_->stop();
 
         call_origin_.clear();
         call_channel_.clear();
@@ -603,20 +605,20 @@ void VoiceStore::failed(quint64 request, const QString& code, const QString& mes
         return;
     }
 
-    if (request != 0 && request == camera_request_) {
-        stop_camera();
+    if (request != 0 && request == camera_.request) {
+        stop_video(core::VideoSource::CAMERA);
         emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot use your camera in this channel.") : tr("Your camera could not be shared."));
         return;
     }
 
-    if (request != 0 && request == screen_request_ && code == QStringLiteral("screen_audio_failed")) {
-        screen_options_.audio = false;
-        emit notice(tr("Your screen is shared without sound: the applications could not be heard."));
-        return;
-    }
+    if (request != 0 && request == screen_.request) {
+        if (code == QStringLiteral("screen_audio_failed")) {
+            screen_options_.audio = false;
+            emit notice(tr("Your screen is shared without sound: the applications could not be heard."));
+            return;
+        }
 
-    if (request != 0 && request == screen_request_) {
-        stop_screen();
+        stop_video(core::VideoSource::SCREEN);
         emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot share your screen in this channel.") : tr("Your screen could not be shared."));
         return;
     }
