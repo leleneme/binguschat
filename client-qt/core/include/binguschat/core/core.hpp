@@ -761,6 +761,13 @@ struct SetVoiceProcessing {
     float sensitivity_db = -50;
 };
 
+// Whether a shared screen may be encoded on the GPU, where one can; it applies during a share too. Kept
+// in memory only, like SetVoiceProcessing. No reply.
+struct SetHardwareEncoding {
+    RequestId request;
+    bool enabled = true;
+};
+
 enum class MicrophoneCheck {
     OFF,
     METER,
@@ -780,7 +787,7 @@ using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, Refres
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchGuildEmoji, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetVideo, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, CheckMicrophone>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetVideo, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, SetHardwareEncoding, CheckMicrophone>;
 
 // Events: what the core tells the UI.
 struct Pong {
@@ -1376,6 +1383,9 @@ public:
 
     // Like cached_avatar, for a custom emoji's image.
     [[nodiscard]] std::optional<std::filesystem::path> cached_guild_emoji(const std::string& origin, const std::string& hash) const;
+
+    // False when this build cannot encode on the GPU.
+    [[nodiscard]] static bool hardware_encoding_supported() noexcept;
 
     // The same input for the core's lifetime; thread-safe.
     [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;

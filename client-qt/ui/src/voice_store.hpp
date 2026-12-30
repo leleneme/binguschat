@@ -107,6 +107,10 @@ public:
     [[nodiscard]] const Processing& processing() const noexcept;
     void set_processing(const Processing& processing);
 
+    // Whether the shared screen may be encoded on the GPU, kept in the settings.
+    [[nodiscard]] bool hardware_encoding() const noexcept;
+    void set_hardware_encoding(bool enabled);
+
     // Checking the microphone opens it, in a call or not, and sends microphone_level. Listening is not
     // possible during a call, and turns into a meter when one starts.
     [[nodiscard]] core::MicrophoneCheck microphone_check() const noexcept;
@@ -152,6 +156,7 @@ signals:
     void screen_sound_changed(const QString& member_id);
     void shareable_apps_changed(const QList<binguschat::ui::ShareableAppInfo>& apps);
     void processing_changed();
+    void hardware_encoding_changed();
     void microphone_level(float level_db, bool open);
     void microphone_check_changed();
     void microphone_check_failed(const QString& message);
@@ -177,6 +182,7 @@ private:
     void stop_video(core::VideoSource source);
     void emit_changed(core::VideoSource source);
     void restore_processing(const QHash<QString, QString>& settings);
+    void restore_hardware_encoding(const QHash<QString, QString>& settings);
     void save_processing();
 
     Bridge& bridge_;
@@ -200,6 +206,7 @@ private:
     QHash<QString, int> member_volumes_;
     QHash<QString, QList<VoiceMemberState>> states_;
     Processing processing_;
+    bool hardware_encoding_ = true;
     core::MicrophoneCheck check_ = core::MicrophoneCheck::OFF;
     quint64 check_request_ = 0;
 };

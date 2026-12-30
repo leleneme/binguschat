@@ -143,7 +143,7 @@ bool Engine::start()
     dependencies.adm = audio_;
     dependencies.audio_encoder_factory = webrtc::CreateBuiltinAudioEncoderFactory();
     dependencies.audio_decoder_factory = webrtc::CreateBuiltinAudioDecoderFactory();
-    dependencies.video_encoder_factory = create_video_encoder_factory();
+    dependencies.video_encoder_factory = create_video_encoder_factory(hardware_encoding_);
     dependencies.video_decoder_factory = create_video_decoder_factory();
     dependencies.audio_processing_builder = webrtc::CustomAudioProcessing(processing_);
     webrtc::EnableMedia(dependencies);

@@ -109,6 +109,7 @@ public:
 
     // Without it create() always fails.
     [[nodiscard]] static bool supported() noexcept;
+    [[nodiscard]] static bool hardware_encoding_supported() noexcept;
 
     // Null when voice is not built in, or the engine could not start.
     [[nodiscard]] static std::unique_ptr<MediaEngine> create(Sink sink, FrameSink frames);
@@ -145,6 +146,7 @@ public:
     void set_deafened(bool deafened);
     void set_noise_suppression(NoiseSuppression suppression);
     void set_input_sensitivity(bool automatic, float threshold_db);
+    void set_hardware_encoding(bool enabled);
     void set_microphone_check(MicrophoneCheck mode, std::uint64_t request);
     void list_audio_devices(AudioKind kind, std::uint64_t request);
     void select_audio_device(AudioKind kind, const std::string& name, std::uint64_t request);

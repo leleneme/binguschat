@@ -17,6 +17,7 @@
 
 #include <span>
 #include <string>
+#include <utility>
 
 namespace binguschat::voice {
 
@@ -57,8 +58,9 @@ namespace {
 
     class H264ScreenEncoder final : public webrtc::VideoEncoder {
     public:
-        explicit H264ScreenEncoder(const webrtc::SdpVideoFormat& format)
+        H264ScreenEncoder(const webrtc::SdpVideoFormat& format, std::shared_ptr<const std::atomic<bool>> hardware)
             : packetization_(webrtc::H264EncoderSettings::Parse(format).packetization_mode)
+            , hardware_(std::move(hardware))
         {
         }
 
@@ -81,37 +83,18 @@ namespace {
             width_ = codec->width;
             height_ = codec->height;
 
-            const ScreenEncoderOptions options { .width = width_,
+            options_ = { .width = width_,
                 .height = height_,
                 .fps = static_cast<int>(codec->maxFramerate),
                 .bps = codec->startBitrate * 1000,
                 .max_bps = codec->maxBitrate * 1000,
                 .log = &log };
 
-#ifdef BINGUSCHAT_HARDWARE_VIDEO
-            encoder_.reset(open_hardware_encoder(options));
-#else
-            log(BV_LOG_INFO, "screen: built without hardware encoding");
-#endif
-
-            if (!encoder_) {
-                encoder_.reset(open_software_encoder(options));
-            }
-
-            if (!encoder_) {
-                log(BV_LOG_WARNING, "screen: OpenH264 did not open, encoding with libwebrtc in software");
-
+            if (!open()) {
                 return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
             }
 
-            const std::string chosen = std::string("screen: encoding with ") + encoder_->name()
-                + (encoder_->hardware() ? " (hardware), " : " (software), ") + std::to_string(width_) + "x"
-                + std::to_string(height_) + " at " + std::to_string(options.fps) + " fps, up to "
-                + std::to_string(codec->maxBitrate) + " kbps";
-            log(BV_LOG_INFO, chosen.c_str());
-
             paused_ = false;
-            key_wanted_ = true;
 
             return WEBRTC_VIDEO_CODEC_OK;
         }
@@ -140,6 +123,10 @@ namespace {
 
             if (paused_ || type == webrtc::VideoFrameType::kEmptyFrame) {
                 return WEBRTC_VIDEO_CODEC_NO_OUTPUT;
+            }
+
+            if (hardware_->load(std::memory_order_relaxed) != opened_with_hardware_ && !open()) {
+                return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
             }
 
             key_wanted_ = key_wanted_ || type == webrtc::VideoFrameType::kVideoFrameKey;
@@ -173,6 +160,7 @@ namespace {
 
             if (bps != 0 && encoder_) {
                 encoder_->set_rates(bps, parameters.framerate_fps);
+                options_.bps = bps;
                 key_wanted_ = key_wanted_ || paused_;
             }
 
@@ -193,6 +181,43 @@ namespace {
         }
 
     private:
+        // With what `hardware_` says now. False when only the fallback is left.
+        bool open()
+        {
+            encoder_.reset();
+            opened_with_hardware_ = hardware_->load(std::memory_order_relaxed);
+
+#ifdef BINGUSCHAT_HARDWARE_VIDEO
+            if (opened_with_hardware_) {
+                encoder_.reset(open_hardware_encoder(options_));
+            } else {
+                log(BV_LOG_INFO, "screen: hardware encoding is turned off");
+            }
+#else
+            log(BV_LOG_INFO, "screen: built without hardware encoding");
+#endif
+
+            if (!encoder_) {
+                encoder_.reset(open_software_encoder(options_));
+            }
+
+            if (!encoder_) {
+                log(BV_LOG_WARNING, "screen: OpenH264 did not open, encoding with libwebrtc in software");
+
+                return false;
+            }
+
+            const std::string chosen = std::string("screen: encoding with ") + encoder_->name()
+                + (encoder_->hardware() ? " (hardware), " : " (software), ") + std::to_string(width_) + "x"
+                + std::to_string(height_) + " at " + std::to_string(options_.fps) + " fps, up to "
+                + std::to_string(options_.max_bps / 1000) + " kbps";
+            log(BV_LOG_INFO, chosen.c_str());
+
+            key_wanted_ = true;
+
+            return true;
+        }
+
         void deliver(const EncodedPacket& packet, const webrtc::VideoFrame& frame)
         {
             webrtc::EncodedImage image;
@@ -227,15 +252,19 @@ namespace {
         std::unique_ptr<ScreenEncoder, Destroy> encoder_;
         int width_ = 0;
         int height_ = 0;
+        ScreenEncoderOptions options_;
+        const std::shared_ptr<const std::atomic<bool>> hardware_;
+        bool opened_with_hardware_ = false;
         bool paused_ = false;
         bool key_wanted_ = true;
     };
 
 } // namespace
 
-std::unique_ptr<webrtc::VideoEncoder> create_h264_screen_encoder(const webrtc::SdpVideoFormat& format)
+std::unique_ptr<webrtc::VideoEncoder> create_h264_screen_encoder(
+    const webrtc::SdpVideoFormat& format, std::shared_ptr<const std::atomic<bool>> hardware)
 {
-    return std::make_unique<H264ScreenEncoder>(format);
+    return std::make_unique<H264ScreenEncoder>(format, std::move(hardware));
 }
 
 } // namespace binguschat::voice

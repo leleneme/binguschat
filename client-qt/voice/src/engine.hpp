@@ -64,6 +64,7 @@ public:
     void select_device(BvAudioKind kind, const std::string& name, uint64_t request);
 
     CaptureSettings& capture_settings() { return *capture_settings_; }
+    std::atomic<bool>& hardware_encoding() { return *hardware_encoding_; }
 
     // Any thread.
     BvFrameCallback frame_callback() const { return frames_; }
@@ -120,6 +121,7 @@ private:
     std::unique_ptr<webrtc::Thread> thread_;
 
     std::shared_ptr<CaptureSettings> capture_settings_ = std::make_shared<CaptureSettings>();
+    std::shared_ptr<std::atomic<bool>> hardware_encoding_ = std::make_shared<std::atomic<bool>>(true);
     std::shared_ptr<CaptureLevel> capture_level_ = std::make_shared<CaptureLevel>();
     webrtc::scoped_refptr<webrtc::AudioProcessing> processing_;
     webrtc::scoped_refptr<AudioDevice> audio_;

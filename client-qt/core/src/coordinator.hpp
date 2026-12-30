@@ -573,6 +573,7 @@ private:
     void handle_list_devices(ListAudioDevices&& command);
     void handle_select_device(SelectAudioDevice&& command);
     void handle_voice_processing(SetVoiceProcessing&& command);
+    void handle_hardware_encoding(const SetHardwareEncoding& command);
     void handle_check_microphone(CheckMicrophone&& command);
     void handle_voice_event(voice::Event&& event);
     void handle_voice_socket(VoiceSocketReport&& report);
@@ -880,6 +881,7 @@ private:
     std::optional<VoiceCall> voice_;
     VoiceSettings voice_settings_;
     SetVoiceProcessing voice_processing_;
+    bool hardware_encoding_ = true;
     bool voice_muted_ = false;
     bool voice_deafened_ = false;
     std::map<std::string, float, std::less<>> screen_volumes_;

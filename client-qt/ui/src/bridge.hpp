@@ -274,8 +274,9 @@ public:
     // While watching, shareable_apps_changed lists the applications playing sound.
     void watch_shareable_apps(bool watching);
 
-    // See core::SetVoiceProcessing and core::CheckMicrophone; levels come with microphone_level.
+    // See core::SetVoiceProcessing, core::SetHardwareEncoding and core::CheckMicrophone; levels come with microphone_level.
     void set_voice_processing(core::NoiseSuppression suppression, bool automatic_sensitivity, float sensitivity_db);
+    void set_hardware_encoding(bool enabled);
     quint64 check_microphone(core::MicrophoneCheck mode);
 
     // A view (a tile) receives a member's video, at the quality its size needs; watching again changes

@@ -686,6 +686,11 @@ void Bridge::set_voice_processing(core::NoiseSuppression suppression, bool autom
     submit(core::SetVoiceProcessing { core_->next_request_id(), suppression, automatic_sensitivity, sensitivity_db });
 }
 
+void Bridge::set_hardware_encoding(bool enabled)
+{
+    submit(core::SetHardwareEncoding { core_->next_request_id(), enabled });
+}
+
 quint64 Bridge::check_microphone(core::MicrophoneCheck mode)
 {
     return submit(core::CheckMicrophone { core_->next_request_id(), mode });

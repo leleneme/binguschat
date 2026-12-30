@@ -26,6 +26,11 @@ namespace {
     // Simulcast through one encoder per layer where an encoder cannot do it itself.
     class EncoderFactory final : public webrtc::VideoEncoderFactory {
     public:
+        explicit EncoderFactory(std::shared_ptr<const std::atomic<bool>> hardware)
+            : hardware_(std::move(hardware))
+        {
+        }
+
         std::vector<webrtc::SdpVideoFormat> GetSupportedFormats() const override
         {
             return encoders_.GetSupportedFormats();
@@ -39,7 +44,7 @@ namespace {
             // Falls back for the camera, and when the screen's encoder fails in a call.
             if (format.name == "H264") {
                 return webrtc::CreateVideoEncoderSoftwareFallbackWrapper(
-                    env, std::move(software), create_h264_screen_encoder(format), false);
+                    env, std::move(software), create_h264_screen_encoder(format, hardware_), false);
             }
 
             return software;
@@ -49,6 +54,7 @@ namespace {
         webrtc::VideoEncoderFactoryTemplate<webrtc::OpenH264EncoderTemplateAdapter,
             webrtc::LibvpxVp8EncoderTemplateAdapter>
             encoders_;
+        std::shared_ptr<const std::atomic<bool>> hardware_;
     };
 
     int send_rank(const webrtc::RtpCodecCapability& codec)
@@ -74,9 +80,10 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<webrtc::VideoEncoderFactory> create_video_encoder_factory()
+std::unique_ptr<webrtc::VideoEncoderFactory> create_video_encoder_factory(
+    std::shared_ptr<const std::atomic<bool>> hardware)
 {
-    return std::make_unique<EncoderFactory>();
+    return std::make_unique<EncoderFactory>(std::move(hardware));
 }
 
 std::unique_ptr<webrtc::VideoDecoderFactory> create_video_decoder_factory()

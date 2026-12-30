@@ -113,6 +113,8 @@ class SettingsDialog : public QObject {
     Q_PROPERTY(double sensitivity_db READ sensitivity_db WRITE set_sensitivity_db NOTIFY processing_changed)
     Q_PROPERTY(QVariantList noise_choices READ noise_choices CONSTANT FINAL)
     Q_PROPERTY(int noise_suppression READ noise_suppression WRITE set_noise_suppression NOTIFY processing_changed)
+    Q_PROPERTY(bool hardware_encoding_supported READ hardware_encoding_supported CONSTANT FINAL)
+    Q_PROPERTY(bool hardware_encoding READ hardware_encoding WRITE set_hardware_encoding NOTIFY hardware_encoding_changed)
     Q_PROPERTY(double mic_level READ mic_level NOTIFY mic_level_changed)
     Q_PROPERTY(bool mic_open READ mic_open NOTIFY mic_level_changed)
     Q_PROPERTY(bool microphone_listening READ microphone_listening NOTIFY microphone_test_changed)
@@ -127,6 +129,7 @@ public:
         APPEARANCE,
         NOTIFICATIONS,
         VOICE,
+        SYSTEM,
     };
     Q_ENUM(Page)
 
@@ -251,6 +254,9 @@ public:
     [[nodiscard]] QVariantList noise_choices() const;
     [[nodiscard]] int noise_suppression() const;
     void set_noise_suppression(int mode);
+    [[nodiscard]] static bool hardware_encoding_supported();
+    [[nodiscard]] bool hardware_encoding() const;
+    void set_hardware_encoding(bool enabled);
     [[nodiscard]] double mic_level() const noexcept { return static_cast<double>(mic_level_); }
     [[nodiscard]] bool mic_open() const noexcept { return mic_open_; }
     [[nodiscard]] bool microphone_listening() const;
@@ -276,6 +282,7 @@ signals:
     void notifications_changed();
     void devices_changed();
     void processing_changed();
+    void hardware_encoding_changed();
     void mic_level_changed();
     void microphone_test_changed();
 

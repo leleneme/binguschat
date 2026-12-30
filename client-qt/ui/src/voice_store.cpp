@@ -20,6 +20,7 @@ namespace {
     const QString SUPPRESSION_SETTING = QStringLiteral("voice.noise_suppression");
     const QString AUTOMATIC_SETTING = QStringLiteral("voice.automatic_sensitivity");
     const QString SENSITIVITY_SETTING = QStringLiteral("voice.sensitivity_db");
+    const QString HARDWARE_ENCODING_SETTING = QStringLiteral("video.hardware_encoding");
 
     constexpr std::chrono::milliseconds SAVE_DELAY { 500 };
 
@@ -68,6 +69,7 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     connect(&bridge_, &Bridge::shareable_apps_changed, this, &VoiceStore::shareable_apps_changed);
     connect(&bridge_, &Bridge::microphone_level, this, &VoiceStore::microphone_level);
     connect(&bridge_, &Bridge::settings_restored, this, &VoiceStore::restore_processing);
+    connect(&bridge_, &Bridge::settings_restored, this, &VoiceStore::restore_hardware_encoding);
     connect(&bridge_, &Bridge::member_volumes_restored, this, [this](const QHash<QString, int>& volumes) { member_volumes_ = volumes; });
 
     save_timer_->setSingleShot(true);
@@ -268,6 +270,30 @@ void VoiceStore::restore_processing(const QHash<QString, QString>& settings)
 
     bridge_.set_voice_processing(processing_.noise_suppression, processing_.automatic_sensitivity, processing_.sensitivity_db);
     emit processing_changed();
+}
+
+bool VoiceStore::hardware_encoding() const noexcept
+{
+    return hardware_encoding_;
+}
+
+void VoiceStore::set_hardware_encoding(bool enabled)
+{
+    if (enabled == hardware_encoding_) {
+        return;
+    }
+
+    hardware_encoding_ = enabled;
+    bridge_.set_hardware_encoding(enabled);
+    bridge_.save_setting(HARDWARE_ENCODING_SETTING, enabled ? QStringLiteral("on") : QStringLiteral("off"));
+    emit hardware_encoding_changed();
+}
+
+void VoiceStore::restore_hardware_encoding(const QHash<QString, QString>& settings)
+{
+    hardware_encoding_ = settings.value(HARDWARE_ENCODING_SETTING) != QStringLiteral("off");
+    bridge_.set_hardware_encoding(hardware_encoding_);
+    emit hardware_encoding_changed();
 }
 
 core::MicrophoneCheck VoiceStore::microphone_check() const noexcept

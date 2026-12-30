@@ -228,6 +228,11 @@ bool MediaEngine::supported() noexcept
     return true;
 }
 
+bool MediaEngine::hardware_encoding_supported() noexcept
+{
+    return bv_hardware_encoding_supported();
+}
+
 std::unique_ptr<MediaEngine> MediaEngine::create(Sink sink, FrameSink frames)
 {
     auto impl = std::make_unique<Impl>();
@@ -409,6 +414,11 @@ void MediaEngine::set_noise_suppression(NoiseSuppression suppression)
 void MediaEngine::set_input_sensitivity(bool automatic, float threshold_db)
 {
     bv_set_input_sensitivity(impl_->engine, automatic, threshold_db);
+}
+
+void MediaEngine::set_hardware_encoding(bool enabled)
+{
+    bv_set_hardware_encoding(impl_->engine, enabled);
 }
 
 void MediaEngine::set_microphone_check(MicrophoneCheck mode, std::uint64_t request)

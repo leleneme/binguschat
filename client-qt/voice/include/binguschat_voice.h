@@ -194,6 +194,9 @@ typedef void (*BvLogCallback)(BvLogLevel level, const char* message);
 // For every engine of the process; set it before the first one. NULL drops the messages.
 void bv_set_log(BvLogCallback callback);
 
+// False when the engine was built without it.
+bool bv_hardware_encoding_supported(void);
+
 // NULL when libwebrtc could not start.
 BvEngine* bv_engine_new(BvEventCallback callback, BvFrameCallback frames, void* user);
 
@@ -314,6 +317,10 @@ void bv_set_noise_suppression(BvEngine* engine, BvNoiseSuppression suppression);
 
 // Automatic lets speech through; otherwise what is at or above the threshold, in dBFS (-100 to 0).
 void bv_set_input_sensitivity(BvEngine* engine, bool automatic, float threshold_db);
+
+// Whether a shared screen may be encoded on the GPU, which it is by default where one can. It applies to
+// a screen that is being shared too.
+void bv_set_hardware_encoding(BvEngine* engine, bool enabled);
 
 // Opens the microphone, also without a connection, and reports its level until turned off. A failure is
 // an error with `request`, and leaves the check off. It works next to a connection, except LISTEN.

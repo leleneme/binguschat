@@ -55,6 +55,15 @@ void bv_set_log(BvLogCallback callback)
     binguschat::voice::set_log(callback);
 }
 
+bool bv_hardware_encoding_supported()
+{
+#ifdef BINGUSCHAT_HARDWARE_VIDEO
+    return true;
+#else
+    return false;
+#endif
+}
+
 BvEngine* bv_engine_new(BvEventCallback callback, BvFrameCallback frames, void* user)
 {
     if (!callback || !frames) {
@@ -239,6 +248,11 @@ void bv_set_input_sensitivity(BvEngine* handle, bool automatic, float threshold_
 
     settings.automatic.store(automatic, std::memory_order_relaxed);
     settings.threshold_db.store(threshold, std::memory_order_relaxed);
+}
+
+void bv_set_hardware_encoding(BvEngine* handle, bool enabled)
+{
+    handle->engine->hardware_encoding().store(enabled, std::memory_order_relaxed);
 }
 
 void bv_set_microphone_check(BvEngine* handle, BvMicrophoneCheck mode, uint64_t request)

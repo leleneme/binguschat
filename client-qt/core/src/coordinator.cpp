@@ -201,6 +201,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SetScreenVolume& volume) { handle_screen_volume(std::move(volume)); },
                                       [this](SetMemberVolume& volume) { handle_member_volume(std::move(volume)); },
                                       [this](SetVoiceProcessing& processing) { handle_voice_processing(std::move(processing)); },
+                                      [this](SetHardwareEncoding& encoding) { handle_hardware_encoding(encoding); },
                                       [this](CheckMicrophone& check) { handle_check_microphone(std::move(check)); },
                                       [this](UpdateProfile& update) {
                                           net::id_api::ProfileBody body { std::move(update.display_name), std::move(update.bio) };

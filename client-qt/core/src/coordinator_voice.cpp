@@ -136,6 +136,7 @@ bool Coordinator::ensure_media()
 
     apply_voice_audio();
     apply_voice_processing();
+    media_->set_hardware_encoding(hardware_encoding_);
 
     return true;
 }
@@ -193,6 +194,15 @@ void Coordinator::handle_voice_processing(SetVoiceProcessing&& command)
 
     voice_processing_ = command;
     apply_voice_processing();
+}
+
+void Coordinator::handle_hardware_encoding(const SetHardwareEncoding& command)
+{
+    hardware_encoding_ = command.enabled;
+
+    if (media_) {
+        media_->set_hardware_encoding(hardware_encoding_);
+    }
 }
 
 void Coordinator::refuse_voice(RequestId request, std::string code, std::string message)

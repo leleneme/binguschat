@@ -12,6 +12,7 @@
 #include "storage/storage.hpp"
 #include "storage/store.hpp"
 #include "video_hub.hpp"
+#include "voice/media_engine.hpp"
 
 #include "binguschat/core/fatal.hpp"
 #include "binguschat/core/log.hpp"
@@ -358,6 +359,11 @@ std::optional<std::filesystem::path> Core::cached_guild_emoji(const std::string&
 
     detail::touch_cached_file(*path);
     return path;
+}
+
+bool Core::hardware_encoding_supported() noexcept
+{
+    return detail::media::MediaEngine::hardware_encoding_supported();
 }
 
 std::shared_ptr<VideoInput> Core::camera_input() const

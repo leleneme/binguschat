@@ -119,6 +119,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountI
     });
 
     connect(&voice_, &VoiceStore::processing_changed, this, &SettingsDialog::processing_changed);
+    connect(&voice_, &VoiceStore::hardware_encoding_changed, this, &SettingsDialog::hardware_encoding_changed);
 
     connect(&voice_, &VoiceStore::microphone_level, this, [this](float level_db, bool open) {
         mic_level_ = std::max(clamp_db(level_db), mic_level_ - FALL_DB);

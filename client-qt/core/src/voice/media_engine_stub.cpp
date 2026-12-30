@@ -15,6 +15,11 @@ bool MediaEngine::supported() noexcept
     return false;
 }
 
+bool MediaEngine::hardware_encoding_supported() noexcept
+{
+    return false;
+}
+
 std::unique_ptr<MediaEngine> MediaEngine::create(Sink, FrameSink)
 {
     return nullptr;
@@ -72,6 +77,8 @@ void MediaEngine::set_deafened(bool) { }
 void MediaEngine::set_noise_suppression(NoiseSuppression) { }
 
 void MediaEngine::set_input_sensitivity(bool, float) { }
+
+void MediaEngine::set_hardware_encoding(bool) { }
 
 void MediaEngine::set_microphone_check(MicrophoneCheck, std::uint64_t) { }
 

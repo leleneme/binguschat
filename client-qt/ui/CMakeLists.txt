@@ -174,6 +174,7 @@ add_library(binguschat_ui STATIC
     src/settings_dialog.hpp
     src/settings_forms.cpp
     src/settings_profile_page.cpp
+    src/settings_system_page.cpp
     src/settings_voice_page.cpp
     src/side_panels.cpp
     src/side_panels.hpp
@@ -287,6 +288,7 @@ qt_add_qml_module(binguschat_ui
         qml/SettingsWindow.qml
         qml/SideListBody.qml
         qml/SwatchRow.qml
+        qml/SystemPage.qml
         qml/TabHeader.qml
         qml/VoicePage.qml)
 

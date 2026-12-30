@@ -143,6 +143,13 @@ Rectangle {
 
                     ListRow {
                         Layout.fillWidth: true
+                        text: qsTr("System")
+                        selected: window.settings.page === SettingsDialog.Page.SYSTEM
+                        onClicked: window.settings.page = SettingsDialog.Page.SYSTEM
+                    }
+
+                    ListRow {
+                        Layout.fillWidth: true
                         Layout.topMargin: Theme.space_3
                         text: qsTr("Log Out")
                         danger: true
@@ -208,6 +215,10 @@ Rectangle {
             }
 
             VoicePage {
+                settings: window.settings
+            }
+
+            SystemPage {
                 settings: window.settings
             }
         }
