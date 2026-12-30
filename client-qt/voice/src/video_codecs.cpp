@@ -3,6 +3,8 @@
 
 #include "video_codecs.hpp"
 
+#include "h264_hardware_encoder.hpp"
+
 #include "api/video_codecs/video_decoder_factory_template.h"
 #include "api/video_codecs/video_decoder_factory_template_dav1d_adapter.h"
 #include "api/video_codecs/video_decoder_factory_template_libvpx_vp8_adapter.h"
@@ -11,6 +13,7 @@
 #include "api/video_codecs/video_encoder_factory_template.h"
 #include "api/video_codecs/video_encoder_factory_template_libvpx_vp8_adapter.h"
 #include "api/video_codecs/video_encoder_factory_template_open_h264_adapter.h"
+#include "api/video_codecs/video_encoder_software_fallback_wrapper.h"
 #include "media/engine/simulcast_encoder_adapter.h"
 
 #include <algorithm>
@@ -31,7 +34,17 @@ namespace {
         std::unique_ptr<webrtc::VideoEncoder> Create(
             const webrtc::Environment& env, const webrtc::SdpVideoFormat& format) override
         {
-            return std::make_unique<webrtc::SimulcastEncoderAdapter>(env, &encoders_, nullptr, format);
+            auto software = std::make_unique<webrtc::SimulcastEncoderAdapter>(env, &encoders_, nullptr, format);
+
+#ifdef BINGUSCHAT_HARDWARE_VIDEO
+            // Falls back to software when the hardware encoder does not start, or fails in a call.
+            if (format.name == "H264") {
+                return webrtc::CreateVideoEncoderSoftwareFallbackWrapper(
+                    env, std::move(software), create_h264_hardware_encoder(format), false);
+            }
+#endif
+
+            return software;
         }
 
     private:

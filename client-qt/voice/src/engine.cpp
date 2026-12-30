@@ -33,8 +33,10 @@ namespace {
         void OnLogMessage(const std::string& message) override
         {
             // Unparseable SDP lines and ICE candidates are quoted with their credentials; the rest
-            // is noise from every negotiation with our edits or LiveKit's answers.
-            for (std::string_view unwanted : { "Failed to parse", "Cand[", "sdp_munging_detector", "codec collision" }) {
+            // is noise from every negotiation with our edits or LiveKit's answers. The encoder fallback warns
+            // for every camera layer, which is encoded in software by design.
+            for (std::string_view unwanted : { "Failed to parse", "Cand[", "sdp_munging_detector", "codec collision",
+                     "uninitialized fallback wrapper", "Hardware encoder initialization failed", "InitFallbackEncoder(" }) {
                 if (message.find(unwanted) != std::string::npos) {
                     return;
                 }

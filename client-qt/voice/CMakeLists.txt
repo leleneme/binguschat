@@ -83,6 +83,21 @@ add_library(binguschat_voice_objects STATIC
     src/video_sink.cpp
     src/video_source.cpp)
 
+option(BINGUSCHAT_HARDWARE_VIDEO "Encode the shared screen on the GPU, through the system's FFmpeg" ON)
+
+# FFmpeg's users are a library of their own: the engine's object is linked with libwebrtc's cut-down
+# FFmpeg, which its calls would bind to.
+if(BINGUSCHAT_HARDWARE_VIDEO)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(ffmpeg REQUIRED IMPORTED_TARGET GLOBAL libavcodec libavutil)
+
+    add_library(binguschat_hardware_video STATIC src/hardware_encoder.cpp)
+    target_link_libraries(binguschat_hardware_video PRIVATE binguschat::options PUBLIC PkgConfig::ffmpeg)
+
+    target_sources(binguschat_voice_objects PRIVATE src/h264_hardware_encoder.cpp)
+    target_compile_definitions(binguschat_voice_objects PRIVATE BINGUSCHAT_HARDWARE_VIDEO)
+endif()
+
 # The archive is built against Chromium's libc++ (std::__Cr), so these sources are too: no standard
 # library type may cross the C API.
 set_target_properties(binguschat_voice_objects PROPERTIES CXX_STANDARD 20)
@@ -129,5 +144,9 @@ set_target_properties(binguschat_voice PROPERTIES IMPORTED_LOCATION "${isolated}
 add_dependencies(binguschat_voice binguschat_voice_isolate)
 target_include_directories(binguschat_voice INTERFACE include)
 target_link_libraries(binguschat_voice INTERFACE X11::X11 ${CMAKE_DL_LIBS} m rt pthread)
+
+if(BINGUSCHAT_HARDWARE_VIDEO)
+    target_link_libraries(binguschat_voice INTERFACE binguschat_hardware_video)
+endif()
 
 add_library(binguschat::voice ALIAS binguschat_voice)
