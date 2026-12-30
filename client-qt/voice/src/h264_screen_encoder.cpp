@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-#include "h264_hardware_encoder.hpp"
+#include "h264_screen_encoder.hpp"
 
-#include "hardware_encoder.hpp"
+#include "screen_encoder.hpp"
 
 #include "api/video/encoded_image.h"
 #include "api/video/video_frame.h"
@@ -16,17 +16,16 @@
 #include "libyuv.h"
 
 #include <span>
-#include <string>
 
 namespace binguschat::voice {
 
 namespace {
 
     struct Destroy {
-        void operator()(HardwareEncoder* encoder) const { encoder->destroy(); }
+        void operator()(ScreenEncoder* encoder) const { encoder->destroy(); }
     };
 
-    bool fill(const Nv12Planes& to, const webrtc::VideoFrame& frame, int width, int height)
+    bool fill(const PicturePlanes& to, const webrtc::VideoFrame& frame, int width, int height)
     {
         auto buffer = frame.video_frame_buffer();
 
@@ -38,25 +37,26 @@ namespace {
             return false;
         }
 
-        if (buffer->type() == webrtc::VideoFrameBuffer::Type::kNV12) {
-            const webrtc::NV12BufferInterface* from = buffer->GetNV12();
+        const auto from = buffer->ToI420();
 
-            return libyuv::NV12Copy(from->DataY(), from->StrideY(), from->DataUV(), from->StrideUV(), to.y, to.y_stride,
-                       to.uv, to.uv_stride, width, height)
+        if (!from) {
+            return false;
+        }
+
+        if (to.v == nullptr) {
+            return libyuv::I420ToNV12(from->DataY(), from->StrideY(), from->DataU(), from->StrideU(), from->DataV(),
+                       from->StrideV(), to.y, to.y_stride, to.u, to.uv_stride, width, height)
                 == 0;
         }
 
-        const auto from = buffer->ToI420();
-
-        return from
-            && libyuv::I420ToNV12(from->DataY(), from->StrideY(), from->DataU(), from->StrideU(), from->DataV(),
-                   from->StrideV(), to.y, to.y_stride, to.uv, to.uv_stride, width, height)
+        return libyuv::I420Copy(from->DataY(), from->StrideY(), from->DataU(), from->StrideU(), from->DataV(),
+                   from->StrideV(), to.y, to.y_stride, to.u, to.uv_stride, to.v, to.uv_stride, width, height)
             == 0;
     }
 
-    class H264HardwareEncoder final : public webrtc::VideoEncoder {
+    class H264ScreenEncoder final : public webrtc::VideoEncoder {
     public:
-        explicit H264HardwareEncoder(const webrtc::SdpVideoFormat& format)
+        explicit H264ScreenEncoder(const webrtc::SdpVideoFormat& format)
             : packetization_(webrtc::H264EncoderSettings::Parse(format).packetization_mode)
         {
         }
@@ -73,13 +73,27 @@ namespace {
 
             width_ = codec->width;
             height_ = codec->height;
-            encoder_.reset(open_hardware_encoder(width_, height_, static_cast<int>(codec->maxFramerate),
-                codec->startBitrate * 1000, codec->maxBitrate * 1000));
+
+            const ScreenEncoderOptions options { .width = width_,
+                .height = height_,
+                .fps = static_cast<int>(codec->maxFramerate),
+                .bps = codec->startBitrate * 1000,
+                .max_bps = codec->maxBitrate * 1000 };
+
+#ifdef BINGUSCHAT_HARDWARE_VIDEO
+            encoder_.reset(open_hardware_encoder(options));
 
             if (!encoder_) {
                 RTC_LOG(LS_WARNING) << "no hardware H.264 encoder for " << width_ << "x" << height_
                                     << ", encoding in software";
+            }
+#endif
 
+            if (!encoder_) {
+                encoder_.reset(open_software_encoder(options));
+            }
+
+            if (!encoder_) {
                 return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
             }
 
@@ -117,7 +131,7 @@ namespace {
 
             key_wanted_ = key_wanted_ || type == webrtc::VideoFrameType::kVideoFrameKey;
 
-            Nv12Planes planes;
+            PicturePlanes planes;
             EncodedPacket packet;
 
             if (!encoder_->map(planes) || !fill(planes, frame, width_, height_)
@@ -125,6 +139,10 @@ namespace {
                 RTC_LOG(LS_WARNING) << encoder_->name() << " failed, encoding in software";
 
                 return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
+            }
+
+            if (packet.size == 0) {
+                return WEBRTC_VIDEO_CODEC_NO_OUTPUT;
             }
 
             key_wanted_ = false;
@@ -135,11 +153,11 @@ namespace {
 
         void SetRates(const RateControlParameters& parameters) override
         {
-            // Not the adjusted `bitrate`: the hardware keeps to the target, and every change costs a key frame.
+            // Not the adjusted `bitrate`: hardware keeps to the target, and every change costs it a key frame.
             const uint32_t bps = parameters.target_bitrate.get_sum_bps();
 
             if (bps != 0 && encoder_) {
-                encoder_->set_bitrate(bps);
+                encoder_->set_rates(bps, parameters.framerate_fps);
                 key_wanted_ = key_wanted_ || paused_;
             }
 
@@ -149,13 +167,12 @@ namespace {
         EncoderInfo GetEncoderInfo() const override
         {
             EncoderInfo info;
-            info.implementation_name = std::string("FFmpeg ") + (encoder_ ? encoder_->name() : "hardware");
-            info.is_hardware_accelerated = true;
+            info.implementation_name = encoder_ ? encoder_->name() : "screen";
+            info.is_hardware_accelerated = encoder_ && encoder_->hardware();
             info.supports_native_handle = false;
             info.requested_resolution_alignment = 2;
             info.scaling_settings = ScalingSettings::kOff;
-            info.preferred_pixel_formats
-                = { webrtc::VideoFrameBuffer::Type::kI420, webrtc::VideoFrameBuffer::Type::kNV12 };
+            info.preferred_pixel_formats = { webrtc::VideoFrameBuffer::Type::kI420 };
 
             return info;
         }
@@ -192,7 +209,7 @@ namespace {
         const webrtc::H264PacketizationMode packetization_;
         webrtc::EncodedImageCallback* callback_ = nullptr;
         webrtc::H264BitstreamParser parser_;
-        std::unique_ptr<HardwareEncoder, Destroy> encoder_;
+        std::unique_ptr<ScreenEncoder, Destroy> encoder_;
         int width_ = 0;
         int height_ = 0;
         bool paused_ = false;
@@ -201,9 +218,9 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<webrtc::VideoEncoder> create_h264_hardware_encoder(const webrtc::SdpVideoFormat& format)
+std::unique_ptr<webrtc::VideoEncoder> create_h264_screen_encoder(const webrtc::SdpVideoFormat& format)
 {
-    return std::make_unique<H264HardwareEncoder>(format);
+    return std::make_unique<H264ScreenEncoder>(format);
 }
 
 } // namespace binguschat::voice

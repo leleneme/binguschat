@@ -10,7 +10,7 @@
 
 namespace binguschat::voice {
 
-// Encodes a shared screen; InitEncode asks for the software fallback for anything else.
-std::unique_ptr<webrtc::VideoEncoder> create_h264_hardware_encoder(const webrtc::SdpVideoFormat& format);
+// Encodes a shared screen, on the GPU where it can; InitEncode asks for the fallback for anything else.
+std::unique_ptr<webrtc::VideoEncoder> create_h264_screen_encoder(const webrtc::SdpVideoFormat& format);
 
 } // namespace binguschat::voice

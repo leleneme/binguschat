@@ -77,8 +77,10 @@ add_library(binguschat_voice_objects STATIC
     src/connection.cpp
     src/connection_video.cpp
     src/engine.cpp
+    src/h264_screen_encoder.cpp
     src/microphone_check.cpp
     src/screen_audio.cpp
+    src/software_encoder.cpp
     src/video_codecs.cpp
     src/video_sink.cpp
     src/video_source.cpp)
@@ -94,7 +96,6 @@ if(BINGUSCHAT_HARDWARE_VIDEO)
     add_library(binguschat_hardware_video STATIC src/hardware_encoder.cpp)
     target_link_libraries(binguschat_hardware_video PRIVATE binguschat::options PUBLIC PkgConfig::ffmpeg)
 
-    target_sources(binguschat_voice_objects PRIVATE src/h264_hardware_encoder.cpp)
     target_compile_definitions(binguschat_voice_objects PRIVATE BINGUSCHAT_HARDWARE_VIDEO)
 endif()
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 leleneme
 
-#include "hardware_encoder.hpp"
+#include "screen_encoder.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -104,23 +104,23 @@ namespace {
     template <typename T>
     using Owned = std::unique_ptr<T, Free>;
 
-    void set_rates(AVCodecContext& context, uint32_t bps)
+    void set_context_rates(AVCodecContext& context, uint32_t bps)
     {
         context.bit_rate = bps;
         context.rc_max_rate = bps;
         context.rc_buffer_size = static_cast<int>(std::min<double>(bps * BUFFER_SECONDS, INT_MAX));
     }
 
-    class FfmpegEncoder final : public HardwareEncoder {
+    class FfmpegEncoder final : public ScreenEncoder {
     public:
-        FfmpegEncoder(const Backend& backend, int width, int height, int fps, uint32_t bps, uint32_t max_bps)
+        FfmpegEncoder(const Backend& backend, const ScreenEncoderOptions& options)
             : backend_(backend)
-            , width_(width)
-            , height_(height)
-            , fps_(fps)
-            , maximum_(max_bps)
+            , width_(options.width)
+            , height_(options.height)
+            , fps_(options.fps)
+            , maximum_(options.max_bps)
         {
-            set_bitrate(bps);
+            set_rates(options.bps, options.fps);
         }
 
         bool start()
@@ -148,22 +148,24 @@ namespace {
         }
 
         const char* name() const noexcept override { return backend_.name; }
+        bool hardware() const noexcept override { return true; }
         void destroy() noexcept override { delete this; }
 
-        void set_bitrate(uint32_t bps) noexcept override
+        // Each change costs a key frame, so a small one may never be applied.
+        void set_rates(uint32_t bps, double) noexcept override
         {
             const uint32_t least = static_cast<uint32_t>(width_ * height_) * LEAST_BITS_PER_PIXEL;
 
             target_ = std::max(bps, maximum_ != 0 ? std::min(least, maximum_) : least);
         }
 
-        bool map(Nv12Planes& planes) noexcept override
+        bool map(PicturePlanes& planes) noexcept override
         {
             if (av_frame_make_writable(frame_.get()) < 0) {
                 return false;
             }
 
-            planes = { frame_->data[0], frame_->data[1], frame_->linesize[0], frame_->linesize[1] };
+            planes = { frame_->data[0], frame_->data[1], nullptr, frame_->linesize[0], frame_->linesize[1] };
 
             return true;
         }
@@ -246,7 +248,7 @@ namespace {
             context->gop_size = INT_MAX;
             context->max_b_frames = 0;
             context->flags |= AV_CODEC_FLAG_LOW_DELAY;
-            set_rates(*context, target_);
+            set_context_rates(*context, target_);
 
             if (surfaces_) {
                 context->pix_fmt = AV_PIX_FMT_VAAPI;
@@ -284,7 +286,7 @@ namespace {
                 return open_context();
             }
 
-            set_rates(*context_, target_);
+            set_context_rates(*context_, target_);
             applied_ = target_;
             applied_at_ = Clock::now();
 
@@ -311,11 +313,10 @@ namespace {
 
 } // namespace
 
-HardwareEncoder* open_hardware_encoder(
-    int width, int height, int fps, uint32_t bps, uint32_t max_bps) noexcept
+ScreenEncoder* open_hardware_encoder(const ScreenEncoderOptions& options) noexcept
 {
     for (const Backend& backend : BACKENDS) {
-        auto encoder = std::make_unique<FfmpegEncoder>(backend, width, height, fps, bps, max_bps);
+        auto encoder = std::make_unique<FfmpegEncoder>(backend, options);
 
         if (encoder->start()) {
             return encoder.release();
