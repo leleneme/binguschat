@@ -277,9 +277,10 @@ Builds without voice answer every voice command with `VoiceFailed`
   signs out.
 - Mute and deafen apply at once (deafen also mutes) and are reported with
   `PUT /api/v1/voice/self` after every (re)connect, retried on `not_in_voice`.
-- Camera and screen (`SetCamera`, `SetScreen`) need a call and the channel's
-  `video` or `stream` permission (`missing_permission`); they are republished
-  after a reconnect and dropped when the call ends. `WatchVideo` and
+- The camera and the screen (`SetVideo`) need a call and the channel's `video` or
+  `stream` permission (`missing_permission`); they are republished after a
+  reconnect and dropped when the call ends. Sent again, `SetVideo` changes the
+  size, frame rate or bitrate of a video without stopping it. `WatchVideo` and
   `UnwatchVideo` are per view; at most 10 watched tracks (`too_many_videos`).
 - Other voice commands and events: device lists and selection, noise
   suppression and input sensitivity, the microphone check (refused in a call:

@@ -15,12 +15,15 @@ Qt UI ──► core (Coordinator) ──► Room ──► LiveKit signaling (W
   thread; what the socket and the engine report arrives through the
   coordinator's inbox.
 - `client-qt/voice/` is the media engine: one WebRTC connection at a time, the
-  microphone and the speakers. It knows nothing about LiveKit. Its C API is
+  microphone, the speakers and the video codecs. It knows nothing about LiveKit. Its C API is
   `include/binguschat_voice.h`; only plain C types cross it.
 - Commands are non-blocking, thread-safe and take effect in order. Events arrive
   through one callback, in order, with strings valid only during the call; the
   receiver must not block or call back into the engine from it.
-- What the user wants (mute, deafen, volumes, devices) is kept in the
+- Video frames skip the coordinator. The UI pushes captured frames into a
+  `VideoInput` and takes the newest received one from a `VideoFeed`, on any
+  thread.
+- What the user wants (mute, deafen, volumes, devices, videos) is kept in the
   coordinator only.
 
 ## 2. Joining
@@ -51,11 +54,25 @@ Qt UI ──► core (Coordinator) ──► Room ──► LiveKit signaling (W
   applies as soon as that member is heard. The client keeps it per user (ID
   issuer and subject), not per guild member.
 
-Camera, screen sharing, application audio, watching video and the microphone
-check are refused by the core (`voice_unsupported`, `not_available`). It still
-lists who shares a camera or screen.
+## 4. Video
 
-## 4. Platforms and building
+- Sent as H.264 (constrained baseline), or VP8 when the server lacks it.
+  Received as H.264, VP8, VP9 or AV1. All of it in software.
+- The camera is sent at up to 1280x720 and 30 fps, in three sizes (full, half
+  and a quarter) with rids `f`, `h` and `q`. The screen is sent in one size, at
+  the chosen height, frame rate and bitrate, and at most 9,437,184 pixels.
+- Only the sizes somebody watches are encoded, as LiveKit reports them
+  (`SubscribedQualityUpdate`); with no viewers nothing is.
+- Videos are received only while watched, at the highest quality any view asks
+  for.
+
+## 5. Not available yet
+
+- Sharing the sound of applications: the screen goes on without it and
+  `VoiceFailed` says `screen_audio_failed`. The list of applications is empty.
+- The microphone check (`voice_unsupported`).
+
+## 6. Platforms and building
 
 - Voice is built on Linux x86-64 (`BINGUSCHAT_BUILD_VOICE`, ON there and OFF
   elsewhere), with Clang 21 or newer.
