@@ -66,13 +66,27 @@ Qt UI ──► core (Coordinator) ──► Room ──► LiveKit signaling (W
 - Videos are received only while watched, at the highest quality any view asks
   for.
 
-## 5. Not available yet
+## 5. Sound of a shared screen
 
-- Sharing the sound of applications: the screen goes on without it and
-  `VoiceFailed` says `screen_audio_failed`. The list of applications is empty.
-- The microphone check (`voice_unsupported`).
+- What other applications play, mixed, as one more track (`SCREEN_SHARE_AUDIO`):
+  stereo Opus at 6 to 510 kbps (128 by default), without voice processing or DTX.
+  Mute does not affect it.
+- The user shares every application or chosen ones, also those that start playing
+  later. The client's own playback is never included. On Linux it is captured
+  through PipeWire.
+- It stops with the screen. When it cannot be captured or published, the screen
+  goes on without it and `VoiceFailed` says `screen_audio_failed`.
+- It is received only while that member's screen is watched, at its own volume per
+  member, 0 to 2.
 
-## 6. Platforms and building
+## 6. Microphone check
+
+- `CheckMicrophone` reports the microphone's level every 50 ms, after noise
+  suppression, and whether the gate is open. It works in and outside a call.
+- Listening also plays the microphone back, without echo cancellation, so it is
+  only for outside a call (`in_call`). Joining one leaves the level only.
+
+## 7. Platforms and building
 
 - Voice is built on Linux x86-64 (`BINGUSCHAT_BUILD_VOICE`, ON there and OFF
   elsewhere), with Clang 21 or newer.
