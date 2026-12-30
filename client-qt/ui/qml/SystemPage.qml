@@ -21,7 +21,7 @@ SettingsPage {
 
     Switch {
         objectName: "hardware_encoding"
-        text: qsTr("Use the graphics card to encode your screen")
+        text: qsTr("Enable hardware acceleration")
         enabled: page.settings.hardware_encoding_supported
         checked: page.settings.hardware_encoding_supported && page.settings.hardware_encoding
         onToggled: page.settings.hardware_encoding = checked
@@ -29,7 +29,7 @@ SettingsPage {
 
     Hint {
         text: page.settings.hardware_encoding_supported
-            ? qsTr("Uses less of your processor. If your graphics card can't do it, the processor is used. Turn this off if others see problems in the screen you share.")
-            : qsTr("Not available in this version of the app. Your processor is used.")
+            ? qsTr("Uses your GPU for encoding video on calls. Turn this off if others see problems in the screen you share.")
+            : qsTr("Not available right now. Software encoding is used instead.")
     }
 }
