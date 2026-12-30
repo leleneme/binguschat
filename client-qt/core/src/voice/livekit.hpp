@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "voice/media_engine.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -53,16 +55,10 @@ struct ParticipantInfo {
     std::optional<Permission> permission;
 };
 
-struct IceServer {
-    std::vector<std::string> urls;
-    std::string username;
-    std::string credential;
-};
-
 struct Join {
     ParticipantInfo participant;
     std::vector<ParticipantInfo> others;
-    std::vector<IceServer> ice_servers;
+    std::vector<media::IceServer> ice_servers;
     bool relay_only = false;
 
     // Seconds, 0 when the server did not say.
@@ -136,7 +132,6 @@ struct SubscribedQualities {
     std::uint32_t enabled = 0;
 };
 
-// A subscription that failed.
 struct SubscriptionError {
     std::string sid;
     std::int32_t error = 0;
@@ -162,7 +157,6 @@ using ServerMessage = std::variant<std::monostate, Join, Answer, Trickle, Partic
 [[nodiscard]] std::string encode_offer(std::string_view sdp, std::uint32_t id);
 [[nodiscard]] std::string encode_trickle(std::string_view candidate_init);
 [[nodiscard]] std::string encode_add_microphone(std::string_view cid, bool muted);
-// Stereo, and never stopped for silence.
 [[nodiscard]] std::string encode_add_screen_audio(std::string_view cid);
 // With more than one layer they are declared as simulcast.
 [[nodiscard]] std::string encode_add_video(

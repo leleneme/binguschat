@@ -12,8 +12,7 @@ class QCamera;
 
 namespace binguschat::ui {
 
-// The default camera while the user shares it. Every frame goes to the call; the newest is kept for
-// the user's own tile.
+// The default camera while the user shares it.
 class CameraCapture : public VideoCapture {
     Q_OBJECT
 

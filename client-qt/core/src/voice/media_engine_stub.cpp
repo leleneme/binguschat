@@ -27,7 +27,7 @@ MediaEngine::MediaEngine(std::unique_ptr<Impl> impl)
 
 MediaEngine::~MediaEngine() = default;
 
-void MediaEngine::open(std::uint64_t, const std::vector<livekit::IceServer>&, bool) { }
+void MediaEngine::open(std::uint64_t, const std::vector<IceServer>&, bool) { }
 
 void MediaEngine::close() { }
 

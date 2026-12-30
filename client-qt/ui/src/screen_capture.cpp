@@ -39,16 +39,19 @@ void ScreenCapture::start(const Source& source)
         fail(started_ ? tr("Screen sharing stopped: %1").arg(message) : QString { });
     };
 
+    // A window that closed, or the system's own control to stop sharing, ends the capture.
+    auto activity = [this](bool active) {
+        if (!active) {
+            fail({ });
+        }
+    };
+
     if (const auto* window = std::get_if<QCapturableWindow>(&source)) {
         window_ = new QWindowCapture { this };
         window_->setWindow(*window);
 
         connect(window_, &QWindowCapture::errorOccurred, this, [failed](QWindowCapture::Error, const QString& message) { failed(message); });
-        connect(window_, &QWindowCapture::activeChanged, this, [this](bool active) {
-            if (!active) {
-                fail({ });
-            }
-        });
+        connect(window_, &QWindowCapture::activeChanged, this, activity);
 
         session().setWindowCapture(window_);
     } else {
@@ -61,13 +64,7 @@ void ScreenCapture::start(const Source& source)
         }
 
         connect(screen_, &QScreenCapture::errorOccurred, this, [failed](QScreenCapture::Error, const QString& message) { failed(message); });
-
-        // The system's own control to stop sharing ends the capture.
-        connect(screen_, &QScreenCapture::activeChanged, this, [this](bool active) {
-            if (!active) {
-                fail({ });
-            }
-        });
+        connect(screen_, &QScreenCapture::activeChanged, this, activity);
 
         session().setScreenCapture(screen_);
     }
@@ -91,19 +88,17 @@ void ScreenCapture::stop()
     session().setWindowCapture(nullptr);
 
     // Later, since this may run in one of their own signals.
-    if (screen_ != nullptr) {
-        screen_->stop();
-        screen_->disconnect(this);
-        screen_->deleteLater();
-        screen_ = nullptr;
-    }
+    auto discard = [this](auto& capture) {
+        if (capture != nullptr) {
+            capture->stop();
+            capture->disconnect(this);
+            capture->deleteLater();
+            capture = nullptr;
+        }
+    };
 
-    if (window_ != nullptr) {
-        window_->stop();
-        window_->disconnect(this);
-        window_->deleteLater();
-        window_ = nullptr;
-    }
+    discard(screen_);
+    discard(window_);
 
     end();
 }

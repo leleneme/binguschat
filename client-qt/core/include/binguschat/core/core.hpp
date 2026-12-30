@@ -1240,11 +1240,6 @@ struct VoiceSpeakers {
     std::vector<std::string> identities;
 };
 
-// The microphone's level, 0 to 1, in steps of 0.02, sent only when it changes.
-struct VoiceLevel {
-    float level = 0;
-};
-
 // While the microphone is checked: the loudest level since the last one in dBFS (-100 to 0), after
 // noise suppression, and whether the input sensitivity let it through.
 struct MicrophoneLevel {
@@ -1265,6 +1260,8 @@ struct ShareableApp {
     std::string key;
     std::string name;
     std::string icon;
+
+    bool operator==(const ShareableApp&) const = default;
 };
 
 // Sorted by name, never this app; empty when they cannot be known.
@@ -1318,7 +1315,7 @@ using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEven
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, GuildIconReady, GuildIconFailed, GuildEmojiReady, GuildEmojiFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, VoiceLevel, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel>;
+    VoiceSpeakers, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel>;
 
 struct Config {
     std::size_t inbox_capacity = 1024;

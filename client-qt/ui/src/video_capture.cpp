@@ -145,7 +145,7 @@ void VideoCapture::capture(const QVideoFrame& frame)
 
     {
         std::scoped_lock lock { mutex_ };
-        frame_ = usable;
+        frame_ = std::move(usable);
 
         if (std::exchange(pending_, true)) {
             return;

@@ -66,8 +66,6 @@ public:
     void join(const QString& origin, const QString& channel_id);
     void leave();
 
-    [[nodiscard]] float level() const noexcept;
-
     // The user's camera in the call. Capture starts as soon as the user turns it on; the call sends it
     // once the camera is LIVE.
     [[nodiscard]] core::LocalVideoState camera() const noexcept;
@@ -136,6 +134,7 @@ public:
 
     [[nodiscard]] ScreenSound screen_sound(const QString& member_id) const;
     void set_screen_sound(const QString& member_id, ScreenSound sound);
+    void toggle_screen_sound(const QString& member_id);
 
     // How loud a user plays for the user, in percent from 0 to core::MAX_MEMBER_VOLUME, in every guild
     // they share; set before a call or during one, and kept between runs.
@@ -146,7 +145,6 @@ signals:
     void call_changed();
     void states_changed(const QString& origin);
     void speakers_changed();
-    void level_changed(float level);
     void camera_changed();
     void screen_changed();
     void video_tracks_changed();
@@ -187,7 +185,6 @@ private:
     QString call_channel_;
     bool muted_ = false;
     bool deafened_ = false;
-    float level_ = 0;
     QSet<QString> speakers_;
     OwnVideo camera_;
     CameraCapture* capture_ = nullptr;

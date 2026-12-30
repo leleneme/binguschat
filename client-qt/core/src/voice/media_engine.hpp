@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "voice/livekit.hpp"
-
 #include "binguschat/core/core.hpp"
 
 #include <cstdint>
@@ -18,6 +16,12 @@
 
 // The C++ side of the binguschat_voice C API; see binguschat_voice.h for what each command does.
 namespace binguschat::core::detail::media {
+
+struct IceServer {
+    std::vector<std::string> urls;
+    std::string username;
+    std::string credential;
+};
 
 struct Offer {
     std::string sdp;
@@ -117,7 +121,7 @@ public:
     MediaEngine(MediaEngine&&) = delete;
     MediaEngine& operator=(MediaEngine&&) = delete;
 
-    void open(std::uint64_t connection, const std::vector<livekit::IceServer>& servers, bool relay_only);
+    void open(std::uint64_t connection, const std::vector<IceServer>& servers, bool relay_only);
     void close();
     void add_microphone(const std::string& track);
     void add_screen_audio(const std::string& track, std::uint32_t kbps);

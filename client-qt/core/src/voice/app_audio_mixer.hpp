@@ -29,7 +29,9 @@ public:
 
 private:
     struct Queue {
+        // Never beyond the capacity reserved at first, so pushing does not allocate.
         std::vector<float> samples;
+        std::size_t mixed = 0;
         Deadline last;
     };
 

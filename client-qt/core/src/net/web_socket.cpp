@@ -41,6 +41,11 @@ namespace {
         std::string data;
     };
 
+    SocketClosed transport_failure(HttpError error)
+    {
+        return SocketClosed { .code = std::nullopt, .reason = { }, .refused = std::nullopt, .error = std::move(error) };
+    }
+
     // The socket's behavior. The easy handle is created on the socket's own thread (on_start),
     // after the behavior has been moved into the actor, so the pointers curl keeps stay valid.
     class Connection {
@@ -67,7 +72,7 @@ namespace {
             }
 
             if (auto configured = configure(); !configured) {
-                closed(SocketClosed { .code = std::nullopt, .reason = { }, .refused = std::nullopt, .error = configured.error() });
+                closed(transport_failure(std::move(configured.error())));
                 return;
             }
 
@@ -104,7 +109,7 @@ namespace {
                 std::this_thread::sleep_for(RETRY_REPORT);
             }
 
-            // Nothing more is read while the coordinator is behind, so the backlog stays in the socket.
+            // Nothing more is read while the sink is behind, so the backlog stays in the socket.
             if (running_ && held_.empty()) {
                 perform();
             }
@@ -114,18 +119,12 @@ namespace {
             }
 
             if (running_ && Clock::now() - last_received_ >= config_.dead_after) {
-                finish(SocketClosed { .code = std::nullopt,
-                    .reason = { },
-                    .refused = std::nullopt,
-                    .error = HttpError { HttpErrorKind::TIMEOUT, "nothing arrived on the socket" } });
+                finish(transport_failure({ HttpErrorKind::TIMEOUT, "nothing arrived on the socket" }));
             }
 
             if (running_ && upgraded_ && !close_received_) {
                 if (CURLcode code = flush(); code != CURLE_OK && code != CURLE_AGAIN) {
-                    finish(SocketClosed { .code = std::nullopt,
-                        .reason = { },
-                        .refused = std::nullopt,
-                        .error = HttpError { curl::error_kind(code, false), curl_easy_strerror(code) } });
+                    finish(transport_failure({ curl::error_kind(code, false), curl_easy_strerror(code) }));
                 }
             }
 
@@ -285,13 +284,13 @@ namespace {
             }
 
             if (failure_) {
-                return SocketClosed { .code = std::nullopt, .reason = { }, .refused = std::nullopt, .error = std::move(failure_) };
+                return transport_failure(std::move(*failure_));
             }
 
             long status = 0;
             curl_easy_getinfo(easy_.get(), CURLINFO_RESPONSE_CODE, &status);
 
-            // Never upgraded: the guild answered the request with an ordinary response.
+            // Never upgraded: the server answered the request with an ordinary response.
             if (!upgraded_ && status >= 200 && status != 101) {
                 HttpResponse response { .status = static_cast<int>(status), .headers = curl::response_headers(easy_.get()), .body = std::move(refusal_) };
                 return SocketClosed { .code = std::nullopt, .reason = { }, .refused = std::move(response), .error = std::nullopt };
@@ -303,7 +302,7 @@ namespace {
                 detail = "the server ended the connection";
             }
 
-            return SocketClosed { .code = std::nullopt, .reason = { }, .refused = std::nullopt, .error = HttpError { curl::error_kind(code, false), std::move(detail) } };
+            return transport_failure({ curl::error_kind(code, false), std::move(detail) });
         }
 
         void finish(SocketClosed closed_event)
@@ -384,11 +383,11 @@ namespace {
                     close_reason_ = close_payload_.substr(2);
                 }
 
-                // Answer with the same code, as the protocol asks, so the guild can let go at once;
+                // Answer with the same code, as the protocol asks, so the server can let go at once;
                 // the connection is finished after this round of curl's work.
                 std::size_t sent = 0;
-                std::string reply = close_payload_.substr(0, std::min<std::size_t>(close_payload_.size(), 2));
-                static_cast<void>(curl_ws_send(easy_.get(), reply.data(), reply.size(), &sent, 0, CURLWS_CLOSE));
+                std::size_t code_size = std::min<std::size_t>(close_payload_.size(), 2);
+                static_cast<void>(curl_ws_send(easy_.get(), close_payload_.data(), code_size, &sent, 0, CURLWS_CLOSE));
                 close_received_ = true;
 
                 return chunk.size();
@@ -466,28 +465,6 @@ void WebSocket::send(std::string message)
 {
     // Only fails once the socket is being destroyed.
     static_cast<void>(impl_->actor.address().reply(Outgoing { std::move(message) }));
-}
-
-std::optional<std::string> event_socket_url(const std::string& origin, const std::optional<std::string>& after)
-{
-    std::string url;
-
-    if (origin.starts_with("https://")) {
-        url = "wss://" + origin.substr(8);
-    } else if (origin.starts_with("http://")) {
-        url = "ws://" + origin.substr(7);
-    } else {
-        return std::nullopt;
-    }
-
-    url += "/api/v1/events";
-
-    // Cursors are decimal digits (checked by the coordinator), so they need no escaping.
-    if (after) {
-        url += "?after=" + *after;
-    }
-
-    return url;
 }
 
 } // namespace binguschat::core::net

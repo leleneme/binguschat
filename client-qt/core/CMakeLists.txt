@@ -133,6 +133,7 @@ add_library(binguschat_core
     src/video.cpp
     src/voice/livekit.cpp
     src/voice/room.cpp
+    src/voice/room_publish.cpp
     src/coordinator_presence.cpp
     src/coordinator_typing.cpp
     src/poll_ranking.cpp

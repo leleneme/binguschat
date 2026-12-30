@@ -68,19 +68,9 @@ void ScreenWatch::attach_video(VideoItem* item)
 
 void ScreenWatch::toggle_sound()
 {
-    if (voice_ == nullptr) {
-        return;
+    if (voice_ != nullptr) {
+        voice_->toggle_screen_sound(member_id_);
     }
-
-    VoiceStore::ScreenSound sound = voice_->screen_sound(member_id_);
-    sound.muted = !sound.muted;
-
-    // Unmuting at no volume would still be silent.
-    if (!sound.muted && sound.volume < 0.005F) {
-        sound.volume = 1;
-    }
-
-    voice_->set_screen_sound(member_id_, sound);
 }
 
 void ScreenWatch::set_volume(double volume)

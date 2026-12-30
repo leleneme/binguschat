@@ -239,12 +239,12 @@ CallScene::CallScene(Bridge& bridge, GuildStore& store, VoiceStore& voice, Avata
 
     connect(feeds_, &VideoFeeds::frame_arrived, this, [this](const QString& member_id, core::VideoSource source) {
         bool screen = source == core::VideoSource::SCREEN;
-        bool watched = screen ? watched_screens_.contains(member_id) : watched_.contains(member_id);
-        QString key = screen ? SCREEN_KEY + member_id : member_id;
 
-        if (!watched) {
+        if (!(screen ? watched_screens_.contains(member_id) : watched_.contains(member_id))) {
             return;
         }
+
+        QString key = screen ? SCREEN_KEY + member_id : member_id;
 
         if (VideoItem* video = video_for(key)) {
             video->show_frame(feeds_->frame(member_id, source));
@@ -253,36 +253,8 @@ CallScene::CallScene(Bridge& bridge, GuildStore& store, VoiceStore& voice, Avata
         show_video(key, true);
     });
 
-    connect(&voice_.screen_capture(), &VideoCapture::frame_changed, this, [this] {
-        QVideoFrame frame = voice_.screen_capture().frame();
-        QString key = SCREEN_KEY + self_id();
-
-        if (!previewing_screen_ || !frame.isValid()) {
-            return;
-        }
-
-        if (VideoItem* video = video_for(key)) {
-            video->show_frame(frame);
-        }
-
-        show_video(key, true);
-    });
-
-    // Taking the newest frame asks for the next one, so it is taken even when not shown.
-    connect(&voice_.capture(), &CameraCapture::frame_changed, this, [this] {
-        QVideoFrame frame = voice_.capture().frame();
-        QString key = self_id();
-
-        if (!previewing_ || !frame.isValid()) {
-            return;
-        }
-
-        if (VideoItem* video = video_for(key)) {
-            video->show_frame(frame);
-        }
-
-        show_video(key, true);
-    });
+    connect(&voice_.screen_capture(), &VideoCapture::frame_changed, this, [this] { show_preview(core::VideoSource::SCREEN); });
+    connect(&voice_.capture(), &CameraCapture::frame_changed, this, [this] { show_preview(core::VideoSource::CAMERA); });
 }
 
 CallScene::~CallScene()
@@ -436,15 +408,7 @@ void CallScene::set_screen_volume(const QString& member_id, double volume)
 
 void CallScene::toggle_screen_sound(const QString& member_id)
 {
-    VoiceStore::ScreenSound sound = voice_.screen_sound(member_id);
-    sound.muted = !sound.muted;
-
-    // Unmuting at no volume would still be silent.
-    if (!sound.muted && sound.volume < 0.005F) {
-        sound.volume = 1;
-    }
-
-    voice_.set_screen_sound(member_id, sound);
+    voice_.toggle_screen_sound(member_id);
 }
 
 void CallScene::attach_video(const QString& key, VideoItem* item)
@@ -611,15 +575,13 @@ void CallScene::update_tiles()
 
     for (const QString& id : std::as_const(members_)) {
         if (!members.contains(id) && watched_.remove(id)) {
-            bridge_.unwatch_video(view_, id, core::VideoSource::CAMERA);
-            feeds_->release(id, core::VideoSource::CAMERA);
+            unwatch(id, core::VideoSource::CAMERA);
         }
     }
 
     for (const QString& id : std::as_const(screens_)) {
         if (!screens.contains(id) && watched_screens_.remove(id)) {
-            bridge_.unwatch_video(view_, id, core::VideoSource::SCREEN);
-            feeds_->release(id, core::VideoSource::SCREEN);
+            unwatch(id, core::VideoSource::SCREEN);
         }
     }
 
@@ -675,8 +637,7 @@ void CallScene::update_videos()
             continue;
         }
 
-        bridge_.unwatch_video(view_, *watch, core::VideoSource::SCREEN);
-        feeds_->release(*watch, core::VideoSource::SCREEN);
+        unwatch(*watch, core::VideoSource::SCREEN);
         show_video(SCREEN_KEY + *watch, false);
         watch = watched_screens_.erase(watch);
     }
@@ -705,8 +666,7 @@ void CallScene::update_videos()
             continue;
         }
 
-        bridge_.unwatch_video(view_, watch.key(), core::VideoSource::CAMERA);
-        feeds_->release(watch.key(), core::VideoSource::CAMERA);
+        unwatch(watch.key(), core::VideoSource::CAMERA);
         show_video(watch.key(), false);
         watch = watched_.erase(watch);
     }
@@ -734,15 +694,7 @@ void CallScene::update_videos()
     if (!previewing_screen_) {
         show_video(own_screen, false);
     } else if (CallTiles::Tile* tile = tiles_.find(own_screen); tile != nullptr && !tile->video) {
-        QVideoFrame frame = voice_.screen_capture().frame();
-
-        if (frame.isValid()) {
-            if (VideoItem* video = video_for(own_screen)) {
-                video->show_frame(frame);
-            }
-
-            show_video(own_screen, true);
-        }
+        show_preview(core::VideoSource::SCREEN);
     }
 
     previewing_ = active && voice_.camera() != core::LocalVideoState::OFF;
@@ -750,35 +702,47 @@ void CallScene::update_videos()
     if (!previewing_) {
         show_video(self, false);
     } else if (CallTiles::Tile* tile = tiles_.find(self); tile != nullptr && !tile->video) {
-        QVideoFrame frame = voice_.capture().frame();
+        show_preview(core::VideoSource::CAMERA);
+    }
+}
 
-        if (frame.isValid()) {
-            if (VideoItem* video = video_for(self)) {
-                video->show_frame(frame);
-            }
+// The user's own newest frame. It is taken even when not shown, which asks for the next one.
+void CallScene::show_preview(core::VideoSource source)
+{
+    bool screen = source == core::VideoSource::SCREEN;
+    QVideoFrame frame = screen ? voice_.screen_capture().frame() : voice_.capture().frame();
 
-            show_video(self, true);
-        }
+    if (!(screen ? previewing_screen_ : previewing_) || !frame.isValid()) {
+        return;
+    }
+
+    QString key = screen ? SCREEN_KEY + self_id() : self_id();
+
+    if (VideoItem* video = video_for(key)) {
+        video->show_frame(frame);
+    }
+
+    show_video(key, true);
+}
+
+void CallScene::unwatch(const QString& member_id, core::VideoSource source)
+{
+    bridge_.unwatch_video(view_, member_id, source);
+
+    // The voice store, which owns the feeds, may be gone already when the window closes.
+    if (feeds_ != nullptr) {
+        feeds_->release(member_id, source);
     }
 }
 
 void CallScene::unwatch_all()
 {
-    // The voice store may be gone already when the window closes.
     for (const QString& id : watched_.keys()) {
-        bridge_.unwatch_video(view_, id, core::VideoSource::CAMERA);
-
-        if (feeds_ != nullptr) {
-            feeds_->release(id, core::VideoSource::CAMERA);
-        }
+        unwatch(id, core::VideoSource::CAMERA);
     }
 
     for (const QString& id : std::as_const(watched_screens_)) {
-        bridge_.unwatch_video(view_, id, core::VideoSource::SCREEN);
-
-        if (feeds_ != nullptr) {
-            feeds_->release(id, core::VideoSource::SCREEN);
-        }
+        unwatch(id, core::VideoSource::SCREEN);
     }
 
     watched_.clear();

@@ -94,14 +94,14 @@ namespace detail {
 
     VideoHub::VideoHub()
         : input_impl_ { std::make_shared<VideoInput::Impl>() }
-        , input_ { std::make_shared<VideoInput>(input_impl_, VideoSource::CAMERA) }
+        , camera_input_ { std::make_shared<VideoInput>(input_impl_, VideoSource::CAMERA) }
         , screen_input_ { std::make_shared<VideoInput>(input_impl_, VideoSource::SCREEN) }
     {
     }
 
     std::shared_ptr<VideoInput> VideoHub::camera_input() const
     {
-        return input_;
+        return camera_input_;
     }
 
     std::shared_ptr<VideoInput> VideoHub::screen_input() const
@@ -125,6 +125,8 @@ namespace detail {
     {
         std::lock_guard lock { mutex_ };
 
+        std::erase_if(feeds_, [](const auto& entry) { return entry.second[0].expired() && entry.second[1].expired(); });
+
         auto& slot = feeds_[identity][index(source)];
 
         if (auto held = slot.lock()) {
@@ -146,7 +148,7 @@ namespace detail {
 
     void VideoHub::stop()
     {
-        std::vector<std::pair<std::string, std::unique_ptr<VideoFrame>>> released;
+        Unbound released;
 
         std::lock_guard lock { mutex_ };
 
@@ -180,6 +182,11 @@ namespace detail {
         return impl.notify;
     }
 
+    VideoHub::Unbound::iterator VideoHub::find_unbound(std::string_view track)
+    {
+        return std::ranges::find(unbound_, track, &Unbound::value_type::first);
+    }
+
     void VideoHub::bind(const std::string& track, const std::string& identity, VideoSource source)
     {
         // Declared first, so they are dropped after the lock.
@@ -197,9 +204,7 @@ namespace detail {
             Source& bound = tracks_[track];
             bound = { identity, source };
 
-            auto held = std::ranges::find(unbound_, track, [](const auto& entry) -> const std::string& { return entry.first; });
-
-            if (held != unbound_.end()) {
+            if (auto held = find_unbound(track); held != unbound_.end()) {
                 frame = std::move(held->second);
                 unbound_.erase(held);
                 notify = put(bound, feed, frame);
@@ -218,9 +223,8 @@ namespace detail {
         std::lock_guard lock { mutex_ };
 
         tracks_.erase(track);
-        auto held = std::ranges::find(unbound_, track, [](const auto& entry) -> const std::string& { return entry.first; });
 
-        if (held != unbound_.end()) {
+        if (auto held = find_unbound(track); held != unbound_.end()) {
             released = std::move(held->second);
             unbound_.erase(held);
         }
@@ -245,9 +249,7 @@ namespace detail {
             if (auto found = tracks_.find(track); found != tracks_.end()) {
                 notify = put(found->second, feed, frame);
             } else {
-                auto held = std::ranges::find(unbound_, track, [](const auto& entry) -> std::string_view { return entry.first; });
-
-                if (held != unbound_.end()) {
+                if (auto held = find_unbound(track); held != unbound_.end()) {
                     std::swap(held->second, frame);
                 } else {
                     if (unbound_.size() >= MAX_UNBOUND) {

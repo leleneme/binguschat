@@ -50,6 +50,29 @@ namespace {
             type.starts_with("emoji.");
     }
 
+    // For a canonical guild origin, resuming after `after` when given.
+    std::optional<std::string> event_socket_url(const std::string& origin, const std::optional<std::string>& after)
+    {
+        std::string url;
+
+        if (origin.starts_with("https://")) {
+            url = "wss://" + origin.substr(8);
+        } else if (origin.starts_with("http://")) {
+            url = "ws://" + origin.substr(7);
+        } else {
+            return std::nullopt;
+        }
+
+        url += "/api/v1/events";
+
+        // Cursors are decimal digits (checked by the coordinator), so they need no escaping.
+        if (after) {
+            url += "?after=" + *after;
+        }
+
+        return url;
+    }
+
 } // namespace
 
 void Coordinator::activate(const std::string& origin)
@@ -178,7 +201,7 @@ void Coordinator::open_socket(const std::string& origin)
 {
     Live& live = live_.at(origin);
     const storage::GuildRecord& record = guilds_.at(origin);
-    auto url = net::event_socket_url(origin, record.poll.state_cursor);
+    auto url = event_socket_url(origin, record.poll.state_cursor);
 
     live.awaiting_state = false;
     live.ready = false;
@@ -603,6 +626,7 @@ void Coordinator::on_stop()
 
     // Each socket's thread is joined here, while what its sink uses still exists.
     live_.clear();
+
     if (room_) {
         room_->leave();
         room_.reset();

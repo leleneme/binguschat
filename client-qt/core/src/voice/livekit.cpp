@@ -26,7 +26,7 @@ namespace {
     constexpr std::uint32_t SDK_CPP = 10;
     constexpr std::uint32_t PROTOCOL_VERSION = 18;
 
-    // Calls `use` for each field. False when the message is malformed.
+    // False when the message is malformed.
     template <typename Use>
     bool fields(std::string_view data, Use&& use)
     {
@@ -116,20 +116,22 @@ namespace {
                 return true;
             }
 
-            if (field.type == WireType::VARINT) {
+            auto add = [&](std::uint64_t source) {
                 if (out.sources.size() < MAX_TRACKS) {
-                    out.sources.push_back(static_cast<TrackSource>(field.value));
+                    out.sources.push_back(static_cast<TrackSource>(source));
                 }
+            };
 
+            // Repeated numbers come one to a field, or packed.
+            if (field.type == WireType::VARINT) {
+                add(field.value);
                 return true;
             }
 
             Reader packed { field.bytes };
 
             while (auto value = packed.packed()) {
-                if (out.sources.size() < MAX_TRACKS) {
-                    out.sources.push_back(static_cast<TrackSource>(*value));
-                }
+                add(*value);
             }
 
             return true;
@@ -159,7 +161,7 @@ namespace {
         });
     }
 
-    bool parse_ice_server(std::string_view data, IceServer& out)
+    bool parse_ice_server(std::string_view data, media::IceServer& out)
     {
         return fields(data, [&](const Field& field) {
             switch (field.number) {
@@ -426,10 +428,18 @@ namespace {
         return true;
     }
 
-    // A SignalRequest holding one message.
     std::string request(std::uint32_t field, const Writer& message)
     {
-        return Writer { }.message(field, message).data();
+        Writer out;
+        out.message(field, message);
+        return out.take();
+    }
+
+    Writer track_request(std::string_view cid, std::string_view name, TrackType type, TrackSource source)
+    {
+        Writer track;
+        track.bytes(1, cid).bytes(2, name).number(3, static_cast<std::uint64_t>(type)).number(8, static_cast<std::uint64_t>(source));
+        return track;
     }
 
     // Padded, with the padding already escaped for a query.
@@ -520,15 +530,7 @@ std::string encode_add_microphone(std::string_view cid, bool muted)
     // stereo, and audio_features: TF_STEREO. DTX and RED stay on.
     constexpr std::string_view STEREO_FEATURE { "\0", 1 };
 
-    return request(4,
-        Writer { }
-            .bytes(1, cid)
-            .bytes(2, "microphone")
-            .number(3, static_cast<std::uint64_t>(TrackType::AUDIO))
-            .number(6, muted)
-            .number(8, static_cast<std::uint64_t>(TrackSource::MICROPHONE))
-            .number(12, 1)
-            .bytes(17, STEREO_FEATURE));
+    return request(4, track_request(cid, "microphone", TrackType::AUDIO, TrackSource::MICROPHONE).number(6, muted).number(12, 1).bytes(17, STEREO_FEATURE));
 }
 
 std::string encode_add_screen_audio(std::string_view cid)
@@ -536,27 +538,14 @@ std::string encode_add_screen_audio(std::string_view cid)
     // stereo, disable_dtx, and audio_features: TF_STEREO and TF_NO_DTX.
     constexpr std::string_view FEATURES { "\0\1", 2 };
 
-    return request(4,
-        Writer { }
-            .bytes(1, cid)
-            .bytes(2, "screen_audio")
-            .number(3, static_cast<std::uint64_t>(TrackType::AUDIO))
-            .number(7, 1)
-            .number(8, static_cast<std::uint64_t>(TrackSource::SCREEN_SHARE_AUDIO))
-            .number(12, 1)
-            .bytes(17, FEATURES));
+    return request(4, track_request(cid, "screen_audio", TrackType::AUDIO, TrackSource::SCREEN_SHARE_AUDIO).number(7, 1).number(12, 1).bytes(17, FEATURES));
 }
 
 std::string encode_add_video(
     std::string_view cid, TrackSource source, std::uint32_t width, std::uint32_t height, std::span<const VideoLayer> layers)
 {
-    Writer track;
-    track.bytes(1, cid)
-        .bytes(2, source == TrackSource::CAMERA ? "camera" : "screen")
-        .number(3, static_cast<std::uint64_t>(TrackType::VIDEO))
-        .number(4, width)
-        .number(5, height)
-        .number(8, static_cast<std::uint64_t>(source));
+    Writer track = track_request(cid, source == TrackSource::CAMERA ? "camera" : "screen", TrackType::VIDEO, source);
+    track.number(4, width).number(5, height);
 
     Writer codec;
     codec.bytes(1, "h264").bytes(2, cid);
@@ -617,13 +606,14 @@ std::string join_url(std::string_view server)
     join.message(1, client).message(2, settings);
 
     // WrappedJoinRequest, uncompressed.
-    std::string wrapped = Writer { }.number(1, 0).message(2, join).data();
+    Writer wrapped;
+    wrapped.number(1, 0).message(2, join);
 
     while (server.ends_with('/')) {
         server.remove_suffix(1);
     }
 
-    return std::string { server } + "/rtc/v1?join_request=" + base64url(wrapped);
+    return std::string { server } + "/rtc/v1?join_request=" + base64url(wrapped.take());
 }
 
 } // namespace binguschat::core::detail::livekit

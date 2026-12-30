@@ -66,13 +66,16 @@ private:
     };
 
     using Feeds = std::array<std::weak_ptr<VideoFeed>, 2>;
+    using Unbound = std::vector<std::pair<std::string, std::unique_ptr<VideoFrame>>>;
     using Notify = std::shared_ptr<const std::function<void()>>;
 
-    // With mutex_ held. What is left to do without it: notifying, and releasing the frame left in `frame`.
+    // With mutex_ held. The caller releases it before calling the result and dropping `frame`.
     [[nodiscard]] Notify put(const Source& source, std::shared_ptr<VideoFeed>& feed, std::unique_ptr<VideoFrame>& frame);
 
+    [[nodiscard]] Unbound::iterator find_unbound(std::string_view track);
+
     std::shared_ptr<VideoInput::Impl> input_impl_;
-    std::shared_ptr<VideoInput> input_;
+    std::shared_ptr<VideoInput> camera_input_;
     std::shared_ptr<VideoInput> screen_input_;
 
     std::mutex mutex_;
@@ -81,7 +84,7 @@ private:
     std::unordered_map<std::string, Source, Hash, std::equal_to<>> tracks_;
 
     // The newest frame of each track not bound yet, oldest track first.
-    std::vector<std::pair<std::string, std::unique_ptr<VideoFrame>>> unbound_;
+    Unbound unbound_;
 };
 
 } // namespace binguschat::core::detail

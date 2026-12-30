@@ -159,8 +159,8 @@ namespace {
         }
 
         return [debug](const Event& event) {
-            // Ten a second while talking: it would push everything else out of the log.
-            if (debug->recording() && !std::holds_alternative<VoiceLevel>(event)) {
+            // Twenty a second while the microphone is checked: they would push everything else out of the log.
+            if (debug->recording() && !std::holds_alternative<MicrophoneLevel>(event)) {
                 debug->add(debug_entry(event, DebugDirection::RECEIVED, *debug));
             }
         };

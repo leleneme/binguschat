@@ -190,6 +190,8 @@ private:
     void update_tiles();
     void update_sound(const QString& member_id);
     void update_videos();
+    void show_preview(core::VideoSource source);
+    void unwatch(const QString& member_id, core::VideoSource source);
     void unwatch_all();
 
     Bridge& bridge_;

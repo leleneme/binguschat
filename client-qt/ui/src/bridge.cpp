@@ -1077,6 +1077,7 @@ void Bridge::deliver(core::Event& event)
                    },
                    [this](core::VoiceStatesChanged& changed) {
                        QList<VoiceMemberState> states;
+                       states.reserve(static_cast<qsizetype>(changed.states->size()));
 
                        for (const auto& state : *changed.states) {
                            states.push_back({ .member_id = QString::fromStdString(state.member_id),
@@ -1117,9 +1118,9 @@ void Bridge::deliver(core::Event& event)
 
                        emit voice_speakers_changed(ids);
                    },
-                   [this](core::VoiceLevel& level) { emit voice_level_changed(level.level); },
                    [this](core::AudioDevicesListed& listed) {
                        QStringList devices;
+                       devices.reserve(static_cast<qsizetype>(listed.devices.size()));
 
                        for (const auto& device : listed.devices) {
                            devices.push_back(QString::fromStdString(device));
@@ -1131,6 +1132,7 @@ void Bridge::deliver(core::Event& event)
                    [this](core::LocalVideoChanged& changed) { emit local_video_changed(changed.source, changed.state); },
                    [this](core::VideoTracksChanged& changed) {
                        QList<VideoTrackInfo> tracks;
+                       tracks.reserve(static_cast<qsizetype>(changed.tracks.size()));
 
                        for (const auto& track : changed.tracks) {
                            tracks.push_back({ QString::fromStdString(track.member_id), track.source, track.width, track.height, track.muted });
@@ -1140,6 +1142,7 @@ void Bridge::deliver(core::Event& event)
                    },
                    [this](core::ShareableAppsChanged& changed) {
                        QList<ShareableAppInfo> apps;
+                       apps.reserve(static_cast<qsizetype>(changed.apps.size()));
 
                        for (const auto& app : changed.apps) {
                            apps.push_back({ QString::fromStdString(app.key), QString::fromStdString(app.name), QString::fromStdString(app.icon) });

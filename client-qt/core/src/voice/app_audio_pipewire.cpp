@@ -71,7 +71,6 @@ struct AppAudio::Impl {
     // A node or client of the registry's; `props` come with its info.
     struct Object {
         Impl* owner = nullptr;
-        std::uint32_t id = 0;
         pw_proxy* proxy = nullptr;
         spa_hook listener { };
         std::optional<Props> props;
@@ -332,7 +331,6 @@ struct AppAudio::Impl {
 
         Object& object = entry->second;
         object.owner = this;
-        object.id = id;
         object.proxy = proxy;
 
         if (node) {
@@ -364,7 +362,7 @@ struct AppAudio::Impl {
 
         if (std::from_chars(node.client_id.data(), node.client_id.data() + node.client_id.size(), client_id).ec == std::errc { }) {
             if (auto found = clients.find(client_id); found != clients.end()) {
-                // Whose it is is not known yet.
+                // The owner is not known yet.
                 if (!found->second.props) {
                     return std::nullopt;
                 }
@@ -422,9 +420,7 @@ struct AppAudio::Impl {
 
         std::ranges::sort(apps, { }, [](const ShareableApp& app) { return std::pair { lowercase(app.name), app.key }; });
 
-        auto same = [](const ShareableApp& a, const ShareableApp& b) { return a.key == b.key && a.name == b.name && a.icon == b.icon; };
-
-        if (sent && std::ranges::equal(*sent, apps, same)) {
+        if (sent == apps) {
             return;
         }
 

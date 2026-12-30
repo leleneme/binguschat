@@ -76,8 +76,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// The event socket URL for a canonical guild origin: wss:// for https://, ws:// for loopback
-// http:// (tests and local development), resuming after `after` when given.
-[[nodiscard]] std::optional<std::string> event_socket_url(const std::string& origin, const std::optional<std::string>& after);
-
 } // namespace binguschat::core::net

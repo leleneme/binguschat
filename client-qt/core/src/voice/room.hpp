@@ -65,13 +65,13 @@ public:
     // Sends the camera or the screen, changes how it is sent, or stops it.
     void set_video(VideoSource source, std::optional<VideoOptions> options);
 
-    // Sends the screen's sound at this bitrate while the screen is sent; nothing stops it.
+    // Sends the screen's sound at this bitrate while the screen is sent; std::nullopt stops it.
     void set_screen_audio(std::optional<std::uint32_t> kbps);
 
-    // Receives a member's camera or screen at this quality, now or once published; nothing stops it.
+    // Receives a member's camera or screen at this quality, now or once published; std::nullopt stops it.
     void watch(const std::string& identity, VideoSource source, std::optional<VideoQuality> quality);
 
-    // Asks for every participant's volume again.
+    // Call when RoomConfig's volumes would answer differently.
     void apply_volumes();
 
     void leave();
@@ -79,7 +79,6 @@ public:
     [[nodiscard]] std::vector<Event> take_events();
 
 private:
-    // The tracks the client publishes.
     enum Local : std::size_t {
         MICROPHONE,
         CAMERA,
@@ -100,8 +99,10 @@ private:
         std::string sid;
         std::optional<Deadline> publish_by;
 
-        // Videos only: what is wanted, the layers somebody watches, and muted by the server.
+        // Videos only: what is wanted, how many layers were declared, those somebody watches, and
+        // muted by the server.
         std::optional<VideoOptions> options;
+        std::size_t layers = 0;
         std::uint32_t watched = 0;
         bool server_muted = false;
 
@@ -109,13 +110,11 @@ private:
         std::optional<std::uint32_t> kbps;
     };
 
-    // A remote audio track of the engine's.
     struct RemoteAudio {
         std::string participant_sid;
         std::string track_sid;
     };
 
-    // A remote video track of the engine's.
     struct RemoteVideo {
         std::string participant_sid;
         std::string track_sid;
@@ -128,6 +127,11 @@ private:
         std::string sid;
         std::uint32_t version = 0;
         std::vector<livekit::TrackInfo> tracks;
+    };
+
+    struct PublishedTrack {
+        const std::string& identity;
+        const livekit::TrackInfo& info;
     };
 
     void handle(std::monostate) { }
@@ -153,8 +157,11 @@ private:
     void update_participant(livekit::ParticipantInfo&& info);
     void remove_participant(const std::string& identity);
     void update_tracks(const std::string& identity, Participant& participant, std::vector<livekit::TrackInfo>&& tracks);
-    void update_permission(const std::optional<livekit::Permission>& permission);
+    void update_permission(std::optional<livekit::Permission>&& permission);
     void sync_local(Local which);
+    void sync_locals();
+    [[nodiscard]] std::optional<Local> publishing(std::string_view cid) const;
+    void expire_publishing(Deadline now);
     void publish(Local which);
     void unpublish(Local which);
     void refuse(Local which, std::string code, std::string message);
@@ -162,11 +169,16 @@ private:
     void sync_subscriptions(const std::string& identity, const Participant& participant);
     void announce(const std::string& identity, const livekit::TrackInfo& track);
     void bind_videos();
+    void remote_track_added(media::TrackAdded&& added);
     void video_size(const media::VideoSize& size);
+
+    // Null at the limit of tracks.
+    [[nodiscard]] RemoteVideo* remote_video(const std::string& track);
+    [[nodiscard]] const std::pair<const std::string, Participant>* find_participant(std::string_view sid) const;
+    [[nodiscard]] std::optional<PublishedTrack> find_track(std::string_view participant_sid, std::string_view track_sid) const;
     [[nodiscard]] bool effective_mute() const noexcept;
     void apply_mute();
     void apply_volume(const std::string& track, const RemoteAudio& audio);
-    void report_level(float level);
     void end(std::string reason);
 
     media::MediaEngine* media_;

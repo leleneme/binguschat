@@ -22,7 +22,6 @@ struct MediaEngine::Impl {
     Impl(Impl&&) = delete;
     Impl& operator=(Impl&&) = delete;
 
-    // While the sink still exists.
     ~Impl()
     {
         if (engine != nullptr) {
@@ -33,9 +32,14 @@ struct MediaEngine::Impl {
 
 namespace {
 
-    std::string text(const char* value)
+    std::string_view view(const char* value)
     {
         return value != nullptr ? value : "";
+    }
+
+    std::string text(const char* value)
+    {
+        return std::string { view(value) };
     }
 
     AudioKind from_c(BvAudioKind kind)
@@ -73,9 +77,52 @@ namespace {
         return BV_PIXEL_RGBA;
     }
 
+    BvNoiseSuppression to_c(NoiseSuppression suppression)
+    {
+        switch (suppression) {
+        case NoiseSuppression::OFF:
+            return BV_NOISE_SUPPRESSION_OFF;
+        case NoiseSuppression::LOW:
+            return BV_NOISE_SUPPRESSION_LOW;
+        case NoiseSuppression::HIGH:
+            break;
+        }
+
+        return BV_NOISE_SUPPRESSION_HIGH;
+    }
+
+    BvMicrophoneCheck to_c(MicrophoneCheck mode)
+    {
+        switch (mode) {
+        case MicrophoneCheck::LISTEN:
+            return BV_MICROPHONE_CHECK_LISTEN;
+        case MicrophoneCheck::METER:
+            return BV_MICROPHONE_CHECK_METER;
+        case MicrophoneCheck::OFF:
+            break;
+        }
+
+        return BV_MICROPHONE_CHECK_OFF;
+    }
+
+    ConnectionState from_c(BvConnectionState state)
+    {
+        switch (state) {
+        case BV_CONNECTION_CONNECTED:
+            return ConnectionState::CONNECTED;
+        case BV_CONNECTION_INTERRUPTED:
+            return ConnectionState::INTERRUPTED;
+        case BV_CONNECTION_FAILED:
+            break;
+        }
+
+        return ConnectionState::FAILED;
+    }
+
     std::vector<BvVideoLayer> to_c(const std::vector<VideoLayer>& layers)
     {
         std::vector<BvVideoLayer> out;
+        out.reserve(layers.size());
 
         for (const auto& layer : layers) {
             out.push_back({ layer.divisor, layer.kbps });
@@ -133,9 +180,7 @@ namespace {
             out.data = Candidate { text(event.data.candidate.mid), event.data.candidate.line, text(event.data.candidate.candidate) };
             return out;
         case BV_EVENT_CONNECTION_STATE:
-            out.data = event.data.connection_state == BV_CONNECTION_CONNECTED ? ConnectionState::CONNECTED
-                : event.data.connection_state == BV_CONNECTION_INTERRUPTED    ? ConnectionState::INTERRUPTED
-                                                                              : ConnectionState::FAILED;
+            out.data = from_c(event.data.connection_state);
             return out;
         case BV_EVENT_REMOTE_TRACK_ADDED:
             out.data = TrackAdded { text(event.data.remote_track.track), text(event.data.remote_track.stream), event.data.remote_track.audio };
@@ -149,6 +194,8 @@ namespace {
         case BV_EVENT_AUDIO_DEVICES: {
             const auto& list = event.data.audio_devices;
             Devices devices { .request = list.request, .kind = from_c(list.kind), .names = { }, .current = std::nullopt };
+
+            devices.names.reserve(list.count);
 
             for (std::size_t i = 0; i < list.count; ++i) {
                 devices.names.push_back(text(list.names[i]));
@@ -197,7 +244,7 @@ std::unique_ptr<MediaEngine> MediaEngine::create(Sink sink, FrameSink frames)
         },
         [](void* user, const char* track, BvFrame* frame) noexcept {
             try {
-                static_cast<Impl*>(user)->frames(text(track), wrap(frame));
+                static_cast<Impl*>(user)->frames(view(track), wrap(frame));
             } catch (...) {
                 // Out of memory: the frame is dropped.
             }
@@ -218,21 +265,23 @@ MediaEngine::MediaEngine(std::unique_ptr<Impl> impl)
 
 MediaEngine::~MediaEngine() = default;
 
-void MediaEngine::open(std::uint64_t connection, const std::vector<livekit::IceServer>& servers, bool relay_only)
+void MediaEngine::open(std::uint64_t connection, const std::vector<IceServer>& servers, bool relay_only)
 {
     std::vector<std::vector<const char*>> urls;
     std::vector<BvIceServer> ice;
 
+    urls.reserve(servers.size());
+    ice.reserve(servers.size());
+
     for (const auto& server : servers) {
         auto& list = urls.emplace_back();
+        list.reserve(server.urls.size());
 
         for (const auto& url : server.urls) {
             list.push_back(url.c_str());
         }
-    }
 
-    for (std::size_t i = 0; i < servers.size(); ++i) {
-        ice.push_back({ urls[i].data(), urls[i].size(), servers[i].username.c_str(), servers[i].credential.c_str() });
+        ice.push_back({ list.data(), list.size(), server.username.c_str(), server.credential.c_str() });
     }
 
     BvConnectionOptions options { ice.data(), ice.size(), relay_only };
@@ -340,11 +389,7 @@ void MediaEngine::set_deafened(bool deafened)
 
 void MediaEngine::set_noise_suppression(NoiseSuppression suppression)
 {
-    BvNoiseSuppression level = suppression == NoiseSuppression::OFF ? BV_NOISE_SUPPRESSION_OFF
-        : suppression == NoiseSuppression::LOW                      ? BV_NOISE_SUPPRESSION_LOW
-                                                                    : BV_NOISE_SUPPRESSION_HIGH;
-
-    bv_set_noise_suppression(impl_->engine, level);
+    bv_set_noise_suppression(impl_->engine, to_c(suppression));
 }
 
 void MediaEngine::set_input_sensitivity(bool automatic, float threshold_db)
@@ -354,11 +399,7 @@ void MediaEngine::set_input_sensitivity(bool automatic, float threshold_db)
 
 void MediaEngine::set_microphone_check(MicrophoneCheck mode, std::uint64_t request)
 {
-    BvMicrophoneCheck check = mode == MicrophoneCheck::LISTEN ? BV_MICROPHONE_CHECK_LISTEN
-        : mode == MicrophoneCheck::METER                      ? BV_MICROPHONE_CHECK_METER
-                                                              : BV_MICROPHONE_CHECK_OFF;
-
-    bv_set_microphone_check(impl_->engine, check, request);
+    bv_set_microphone_check(impl_->engine, to_c(mode), request);
 }
 
 void MediaEngine::list_audio_devices(AudioKind kind, std::uint64_t request)

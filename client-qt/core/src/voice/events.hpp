@@ -30,10 +30,6 @@ struct Speakers {
     std::vector<std::string> identities;
 };
 
-struct Level {
-    float level = 0;
-};
-
 // A video track of another participant: new, or changed. Sizes are 0 when unknown.
 struct TrackPublished {
     std::string identity;
@@ -76,6 +72,6 @@ struct Error {
     bool screen_audio = false;
 };
 
-using Event = std::variant<Connected, Reconnecting, Reconnected, Disconnected, Speakers, Level, TrackPublished, TrackUnpublished, LocalVideo, VideoStream, VideoStreamEnded, Error>;
+using Event = std::variant<Connected, Reconnecting, Reconnected, Disconnected, Speakers, TrackPublished, TrackUnpublished, LocalVideo, VideoStream, VideoStreamEnded, Error>;
 
 } // namespace binguschat::core::detail::voice

@@ -36,14 +36,22 @@ AppAudioMixer::AppAudioMixer(Output output)
 
 void AppAudioMixer::push(std::uint32_t stream, std::span<const float> samples)
 {
-    Queue& queue = queues_[stream];
+    auto [entry, added] = queues_.try_emplace(stream);
+    Queue& queue = entry->second;
+
+    if (added) {
+        queue.samples.reserve(MAX_QUEUED_SAMPLES);
+    }
+
+    samples = samples.last(std::min(samples.size(), MAX_QUEUED_SAMPLES));
+    std::size_t total = queue.samples.size() + samples.size();
+
+    if (total > MAX_QUEUED_SAMPLES) {
+        discard(queue.samples, total - MAX_QUEUED_SAMPLES);
+    }
 
     queue.samples.insert(queue.samples.end(), samples.begin(), samples.end());
     queue.last = Clock::now();
-
-    if (queue.samples.size() > MAX_QUEUED_SAMPLES) {
-        discard(queue.samples, queue.samples.size() - MAX_QUEUED_SAMPLES);
-    }
 
     drain();
 }
@@ -71,13 +79,14 @@ void AppAudioMixer::drain()
 
         for (const auto& [stream, queue] : queues_) {
             if (playing(queue)) {
-                fewest = std::min(fewest, queue.samples.size());
-                most = std::max(most, queue.samples.size());
+                std::size_t left = queue.samples.size() - queue.mixed;
+                fewest = std::min(fewest, left);
+                most = std::max(most, left);
             }
         }
 
         if (most == 0 || (fewest < APP_AUDIO_SAMPLES && most < MAX_LAG_SAMPLES)) {
-            return;
+            break;
         }
 
         mixed_.fill(0);
@@ -87,13 +96,13 @@ void AppAudioMixer::drain()
                 continue;
             }
 
-            std::size_t count = std::min(queue.samples.size(), APP_AUDIO_SAMPLES);
+            std::size_t count = std::min(queue.samples.size() - queue.mixed, APP_AUDIO_SAMPLES);
 
             for (std::size_t i = 0; i < count; ++i) {
-                mixed_[i] += queue.samples[i];
+                mixed_[i] += queue.samples[queue.mixed + i];
             }
 
-            discard(queue.samples, count);
+            queue.mixed += count;
         }
 
         std::ranges::transform(mixed_, frame_.begin(), [](float sample) {
@@ -101,6 +110,10 @@ void AppAudioMixer::drain()
         });
 
         output_(frame_);
+    }
+
+    for (auto& [stream, queue] : queues_) {
+        discard(queue.samples, std::exchange(queue.mixed, 0));
     }
 }
 

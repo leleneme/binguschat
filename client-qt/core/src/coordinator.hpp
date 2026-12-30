@@ -595,9 +595,13 @@ private:
     void voice_self_finished(std::optional<Failure> failure);
     bool ensure_media();
     void request_voice_token();
+    void refuse_voice(RequestId request, std::string code, std::string message);
+
+    // Each refuses the request when it answers false.
+    [[nodiscard]] bool require_voice(RequestId request);
+    [[nodiscard]] bool require_media(RequestId request);
     [[nodiscard]] bool audio_ready() const noexcept;
     void devices_loaded(AudioKind kind);
-    void start_prepared_call();
     void publish_voice(const VoiceCall& call, VoiceConnection state, const std::string& reason);
 
     void end_voice(const std::string& reason);
@@ -878,7 +882,7 @@ private:
     SetVoiceProcessing voice_processing_;
     bool voice_muted_ = false;
     bool voice_deafened_ = false;
-    std::unordered_map<std::string, float> screen_volumes_;
+    std::map<std::string, float, std::less<>> screen_volumes_;
 
     // Percent by user (issuer, subject); the default is never kept.
     std::map<std::pair<std::string, std::string>, int> member_volumes_;
@@ -891,7 +895,6 @@ private:
 
     bool preload_audio_ = false;
     std::vector<std::string> speaking_;
-    float voice_level_ = 0;
     bool voice_self_in_flight_ = false;
     bool voice_self_dirty_ = false;
     int voice_self_attempts_ = 0;

@@ -13,9 +13,9 @@ namespace binguschat::core::detail {
 
 namespace {
 
-    bool same_track(const VideoTrack& track, const std::string& member_id, VideoSource source)
+    auto is_track(const std::string& member_id, VideoSource source)
     {
-        return track.member_id == member_id && track.source == source;
+        return [&member_id, source](const VideoTrack& track) { return track.member_id == member_id && track.source == source; };
     }
 
     bool valid_options(const VideoOptions& options)
@@ -59,8 +59,7 @@ void Coordinator::handle_set_video(SetVideo&& command)
 
     if (!voice_) {
         if (command.video) {
-            outbox_->push(VoiceFailed {
-                command.request, "not_in_call", screen ? "there is no call to share the screen in" : "there is no call to share the camera in" });
+            refuse_voice(command.request, "not_in_call", screen ? "there is no call to share the screen in" : "there is no call to share the camera in");
         }
 
         return;
@@ -77,12 +76,12 @@ void Coordinator::handle_set_video(SetVideo&& command)
         }
     } else {
         if (!valid_options(*command.video)) {
-            outbox_->push(VoiceFailed { command.request, "invalid_input", "not a valid size, frame rate or bitrate" });
+            refuse_voice(command.request, "invalid_input", "not a valid size, frame rate or bitrate");
             return;
         }
 
         if (screen && command.audio && !valid_audio(*command.audio)) {
-            outbox_->push(VoiceFailed { command.request, "invalid_input", "not a valid sound bitrate" });
+            refuse_voice(command.request, "invalid_input", "not a valid sound bitrate");
             return;
         }
 
@@ -90,8 +89,8 @@ void Coordinator::handle_set_video(SetVideo&& command)
             auto channel = std::ranges::find(state->second->channels, voice_->channel_id, &Channel::id);
 
             if (channel != state->second->channels.end() && !(screen ? channel->permissions.stream : channel->permissions.video)) {
-                outbox_->push(VoiceFailed { command.request, "missing_permission",
-                    screen ? "you cannot share your screen in this channel" : "you cannot use video in this channel" });
+                refuse_voice(command.request, "missing_permission",
+                    screen ? "you cannot share your screen in this channel" : "you cannot use video in this channel");
                 return;
             }
         }
@@ -164,7 +163,6 @@ bool Coordinator::sync_app_audio()
     return true;
 }
 
-// The screen goes on without its sound.
 void Coordinator::stop_screen_audio(std::string message)
 {
     if (!voice_ || !voice_->screen_audio) {
@@ -180,7 +178,7 @@ void Coordinator::stop_screen_audio(std::string message)
 
     if (voice_) {
         static_cast<void>(sync_app_audio());
-        outbox_->push(VoiceFailed { voice_->screen.request, "screen_audio_failed", std::move(message) });
+        refuse_voice(voice_->screen.request, "screen_audio_failed", std::move(message));
     }
 }
 
@@ -232,7 +230,7 @@ void Coordinator::video_failed(VideoSource source, voice::Error&& error)
         static_cast<void>(sync_app_audio());
     }
 
-    outbox_->push(VoiceFailed { own.request, std::move(error.code), std::move(error.message) });
+    refuse_voice(own.request, std::move(error.code), std::move(error.message));
 }
 
 // What the user wants of video, for a room just opened.
@@ -268,7 +266,7 @@ void Coordinator::watch_in_room(const VideoKey& key)
 
 void Coordinator::mark_watched(const VideoKey& key, bool watched)
 {
-    auto track = std::ranges::find_if(voice_->video_tracks, [&](const VideoTrack& other) { return same_track(other, key.first, key.second); });
+    auto track = std::ranges::find_if(voice_->video_tracks, is_track(key.first, key.second));
 
     if (track != voice_->video_tracks.end()) {
         track->watched = watched;
@@ -279,12 +277,12 @@ void Coordinator::mark_watched(const VideoKey& key, bool watched)
 void Coordinator::handle_watch_video(WatchVideo&& command)
 {
     if (!voice_) {
-        outbox_->push(VoiceFailed { command.request, "not_in_call", "there is no call to watch video in" });
+        refuse_voice(command.request, "not_in_call", "there is no call to watch video in");
         return;
     }
 
     if (!is_uuid(command.member_id)) {
-        outbox_->push(VoiceFailed { command.request, "invalid_input", "not a valid ID" });
+        refuse_voice(command.request, "invalid_input", "not a valid ID");
         return;
     }
 
@@ -292,7 +290,7 @@ void Coordinator::handle_watch_video(WatchVideo&& command)
     bool added = !voice_->watches.contains(key);
 
     if (added && voice_->watches.size() >= MAX_WATCHED_VIDEOS) {
-        outbox_->push(VoiceFailed { command.request, "too_many_videos", "too many videos are being watched" });
+        refuse_voice(command.request, "too_many_videos", "too many videos are being watched");
         return;
     }
 
@@ -371,7 +369,7 @@ void Coordinator::video_track_published(voice::TrackPublished&& track)
 
     published.watched = voice_->watches.contains({ published.member_id, published.source });
 
-    auto existing = std::ranges::find_if(voice_->video_tracks, [&](const VideoTrack& other) { return same_track(other, published.member_id, published.source); });
+    auto existing = std::ranges::find_if(voice_->video_tracks, is_track(published.member_id, published.source));
 
     if (existing != voice_->video_tracks.end()) {
         *existing = std::move(published);
@@ -388,7 +386,7 @@ void Coordinator::video_track_unpublished(const voice::TrackUnpublished& track)
         return;
     }
 
-    if (std::erase_if(voice_->video_tracks, [&](const VideoTrack& other) { return same_track(other, track.identity, track.source); }) > 0) {
+    if (std::erase_if(voice_->video_tracks, is_track(track.identity, track.source)) > 0) {
         publish_video_tracks();
     }
 }

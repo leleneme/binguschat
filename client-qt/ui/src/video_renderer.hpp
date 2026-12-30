@@ -37,12 +37,8 @@ public:
     // The picture's corners are rounded by this many device pixels, and transparent outside.
     void set_corner_radius(float radius) noexcept { corner_radius_ = radius; }
 
-    // Whether a frame has been uploaded and is drawn.
-    [[nodiscard]] bool shown() const noexcept { return shown_; }
-
     void initialize(QRhi* rhi, QRhiRenderPassDescriptor* pass);
     void render(QRhiCommandBuffer* buffer, QRhiRenderTarget* target, const QColor& background);
-    void release();
 
 private:
     enum class Mode {
@@ -60,6 +56,7 @@ private:
         QRhiTexture::Format format = QRhiTexture::R8;
     };
 
+    void release();
     void upload(QRhiResourceUpdateBatch& batch);
     void upload_planes(QRhiResourceUpdateBatch& batch, Mode mode, const std::array<Plane, 3>& planes);
     void bind();

@@ -432,9 +432,6 @@ signals:
 
     void voice_speakers_changed(const QStringList& member_ids);
 
-    // The microphone's level in the call, 0 to 1.
-    void voice_level_changed(float level);
-
     // While the microphone is checked: in dBFS after noise suppression, and whether it is sent.
     void microphone_level(float level_db, bool open);
 

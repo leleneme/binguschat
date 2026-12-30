@@ -23,6 +23,22 @@ namespace {
 
     constexpr std::chrono::milliseconds SAVE_DELAY { 500 };
 
+    // False when it was already so.
+    bool set_member(QSet<QString>& members, const QString& member_id, bool in)
+    {
+        if (in == members.contains(member_id)) {
+            return false;
+        }
+
+        if (in) {
+            members.insert(member_id);
+        } else {
+            members.remove(member_id);
+        }
+
+        return true;
+    }
+
     QString suppression_name(core::NoiseSuppression suppression)
     {
         switch (suppression) {
@@ -104,11 +120,6 @@ VoiceStore::VoiceStore(Bridge& bridge, QObject* parent)
     connect(&bridge_, &Bridge::voice_speakers_changed, this, [this](const QStringList& ids) {
         speakers_ = QSet<QString> { ids.begin(), ids.end() };
         emit speakers_changed();
-    });
-
-    connect(&bridge_, &Bridge::voice_level_changed, this, [this](float level) {
-        level_ = level;
-        emit level_changed(level);
     });
 
     // A new account starts with no call and no states.
@@ -278,11 +289,6 @@ void VoiceStore::check_microphone(core::MicrophoneCheck mode)
     }
 
     emit microphone_check_changed();
-}
-
-float VoiceStore::level() const noexcept
-{
-    return level_;
 }
 
 // A change still waiting to be saved is saved now.
@@ -462,17 +468,9 @@ bool VoiceStore::watching_screen(const QString& member_id) const
 
 void VoiceStore::set_watching_screen(const QString& member_id, bool watching)
 {
-    if (watching == watched_screens_.contains(member_id)) {
-        return;
+    if (set_member(watched_screens_, member_id, watching)) {
+        emit watched_screens_changed();
     }
-
-    if (watching) {
-        watched_screens_.insert(member_id);
-    } else {
-        watched_screens_.remove(member_id);
-    }
-
-    emit watched_screens_changed();
 }
 
 bool VoiceStore::screen_in_window(const QString& member_id) const
@@ -482,17 +480,9 @@ bool VoiceStore::screen_in_window(const QString& member_id) const
 
 void VoiceStore::set_screen_in_window(const QString& member_id, bool in_window)
 {
-    if (in_window == windowed_screens_.contains(member_id)) {
-        return;
+    if (set_member(windowed_screens_, member_id, in_window)) {
+        emit watched_screens_changed();
     }
-
-    if (in_window) {
-        windowed_screens_.insert(member_id);
-    } else {
-        windowed_screens_.remove(member_id);
-    }
-
-    emit watched_screens_changed();
 }
 
 VoiceStore::ScreenSound VoiceStore::screen_sound(const QString& member_id) const
@@ -512,6 +502,19 @@ void VoiceStore::set_screen_sound(const QString& member_id, ScreenSound sound)
     current = sound;
     bridge_.set_screen_volume(member_id, sound.muted ? 0.0F : sound.volume);
     emit screen_sound_changed(member_id);
+}
+
+void VoiceStore::toggle_screen_sound(const QString& member_id)
+{
+    ScreenSound sound = screen_sound(member_id);
+    sound.muted = !sound.muted;
+
+    // Unmuting at no volume would still be silent.
+    if (!sound.muted && sound.volume < 0.005F) {
+        sound.volume = 1;
+    }
+
+    set_screen_sound(member_id, sound);
 }
 
 int VoiceStore::member_volume(const QString& issuer, const QString& subject) const
@@ -563,7 +566,6 @@ void VoiceStore::connection_changed(const QString& origin, const QString& channe
 
         call_origin_.clear();
         call_channel_.clear();
-        level_ = 0;
 
         if (!watched_screens_.isEmpty()) {
             watched_screens_.clear();

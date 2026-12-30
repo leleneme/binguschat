@@ -6,7 +6,6 @@
 #include "net/json.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <format>
 #include <utility>
@@ -26,7 +25,6 @@ namespace {
 
     constexpr std::chrono::seconds JOIN_TIMEOUT = 15s;
     constexpr std::chrono::seconds ANSWER_TIMEOUT = 10s;
-    constexpr std::chrono::seconds PUBLISH_TIMEOUT = 10s;
     constexpr std::chrono::seconds RECOVERY_GRACE = 10s;
 
     // As many as the SDK offers to start with; the server asks for more when it needs them.
@@ -34,11 +32,6 @@ namespace {
     constexpr std::uint32_t MAX_RECEIVERS = 256;
 
     constexpr std::size_t MAX_PARTICIPANTS = 2000;
-
-    // What a camera or screen without a size is taken to have.
-    constexpr std::uint32_t CAMERA_WIDTH = 1280;
-    constexpr std::uint32_t CAMERA_HEIGHT = 720;
-    constexpr std::uint32_t SCREEN_HEIGHT = 1080;
 
     std::int64_t unix_ms()
     {
@@ -77,85 +70,6 @@ namespace {
         }
 
         return std::nullopt;
-    }
-
-    // The LiveKit SDKs' H.264 bitrate for a camera of a size, in kbps: that of the first of their
-    // presets wider than it, from the table of the closer aspect.
-    std::uint32_t camera_kbps(std::uint32_t width, std::uint32_t height)
-    {
-        using Preset = std::pair<std::uint32_t, std::uint32_t>;
-
-        constexpr std::array<Preset, 9> WIDE {
-            { { 160, 90 }, { 320, 160 }, { 384, 180 }, { 640, 450 }, { 960, 800 }, { 1280, 1700 }, { 1920, 3000 }, { 2560, 5000 }, { 3840, 8000 } }
-        };
-        constexpr std::array<Preset, 9> NARROW {
-            { { 160, 80 }, { 240, 100 }, { 320, 150 }, { 480, 225 }, { 640, 300 }, { 720, 450 }, { 960, 1500 }, { 1440, 2500 }, { 1920, 3500 } }
-        };
-
-        std::uint32_t size = std::max(width, height);
-        float aspect = static_cast<float>(size) / static_cast<float>(std::min(width, height));
-        const auto& presets = std::abs(aspect - 16.0F / 9.0F) < std::abs(aspect - 4.0F / 3.0F) ? WIDE : NARROW;
-
-        auto found = std::ranges::find_if(presets, [size](const Preset& preset) { return preset.first > size; });
-        return found != presets.end() ? found->second : presets.back().second;
-    }
-
-    // How a video is sent, and what the server is told about its layers.
-    struct VideoPlan {
-        media::VideoSettings settings;
-        std::uint32_t width = 0;
-        std::uint32_t height = 0;
-        std::vector<livekit::VideoLayer> layers;
-    };
-
-    VideoPlan plan_video(VideoSource source, const VideoOptions& options)
-    {
-        VideoPlan plan;
-        plan.settings.fps = options.fps;
-
-        if (source == VideoSource::SCREEN) {
-            std::uint32_t height = options.height != 0 ? options.height : SCREEN_HEIGHT;
-            std::uint32_t kbps = options.kbps != 0 ? options.kbps : automatic_screen_kbps(height, options.fps);
-
-            plan.settings.max_width = options.width;
-            plan.settings.max_height = options.height;
-            plan.settings.motion = options.motion;
-            plan.settings.layers.push_back({ 1, kbps });
-            plan.width = height * 16 / 9;
-            plan.height = height;
-            plan.layers.push_back({ 0, plan.width, plan.height, kbps * 1000 });
-            return plan;
-        }
-
-        plan.width = options.width != 0 ? options.width : CAMERA_WIDTH;
-        plan.height = options.height != 0 ? options.height : CAMERA_HEIGHT;
-        plan.settings.max_width = plan.width;
-        plan.settings.max_height = plan.height;
-        plan.settings.motion = true;
-
-        std::uint32_t size = std::max(plan.width, plan.height);
-
-        for (std::uint32_t divisor : { 4U, 2U, 1U }) {
-            if ((divisor == 4 && size < 960) || (divisor == 2 && size < 480)) {
-                continue;
-            }
-
-            std::uint32_t width = std::max(plan.width / divisor, 2U);
-            std::uint32_t height = std::max(plan.height / divisor, 2U);
-            std::uint32_t kbps = camera_kbps(width, height);
-            auto quality = static_cast<std::uint32_t>(plan.layers.size());
-
-            plan.settings.layers.push_back({ divisor, kbps });
-            plan.layers.push_back({ quality, width, height, kbps * 1000 });
-        }
-
-        return plan;
-    }
-
-    const char* local_name(std::size_t which)
-    {
-        constexpr std::array<const char*, 4> NAMES { "microphone", "camera", "screen", "screen-audio" };
-        return NAMES[which];
     }
 
 } // namespace
@@ -279,10 +193,7 @@ void Room::handle(livekit::Join&& join)
     }
 
     negotiate();
-    sync_local(MICROPHONE);
-    sync_local(CAMERA);
-    sync_local(SCREEN);
-    sync_local(SCREEN_AUDIO);
+    sync_locals();
 }
 
 void Room::negotiate()
@@ -357,7 +268,7 @@ void Room::update_participant(livekit::ParticipantInfo&& info)
     if (info.sid == sid_ || info.identity == identity_) {
         if (info.sid == sid_ && info.version >= version_) {
             version_ = info.version;
-            update_permission(info.permission);
+            update_permission(std::move(info.permission));
         }
 
         return;
@@ -382,17 +293,16 @@ void Room::update_participant(livekit::ParticipantInfo&& info)
         return;
     }
 
-    // The same identity joined again.
-    if (found != participants_.end() && !same) {
-        remove_participant(info.identity);
-    }
-
-    if (!participants_.contains(info.identity) && participants_.size() >= MAX_PARTICIPANTS) {
-        return;
+    if (!same) {
+        if (found != participants_.end()) {
+            remove_participant(info.identity);
+        } else if (participants_.size() >= MAX_PARTICIPANTS) {
+            return;
+        }
     }
 
     Participant& participant = participants_[info.identity];
-    participant.sid = info.sid;
+    participant.sid = std::move(info.sid);
     participant.version = info.version;
     update_tracks(info.identity, participant, std::move(info.tracks));
 
@@ -469,23 +379,8 @@ void Room::sync_subscriptions(const std::string& identity, const Participant& pa
 {
     for (const auto& track : participant.tracks) {
         // A screen's sound comes and goes with watching the screen.
-        if (track.type == livekit::TrackType::AUDIO && track.source == livekit::TrackSource::SCREEN_SHARE_AUDIO) {
-            bool watched = watches_.contains({ identity, VideoSource::SCREEN });
-
-            if (watched != subscribed_.contains(track.sid)) {
-                send(livekit::encode_subscribe(participant.sid, track.sid, watched));
-
-                if (watched) {
-                    subscribed_[track.sid] = VideoQuality::HIGH;
-                } else {
-                    subscribed_.erase(track.sid);
-                }
-            }
-
-            continue;
-        }
-
-        auto source = video_source(track);
+        bool screen_sound = track.type == livekit::TrackType::AUDIO && track.source == livekit::TrackSource::SCREEN_SHARE_AUDIO;
+        auto source = screen_sound ? std::optional { VideoSource::SCREEN } : video_source(track);
 
         if (!source) {
             continue;
@@ -503,14 +398,19 @@ void Room::sync_subscriptions(const std::string& identity, const Participant& pa
             continue;
         }
 
+        VideoQuality quality = screen_sound ? VideoQuality::HIGH : wanted->second;
+
         if (sent == subscribed_.end()) {
             send(livekit::encode_subscribe(participant.sid, track.sid, true));
-        } else if (sent->second == wanted->second) {
+        } else if (sent->second == quality) {
             continue;
         }
 
-        send(livekit::encode_track_quality(track.sid, static_cast<std::uint32_t>(wanted->second)));
-        subscribed_[track.sid] = wanted->second;
+        if (!screen_sound) {
+            send(livekit::encode_track_quality(track.sid, static_cast<std::uint32_t>(quality)));
+        }
+
+        subscribed_[track.sid] = quality;
     }
 }
 
@@ -537,50 +437,75 @@ void Room::bind_videos()
             continue;
         }
 
-        for (const auto& [identity, participant] : participants_) {
-            if (participant.sid != video.participant_sid) {
-                continue;
-            }
+        auto found = find_track(video.participant_sid, video.track_sid);
 
-            auto info = std::ranges::find(participant.tracks, video.track_sid, &livekit::TrackInfo::sid);
+        if (!found) {
+            continue;
+        }
 
-            if (info == participant.tracks.end()) {
-                continue;
-            }
+        if (auto source = video_source(found->info)) {
+            video.bound = true;
+            events_.push_back(VideoStream { track, found->identity, *source });
 
-            if (auto source = video_source(*info)) {
-                video.bound = true;
-                events_.push_back(VideoStream { track, identity, *source });
-
-                if (video.width != 0) {
-                    announce(identity, *info);
-                }
+            if (video.width != 0) {
+                announce(found->identity, found->info);
             }
         }
     }
 }
 
+Room::RemoteVideo* Room::remote_video(const std::string& track)
+{
+    if (!videos_.contains(track) && videos_.size() >= MAX_RECEIVERS) {
+        return nullptr;
+    }
+
+    return &videos_[track];
+}
+
 void Room::video_size(const media::VideoSize& size)
 {
-    if (!videos_.contains(size.track) && videos_.size() >= MAX_RECEIVERS) {
+    RemoteVideo* video = remote_video(size.track);
+
+    if (video == nullptr) {
         return;
     }
 
-    RemoteVideo& video = videos_[size.track];
-    video.width = size.width;
-    video.height = size.height;
+    video->width = size.width;
+    video->height = size.height;
 
-    if (!video.bound) {
+    if (!video->bound) {
         return;
     }
 
-    for (const auto& [identity, participant] : participants_) {
-        auto info = std::ranges::find(participant.tracks, video.track_sid, &livekit::TrackInfo::sid);
-
-        if (participant.sid == video.participant_sid && info != participant.tracks.end()) {
-            announce(identity, *info);
-        }
+    if (auto found = find_track(video->participant_sid, video->track_sid)) {
+        announce(found->identity, found->info);
     }
+}
+
+const std::pair<const std::string, Room::Participant>* Room::find_participant(std::string_view sid) const
+{
+    auto found = std::ranges::find(participants_, sid, [](const auto& entry) -> const std::string& { return entry.second.sid; });
+
+    return found != participants_.end() ? &*found : nullptr;
+}
+
+std::optional<Room::PublishedTrack> Room::find_track(std::string_view participant_sid, std::string_view track_sid) const
+{
+    const auto* participant = find_participant(participant_sid);
+
+    if (participant == nullptr) {
+        return std::nullopt;
+    }
+
+    const auto& tracks = participant->second.tracks;
+    auto info = std::ranges::find(tracks, track_sid, &livekit::TrackInfo::sid);
+
+    if (info == tracks.end()) {
+        return std::nullopt;
+    }
+
+    return PublishedTrack { participant->first, *info };
 }
 
 void Room::remove_participant(const std::string& identity)
@@ -596,264 +521,14 @@ void Room::remove_participant(const std::string& identity)
     participants_.erase(found);
 }
 
-void Room::update_permission(const std::optional<livekit::Permission>& permission)
+void Room::update_permission(std::optional<livekit::Permission>&& permission)
 {
     if (!permission) {
         return;
     }
 
-    permission_ = permission;
-    sync_local(MICROPHONE);
-    sync_local(CAMERA);
-    sync_local(SCREEN);
-    sync_local(SCREEN_AUDIO);
-}
-
-void Room::set_video(VideoSource source, std::optional<VideoOptions> options)
-{
-    Local which = source == VideoSource::CAMERA ? CAMERA : SCREEN;
-    LocalTrack& track = local_[which];
-    auto previous = std::exchange(track.options, options);
-
-    if (options && previous && track.state != LocalTrack::State::NONE) {
-        if (*options == *previous) {
-            return;
-        }
-
-        auto plan = plan_video(source, *options);
-
-        if (plan.layers.size() == plan_video(source, *previous).layers.size()) {
-            // Not yet published: the engine gets the new settings when it is.
-            if (track.state == LocalTrack::State::PUBLISHED) {
-                media_->update_video(track.cid, plan.settings);
-                apply_layers(track);
-            }
-
-            return;
-        }
-
-        unpublish(which);
-    }
-
-    sync_local(which);
-}
-
-void Room::set_screen_audio(std::optional<std::uint32_t> kbps)
-{
-    LocalTrack& track = local_[SCREEN_AUDIO];
-    auto previous = std::exchange(track.kbps, kbps);
-
-    if (kbps && previous && *kbps != *previous && track.state == LocalTrack::State::PUBLISHED) {
-        media_->set_screen_audio_bitrate(track.cid, *kbps);
-    }
-
-    sync_local(SCREEN_AUDIO);
-}
-
-// Publishes or unpublishes a track, as is wanted and allowed.
-void Room::sync_local(Local which)
-{
-    if (!joined_ || ended_) {
-        return;
-    }
-
-    LocalTrack& track = local_[which];
-
-    bool wanted = which == MICROPHONE
-        || (which == SCREEN_AUDIO ? track.kbps.has_value() && local_[SCREEN].options.has_value() : track.options.has_value());
-
-    if (!wanted) {
-        unpublish(which);
-        return;
-    }
-
-    constexpr std::array<livekit::TrackSource, 4> SOURCES { livekit::TrackSource::MICROPHONE, livekit::TrackSource::CAMERA,
-        livekit::TrackSource::SCREEN_SHARE, livekit::TrackSource::SCREEN_SHARE_AUDIO };
-
-    bool allowed = !permission_
-        || (permission_->can_publish && (permission_->sources.empty() || std::ranges::contains(permission_->sources, SOURCES[which])));
-
-    if (!allowed) {
-        if (which == MICROPHONE) {
-            unpublish(which);
-        } else {
-            refuse(which, "missing_permission", std::format("the token does not allow publishing the {}", local_name(which)));
-        }
-
-        return;
-    }
-
-    if (track.state == LocalTrack::State::NONE) {
-        publish(which);
-    }
-}
-
-void Room::publish(Local which)
-{
-    LocalTrack& track = local_[which];
-
-    track.state = LocalTrack::State::PUBLISHING;
-    track.cid = std::format("{}-{}-{}", local_name(which), config_.connection, ++published_);
-    track.publish_by = Clock::now() + PUBLISH_TIMEOUT;
-    track.server_muted = false;
-
-    if (which == MICROPHONE) {
-        server_muted_ = false;
-        apply_mute();
-        send(livekit::encode_add_microphone(track.cid, effective_mute()));
-        return;
-    }
-
-    if (which == SCREEN_AUDIO) {
-        send(livekit::encode_add_screen_audio(track.cid));
-        return;
-    }
-
-    auto source = which == CAMERA ? VideoSource::CAMERA : VideoSource::SCREEN;
-    auto plan = plan_video(source, *track.options);
-
-    track.watched = (1U << plan.layers.size()) - 1;
-
-    send(livekit::encode_add_video(track.cid, which == CAMERA ? livekit::TrackSource::CAMERA : livekit::TrackSource::SCREEN_SHARE, plan.width,
-        plan.height, plan.layers));
-}
-
-void Room::unpublish(Local which)
-{
-    LocalTrack& track = local_[which];
-
-    if (track.state == LocalTrack::State::PUBLISHED) {
-        media_->remove_track(track.cid);
-        negotiate();
-
-        if (which == MICROPHONE) {
-            report_level(0);
-        } else if (which != SCREEN_AUDIO) {
-            events_.push_back(LocalVideo { which == CAMERA ? VideoSource::CAMERA : VideoSource::SCREEN, false });
-        }
-    }
-
-    track.state = LocalTrack::State::NONE;
-    track.cid.clear();
-    track.sid.clear();
-    track.publish_by.reset();
-}
-
-// The server will not have the track. A video or its sound is given up; the microphone waits for a
-// new permission.
-void Room::refuse(Local which, std::string code, std::string message)
-{
-    if (which == MICROPHONE) {
-        local_[which].state = LocalTrack::State::REFUSED;
-        local_[which].publish_by.reset();
-        events_.push_back(Error { std::move(code), std::move(message) });
-        return;
-    }
-
-    unpublish(which);
-
-    if (which == SCREEN_AUDIO) {
-        local_[which].kbps.reset();
-        events_.push_back(Error { .code = std::move(code), .message = std::move(message), .screen_audio = true });
-        return;
-    }
-
-    local_[which].options.reset();
-    events_.push_back(Error { std::move(code), std::move(message), which == CAMERA ? VideoSource::CAMERA : VideoSource::SCREEN });
-
-    if (which == SCREEN) {
-        sync_local(SCREEN_AUDIO);
-    }
-}
-
-void Room::apply_layers(const LocalTrack& track)
-{
-    if (track.state == LocalTrack::State::PUBLISHED && track.options) {
-        media_->set_video_layers(track.cid, track.server_muted ? 0 : track.watched);
-    }
-}
-
-void Room::handle(livekit::TrackPublished&& published)
-{
-    for (Local which : { MICROPHONE, CAMERA, SCREEN, SCREEN_AUDIO }) {
-        LocalTrack& track = local_[which];
-
-        if (track.state != LocalTrack::State::PUBLISHING || published.cid != track.cid) {
-            continue;
-        }
-
-        track.state = LocalTrack::State::PUBLISHED;
-        track.sid = std::move(published.track.sid);
-        track.publish_by.reset();
-
-        if (which == MICROPHONE) {
-            media_->add_microphone(track.cid);
-            negotiate();
-
-            // Muted or unmuted while the server was answering.
-            if (published.track.muted != effective_mute()) {
-                send(livekit::encode_mute(track.sid, effective_mute()));
-            }
-        } else if (which == SCREEN_AUDIO) {
-            media_->add_screen_audio(track.cid, *track.kbps);
-            negotiate();
-        } else {
-            auto source = which == CAMERA ? VideoSource::CAMERA : VideoSource::SCREEN;
-
-            media_->add_video(source, track.cid, plan_video(source, *track.options).settings);
-            negotiate();
-            events_.push_back(LocalVideo { source, true });
-        }
-    }
-}
-
-void Room::handle(livekit::TrackUnpublished&& unpublished)
-{
-    for (Local which : { MICROPHONE, CAMERA, SCREEN, SCREEN_AUDIO }) {
-        if (local_[which].state == LocalTrack::State::PUBLISHED && unpublished.sid == local_[which].sid) {
-            unpublish(which);
-        }
-    }
-}
-
-void Room::handle(livekit::RequestResponse&& response)
-{
-    // Reasons OK and QUEUED are not refusals.
-    if (response.reason == 0 || response.reason == 4) {
-        return;
-    }
-
-    for (Local which : { MICROPHONE, CAMERA, SCREEN, SCREEN_AUDIO }) {
-        if (local_[which].state == LocalTrack::State::PUBLISHING && response.cid == local_[which].cid) {
-            refuse(which, "publish_failed", std::format("the server refused the {}: {}", local_name(which), response.message));
-        }
-    }
-}
-
-// The server says which qualities of a video of ours anyone watches; none sends nothing.
-void Room::handle(livekit::SubscribedQualities&& qualities)
-{
-    for (Local which : { CAMERA, SCREEN }) {
-        LocalTrack& track = local_[which];
-
-        if (track.state != LocalTrack::State::PUBLISHED || qualities.sid != track.sid || !track.options) {
-            continue;
-        }
-
-        auto source = which == CAMERA ? VideoSource::CAMERA : VideoSource::SCREEN;
-        std::size_t count = plan_video(source, *track.options).layers.size();
-        std::uint32_t watched = qualities.enabled & ((1U << count) - 1);
-
-        // Only qualities above the layers there are: the largest serves them.
-        if (watched == 0 && qualities.enabled != 0) {
-            watched = 1U << (count - 1);
-        }
-
-        if (watched != track.watched) {
-            track.watched = watched;
-            apply_layers(track);
-        }
-    }
+    permission_ = std::move(permission);
+    sync_locals();
 }
 
 void Room::handle(livekit::SubscriptionError&& error)
@@ -891,10 +566,6 @@ void Room::set_muted(bool muted)
     if (effective_mute() != was_muted && !local_[MICROPHONE].sid.empty()) {
         send(livekit::encode_mute(local_[MICROPHONE].sid, effective_mute()));
     }
-
-    if (effective_mute()) {
-        report_level(0);
-    }
 }
 
 void Room::handle(livekit::Mute&& mute)
@@ -918,24 +589,11 @@ void Room::handle(livekit::Mute&& mute)
     server_muted_ = mute.muted;
     apply_mute();
     send(livekit::encode_mute(microphone, effective_mute()));
-
-    if (effective_mute()) {
-        report_level(0);
-    }
-}
-
-void Room::report_level(float level)
-{
-    events_.push_back(Level { level });
 }
 
 void Room::handle(livekit::Speakers&& update)
 {
     for (const auto& speaker : update.speakers) {
-        if (speaker.sid == sid_) {
-            report_level(effective_mute() ? 0 : speaker.level);
-        }
-
         if (!speaker.active) {
             speaking_.erase(speaker.sid);
         } else if (speaking_.size() < MAX_PARTICIPANTS || speaking_.contains(speaker.sid)) {
@@ -943,27 +601,24 @@ void Room::handle(livekit::Speakers&& update)
         }
     }
 
-    std::vector<std::pair<float, std::string>> active;
+    std::vector<std::pair<float, std::string_view>> active;
+    active.reserve(speaking_.size());
 
     for (const auto& [sid, level] : speaking_) {
         if (sid == sid_) {
             active.emplace_back(level, identity_);
-            continue;
-        }
-
-        for (const auto& [identity, participant] : participants_) {
-            if (participant.sid == sid) {
-                active.emplace_back(level, identity);
-            }
+        } else if (const auto* participant = find_participant(sid)) {
+            active.emplace_back(level, participant->first);
         }
     }
 
     std::ranges::sort(active);
 
     Speakers speakers;
+    speakers.identities.reserve(active.size());
 
-    for (auto& [level, identity] : active) {
-        speakers.identities.push_back(std::move(identity));
+    for (const auto& [level, identity] : active) {
+        speakers.identities.emplace_back(identity);
     }
 
     events_.push_back(std::move(speakers));
@@ -1000,34 +655,7 @@ void Room::media_event(media::Event&& event)
     } else if (auto* state = std::get_if<media::ConnectionState>(&event.data)) {
         connection_state(*state);
     } else if (auto* added = std::get_if<media::TrackAdded>(&event.data)) {
-        // LiveKit names a forwarded track's stream "participant sid|track sid".
-        auto separator = added->stream.find('|');
-
-        if (separator == std::string::npos) {
-            return;
-        }
-
-        std::string owner = added->stream.substr(0, separator);
-
-        std::string sid = added->stream.substr(separator + 1);
-
-        if (sid.empty()) {
-            sid = added->track;
-        }
-
-        if (added->audio) {
-            RemoteAudio& audio = audio_tracks_[added->track];
-
-            audio = { std::move(owner), std::move(sid) };
-            apply_volume(added->track, audio);
-        } else if (videos_.contains(added->track) || videos_.size() < MAX_RECEIVERS) {
-            RemoteVideo& video = videos_[added->track];
-
-            video.participant_sid = std::move(owner);
-            video.track_sid = std::move(sid);
-            video.bound = false;
-            bind_videos();
-        }
+        remote_track_added(std::move(*added));
     } else if (auto* removed = std::get_if<media::TrackRemoved>(&event.data)) {
         audio_tracks_.erase(removed->track);
 
@@ -1042,6 +670,35 @@ void Room::media_event(media::Event&& event)
         } else {
             events_.push_back(Error { std::move(error->code), std::move(error->message) });
         }
+    }
+}
+
+void Room::remote_track_added(media::TrackAdded&& added)
+{
+    // LiveKit names a forwarded track's stream "participant sid|track sid".
+    auto separator = added.stream.find('|');
+
+    if (separator == std::string::npos) {
+        return;
+    }
+
+    std::string owner = added.stream.substr(0, separator);
+    std::string sid = added.stream.substr(separator + 1);
+
+    if (sid.empty()) {
+        sid = added.track;
+    }
+
+    if (added.audio) {
+        RemoteAudio& audio = audio_tracks_[added.track];
+
+        audio = { std::move(owner), std::move(sid) };
+        apply_volume(added.track, audio);
+    } else if (RemoteVideo* video = remote_video(added.track)) {
+        video->participant_sid = std::move(owner);
+        video->track_sid = std::move(sid);
+        video->bound = false;
+        bind_videos();
     }
 }
 
@@ -1074,13 +731,9 @@ void Room::connection_state(media::ConnectionState state)
 
 void Room::apply_volume(const std::string& track, const RemoteAudio& audio)
 {
-    for (const auto& [identity, participant] : participants_) {
-        auto info = std::ranges::find(participant.tracks, audio.track_sid, &livekit::TrackInfo::sid);
-
-        if (participant.sid == audio.participant_sid && info != participant.tracks.end()) {
-            bool screen = info->source == livekit::TrackSource::SCREEN_SHARE_AUDIO;
-            media_->set_track_volume(track, screen ? config_.screen_volume(identity) : config_.volume(identity));
-        }
+    if (auto found = find_track(audio.participant_sid, audio.track_sid)) {
+        bool screen = found->info.source == livekit::TrackSource::SCREEN_SHARE_AUDIO;
+        media_->set_track_volume(track, screen ? config_.screen_volume(found->identity) : config_.volume(found->identity));
     }
 }
 
@@ -1093,11 +746,15 @@ void Room::apply_volumes()
 
 std::optional<Deadline> Room::next_deadline() const
 {
+    if (ended_) {
+        return std::nullopt;
+    }
+
     std::optional<Deadline> earliest;
 
     for (const auto& deadline : { join_by_, next_ping_, pong_by_, answer_by_, recover_by_, local_[MICROPHONE].publish_by,
              local_[CAMERA].publish_by, local_[SCREEN].publish_by, local_[SCREEN_AUDIO].publish_by }) {
-        if (!ended_ && deadline && (!earliest || *deadline < *earliest)) {
+        if (deadline && (!earliest || *deadline < *earliest)) {
             earliest = deadline;
         }
     }
@@ -1123,11 +780,7 @@ void Room::on_deadline(Deadline now)
         return;
     }
 
-    for (Local which : { MICROPHONE, CAMERA, SCREEN, SCREEN_AUDIO }) {
-        if (due(local_[which].publish_by)) {
-            refuse(which, "publish_failed", std::format("the server did not answer about the {}", local_name(which)));
-        }
-    }
+    expire_publishing(now);
 
     if (due(next_ping_)) {
         next_ping_ = now + ping_interval_;

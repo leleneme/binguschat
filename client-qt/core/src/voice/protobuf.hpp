@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 // The parts of the protobuf wire format that signaling needs.
 namespace binguschat::core::detail::protobuf {
@@ -157,9 +158,9 @@ public:
         return bytes(field, value.out_);
     }
 
-    [[nodiscard]] const std::string& data() const noexcept
+    [[nodiscard]] std::string take() noexcept
     {
-        return out_;
+        return std::move(out_);
     }
 
 private:

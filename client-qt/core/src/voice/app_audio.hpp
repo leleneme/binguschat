@@ -27,7 +27,6 @@ public:
         // While watching: at once and on every change, sorted by name.
         std::function<void(std::vector<ShareableApp>&&)> apps;
 
-        // The captured applications mixed.
         std::function<void(std::span<const std::int16_t, APP_AUDIO_SAMPLES>)> frames;
 
         // The audio server went away; nothing more is reported.
@@ -47,7 +46,7 @@ public:
 
     void watch(bool watching);
 
-    // The applications to capture, also those that start playing later; nothing captures none.
+    // The applications to capture, also those that start playing later; std::nullopt captures none.
     void capture(std::optional<ScreenAudio> selection);
 
 private:
