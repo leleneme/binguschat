@@ -14,12 +14,15 @@
 #include "video_hub.hpp"
 
 #include "binguschat/core/fatal.hpp"
+#include "binguschat/core/log.hpp"
 
+#include <concepts>
 #include <format>
 
 #include <glaze/glaze.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include <atomic>
 #include <utility>
@@ -150,17 +153,51 @@ namespace {
             message);
     }
 
-    // Records events as the core produces them, so they sit in order with the commands and traffic
-    // that caused them.
-    std::function<void(const Event&)> event_observer(const std::shared_ptr<detail::DebugLog>& debug)
+    std::string_view to_string(VoiceConnection state)
     {
-        if (!debug) {
-            return nullptr;
+        switch (state) {
+        case VoiceConnection::CONNECTING:
+            return "connecting";
+        case VoiceConnection::CONNECTED:
+            return "connected";
+        case VoiceConnection::RECONNECTING:
+            return "reconnecting";
+        case VoiceConnection::DISCONNECTED:
+            return "disconnected";
         }
 
+        return "unknown";
+    }
+
+    // Failures, and the state of the call.
+    void log_event(const Event& event)
+    {
+        std::visit(
+            []<typename T>(const T& value) {
+                if constexpr (std::same_as<T, VoiceConnectionChanged>) {
+                    log_info(std::format("voice: {}{}{}", to_string(value.state), value.reason.empty() ? "" : ": ", value.reason));
+                } else if constexpr (std::same_as<T, VoiceFailed>) {
+                    log_error(std::format("voice: {}: {}", value.code, value.message));
+                } else if constexpr (std::same_as<T, StorageFailed>) {
+                    log_error(std::format("storage: {}", value.message));
+                } else if constexpr (std::same_as<T, GuildSessionLost>) {
+                    log_error(std::format("{}: session lost: {}: {}", value.origin, value.reason.code, value.reason.message));
+                } else if constexpr (requires { value.failure.message; }) {
+                    log_error(std::format("{}: {}: {}", detail::short_type_name(glz::name_v<T>), value.failure.code, value.failure.message));
+                }
+            },
+            event);
+    }
+
+    // Sees events as the core produces them, so the debug log has them in order with the commands
+    // and traffic that caused them.
+    std::function<void(const Event&)> event_observer(const std::shared_ptr<detail::DebugLog>& debug)
+    {
         return [debug](const Event& event) {
+            log_event(event);
+
             // Twenty a second while the microphone is checked: they would push everything else out of the log.
-            if (debug->recording() && !std::holds_alternative<MicrophoneLevel>(event)) {
+            if (debug && debug->recording() && !std::holds_alternative<MicrophoneLevel>(event)) {
                 debug->add(debug_entry(event, DebugDirection::RECEIVED, *debug));
             }
         };

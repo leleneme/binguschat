@@ -3,6 +3,7 @@
 
 #include "h264_screen_encoder.hpp"
 
+#include "log.hpp"
 #include "screen_encoder.hpp"
 
 #include "api/video/encoded_image.h"
@@ -11,11 +12,11 @@
 #include "modules/video_coding/codecs/h264/include/h264.h"
 #include "modules/video_coding/include/video_codec_interface.h"
 #include "modules/video_coding/include/video_error_codes.h"
-#include "rtc_base/logging.h"
 
 #include "libyuv.h"
 
 #include <span>
+#include <string>
 
 namespace binguschat::voice {
 
@@ -65,9 +66,15 @@ namespace {
         {
             Release();
 
+            if (codec->mode != webrtc::VideoCodecMode::kScreensharing) {
+                return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
+            }
+
             // Single NAL unit packets would need the size of the slices limited.
-            if (codec->mode != webrtc::VideoCodecMode::kScreensharing || codec->numberOfSimulcastStreams > 1
+            if (codec->numberOfSimulcastStreams > 1
                 || packetization_ != webrtc::H264PacketizationMode::NonInterleaved) {
+                log(BV_LOG_WARNING, "screen: simulcast or single NAL unit packets, encoding with libwebrtc in software");
+
                 return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
             }
 
@@ -78,15 +85,13 @@ namespace {
                 .height = height_,
                 .fps = static_cast<int>(codec->maxFramerate),
                 .bps = codec->startBitrate * 1000,
-                .max_bps = codec->maxBitrate * 1000 };
+                .max_bps = codec->maxBitrate * 1000,
+                .log = &log };
 
 #ifdef BINGUSCHAT_HARDWARE_VIDEO
             encoder_.reset(open_hardware_encoder(options));
-
-            if (!encoder_) {
-                RTC_LOG(LS_WARNING) << "no hardware H.264 encoder for " << width_ << "x" << height_
-                                    << ", encoding in software";
-            }
+#else
+            log(BV_LOG_INFO, "screen: built without hardware encoding");
 #endif
 
             if (!encoder_) {
@@ -94,8 +99,16 @@ namespace {
             }
 
             if (!encoder_) {
+                log(BV_LOG_WARNING, "screen: OpenH264 did not open, encoding with libwebrtc in software");
+
                 return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
             }
+
+            const std::string chosen = std::string("screen: encoding with ") + encoder_->name()
+                + (encoder_->hardware() ? " (hardware), " : " (software), ") + std::to_string(width_) + "x"
+                + std::to_string(height_) + " at " + std::to_string(options.fps) + " fps, up to "
+                + std::to_string(codec->maxBitrate) + " kbps";
+            log(BV_LOG_INFO, chosen.c_str());
 
             paused_ = false;
             key_wanted_ = true;
@@ -136,7 +149,9 @@ namespace {
 
             if (!encoder_->map(planes) || !fill(planes, frame, width_, height_)
                 || !encoder_->encode(key_wanted_, packet)) {
-                RTC_LOG(LS_WARNING) << encoder_->name() << " failed, encoding in software";
+                const std::string failed
+                    = std::string("screen: ") + encoder_->name() + " failed, encoding with libwebrtc in software";
+                log(BV_LOG_WARNING, failed.c_str());
 
                 return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
             }

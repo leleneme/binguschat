@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "binguschat_voice.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -49,6 +51,7 @@ struct ScreenEncoderOptions {
     int fps = 0;
     uint32_t bps = 0;
     uint32_t max_bps = 0; // 0 for no limit
+    BvLogCallback log = nullptr; // required
 };
 
 // Null when the machine cannot encode this.

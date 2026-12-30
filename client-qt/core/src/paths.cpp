@@ -4,12 +4,17 @@
 #include "binguschat/core/paths.hpp"
 
 #include <cstdlib>
+#include <system_error>
 #include <utility>
 
 #if defined(_WIN32)
     #include <shlobj.h>
     #include <windows.h>
-#elif !defined(__APPLE__)
+#elif defined(__APPLE__)
+    #include <mach-o/dyld.h>
+
+    #include <cstdint>
+#else
     #include <pwd.h>
     #include <unistd.h>
 
@@ -182,6 +187,27 @@ UserDirectories directories_in(const std::filesystem::path& root)
 std::filesystem::path database_path(const UserDirectories& directories)
 {
     return directories.data / "binguschat.sqlite3";
+}
+
+fs::path executable_directory()
+{
+#if defined(_WIN32)
+    std::wstring buffer(32768, L'\0');
+    DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    buffer.resize(length < buffer.size() ? length : 0);
+
+    return fs::path { buffer }.parent_path();
+#elif defined(__APPLE__)
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string buffer(size, '\0');
+
+    return _NSGetExecutablePath(buffer.data(), &size) == 0 ? fs::path { buffer.c_str() }.parent_path() : fs::path { };
+#else
+    std::error_code error;
+
+    return fs::read_symlink("/proc/self/exe", error).parent_path();
+#endif
 }
 
 } // namespace binguschat::core

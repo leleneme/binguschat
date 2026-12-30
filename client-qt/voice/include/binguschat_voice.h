@@ -183,6 +183,17 @@ void bv_frame_free(BvFrame* frame);
 // the event callback, except that it may call the frame functions.
 typedef void (*BvFrameCallback)(void* user, const char* track, BvFrame* frame);
 
+typedef enum BvLogLevel {
+    BV_LOG_INFO = 0,
+    BV_LOG_WARNING = 1,
+} BvLogLevel;
+
+// Called on any thread, several at once. `message` is valid during the call.
+typedef void (*BvLogCallback)(BvLogLevel level, const char* message);
+
+// For every engine of the process; set it before the first one. NULL drops the messages.
+void bv_set_log(BvLogCallback callback);
+
 // NULL when libwebrtc could not start.
 BvEngine* bv_engine_new(BvEventCallback callback, BvFrameCallback frames, void* user);
 

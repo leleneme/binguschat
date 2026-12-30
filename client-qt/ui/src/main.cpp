@@ -5,23 +5,67 @@
 #include "main_window.hpp"
 #include "style.hpp"
 
+#include <binguschat/core/log.hpp>
 #include <binguschat/core/paths.hpp>
 
 #include <QGuiApplication>
 #include <QCommandLineParser>
 #include <QPixmapCache>
 #include <QSurfaceFormat>
+#include <QSysInfo>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(BinguschatPlugin)
 Q_IMPORT_QML_PLUGIN(Binguschat_DesignPlugin)
 
+namespace {
+
+void log_qt_message(QtMsgType type, const QMessageLogContext& context, const QString& message)
+{
+    std::string text = qFormatLogMessage(type, context, message).toStdString();
+
+    switch (type) {
+    case QtDebugMsg:
+    case QtInfoMsg:
+        binguschat::core::log_info(text);
+        break;
+    case QtWarningMsg:
+        binguschat::core::log_warning(text);
+        break;
+    case QtCriticalMsg:
+    case QtFatalMsg:
+        binguschat::core::log_error(text);
+        break;
+    }
+}
+
+void start_logging()
+{
+    qInstallMessageHandler(log_qt_message);
+
+    std::filesystem::path directory = binguschat::core::executable_directory();
+
+    if (directory.empty() || !binguschat::core::open_log_file(directory / "binguschat.log")) {
+        binguschat::core::log_warning("cannot write binguschat.log next to the program");
+    }
+}
+
+} // namespace
+
 int main(int argc, char* argv[])
 {
+    // Before the application: Qt reports a missing platform plugin while creating it.
+    start_logging();
+
     QGuiApplication application { argc, argv };
     QGuiApplication::setApplicationName("Binguschat");
     QGuiApplication::setOrganizationName("Binguschat");
     QGuiApplication::setApplicationVersion(BINGUSCHAT_VERSION);
+
+    binguschat::core::log_info(QStringLiteral("Binguschat %1 on %2 (%3, %4), Qt %5, %6")
+            .arg(QStringLiteral(BINGUSCHAT_VERSION), QSysInfo::prettyProductName(), QSysInfo::kernelVersion(),
+                QSysInfo::currentCpuArchitecture(), QString::fromLatin1(qVersion()), QGuiApplication::platformName())
+            .toStdString());
 
     // On Wayland, a swap that waits for the display makes every resize step wait on the compositor.
     // Frame callbacks still pace animations, and the compositor never tears.

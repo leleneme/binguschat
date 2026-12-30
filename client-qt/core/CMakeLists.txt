@@ -142,6 +142,7 @@ add_library(binguschat_core
     src/downloads.cpp
     src/outgoing_queue.cpp
     src/fatal.cpp
+    src/log.cpp
     src/paths.cpp
     src/private_files.cpp
     src/net/api.cpp

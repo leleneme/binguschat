@@ -5,6 +5,8 @@
 
 #include "voice/app_audio.hpp"
 
+#include "binguschat/core/log.hpp"
+
 #include "binguschat_voice.h"
 
 namespace binguschat::core::detail::media {
@@ -231,6 +233,18 @@ std::unique_ptr<MediaEngine> MediaEngine::create(Sink sink, FrameSink frames)
     auto impl = std::make_unique<Impl>();
     impl->sink = std::move(sink);
     impl->frames = std::move(frames);
+
+    bv_set_log([](BvLogLevel level, const char* message) noexcept {
+        try {
+            if (level == BV_LOG_WARNING) {
+                log_warning(message);
+            } else {
+                log_info(message);
+            }
+        } catch (...) {
+            // Out of memory: the line is lost.
+        }
+    });
 
     impl->engine = bv_engine_new(
         [](void* user, const BvEvent* event) noexcept {

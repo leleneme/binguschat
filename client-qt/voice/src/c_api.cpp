@@ -5,6 +5,7 @@
 
 #include "connection.hpp"
 #include "engine.hpp"
+#include "log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -48,6 +49,11 @@ uint32_t screen_audio_bitrate(uint32_t kbps)
 } // namespace
 
 extern "C" {
+
+void bv_set_log(BvLogCallback callback)
+{
+    binguschat::voice::set_log(callback);
+}
 
 BvEngine* bv_engine_new(BvEventCallback callback, BvFrameCallback frames, void* user)
 {

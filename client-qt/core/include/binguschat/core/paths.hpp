@@ -45,6 +45,9 @@ using EnvironmentLookup = std::function<std::optional<std::string>(std::string_v
 // working directory. Nothing is created.
 [[nodiscard]] UserDirectories directories_in(const std::filesystem::path& root);
 
+// The folder of the running program; empty when the platform cannot tell.
+[[nodiscard]] std::filesystem::path executable_directory();
+
 // Where the client's database lives within the data directory.
 [[nodiscard]] std::filesystem::path database_path(const UserDirectories& directories);
 

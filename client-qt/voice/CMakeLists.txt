@@ -78,6 +78,7 @@ add_library(binguschat_voice_objects STATIC
     src/connection_video.cpp
     src/engine.cpp
     src/h264_screen_encoder.cpp
+    src/log.cpp
     src/microphone_check.cpp
     src/screen_audio.cpp
     src/software_encoder.cpp
@@ -94,6 +95,7 @@ if(BINGUSCHAT_HARDWARE_VIDEO)
     pkg_check_modules(ffmpeg REQUIRED IMPORTED_TARGET GLOBAL libavcodec libavutil)
 
     add_library(binguschat_hardware_video STATIC src/hardware_encoder.cpp)
+    target_include_directories(binguschat_hardware_video PRIVATE include)
     target_link_libraries(binguschat_hardware_video PRIVATE binguschat::options PUBLIC PkgConfig::ffmpeg)
 
     target_compile_definitions(binguschat_voice_objects PRIVATE BINGUSCHAT_HARDWARE_VIDEO)

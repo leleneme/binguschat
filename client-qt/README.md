@@ -16,3 +16,9 @@ then `ctest --preset clang-debug --parallel`; presets are listed in `CMakePreset
 - Windows builds use clang-cl with the MSVC runtime and SDK, and have no voice for now. They are
   cross-compiled from Linux in a Podman container (`tools/windows/build.sh`); porting and building
   notes are in `WINDOWS.md`.
+
+## Log
+
+The client logs to stdout and to `binguschat.log` next to the program: failures, the state of calls, and which
+encoder a shared screen uses, with the reason when a GPU encoder does not open. The file starts over at the
+next start once it passes 5 MB.

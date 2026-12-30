@@ -3,15 +3,16 @@
 
 #include "binguschat/core/fatal.hpp"
 
-#include <cstdio>
+#include "binguschat/core/log.hpp"
+
 #include <cstdlib>
+#include <format>
 
 namespace binguschat::core {
 
 void fatal(std::string_view message) noexcept
 {
-    std::fprintf(stderr, "binguschat: fatal: %.*s\n", static_cast<int>(message.size()), message.data());
-    std::fflush(stderr);
+    log_error(std::format("fatal: {}", message));
     std::abort();
 }
 

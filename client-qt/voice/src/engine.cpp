@@ -4,6 +4,7 @@
 #include "engine.hpp"
 
 #include "connection.hpp"
+#include "log.hpp"
 #include "video_codecs.hpp"
 
 #include "api/audio/builtin_audio_processing_builder.h"
@@ -18,7 +19,6 @@
 #include "rtc_base/logging.h"
 #include "rtc_base/ssl_adapter.h"
 
-#include <cstdio>
 #include <mutex>
 #include <string_view>
 #include <utility>
@@ -28,7 +28,7 @@ namespace binguschat::voice {
 
 namespace {
 
-    class StderrLog final : public webrtc::LogSink {
+    class LibwebrtcLog final : public webrtc::LogSink {
     public:
         void OnLogMessage(const std::string& message) override
         {
@@ -36,13 +36,13 @@ namespace {
             // is noise from every negotiation with our edits or LiveKit's answers. The encoder fallback warns
             // for every camera layer, which is encoded in software by design.
             for (std::string_view unwanted : { "Failed to parse", "Cand[", "sdp_munging_detector", "codec collision",
-                     "uninitialized fallback wrapper", "Hardware encoder initialization failed", "InitFallbackEncoder(" }) {
+                     "uninitialized fallback wrapper", "Hardware encoder initialization failed", "InitFallbackEncoder(", "histogram stats" }) {
                 if (message.find(unwanted) != std::string::npos) {
                     return;
                 }
             }
 
-            std::fputs(message.c_str(), stderr);
+            log(BV_LOG_WARNING, message.c_str());
         }
     };
 
@@ -51,11 +51,11 @@ namespace {
         static std::once_flag once;
 
         std::call_once(once, [] {
-            static StderrLog log;
+            static LibwebrtcLog sink;
 
             webrtc::LogMessage::SetLogToStderr(false);
             webrtc::LogMessage::LogToDebug(webrtc::LS_NONE);
-            webrtc::LogMessage::AddLogToStream(&log, webrtc::LS_WARNING);
+            webrtc::LogMessage::AddLogToStream(&sink, webrtc::LS_WARNING);
             webrtc::InitializeSSL();
         });
     }
