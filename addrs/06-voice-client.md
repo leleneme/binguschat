@@ -58,7 +58,8 @@ Qt UI ──► core (Coordinator) ──► Room ──► LiveKit signaling (W
 
 - Sent as H.264 (constrained baseline), or VP8 when the server lacks it.
   Received as H.264, VP8, VP9 or AV1. On Linux the screen is encoded on the GPU
-  (NVENC or VA-API, through FFmpeg) when it can be; the rest is in software.
+  (NVENC or VA-API, through FFmpeg) when it can be, unless `SetHardwareEncoding`
+  turned it off; the rest is in software.
 - The camera is sent at up to 1280x720 and 30 fps, in three sizes (full, half
   and a quarter) with rids `f`, `h` and `q`. The screen is sent in one size, at
   the chosen height, frame rate and bitrate, and at most 9,437,184 pixels.
