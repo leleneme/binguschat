@@ -284,11 +284,12 @@ Rectangle {
         scroll_by(direction * line * 3, true);
     }
 
+    // In the window, as all points given to the list.
     function control_point(item, focused) {
         if (focused)
-            return item.mapToItem(pointer, focused.x, focused.y + focused.height);
+            return item.mapToItem(null, focused.x, focused.y + focused.height);
 
-        return item.mapToItem(pointer, text_left, item.height);
+        return item.mapToItem(null, text_left, item.height);
     }
 
     function activate() {
@@ -724,7 +725,7 @@ Rectangle {
                 const found = hit_at(mouse.x, mouse.y);
 
                 if (found.key !== "")
-                    root.list.request_menu(found.key, found.text && found.text.url ? found.text.url : "", Qt.point(mouse.x, mouse.y));
+                    root.list.request_menu(found.key, found.text && found.text.url ? found.text.url : "", mapToItem(null, mouse.x, mouse.y));
 
                 return;
             }
@@ -792,7 +793,7 @@ Rectangle {
                 return;
 
             const found = hit_at(mouse.x, mouse.y);
-            const point = Qt.point(mouse.x, mouse.y);
+            const point = mapToItem(null, mouse.x, mouse.y);
 
             // Browsing, links and spoilers still work; anywhere else on a message chooses it.
             if (root.list.browsing && found.key !== "" && !found.text) {
