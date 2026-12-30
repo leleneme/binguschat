@@ -68,6 +68,9 @@ void VideoFeed::set_notify(std::function<void()> notify)
 
     std::lock_guard lock { impl_->mutex };
     impl_->notify = std::move(shared);
+
+    // The new one has not been told of anything yet.
+    impl_->pending = false;
 }
 
 std::unique_ptr<VideoFrame> VideoFeed::take()
