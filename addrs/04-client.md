@@ -304,6 +304,8 @@ Builds without voice answer every voice command with `VoiceFailed`
   and reported with `StorageFailed`.
 - **Secrets**: ID and guild session tokens are in the database, not yet in the
   system keychain. Events and logs never carry them.
+- **Log**: `log_info`, `log_warning` and `log_error` write to stdout and, after
+  `open_log_file`, to a file: `binguschat.log` in the program's folder.
 - **History cache**: up to 500 messages per channel. Opening a channel shows the
   cached newest 50 marked `cached` until the guild's page replaces them. Losing
   a guild session or signing in as another account deletes the guild's cache.
