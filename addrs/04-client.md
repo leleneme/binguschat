@@ -284,8 +284,8 @@ Builds without voice answer every voice command with `VoiceFailed`
   `UnwatchVideo` are per view; at most 10 watched tracks (`too_many_videos`).
 - Other voice commands and events: device lists and selection, noise
   suppression and input sensitivity, the microphone check (listening is
-  refused in a call: `in_call`), shareable applications, screen volume, speakers, levels and
-  tracks.
+  refused in a call: `in_call`), shareable applications, screen volume,
+  speakers and tracks.
 
 ## 11. Local storage
 
