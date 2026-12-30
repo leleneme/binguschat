@@ -12,7 +12,6 @@ then `ctest --preset clang-debug --parallel`; presets are listed in `CMakePreset
   Git and the libX11 development files.
 - The first configure with voice on needs network access: it downloads libwebrtc (`webrtc-a545de4`,
   156 MB) and RNNoise, both pinned by SHA-256.
-- The sources in `voice/vendor` are for reference only and are not built.
 - Windows builds use clang-cl with the MSVC runtime and SDK, and have no voice for now. They are
   cross-compiled from Linux in a Podman container (`tools/windows/build.sh`); porting and building
   notes are in `WINDOWS.md`.
