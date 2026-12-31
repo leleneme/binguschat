@@ -16,7 +16,7 @@ namespace Binguschat.Guild.Services.Domain;
 /// audit entries. Also carries out channel purges an operator requested for deleted channels.
 /// </summary>
 public sealed class RetentionWorker(
-    IServiceScopeFactory scopes, AttachmentStorage storage, AppConfig config, ILogger<RetentionWorker> logger) : BackgroundService
+    IServiceScopeFactory scopes, AppConfig config, ILogger<RetentionWorker> logger) : BackgroundService
 {
     public const int BatchSize = 1000;
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
@@ -65,12 +65,12 @@ public sealed class RetentionWorker(
         await DeleteBatchAsync(db.AuditEntries.Where(entry => entry.CreatedAt < auditCutoff).Select(entry => entry.Id),
             ids => db.AuditEntries.Where(entry => ids.Contains(entry.Id)), cancellationToken);
 
-        await PurgeChannelsAsync(db, cancellationToken);
+        await PurgeChannelsAsync(db, scope.ServiceProvider.GetRequiredService<AttachmentService>(), cancellationToken);
     }
 
     // Removes a requested channel's content: attachment files and rows, mentions (with their messages), then
     // the channel itself once empty. Only deleted channels can have a purge requested.
-    private async Task PurgeChannelsAsync(GuildDbContext db, CancellationToken cancellationToken)
+    private async Task PurgeChannelsAsync(GuildDbContext db, AttachmentService attachments, CancellationToken cancellationToken)
     {
         var channels = await db.Channels.Where(channel => channel.PurgeRequestedAt != null && channel.DeletedAt != null)
             .Select(channel => channel.Id).ToListAsync(cancellationToken);
@@ -83,12 +83,7 @@ public sealed class RetentionWorker(
             var files = await db.Attachments.Where(item => item.MessageId != null && messages.Contains(item.MessageId.Value))
                 .Select(item => item.Id).ToListAsync(cancellationToken);
 
-            foreach (var file in files)
-            {
-                storage.Delete(file);
-            }
-
-            await db.Attachments.Where(item => files.Contains(item.Id)).ExecuteDeleteAsync(cancellationToken);
+            await attachments.RemoveAsync(files, cancellationToken);
             await db.Messages.Where(message => messages.Contains(message.Id)).ExecuteDeleteAsync(cancellationToken);
 
             if (messages.Count < BatchSize)

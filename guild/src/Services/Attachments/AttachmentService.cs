@@ -57,17 +57,19 @@ public sealed class AttachmentService(
 
         string temporary;
         long size;
+        string hash;
 
         try
         {
-            (temporary, size) = await storage.ReceiveAsync(body, config.Attachments.MaxUploadBytes, cancellationToken);
+            (temporary, size, hash) = await storage.ReceiveAsync(body, config.Attachments.MaxUploadBytes, cancellationToken);
         }
         catch (AttachmentTooLargeException)
         {
             return Outcome<AttachmentResponse>.Fail(TooLarge);
         }
 
-        var attachment = new Attachment { UploaderMemberId = memberId, CreatedAt = now, Size = size };
+        var attachment = new Attachment { UploaderMemberId = memberId, CreatedAt = now, Size = size, Hash = hash };
+        bool created = false;
 
         try
         {
@@ -82,20 +84,25 @@ public sealed class AttachmentService(
             attachment.Width = inspected.Width;
             attachment.Height = inspected.Height;
 
-            storage.Publish(temporary, attachment.Id);
-            temporary = "";
+            using var files = await storage.LockAsync(cancellationToken);
 
-            db.Attachments.Add(attachment);
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch
-        {
-            if (temporary.Length == 0)
+            try
             {
-                storage.Delete(attachment.Id);
-            }
+                created = storage.Publish(temporary, hash);
+                temporary = "";
 
-            throw;
+                db.Attachments.Add(attachment);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch
+            {
+                if (created)
+                {
+                    storage.Delete(hash);
+                }
+
+                throw;
+            }
         }
         finally
         {
@@ -123,7 +130,7 @@ public sealed class AttachmentService(
                 : item.UploaderMemberId == memberId && item.CreatedAt > now - PendingLifetime),
             cancellationToken);
 
-        if (attachment is null || storage.Open(attachment.Id) is not { } content)
+        if (attachment is null || storage.Open(AttachmentStorage.NameOf(attachment.Id, attachment.Hash)) is not { } content)
         {
             return null;
         }
@@ -170,9 +177,33 @@ public sealed class AttachmentService(
         return attachments.ToLookup(item => item.MessageId!.Value, Describe);
     }
 
+    /// <summary>Removes attachments for good, with the stored files that no other attachment uses.</summary>
+    public async Task RemoveAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        using var files = await storage.LockAsync(cancellationToken);
+
+        var unused = await db.Attachments
+            .Where(item => ids.Contains(item.Id) && (item.Hash == null ||
+                !db.Attachments.Any(other => other.Hash == item.Hash && !ids.Contains(other.Id))))
+            .Select(item => new { item.Id, item.Hash })
+            .ToListAsync(cancellationToken);
+
+        foreach (var name in unused.Select(item => AttachmentStorage.NameOf(item.Id, item.Hash)).Distinct())
+        {
+            storage.Delete(name);
+        }
+
+        await db.Attachments.Where(item => ids.Contains(item.Id)).ExecuteDeleteAsync(cancellationToken);
+    }
+
     public AttachmentResponse Describe(Attachment attachment) => new(
         attachment.Id, attachment.Filename, attachment.Size, $"{config.Origin}/attachments/{attachment.Id}",
-        attachment.Width, attachment.Height, attachment.ContentType);
+        attachment.Width, attachment.Height, attachment.ContentType, attachment.Hash);
 
     private static IQueryable<Attachment> Pending(IQueryable<Attachment> attachments, DateTimeOffset now) =>
         attachments.Where(item => item.MessageId == null && item.DeletedAt == null && item.CreatedAt > now - PendingLifetime);

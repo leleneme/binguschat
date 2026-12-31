@@ -91,6 +91,11 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("filename");
 
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash");
+
                     b.Property<int?>("Height")
                         .HasColumnType("integer")
                         .HasColumnName("height");
@@ -116,6 +121,9 @@ namespace Binguschat.Guild.Database.Migrations
 
                     b.HasIndex("DeletedAt")
                         .HasDatabaseName("ix_attachments_deleted_at");
+
+                    b.HasIndex("Hash")
+                        .HasDatabaseName("ix_attachments_hash");
 
                     b.HasIndex("MessageId")
                         .HasDatabaseName("ix_attachments_message_id");

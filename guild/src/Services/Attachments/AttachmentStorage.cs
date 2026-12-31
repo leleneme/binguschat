@@ -6,12 +6,15 @@
 
 using Binguschat.Guild.Configuration;
 
+using System.Security.Cryptography;
+
 namespace Binguschat.Guild.Services.Attachments;
 
 public sealed class AttachmentTooLargeException() : Exception("Attachment exceeds the upload limit");
 
 /// <summary>
-/// File paths derive only from the attachment's random ID, never from anything the uploader sent.
+/// Files are named by the hash of their content, so each is stored once however often it is uploaded;
+/// uploads from before hashes are named by their ID. Names never come from anything the uploader sent.
 /// Symbolic links inside the storage tree are refused.
 /// </summary>
 public sealed class AttachmentStorage
@@ -20,6 +23,7 @@ public sealed class AttachmentStorage
 
     private readonly string root;
     private readonly string incoming;
+    private readonly SemaphoreSlim files = new(1, 1);
 
     public AttachmentStorage(AppConfig config)
     {
@@ -29,11 +33,25 @@ public sealed class AttachmentStorage
         CreatePrivateDirectory(incoming);
     }
 
-    /// <summary>Streams an upload into a temporary file, stopping as soon as it exceeds <paramref name="maxBytes"/>.</summary>
-    public async Task<(string Path, long Size)> ReceiveAsync(Stream body, long maxBytes, CancellationToken cancellationToken)
+    /// <summary>
+    /// Held while a file and the rows that use it change together, so a file is never deleted while a new
+    /// upload starts to share it.
+    /// </summary>
+    public async Task<IDisposable> LockAsync(CancellationToken cancellationToken)
+    {
+        await files.WaitAsync(cancellationToken);
+        return new Lease(files);
+    }
+
+    /// <summary>
+    /// Streams an upload into a temporary file and hashes it, stopping as soon as it exceeds
+    /// <paramref name="maxBytes"/>.
+    /// </summary>
+    public async Task<(string Path, long Size, string Hash)> ReceiveAsync(Stream body, long maxBytes, CancellationToken cancellationToken)
     {
         var temporary = Path.Combine(incoming, $"{Guid.NewGuid():N}.tmp");
         long size = 0;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
         try
         {
@@ -64,11 +82,12 @@ public sealed class AttachmentStorage
                     throw new AttachmentTooLargeException();
                 }
 
+                hash.AppendData(buffer, 0, count);
                 await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
             }
 
             await output.FlushAsync(cancellationToken);
-            return (temporary, size);
+            return (temporary, size, Convert.ToHexStringLower(hash.GetHashAndReset()));
         }
         catch
         {
@@ -77,18 +96,36 @@ public sealed class AttachmentStorage
         }
     }
 
-    /// <summary>Moves a received file to its permanent, ID-derived location (same filesystem, so atomic).</summary>
-    public void Publish(string temporary, Guid id)
+    /// <summary>
+    /// Moves a received file to its permanent location (same filesystem, so atomic), or discards it when
+    /// its content is already stored. Returns whether the file is new.
+    /// </summary>
+    public bool Publish(string temporary, string hash)
     {
-        var destination = PathOf(id);
+        var destination = PathOf(hash);
         CreatePrivateDirectory(Path.GetDirectoryName(destination)!);
         EnsureNoLinks(destination);
-        File.Move(temporary, destination, overwrite: false);
+
+        var stored = new FileInfo(destination);
+        bool exists = stored.Exists;
+
+        if (exists && stored.Length == new FileInfo(temporary).Length)
+        {
+            File.Delete(temporary);
+            return false;
+        }
+
+        // A stored file of another size is damaged.
+        File.Move(temporary, destination, overwrite: true);
+        return !exists;
     }
 
-    public Stream? Open(Guid id)
+    /// <summary>The name of an attachment's stored file.</summary>
+    public static string NameOf(Guid id, string? hash) => hash ?? id.ToString("N");
+
+    public Stream? Open(string name)
     {
-        var path = PathOf(id);
+        var path = PathOf(name);
 
         try
         {
@@ -109,9 +146,9 @@ public sealed class AttachmentStorage
         }
     }
 
-    public void Delete(Guid id)
+    public void Delete(string name)
     {
-        var path = PathOf(id);
+        var path = PathOf(name);
 
         try
         {
@@ -140,11 +177,7 @@ public sealed class AttachmentStorage
     }
 
     // Two levels of fan-out keep directories small: ab/cd/abcd....
-    private string PathOf(Guid id)
-    {
-        var name = id.ToString("N");
-        return Path.Combine(root, name[..2], name[2..4], name);
-    }
+    private string PathOf(string name) => Path.Combine(root, name[..2], name[2..4], name);
 
     private void EnsureNoLinks(string path)
     {
@@ -177,6 +210,19 @@ public sealed class AttachmentStorage
         else
         {
             Directory.CreateDirectory(path, PrivateDirectory);
+        }
+    }
+
+    private sealed class Lease(SemaphoreSlim files) : IDisposable
+    {
+        private int disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 0)
+            {
+                files.Release();
+            }
         }
     }
 }

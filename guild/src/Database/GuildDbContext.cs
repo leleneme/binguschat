@@ -148,9 +148,11 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         var attachments = model.Entity<Attachment>();
         attachments.Property(item => item.Filename).HasMaxLength(255);
         attachments.Property(item => item.ContentType).HasMaxLength(64);
+        attachments.Property(item => item.Hash).HasMaxLength(64);
         attachments.HasIndex(item => item.MessageId);
         attachments.HasIndex(item => new { item.UploaderMemberId, item.CreatedAt });
         attachments.HasIndex(item => item.DeletedAt);
+        attachments.HasIndex(item => item.Hash);
         attachments.HasOne<Message>().WithMany().HasForeignKey(item => item.MessageId).OnDelete(DeleteBehavior.Restrict);
         attachments.HasOne<Member>().WithMany().HasForeignKey(item => item.UploaderMemberId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Channel>().WithMany().HasForeignKey(item => item.ChannelId).OnDelete(DeleteBehavior.Restrict);

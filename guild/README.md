@@ -270,8 +270,8 @@ curl -X POST "http://localhost:8081/api/v1/attachments?filename=photo.png" \
     -H "Authorization: Bearer $TOKEN" --data-binary @photo.png
 ```
 
-The response has `id`, `filename`, `size`, `url`, `width`/`height` (images only)
-and `content_type`. Send it with `"attachment_ids": ["<id>"]` (up to 10; content
+The response has `id`, `filename`, `size`, `url`, `width`/`height` (images only),
+`content_type` and `hash` (SHA-256 of the content). Send it with `"attachment_ids": ["<id>"]` (up to 10; content
 is optional then). Downloading `url` needs an active member's bearer session;
 uploads you have not sent yet are visible only to you and expire after an hour.
 
@@ -280,6 +280,9 @@ are images and are shown inline. Everything else (SVG and HTML included) is
 served as a download with a sandboxing Content-Security-Policy. Configure the
 storage directory and size limit in `[attachments]`; back the directory up with
 the database.
+
+Each file is stored once, however often it is uploaded, and deleted with the last
+attachment that uses it.
 
 ## Search
 

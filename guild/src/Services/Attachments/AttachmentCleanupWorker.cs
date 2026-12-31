@@ -54,12 +54,7 @@ public sealed class AttachmentCleanupWorker(
             .OrderBy(item => item.DeletedAt).Select(item => item.Id).Take(BatchSize)
             .ToListAsync(cancellationToken);
 
-        foreach (var id in deleted)
-        {
-            storage.Delete(id);
-        }
-
-        await db.Attachments.Where(item => deleted.Contains(item.Id)).ExecuteDeleteAsync(cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<AttachmentService>().RemoveAsync(deleted, cancellationToken);
         storage.DiscardStaleIncoming(AttachmentService.PendingLifetime);
     }
 }

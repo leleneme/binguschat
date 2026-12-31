@@ -8,7 +8,7 @@ namespace Binguschat.Guild.Database.Models;
 
 /// <summary>
 /// An uploaded file. Pending (no message) until its uploader attaches it to a message; pending uploads
-/// expire. The stored file is named only by <see cref="Id"/>; <see cref="Filename"/> is metadata.
+/// expire. Attachments with the same content share one stored file; <see cref="Filename"/> is metadata.
 /// </summary>
 public sealed class Attachment
 {
@@ -22,6 +22,10 @@ public sealed class Attachment
     // Detected from the file's bytes, never taken from the upload: an image type or application/octet-stream.
     public string ContentType { get; set; } = "application/octet-stream";
     public long Size { get; set; }
+
+    // SHA-256 of the content in lowercase hex. Null for uploads older than the column.
+    public string? Hash { get; set; }
+
     public int? Width { get; set; }
     public int? Height { get; set; }
 

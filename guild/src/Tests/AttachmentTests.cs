@@ -133,13 +133,13 @@ public sealed class AttachmentTests
         // The row is marked deleted at once; the file itself stays until the cleanup worker runs.
         var storage = App.Application.Services.GetRequiredService<AttachmentStorage>();
 
-        using (var before = storage.Open(upload.Id))
+        using (var before = storage.Open(upload.Hash!))
         {
             Assert.NotNull(before);
         }
 
         await App.Application.Services.GetRequiredService<AttachmentCleanupWorker>().RunOnceAsync(CancellationToken.None);
-        Assert.Null(storage.Open(upload.Id));
+        Assert.Null(storage.Open(upload.Hash!));
     }
 
     [Fact]

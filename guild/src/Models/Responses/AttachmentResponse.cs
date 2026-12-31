@@ -8,7 +8,8 @@ namespace Binguschat.Guild.Models.Responses;
 
 /// <summary>
 /// An attachment. <c>Url</c> requires the bearer session of an active member; nothing is public.
-/// <c>Width</c> and <c>Height</c> are set only for images.
+/// <c>Width</c> and <c>Height</c> are set only for images. <c>Hash</c> is the content's SHA-256 in
+/// lowercase hex, missing for old uploads.
 /// </summary>
 public sealed record AttachmentResponse(
     Guid Id,
@@ -17,4 +18,5 @@ public sealed record AttachmentResponse(
     string Url,
     int? Width,
     int? Height,
-    string ContentType);
+    string ContentType,
+    string? Hash);

@@ -152,7 +152,20 @@ public sealed class ControlService(
             await db.Channels.CountAsync(channel => channel.DeletedAt != null, cancellationToken),
             await db.Messages.CountAsync(cancellationToken),
             await live.CountAsync(cancellationToken),
-            await live.SumAsync(item => (long?)item.Size, cancellationToken) ?? 0,
+            await StoredBytesAsync(live, cancellationToken),
             await live.CountAsync(item => item.MessageId == null, cancellationToken));
+    }
+
+    // Attachments with the same content share a file.
+    private static async Task<long> StoredBytesAsync(IQueryable<Attachment> attachments, CancellationToken cancellationToken)
+    {
+        long shared = await attachments.Where(item => item.Hash != null)
+            .Select(item => new { item.Hash, item.Size }).Distinct()
+            .SumAsync(item => (long?)item.Size, cancellationToken) ?? 0;
+
+        long single = await attachments.Where(item => item.Hash == null)
+            .SumAsync(item => (long?)item.Size, cancellationToken) ?? 0;
+
+        return shared + single;
     }
 }

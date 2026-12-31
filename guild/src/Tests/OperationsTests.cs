@@ -115,7 +115,7 @@ public sealed class OperationsTests
             Assert.True(await db.AuditEntries.AnyAsync(entry => entry.Action == "ctl.channel.purge" && entry.TargetChannelId == channel));
         });
 
-        Assert.Null(storage.Open(upload.Id));
+        Assert.Null(storage.Open(upload.Hash!));
     }
 
     [Fact]
