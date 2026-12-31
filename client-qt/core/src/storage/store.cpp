@@ -3,6 +3,7 @@
 
 #include "storage/store.hpp"
 
+#include "cache.hpp"
 #include "net/json.hpp"
 #include "path_text.hpp"
 #include "storage/schema.hpp"
@@ -31,6 +32,7 @@ struct File {
     std::optional<int> width;
     std::optional<int> height;
     std::string content_type;
+    std::optional<std::string> hash;
 };
 
 struct Message {
@@ -172,7 +174,7 @@ namespace {
         };
 
         for (const auto& file : message.attachments) {
-            row.attachments.push_back({ file.id, file.filename, file.size, file.url, file.width, file.height, file.content_type });
+            row.attachments.push_back({ file.id, file.filename, file.size, file.url, file.width, file.height, file.content_type, file.hash });
         }
 
         return net::to_json(row);
@@ -207,7 +209,7 @@ namespace {
 
         for (auto& file : row->attachments) {
             message.attachments.push_back({ std::move(file.id), std::move(file.filename), file.size, std::move(file.url), file.width, file.height,
-                std::move(file.content_type) });
+                std::move(file.content_type), std::move(file.hash) });
         }
 
         return message;
@@ -734,7 +736,7 @@ DbResult<std::vector<std::string>> Store::cache_messages(std::string_view origin
     }
 
     std::vector<std::string> channels;
-    std::vector<std::string> dropped;
+    std::vector<Attachment> dropped;
 
     // The cached copy a newer revision of the message replaces.
     auto replaced_copy = [&](const Message& message) -> DbResult<std::optional<Message>> {
@@ -780,7 +782,7 @@ DbResult<std::vector<std::string>> Store::cache_messages(std::string_view origin
         if (*replaced) {
             for (const auto& attachment : (*replaced)->attachments) {
                 if (std::ranges::find(message.attachments, attachment.id, &Attachment::id) == message.attachments.end()) {
-                    dropped.push_back(attachment.id);
+                    dropped.push_back(attachment);
                 }
             }
         }
@@ -813,11 +815,39 @@ DbResult<std::vector<std::string>> Store::cache_messages(std::string_view origin
         }
     }
 
+    std::vector<std::string> unused;
+
+    for (const auto& attachment : dropped) {
+        std::string name = detail::attachment_name(attachment.id, attachment.hash);
+
+        auto statement = database_.prepare("SELECT 1 FROM message_cache WHERE origin = ? AND instr(data, ?) > 0 LIMIT 1");
+
+        if (!statement) {
+            return failed(statement);
+        }
+
+        for (auto bound : { statement->bind(1, origin), statement->bind(2, name) }) {
+            if (!bound) {
+                return std::unexpected { std::move(bound.error()) };
+            }
+        }
+
+        auto used = statement->step();
+
+        if (!used) {
+            return failed(used);
+        }
+
+        if (!*used) {
+            unused.push_back(std::move(name));
+        }
+    }
+
     if (auto committed = transaction->commit(); !committed) {
         return std::unexpected { std::move(committed.error()) };
     }
 
-    return dropped;
+    return unused;
 }
 
 DbResult<std::pair<std::vector<Message>, bool>> Store::cached_messages(std::string_view origin, std::string_view channel_id, int limit)

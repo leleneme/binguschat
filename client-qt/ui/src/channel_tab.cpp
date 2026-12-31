@@ -729,7 +729,7 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         for (const AttachmentRow& attachment : row.attachments) {
             if (!attachment.id.isEmpty()) {
                 menu->add(tr("&Save “%1”…").arg(attachment.filename), [this, attachment] {
-                    save_attachment(attachment.id, attachment.filename);
+                    save_attachment(attachment.id, attachment.hash, attachment.filename);
                 });
             }
         }
@@ -890,9 +890,9 @@ void ChannelTab::set_page(const QString& page)
     }
 }
 
-void ChannelTab::save_attachment(const QString& attachment_id, const QString& filename)
+void ChannelTab::save_attachment(const QString& attachment_id, const QString& hash, const QString& filename)
 {
-    if (quint64 request = bridge_.fetch_attachment(open_origin_, attachment_id); request != 0) {
+    if (quint64 request = bridge_.fetch_attachment(open_origin_, attachment_id, hash); request != 0) {
         downloads_.insert(request, filename);
         emit status_message(tr("Downloading %1…").arg(filename));
     }

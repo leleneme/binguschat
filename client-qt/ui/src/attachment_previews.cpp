@@ -38,7 +38,7 @@ AttachmentPreviews::AttachmentPreviews(Bridge& bridge, QObject* parent)
     });
 }
 
-QString AttachmentPreviews::file(const QString& origin, const QString& attachment_id)
+QString AttachmentPreviews::file(const QString& origin, const QString& attachment_id, const QString& hash)
 {
     if (origin.isEmpty() || attachment_id.isEmpty()) {
         return { };
@@ -52,7 +52,7 @@ QString AttachmentPreviews::file(const QString& origin, const QString& attachmen
 
     if (!asked_.contains(key)) {
         // A busy core is asked again on the next paint.
-        if (quint64 request = bridge_.fetch_attachment(origin, attachment_id); request != 0) {
+        if (quint64 request = bridge_.fetch_attachment(origin, attachment_id, hash); request != 0) {
             asked_.insert(key);
             waiting_.insert(request, key);
         }
@@ -61,13 +61,13 @@ QString AttachmentPreviews::file(const QString& origin, const QString& attachmen
     return { };
 }
 
-QString AttachmentPreviews::fetch(const QString& origin, const QString& attachment_id)
+QString AttachmentPreviews::fetch(const QString& origin, const QString& attachment_id, const QString& hash)
 {
     if (failed_.remove(preview_key(origin, attachment_id))) {
         asked_.remove(preview_key(origin, attachment_id));
     }
 
-    return file(origin, attachment_id);
+    return file(origin, attachment_id, hash);
 }
 
 } // namespace binguschat::ui

@@ -44,6 +44,9 @@ struct AttachmentRow {
     QString link;
     bool blocked = false;
 
+    // Of the content, for a file the guild knows it for.
+    QString hash = { };
+
     bool operator==(const AttachmentRow&) const = default;
 };
 

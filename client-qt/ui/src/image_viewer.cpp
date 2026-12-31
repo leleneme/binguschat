@@ -63,7 +63,7 @@ PictureView::PictureView(AttachmentPreviews* previews, const QString& origin, Vi
     QString file = picture_.file;
 
     if (file.isEmpty() && previews_ != nullptr) {
-        file = previews_->fetch(origin_, picture_.id);
+        file = previews_->fetch(origin_, picture_.id, picture_.hash);
     }
 
     if (!file.isEmpty()) {
@@ -78,7 +78,7 @@ PictureView::PictureView(AttachmentPreviews* previews, const QString& origin, Vi
 
     connect(previews_, &AttachmentPreviews::changed, this, [this] {
         if (file_.isEmpty()) {
-            if (QString ready = previews_->file(origin_, picture_.id); !ready.isEmpty()) {
+            if (QString ready = previews_->file(origin_, picture_.id, picture_.hash); !ready.isEmpty()) {
                 load(ready);
             }
         }

@@ -284,6 +284,9 @@ struct FetchAttachment {
     RequestId request;
     std::string origin;
     std::string attachment_id;
+
+    // Attachment::hash: content already on this device is not downloaded again.
+    std::optional<std::string> hash = { };
 };
 
 // Empty content removes the draft. No reply; drafts come back in Restored.

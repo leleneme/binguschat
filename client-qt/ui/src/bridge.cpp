@@ -499,9 +499,10 @@ quint64 Bridge::list_pins(const QString& origin, const QString& channel_id, cons
         before.isEmpty() ? std::nullopt : std::optional { before.toStdString() } });
 }
 
-quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachment_id)
+quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachment_id, const QString& hash)
 {
-    return submit(core::FetchAttachment { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString() });
+    return submit(core::FetchAttachment { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString(),
+        hash.isEmpty() ? std::nullopt : std::optional { hash.toStdString() } });
 }
 
 quint64 Bridge::fetch_linked_image(const QString& url)

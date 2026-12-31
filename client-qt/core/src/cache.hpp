@@ -30,7 +30,11 @@ inline constexpr std::uintmax_t CACHE_SWEEP_TARGET_BYTES = CACHE_LIMIT_BYTES / 1
 // One folder per guild, named after its origin with anything unusual replaced.
 [[nodiscard]] std::filesystem::path attachment_folder(const std::filesystem::path& cache_directory, const std::string& origin);
 
-[[nodiscard]] std::filesystem::path attachment_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& attachment_id);
+// The name of an attachment's file: its hash, which attachments with the same content share, or its ID
+// without a valid one.
+[[nodiscard]] std::string attachment_name(const std::string& attachment_id, const std::optional<std::string>& hash);
+
+[[nodiscard]] std::filesystem::path attachment_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& name);
 
 // A guild's picture, named by its hash. Unset when `hash` is not a SHA-256 in lowercase hex, so it
 // cannot leave the folder.

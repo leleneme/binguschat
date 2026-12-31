@@ -39,9 +39,9 @@ void Storage::handle(StorageMessage&& message)
 
                                     // Files are best effort: whatever cannot be removed now is only a cache.
                                     if (cache_directory_) {
-                                        for (const auto& id : *cached) {
+                                        for (const auto& name : *cached) {
                                             std::error_code ignored;
-                                            std::filesystem::remove(detail::attachment_path(*cache_directory_, cache.origin, id), ignored);
+                                            std::filesystem::remove(detail::attachment_path(*cache_directory_, cache.origin, name), ignored);
                                         }
                                     }
 

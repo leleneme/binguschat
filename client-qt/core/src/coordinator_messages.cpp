@@ -248,6 +248,7 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
             .width = attachment.width,
             .height = attachment.height,
             .content_type = std::move(attachment.content_type),
+            .hash = std::move(attachment.hash),
         });
     }
 
@@ -1210,25 +1211,26 @@ void Coordinator::handle_fetch_attachment(FetchAttachment&& command)
         return;
     }
 
-    ChannelKey key { command.origin, command.attachment_id };
+    std::string name = detail::attachment_name(command.attachment_id, command.hash);
+    std::filesystem::path path = attachment_path(command.origin, name);
     std::error_code error;
 
     // Downloads land under their final name only once complete, and an attachment never changes.
-    if (std::filesystem::exists(attachment_path(command.origin, command.attachment_id), error)) {
-        touch_cached_file(attachment_path(command.origin, command.attachment_id));
-        outbox_->push(AttachmentReady { command.request, command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id) });
+    if (std::filesystem::exists(path, error)) {
+        touch_cached_file(path);
+        outbox_->push(AttachmentReady { command.request, command.origin, command.attachment_id, std::move(path) });
         return;
     }
 
     // Already on its way: answer this request too when it arrives.
-    if (!downloads_.wait_for_attachment(key, command.request)) {
+    if (!downloads_.wait_for_attachment({ command.origin, name }, { command.request, command.attachment_id })) {
         return;
     }
 
     RequestId request = internal_request();
-    flows_[request.value] = DownloadFlow { .origin = command.origin, .attachment_id = command.attachment_id };
+    flows_[request.value] = DownloadFlow { .origin = command.origin, .attachment_id = command.attachment_id, .hash = command.hash };
     send_guild(request, command.origin,
-        net::guild_api::download_attachment(command.origin, command.attachment_id, attachment_path(command.origin, command.attachment_id)));
+        net::guild_api::download_attachment(command.origin, command.attachment_id, path));
 }
 
 void Coordinator::advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result)
@@ -1247,20 +1249,25 @@ void Coordinator::advance(RequestId request, DownloadFlow& flow, net::HttpResult
 
 void Coordinator::download_finished(const DownloadFlow& flow, std::optional<Failure> failure)
 {
-    ChannelKey key { flow.origin, flow.attachment_id };
+    std::string name = detail::attachment_name(flow.attachment_id, flow.hash);
 
-    for (RequestId request : downloads_.finish_attachment(key)) {
-        if (failure) {
-            outbox_->push(AttachmentFailed { request, flow.attachment_id, *failure });
+    // Other attachments with the same content may still be there.
+    bool gone = failure && failure->kind == FailureKind::SERVER && failure->code == "attachment_not_found";
+
+    for (auto& [request, attachment_id] : downloads_.finish_attachment({ flow.origin, name })) {
+        if (!failure) {
+            outbox_->push(AttachmentReady { request, flow.origin, std::move(attachment_id), attachment_path(flow.origin, name) });
+        } else if (gone && attachment_id != flow.attachment_id) {
+            handle_fetch_attachment({ request, flow.origin, std::move(attachment_id), flow.hash });
         } else {
-            outbox_->push(AttachmentReady { request, flow.origin, flow.attachment_id, attachment_path(flow.origin, flow.attachment_id) });
+            outbox_->push(AttachmentFailed { request, std::move(attachment_id), *failure });
         }
     }
 }
 
-std::filesystem::path Coordinator::attachment_path(const std::string& origin, const std::string& attachment_id) const
+std::filesystem::path Coordinator::attachment_path(const std::string& origin, const std::string& name) const
 {
-    return detail::attachment_path(*cache_directory_, origin, attachment_id);
+    return detail::attachment_path(*cache_directory_, origin, name);
 }
 
 std::string Coordinator::new_uuid()

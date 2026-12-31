@@ -895,7 +895,7 @@ void MessageList::click_attachment(const QString& key, int attachment)
         emit picture_clicked(key, attachment);
     } else if (!file.id.isEmpty()) {
         // Unsent files have no ID yet; there is nothing to fetch.
-        emit attachment_clicked(file.id, file.filename);
+        emit attachment_clicked(file.id, file.hash, file.filename);
     }
 }
 

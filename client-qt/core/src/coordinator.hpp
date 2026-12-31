@@ -233,6 +233,7 @@ private:
     struct DownloadFlow {
         std::string origin;
         std::string attachment_id;
+        std::optional<std::string> hash;
     };
 
     struct MessageActionFlow {
@@ -773,7 +774,7 @@ private:
     void send_failed(const SendFlow& flow, const Failure& failure);
     void save_outgoing(const Outgoing& outgoing);
     void download_finished(const DownloadFlow& flow, std::optional<Failure> failure);
-    [[nodiscard]] std::filesystem::path attachment_path(const std::string& origin, const std::string& attachment_id) const;
+    [[nodiscard]] std::filesystem::path attachment_path(const std::string& origin, const std::string& name) const;
     [[nodiscard]] std::string new_uuid();
 
     void activate(const std::string& origin);

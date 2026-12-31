@@ -213,7 +213,7 @@ public:
     void save_draft(const QString& origin, const QString& channel_id, const QString& content);
 
     // Downloads an attachment with the guild session; answered by attachment_ready or attachment_failed.
-    quint64 fetch_attachment(const QString& origin, const QString& attachment_id);
+    quint64 fetch_attachment(const QString& origin, const QString& attachment_id, const QString& hash);
 
     // Downloads an image that a message links to; answered by linked_image_ready or linked_image_failed.
     quint64 fetch_linked_image(const QString& url);

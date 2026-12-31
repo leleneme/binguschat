@@ -201,7 +201,7 @@ private:
     void messages_failed(quint64 request, quint64 view, const QString& origin, const QString& channel_id, const QString& message);
     void set_message_status(const QString& text, bool failed = false);
     void show_message_menu(const QString& key, const QString& link, QPoint global);
-    void save_attachment(const QString& attachment_id, const QString& filename);
+    void save_attachment(const QString& attachment_id, const QString& hash, const QString& filename);
     void save_file(const QString& file, const QString& filename);
     void view_picture(const ViewedPicture& picture);
 

@@ -18,6 +18,7 @@ class AttachmentPreviews;
 
 struct ViewedPicture {
     QString id;
+    QString hash;
     QString filename;
 
     // The file when it is already on this device, as for an unsent picture.

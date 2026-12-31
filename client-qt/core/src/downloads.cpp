@@ -5,15 +5,15 @@
 
 namespace binguschat::core::detail {
 
-bool DownloadQueue::wait_for_attachment(const AttachmentKey& key, RequestId request)
+bool DownloadQueue::wait_for_attachment(const AttachmentKey& key, AttachmentRequest request)
 {
     auto [waiting, first] = attachments_waiting_.try_emplace(key);
-    waiting->second.push_back(request);
+    waiting->second.push_back(std::move(request));
 
     return first;
 }
 
-std::vector<RequestId> DownloadQueue::finish_attachment(const AttachmentKey& key)
+std::vector<DownloadQueue::AttachmentRequest> DownloadQueue::finish_attachment(const AttachmentKey& key)
 {
     auto waiting = attachments_waiting_.extract(key);
 

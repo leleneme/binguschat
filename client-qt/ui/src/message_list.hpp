@@ -232,7 +232,7 @@ signals:
     void older_requested();
     void newer_requested();
     void latest_requested();
-    void attachment_clicked(const QString& attachment_id, const QString& filename);
+    void attachment_clicked(const QString& attachment_id, const QString& hash, const QString& filename);
     void picture_clicked(const QString& key, int attachment);
     void author_clicked(const QString& member_id, QPointF point);
     void author_opened(const QString& member_id);

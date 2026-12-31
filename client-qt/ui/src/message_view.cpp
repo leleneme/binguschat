@@ -54,7 +54,7 @@ MessageView::MessageView(ToScreen to_screen, bool browsing, QObject* parent)
         const MessageRow& row = list_->model()->row(index);
         const AttachmentRow& file = row.attachments.at(attachment);
         QString caption = QStringLiteral("%1  ·  %2").arg(row.author, QLocale().toString(row.at, QLocale::ShortFormat));
-        emit picture_clicked({ file.id, file.filename, file.local_file, file.image, caption });
+        emit picture_clicked({ file.id, file.hash, file.filename, file.local_file, file.image, caption });
     });
 }
 

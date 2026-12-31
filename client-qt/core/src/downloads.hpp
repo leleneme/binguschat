@@ -19,7 +19,13 @@ namespace binguschat::core::detail {
 // is up to the caller.
 class DownloadQueue {
 public:
+    // An origin and the name of the file in its folder.
     using AttachmentKey = std::pair<std::string, std::string>;
+
+    struct AttachmentRequest {
+        RequestId request;
+        std::string attachment_id;
+    };
 
     struct MemberAvatar {
         std::filesystem::path path;
@@ -33,10 +39,10 @@ public:
     };
 
     // Returns whether the download has to be started: false when one is already on its way.
-    [[nodiscard]] bool wait_for_attachment(const AttachmentKey& key, RequestId request);
+    [[nodiscard]] bool wait_for_attachment(const AttachmentKey& key, AttachmentRequest request);
 
     // The requests that were waiting for it.
-    std::vector<RequestId> finish_attachment(const AttachmentKey& key);
+    std::vector<AttachmentRequest> finish_attachment(const AttachmentKey& key);
 
     [[nodiscard]] bool account_avatar_running(const std::optional<std::string>& url) const;
     void start_account_avatar(std::string url);
@@ -54,7 +60,7 @@ public:
     void forget_running();
 
 private:
-    std::map<AttachmentKey, std::vector<RequestId>> attachments_waiting_;
+    std::map<AttachmentKey, std::vector<AttachmentRequest>> attachments_waiting_;
 
     std::optional<std::string> account_avatar_;
 

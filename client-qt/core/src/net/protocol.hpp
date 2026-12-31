@@ -321,6 +321,7 @@ struct AttachmentData {
     std::optional<int> width;
     std::optional<int> height;
     std::string content_type;
+    std::optional<std::string> hash;
 };
 
 struct MessageReplyData {

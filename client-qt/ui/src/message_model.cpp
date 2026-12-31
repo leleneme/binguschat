@@ -181,6 +181,7 @@ namespace {
     AttachmentRow attachment_row(const core::Attachment& attachment)
     {
         AttachmentRow row { QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size, { }, { }, { } };
+        row.hash = QString::fromStdString(attachment.hash.value_or(""));
 
         if (previewable(attachment.content_type) && attachment.width.value_or(0) > 0 && attachment.height.value_or(0) > 0
             && attachment.size <= MAX_PREVIEW_BYTES) {
@@ -699,7 +700,7 @@ QString MessageModel::file_of(const AttachmentRow& attachment) const
     }
 
     QString origin = messages_ ? QString::fromStdString(messages_->origin) : QString { };
-    return attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id) : QString { };
+    return attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id, attachment.hash) : QString { };
 }
 
 bool MessageModel::animated(const QString& file) const

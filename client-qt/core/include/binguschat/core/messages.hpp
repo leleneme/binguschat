@@ -26,6 +26,9 @@ struct Attachment {
     std::optional<int> width;
     std::optional<int> height;
     std::string content_type;
+
+    // SHA-256 of the content in lowercase hex, when the guild knows it: equal ones are the same file.
+    std::optional<std::string> hash = { };
 };
 
 // The message a reply answers, as the guild previews it. `excerpt` is the start of its content

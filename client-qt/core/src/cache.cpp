@@ -8,6 +8,15 @@
 
 namespace binguschat::core::detail {
 
+namespace {
+
+    bool is_sha256(const std::string& hash)
+    {
+        return hash.size() == 64 && std::ranges::all_of(hash, [](char c) { return (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'); });
+    }
+
+} // namespace
+
 std::filesystem::path attachment_folder(const std::filesystem::path& cache_directory, const std::string& origin)
 {
     std::string folder = origin;
@@ -16,16 +25,19 @@ std::filesystem::path attachment_folder(const std::filesystem::path& cache_direc
     return cache_directory / "attachments" / folder;
 }
 
-std::filesystem::path attachment_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& attachment_id)
+std::string attachment_name(const std::string& attachment_id, const std::optional<std::string>& hash)
 {
-    return attachment_folder(cache_directory, origin) / attachment_id;
+    return hash && is_sha256(*hash) ? *hash : attachment_id;
+}
+
+std::filesystem::path attachment_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& name)
+{
+    return attachment_folder(cache_directory, origin) / name;
 }
 
 std::optional<std::filesystem::path> guild_icon_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash)
 {
-    bool valid = hash.size() == 64 && std::ranges::all_of(hash, [](char c) { return (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'); });
-
-    if (!valid) {
+    if (!is_sha256(hash)) {
         return std::nullopt;
     }
 
@@ -34,9 +46,7 @@ std::optional<std::filesystem::path> guild_icon_path(const std::filesystem::path
 
 std::optional<std::filesystem::path> guild_emoji_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash)
 {
-    bool valid = hash.size() == 64 && std::ranges::all_of(hash, [](char c) { return (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'); });
-
-    if (!valid) {
+    if (!is_sha256(hash)) {
         return std::nullopt;
     }
 

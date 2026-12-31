@@ -38,7 +38,7 @@ Composer::Composer(EmojiPicker& emoji, QObject* parent)
     });
 
     connect(box_, &ComposeBox::file_view_requested, this, [this](const QString& path) {
-        emit picture_requested({ { }, QFileInfo { path }.fileName(), path, preview_image_size(path), { } });
+        emit picture_requested({ { }, { }, QFileInfo { path }.fileName(), path, preview_image_size(path), { } });
     });
 }
 
