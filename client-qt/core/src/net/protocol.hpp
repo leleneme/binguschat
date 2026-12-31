@@ -338,6 +338,26 @@ struct ReactionData {
     bool me = false;
 };
 
+struct EmbedImageData {
+    std::string url;
+    std::optional<int> width;
+    std::optional<int> height;
+};
+
+struct EmbedVideoData {
+    std::string url;
+};
+
+struct EmbedData {
+    std::string url;
+    std::string site_name;
+    std::optional<std::string> title;
+    std::optional<std::string> description;
+    std::optional<EmbedImageData> image;
+    std::optional<EmbedVideoData> video;
+    std::optional<std::string> published_at;
+};
+
 // A message or its tombstone, as history, sends, edits and message events carry it.
 struct MessageData {
     std::string id;
@@ -362,6 +382,9 @@ struct MessageData {
 
     // Absent from guilds without system entries: "default".
     std::optional<std::string> kind;
+
+    // Absent from guilds without link previews.
+    std::optional<std::vector<EmbedData>> embeds;
 };
 
 // A pinned message, as the pins list and message.pinned events carry it.
@@ -380,6 +403,13 @@ struct MessageReactionsData {
     std::string message_id;
     std::string member_id;
     std::vector<ReactionData> reactions;
+};
+
+// A message.embeds_updated event: the previews of the message's links at `revision`.
+struct MessageEmbedsData {
+    std::string message_id;
+    int revision = 0;
+    std::vector<EmbedData> embeds;
 };
 
 // Matches the search endpoint's default page size.

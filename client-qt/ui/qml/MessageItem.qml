@@ -58,7 +58,7 @@ Item {
     // What is under `point` (in the row): see Content.hit.
     function hit(point) {
         const shown = content.item as Content;
-        return shown ? shown.hit(point) : { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, text: null };
+        return shown ? shown.hit(point) : { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, embed: -1, text: null };
     }
 
     function controls() {
@@ -243,6 +243,138 @@ Item {
         }
     }
 
+    component Embeds: Column {
+        readonly property alias count: cards.count
+
+        function card(index) {
+            return cards.itemAt(index) as EmbedCard;
+        }
+
+        spacing: Theme.space_1
+
+        Repeater {
+            id: cards
+
+            model: row.model.embeds
+            delegate: EmbedCard { }
+        }
+    }
+
+    // What a linked page says about itself: where it is from, its title and text, and its picture.
+    component EmbedCard: Rectangle {
+        id: card
+
+        required property var modelData
+        required property int index
+
+        readonly property alias title: card_title
+        readonly property alias picture: card_picture
+
+        readonly property real room: width - Theme.space_3 * 2
+        readonly property real fit: modelData.picture ? Math.min(1, room / modelData.width, Theme.preview_height / modelData.height) : 1
+
+        width: Math.min(row.list.text_width, Theme.preview_width + Theme.space_3 * 2)
+        height: card_column.height + Theme.space_3 * 2
+        radius: Theme.radius_small
+        color: Theme.surface_raised
+        border.width: Theme.border_width
+        border.color: Theme.border
+
+        Column {
+            id: card_column
+
+            x: Theme.space_3
+            y: Theme.space_3
+            width: card.room
+            spacing: Theme.space_1
+
+            Label {
+                width: parent.width
+                size: "small"
+                quiet: true
+                text: card.modelData.source
+            }
+
+            Label {
+                id: card_title
+
+                visible: card.modelData.title !== ""
+                width: Math.min(implicitWidth, parent.width)
+                strong: true
+                color: Theme.link
+                font.underline: row.hovered && row.stage.hovered_embed === card.index
+                textFormat: Text.StyledText
+                wrapMode: Text.Wrap
+                maximumLineCount: row.stage.embed_title_lines
+                text: Emoji.markup(card.modelData.title, Theme.text_body)
+            }
+
+            Label {
+                visible: card.modelData.description !== ""
+                width: parent.width
+                textFormat: Text.StyledText
+                wrapMode: Text.Wrap
+                maximumLineCount: row.stage.embed_lines
+                text: Emoji.markup(card.modelData.description, Theme.text_body).replace(/\n/g, "<br>")
+            }
+
+            Item {
+                id: card_picture
+
+                visible: card.modelData.picture || card.modelData.blocked
+                width: card.modelData.picture ? Math.round(card.modelData.width * card.fit) : parent.width
+                height: card.modelData.picture ? Math.round(card.modelData.height * card.fit) : Theme.control_medium
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: !card_preview.item || !(card_preview.item as Preview).ready
+                    radius: Theme.radius_small
+                    color: Theme.surface
+                    border.width: Theme.border_width
+                    border.color: Theme.border
+
+                    Label {
+                        anchors.fill: parent
+                        leftPadding: Theme.space_3
+                        rightPadding: Theme.space_3
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideMiddle
+                        color: Theme.link
+                        text: card.modelData.label
+                    }
+                }
+
+                Loader {
+                    id: card_preview
+
+                    anchors.fill: parent
+                    active: card.modelData.picture && card.modelData.file !== ""
+
+                    sourceComponent: Preview {
+                        source: card.modelData.file
+                        animated: card.modelData.animated
+                    }
+                }
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: Theme.control_large
+                    height: width
+                    radius: width / 2
+                    color: Theme.scrim
+                    visible: card.modelData.video && card.modelData.picture
+
+                    Icon {
+                        anchors.centerIn: parent
+                        size: Theme.icon_medium
+                        color: Theme.on_scrim
+                        name: "play"
+                    }
+                }
+            }
+        }
+    }
+
     component Preview: Item {
         id: preview
 
@@ -398,10 +530,10 @@ Item {
         }
 
         // What is under `point` (in the row): the author, the replied or pinned message, the channel's
-        // pins, a reaction or the add button after them (their count), an attachment, or a link or
-        // hidden spoiler in the text.
+        // pins, a reaction or the add button after them (their count), an attachment, a link preview's
+        // title or picture, or a link or hidden spoiler in the text.
         function hit(point) {
-            let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, star: false, link: "", text: null };
+            let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, star: false, embed: -1, embed_picture: false, link: "", text: null };
 
             if (!row.is_entry)
                 return found;
@@ -436,6 +568,20 @@ Item {
                     found.attachment = i;
                     found.star = within(boxes.box(i).star, point);
                     found.link = row.model.attachments[i].link;
+                }
+            }
+
+            const cards = embeds.item as Embeds;
+
+            for (let i = 0; cards && i < cards.count; ++i) {
+                const card = cards.card(i);
+
+                if (within(card, point)) {
+                    found.link = card.modelData.url;
+                    found.embed_picture = within(card.picture, point);
+
+                    if (found.embed_picture || within(card.title, point))
+                        found.embed = i;
                 }
             }
 
@@ -515,6 +661,21 @@ Item {
                     control.url = attachment.link;
 
                 add(boxes.box(i).star, "star", i, row.model.stars[i] === "saved" ? qsTr("Remove from Saved GIFs") : qsTr("Save GIF"), Theme.control_small / 2);
+            }
+
+            const cards = embeds.item as Embeds;
+
+            for (let i = 0; cards && i < cards.count; ++i) {
+                const card = cards.card(i);
+                const title = add(card.title, "link", i, qsTr("Link %1").arg(card.modelData.title), 0);
+
+                if (title) {
+                    title.url = card.modelData.url;
+                    title.masked = false;
+                }
+
+                if (card.modelData.blocked)
+                    add(card.picture, "embed", i, card.modelData.label, Theme.radius_small);
             }
 
             const chips = reactions_row.item as Reactions;
@@ -803,6 +964,16 @@ Item {
                     width: parent.width
 
                     sourceComponent: Files { }
+                }
+
+                Loader {
+                    id: embeds
+
+                    active: row.is_message && row.model.embeds.length > 0
+                    visible: active
+                    width: parent.width
+
+                    sourceComponent: Embeds { }
                 }
 
                 Loader {

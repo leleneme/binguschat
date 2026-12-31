@@ -35,6 +35,18 @@ struct File {
     std::optional<std::string> hash;
 };
 
+struct Embed {
+    std::string url;
+    std::string site_name;
+    std::optional<std::string> title;
+    std::optional<std::string> description;
+    std::string image_url;
+    std::optional<int> image_width;
+    std::optional<int> image_height;
+    std::string video_url;
+    std::optional<std::int64_t> published_at;
+};
+
 struct Message {
     std::string id;
     std::string channel_id;
@@ -56,6 +68,9 @@ struct Message {
     // Absent from messages cached before pins and system entries.
     std::optional<bool> pinned;
     std::optional<std::string> kind;
+
+    // Absent from messages cached before link previews.
+    std::optional<std::vector<Embed>> embeds;
 };
 
 // Guild state: only members hold times, so everything else is stored as the public types.
@@ -171,10 +186,20 @@ namespace {
             .reactions = message.reactions,
             .pinned = message.pinned,
             .kind = message.kind,
+            .embeds = { },
         };
 
         for (const auto& file : message.attachments) {
             row.attachments.push_back({ file.id, file.filename, file.size, file.url, file.width, file.height, file.content_type, file.hash });
+        }
+
+        if (!message.embeds.empty()) {
+            auto& embeds = row.embeds.emplace();
+
+            for (const auto& embed : message.embeds) {
+                embeds.push_back({ embed.url, embed.site_name, embed.title, embed.description, embed.image_url, embed.image_width, embed.image_height,
+                    embed.video_url, to_db(embed.published_at) });
+            }
         }
 
         return net::to_json(row);
@@ -210,6 +235,12 @@ namespace {
         for (auto& file : row->attachments) {
             message.attachments.push_back({ std::move(file.id), std::move(file.filename), file.size, std::move(file.url), file.width, file.height,
                 std::move(file.content_type), std::move(file.hash) });
+        }
+
+        for (auto& embed : std::move(row->embeds).value_or(std::vector<stored::Embed> { })) {
+            message.embeds.push_back({ std::move(embed.url), std::move(embed.site_name), std::move(embed.title), std::move(embed.description),
+                std::move(embed.image_url), embed.image_width, embed.image_height, std::move(embed.video_url),
+                embed.published_at ? std::optional { from_db(*embed.published_at) } : std::nullopt });
         }
 
         return message;

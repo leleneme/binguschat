@@ -30,6 +30,11 @@ Rectangle {
     property string hovered_key
     property int hovered_reaction: -1
     property int hovered_attachment: -1
+    property int hovered_embed: -1
+
+    // The most lines a link preview shows of its title and text.
+    readonly property int embed_title_lines: 2
+    readonly property int embed_lines: 6
     property string tip
 
     // The first visible message and its place, kept while rows change.
@@ -111,6 +116,11 @@ Rectangle {
             chip_padding: Theme.space_2,
             chip_icon: Theme.icon_small,
             count_font: count_probe.font,
+            title_font: name_probe.font,
+            body: body_probe.implicitHeight,
+            embed_padding: Theme.space_3,
+            embed_title_lines: root.embed_title_lines,
+            embed_lines: root.embed_lines,
             loading: Theme.control_large + Theme.space_4,
             start: Theme.space_5 + title_probe.implicitHeight + Theme.space_1 + body_probe.implicitHeight + Theme.space_3
         })
@@ -325,6 +335,8 @@ Rectangle {
             list.toggle_saved_gif(focus_key, focused.index);
         else if (focused.kind === "attachment")
             list.click_attachment(focus_key, focused.index);
+        else if (focused.kind === "embed")
+            list.click_embed_picture(focus_key, focused.index);
         else if (focused.kind === "reaction")
             list.click_reaction(focus_key, focused.index, point);
 
@@ -621,11 +633,11 @@ Rectangle {
 
         function hit_at(x, y) {
             const found = row_at(x, y);
-            return found ? found.item.hit(found.point) : { key: "", author: false, reply: false, pins: false, reaction: -1, attachment: -1, text: null };
+            return found ? found.item.hit(found.point) : { key: "", author: false, reply: false, pins: false, reaction: -1, attachment: -1, embed: -1, text: null };
         }
 
         function clickable(found) {
-            return found.author || found.reply || found.pins || found.reaction >= 0 || found.attachment >= 0;
+            return found.author || found.reply || found.pins || found.reaction >= 0 || found.attachment >= 0 || found.embed >= 0;
         }
 
         // The place in the text under a point; with `clamp`, the nearest one for points off the text,
@@ -692,6 +704,7 @@ Rectangle {
             root.hovered_key = found.key;
             root.hovered_reaction = found.reaction;
             root.hovered_attachment = found.attachment;
+            root.hovered_embed = found.embed;
 
             if (found.reaction >= 0) {
                 const item = row_at(x, y).item;
@@ -699,7 +712,7 @@ Rectangle {
             } else if (found.star) {
                 root.tip = row_at(x, y).item.model.stars[found.attachment] === "saved" ? qsTr("Remove from Saved GIFs") : qsTr("Save GIF");
             } else {
-                root.tip = found.text && found.text.url ? found.text.url : found.tip ?? "";
+                root.tip = found.text && found.text.url ? found.text.url : found.embed >= 0 ? found.link : found.tip ?? "";
             }
 
             if (selecting)
@@ -826,6 +839,10 @@ Rectangle {
                 root.list.toggle_saved_gif(found.key, found.attachment);
             else if (found.attachment >= 0)
                 root.list.click_attachment(found.key, found.attachment);
+            else if (found.embed >= 0 && found.embed_picture)
+                root.list.click_embed_picture(found.key, found.embed);
+            else if (found.embed >= 0)
+                root.list.open_link(found.link, false);
         }
 
         onDoubleClicked: mouse => {
@@ -849,6 +866,7 @@ Rectangle {
             root.hovered_key = "";
             root.hovered_reaction = -1;
             root.hovered_attachment = -1;
+            root.hovered_embed = -1;
             root.tip = "";
         }
 

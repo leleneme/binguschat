@@ -762,6 +762,7 @@ private:
     void apply_message(const std::string& origin, Message&& message, bool publish_all = false);
     void apply_message_event(const std::string& origin, const net::guild_api::EventFrame& frame);
     void apply_reactions_event(const std::string& origin, const net::guild_api::EventFrame& frame);
+    void apply_embeds_event(const std::string& origin, const net::guild_api::EventFrame& frame);
     void apply_pins_event(const std::string& origin, const net::guild_api::EventFrame& frame);
     void show_pinned(const std::string& origin, const std::string& channel_id, const std::string& message_id, bool pinned);
     // Whether the open channel changed.

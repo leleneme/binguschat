@@ -14,6 +14,7 @@
 #include <QLocale>
 #include <QPalette>
 #include <QStyleHints>
+#include <QTextLayout>
 #include <QtMath>
 
 #include <algorithm>
@@ -40,6 +41,29 @@ namespace {
     bool has_text(const MessageRow& row)
     {
         return is_message(row) && !row.deleted && row.has_text();
+    }
+
+    // The lines a wrapped text takes, at most `most`.
+    int line_count(const QString& text, const QFont& font, int width, int most)
+    {
+        QTextOption option;
+        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        int lines = 0;
+
+        for (const QString& paragraph : text.split(u'\n')) {
+            QTextLayout layout { paragraph, font };
+            layout.setTextOption(option);
+            layout.beginLayout();
+
+            for (QTextLine line = layout.createLine(); line.isValid() && lines < most; line = layout.createLine()) {
+                line.setLineWidth(width);
+                ++lines;
+            }
+
+            layout.endLayout();
+        }
+
+        return std::min(lines, most);
     }
 
 } // namespace
@@ -450,7 +474,7 @@ int MessageList::height_of(const QString& key) const
 }
 
 // Follows MessageItem.qml: the day line, then the reply line, the header or the pin sentence, the
-// text, the attachments, the reactions and the status, one gap apart.
+// text, the attachments, the link previews, the reactions and the status, one gap apart.
 int MessageList::measure(const MessageRow& row) const
 {
     using Kind = MessageRow::Kind;
@@ -508,6 +532,35 @@ int MessageList::measure(const MessageRow& row) const
         }
 
         add(files);
+    }
+
+    if (message && !row.embeds.isEmpty()) {
+        QFont title_font = row_metrics_.value(QStringLiteral("title_font")).value<QFont>();
+        int padding = metric("embed_padding");
+        int width = std::min(text_width_, metric("preview_width") + padding * 2) - padding * 2;
+        int cards = 0;
+
+        for (const EmbedRow& embed : row.embeds) {
+            int height = metric("status");
+
+            if (!embed.title.isEmpty()) {
+                height += gap + line_count(embed.title, title_font, width, metric("embed_title_lines")) * metric("body");
+            }
+
+            if (!embed.description.isEmpty()) {
+                height += gap + line_count(embed.description, font_, width, metric("embed_lines")) * metric("body");
+            }
+
+            if (embed.blocked) {
+                height += gap + metric("file");
+            } else if (embed.size.isValid()) {
+                height += gap + qRound(embed.size.height() * std::min({ 1.0, width / qreal(embed.size.width()), metric("preview_height") / qreal(embed.size.height()) }));
+            }
+
+            cards += (cards > 0 ? gap : 0) + height + padding * 2;
+        }
+
+        add(cards);
     }
 
     // The chips wrap like words, the add button last.
@@ -665,6 +718,10 @@ QString MessageList::spoken(const QString& key) const
 
     for (const AttachmentRow& attachment : row->attachments) {
         parts.push_back(attachment.link.isEmpty() ? tr("Attachment %1").arg(attachment.filename) : tr("Image %1").arg(attachment.filename));
+    }
+
+    for (const EmbedRow& embed : row->embeds) {
+        parts.push_back(tr("Preview of %1: %2").arg(embed.site, embed.title));
     }
 
     for (const ReactionChip& chip : row->reactions) {
@@ -896,6 +953,24 @@ void MessageList::click_attachment(const QString& key, int attachment)
     } else if (!file.id.isEmpty()) {
         // Unsent files have no ID yet; there is nothing to fetch.
         emit attachment_clicked(file.id, file.hash, file.filename);
+    }
+}
+
+void MessageList::click_embed_picture(const QString& key, int embed)
+{
+    const MessageRow* row = row_of(key);
+
+    if (row == nullptr || embed < 0 || embed >= row->embeds.size()) {
+        return;
+    }
+
+    // A copy: the row changes.
+    EmbedRow shown = row->embeds.at(embed);
+
+    if (shown.blocked) {
+        model_->links()->allow(shown.image);
+    } else {
+        open_link(shown.url, false);
     }
 }
 

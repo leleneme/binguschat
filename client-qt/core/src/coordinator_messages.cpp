@@ -38,6 +38,13 @@ namespace {
     // UTF-8 bytes of a message kind; the guild allows 32 UTF-16 code units.
     constexpr std::size_t MAX_KIND_BYTES = 128;
 
+    // Link previews: how many a message shows, and the bytes of their URLs and texts, somewhat more than
+    // guilds send.
+    constexpr std::size_t MAX_EMBEDS = 10;
+    constexpr std::size_t MAX_EMBED_URL_BYTES = 4096;
+    constexpr std::size_t MAX_EMBED_TEXT_BYTES = 8192;
+    constexpr int MAX_EMBED_SIDE = 20'000;
+
     // Automatic attempts at a message before it is left for the user to retry.
     constexpr int MAX_SEND_ATTEMPTS = 5;
 
@@ -148,6 +155,65 @@ namespace {
         return reactions;
     }
 
+    // Broken previews are left out: the message is fine without them.
+    std::vector<Embed> to_embeds(std::vector<net::guild_api::EmbedData>&& data)
+    {
+        auto web = [](std::string_view url) {
+            return url.size() <= MAX_EMBED_URL_BYTES && (url.starts_with("https://") || url.starts_with("http://"));
+        };
+
+        auto media = [](std::string_view url) { return url.size() <= MAX_EMBED_URL_BYTES && url.starts_with("https://"); };
+        auto fits = [](const std::optional<std::string>& text) { return !text || text->size() <= MAX_EMBED_TEXT_BYTES; };
+        auto side = [](std::optional<int> value) { return value && *value > 0 && *value <= MAX_EMBED_SIDE; };
+
+        std::vector<Embed> embeds;
+
+        for (auto& item : data) {
+            if (embeds.size() == MAX_EMBEDS) {
+                break;
+            }
+
+            if (!web(item.url) || item.site_name.size() > MAX_EMBED_TEXT_BYTES || !fits(item.title) || !fits(item.description)) {
+                continue;
+            }
+
+            Embed embed {
+                .url = std::move(item.url),
+                .site_name = std::move(item.site_name),
+                .title = std::move(item.title),
+                .description = std::move(item.description),
+                .image_url = { },
+                .image_width = { },
+                .image_height = { },
+                .video_url = { },
+                .published_at = { },
+            };
+
+            if (item.image && media(item.image->url)) {
+                embed.image_url = std::move(item.image->url);
+
+                if (side(item.image->width) && side(item.image->height)) {
+                    embed.image_width = item.image->width;
+                    embed.image_height = item.image->height;
+                }
+            }
+
+            if (item.video && media(item.video->url)) {
+                embed.video_url = std::move(item.video->url);
+            }
+
+            if (item.published_at) {
+                if (auto time = net::parse_timestamp(*item.published_at)) {
+                    embed.published_at = *time;
+                }
+            }
+
+            embeds.push_back(std::move(embed));
+        }
+
+        return embeds;
+    }
+
     // Takes this member's own `me` from what it had: the guild's copy describes another member.
     void keep_own_reactions(const std::vector<Reaction>& had, std::vector<Reaction>& reactions)
     {
@@ -213,6 +279,7 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
         .reactions = { },
         .pinned = data.pinned.value_or(false),
         .kind = std::move(data.kind).value_or(std::string { MESSAGE_KIND_DEFAULT }),
+        .embeds = data.embeds ? to_embeds(std::move(*data.embeds)) : std::vector<Embed> { },
     };
 
     if (data.reactions) {
@@ -722,6 +789,44 @@ void Coordinator::apply_message_event(const std::string& origin, const net::guil
     }
 
     apply_message(origin, std::move(*message));
+}
+
+void Coordinator::apply_embeds_event(const std::string& origin, const net::guild_api::EventFrame& frame)
+{
+    auto data = net::parse_json<net::guild_api::MessageEmbedsData>(frame.data.str);
+
+    if (!data || !frame.channel_id || !is_uuid(data->message_id)) {
+        return;
+    }
+
+    std::vector<Embed> embeds = to_embeds(std::move(data->embeds));
+    std::optional<Message> saved;
+
+    for (auto& [key, window] : channel_windows(origin, *frame.channel_id)) {
+        auto shown = find_shown(window.data.messages, data->message_id);
+        Message* held = shown == window.data.messages.end() ? find_in(window.later, data->message_id) : nullptr;
+        const Message* current = shown != window.data.messages.end() ? shown->get() : held;
+
+        // Another revision comes with its own.
+        if (!current || current->deleted || current->revision != data->revision) {
+            continue;
+        }
+
+        Message updated = *current;
+        updated.embeds = embeds;
+        saved = updated;
+
+        if (held) {
+            *held = std::move(updated);
+        } else {
+            *shown = std::make_shared<const Message>(std::move(updated));
+            publish_window(key);
+        }
+    }
+
+    if (saved) {
+        save(storage::CacheMessages { origin, { std::move(*saved) } });
+    }
 }
 
 void Coordinator::apply_reactions_event(const std::string& origin, const net::guild_api::EventFrame& frame)

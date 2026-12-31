@@ -51,6 +51,25 @@ struct Reaction {
     bool me = false;
 };
 
+// The preview of a link in a message: what its page says about itself, as plain text.
+struct Embed {
+    // The link as the message has it.
+    std::string url;
+    std::string site_name;
+    std::optional<std::string> title;
+    std::optional<std::string> description;
+
+    // An https URL on the page's own servers, empty without one, and its size when the page says it.
+    std::string image_url;
+    std::optional<int> image_width;
+    std::optional<int> image_height;
+
+    // Of a video file, likewise.
+    std::string video_url;
+
+    std::optional<WallTime> published_at;
+};
+
 // What a message is (guild spec, system entries). Members write MESSAGE_KIND_DEFAULT messages; any
 // other kind is an entry the guild wrote, with no content: its author is the member it is about and
 // `reply_to` the message it refers to. Kinds this client does not know are not shown.
@@ -90,6 +109,9 @@ struct Message {
     bool pinned = false;
 
     std::string kind = std::string { MESSAGE_KIND_DEFAULT };
+
+    // The guild adds them some time after the message, without a new revision.
+    std::vector<Embed> embeds = { };
 };
 
 // A system entry rather than a member's message: it cannot be edited, replied to, reacted to or

@@ -34,6 +34,9 @@ namespace {
     // Messages from one author closer together than this share a group.
     constexpr qint64 GROUP_GAP_SECONDS = 7 * 60;
 
+    // Pages count their visitors with pictures smaller than this, in pixels.
+    constexpr int SMALLEST_EMBED_IMAGE = 32;
+
     QDateTime local_time(core::WallTime time)
     {
         return QDateTime::fromMSecsSinceEpoch(time.time_since_epoch().count()).toLocalTime();
@@ -390,7 +393,7 @@ bool MessageRow::same_as(const MessageRow& other) const
 {
     auto fields = [](const MessageRow& row) {
         return std::tie(row.kind, row.key, row.id, row.author_id, row.author, row.author_color, row.author_issuer, row.author_avatar, row.at,
-            row.edited_at, row.text, row.edited, row.attachments, row.reply, row.reactions, row.deleted, row.mentions_me, row.own, row.pinned,
+            row.edited_at, row.text, row.edited, row.attachments, row.embeds, row.reply, row.reactions, row.deleted, row.mentions_me, row.own, row.pinned,
             row.failed, row.failure, row.group_start, row.day_start, row.place);
     };
 
@@ -525,6 +528,8 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
         return reply_of(row);
     case ATTACHMENTS:
         return row.deleted ? QVariantList { } : attachments_of(row);
+    case EMBEDS:
+        return embeds_of(row);
     case STARS:
         return stars_of(row);
     case REACTIONS:
@@ -557,6 +562,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         { REPLY, "reply" },
         { ATTACHMENTS, "attachments" },
         { STARS, "stars" },
+        { EMBEDS, "embeds" },
         { REACTIONS, "reactions" },
         { PIECES, "pieces" },
         { Qt::DisplayRole, "title" },
@@ -618,6 +624,74 @@ void MessageModel::add_linked_images(MessageRow& row) const
     if (shown && LinkedImages::only_link(*row.document)) {
         row.document.reset();
     }
+}
+
+EmbedRow MessageModel::embed_row(const core::Embed& embed) const
+{
+    EmbedRow row {
+        .url = QString::fromStdString(embed.url),
+        .site = QString::fromStdString(embed.site_name),
+        .title = QString::fromStdString(embed.title.value_or(std::string { })),
+        .description = QString::fromStdString(embed.description.value_or(std::string { })),
+        .image = { },
+        .size = { },
+        .file = { },
+        .blocked = false,
+        .video = !embed.video_url.empty(),
+        .at = embed.published_at ? local_time(*embed.published_at) : QDateTime { },
+    };
+
+    if (links_ == nullptr || embed.image_url.empty()) {
+        return row;
+    }
+
+    QString url = QString::fromStdString(embed.image_url);
+    LinkedImage image = links_->find(url);
+    bool ready = image.state == LinkedImage::State::READY;
+
+    if (image.state == LinkedImage::State::FAILED || (ready && std::min(image.size.width(), image.size.height()) < SMALLEST_EMBED_IMAGE)) {
+        return row;
+    }
+
+    row.image = url;
+    row.file = image.file;
+    row.blocked = image.state == LinkedImage::State::BLOCKED;
+    row.size = ready ? image.size : QSize { embed.image_width.value_or(-1), embed.image_height.value_or(-1) };
+    return row;
+}
+
+QVariantList MessageModel::embeds_of(const MessageRow& row) const
+{
+    QVariantList list;
+
+    for (const EmbedRow& embed : row.embeds) {
+        if (!embed.image.isEmpty() && links_ != nullptr) {
+            links_->load(embed.image);
+        }
+
+        QString source = embed.site;
+
+        if (embed.at.isValid()) {
+            source += (source.isEmpty() ? QString { } : QStringLiteral("  ·  ")) + QLocale().toString(embed.at, QLocale::ShortFormat);
+        }
+
+        list.push_back(QVariantMap {
+            { QStringLiteral("url"), embed.url },
+            { QStringLiteral("source"), source },
+            { QStringLiteral("title"), embed.title },
+            { QStringLiteral("description"), embed.description },
+            { QStringLiteral("picture"), embed.size.isValid() && !embed.blocked },
+            { QStringLiteral("blocked"), embed.blocked },
+            { QStringLiteral("label"), embed.blocked ? tr("Show image from %1").arg(QUrl { embed.image }.host()) : QString { } },
+            { QStringLiteral("width"), embed.size.width() },
+            { QStringLiteral("height"), embed.size.height() },
+            { QStringLiteral("file"), embed.file.isEmpty() ? QString { } : QUrl::fromLocalFile(embed.file).toString() },
+            { QStringLiteral("animated"), animated(embed.file) },
+            { QStringLiteral("video"), embed.video },
+        });
+    }
+
+    return list;
 }
 
 void MessageModel::set_self_avatar(const QString& file)
@@ -958,6 +1032,10 @@ std::vector<MessageRow> MessageModel::build()
         row.pinned = message.pinned;
 
         if (!message.deleted) {
+            for (const auto& embed : message.embeds) {
+                row.embeds.push_back(embed_row(embed));
+            }
+
             for (const auto& reaction : message.reactions) {
                 row.reactions.push_back(reaction_chip(directory, reaction));
             }

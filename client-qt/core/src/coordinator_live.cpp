@@ -509,6 +509,11 @@ void Coordinator::apply_event(const std::string& origin, net::guild_api::EventFr
         return;
     }
 
+    if (frame.type == "message.embeds_updated") {
+        apply_embeds_event(origin, frame);
+        return;
+    }
+
     if (frame.type == "message.pinned" || frame.type == "message.unpinned") {
         apply_pins_event(origin, frame);
         return;

@@ -50,6 +50,28 @@ struct AttachmentRow {
     bool operator==(const AttachmentRow&) const = default;
 };
 
+// The preview of a link: a card with what its page says, and its picture.
+struct EmbedRow {
+    QString url;
+    QString site;
+    QString title;
+    QString description;
+
+    // Empty without a picture. The size is in pixels, invalid until known; the file is empty until it is
+    // on this device, and `blocked` when it waits for a click to load.
+    QString image;
+    QSize size;
+    QString file;
+    bool blocked = false;
+
+    // The picture stands for a video.
+    bool video = false;
+
+    QDateTime at;
+
+    bool operator==(const EmbedRow&) const = default;
+};
+
 // Without text, the message was deleted or is not known; `notice` says which.
 struct ReplyLine {
     QString id;
@@ -118,6 +140,7 @@ struct MessageRow {
 
     bool edited = false;
     QList<AttachmentRow> attachments;
+    QList<EmbedRow> embeds;
 
     // Replies: the message answered. A reply always starts a group.
     std::optional<ReplyLine> reply;
@@ -189,6 +212,7 @@ public:
         REPLY,
         ATTACHMENTS,
         STARS,
+        EMBEDS,
         REACTIONS,
         PIECES,
     };
@@ -250,9 +274,11 @@ private:
     [[nodiscard]] std::vector<MessageRow> build();
     [[nodiscard]] std::vector<MessageRow> build_found();
     void add_linked_images(MessageRow& row) const;
+    [[nodiscard]] EmbedRow embed_row(const core::Embed& embed) const;
     void refresh(Role role);
     [[nodiscard]] QString avatar_of(const MessageRow& row) const;
     [[nodiscard]] QVariantList attachments_of(const MessageRow& row) const;
+    [[nodiscard]] QVariantList embeds_of(const MessageRow& row) const;
 
     // For each attachment, "saved" or "unsaved" when it is a GIF the user can save, else empty. Apart
     // from the attachments, so that saving one does not load them again.

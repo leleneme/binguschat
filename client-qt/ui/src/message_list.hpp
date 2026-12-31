@@ -194,6 +194,9 @@ public:
 
     // Clicks, by row key; points are in the view.
     Q_INVOKABLE void click_attachment(const QString& key, int attachment);
+
+    // Loads the picture when it waits for that, else opens the link.
+    Q_INVOKABLE void click_embed_picture(const QString& key, int embed);
     Q_INVOKABLE void toggle_saved_gif(const QString& key, int attachment);
     Q_INVOKABLE void click_author(const QString& key, QPointF point);
     Q_INVOKABLE void open_author(const QString& key);

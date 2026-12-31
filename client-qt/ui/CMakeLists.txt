@@ -371,6 +371,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/monitor.svg
         icons/feather/package.svg
         icons/feather/phone-off.svg
+        icons/feather/play.svg
         icons/feather/plus.svg
         icons/feather/search.svg
         icons/feather/settings.svg
