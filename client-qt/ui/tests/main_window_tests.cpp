@@ -9,14 +9,19 @@
 #include "guild_store.hpp"
 #include "login_page.hpp"
 #include "main_window.hpp"
+#include "message_list.hpp"
 #include "message_model.hpp"
 #include "message_view.hpp"
 #include "settings_dialog.hpp"
 #include "sidebar_lists.hpp"
 #include "tab_strip.hpp"
+#include "video_player.hpp"
 
+#include <QDir>
 #include <QGuiApplication>
 #include <QFile>
+#include <QFileInfo>
+#include <QImage>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -24,6 +29,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(BinguschatPlugin)
@@ -397,6 +403,124 @@ private slots:
         // Messages for a channel no longer open are ignored.
         emit bridge.channel_messages_changed(live);
         QCOMPARE(view->messages()->rowCount(), 0);
+    }
+
+    void videos_play_in_their_message()
+    {
+        Bridge bridge;
+        MainWindow window { bridge };
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto attachment = [](std::string id, std::string filename, std::string type) {
+            return binguschat::core::Attachment { .id = std::move(id), .filename = std::move(filename), .size = 2048, .url = "", .width = std::nullopt,
+                .height = std::nullopt, .content_type = std::move(type) };
+        };
+
+        auto clips = message("a", "m2", "look", 0min);
+        clips.attachments = { attachment("f1", "one.mp4", "video/mp4"), attachment("f2", "two.mkv", "video/matroska"),
+            attachment("f3", "old.mp4", "application/octet-stream") };
+
+        // A video still to be sent, told by its bytes and name on this device.
+        QTemporaryDir dir;
+        QFile file { dir.filePath(QStringLiteral("clip.webm")) };
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray::fromHex("1a45dfa39f4286810142f7810142f2810442f381084282847765626d42878104"));
+        file.close();
+
+        auto snapshot = channel_messages(origin, { clips }, true);
+        snapshot->pending = { { .client_message_id = "p1", .origin = origin.toStdString(), .channel_id = "c1", .content = "unsent",
+            .attachments = { { .path = file.fileName().toStdString(), .filename = "clip.webm", .attachment_id = std::nullopt } }, .created_at = at(1min),
+            .state = binguschat::core::PendingState::FAILED, .attempts = 5, .failure_code = "", .failure_message = "" } };
+
+        emit bridge.channel_messages_changed(snapshot);
+
+        auto* view = window.client()->messages();
+        auto* list = view->list();
+        auto rows = rows_of(*view->messages());
+        QCOMPARE(rows.size(), 3);
+
+        // The guild's type says what a video is, never the name.
+        QVERIFY(rows[1].attachments[0].video && rows[1].attachments[1].video && !rows[1].attachments[2].video);
+        QVERIFY(rows[2].attachments[0].video);
+
+        // The first click plays it, in one message at a time; an unsent one has nothing to play yet.
+        QSignalSpy saves { view, &binguschat::ui::MessageView::attachment_clicked };
+        QVERIFY(list->video() == nullptr);
+        list->click_attachment(rows[2].key, 0);
+        QVERIFY(list->video() == nullptr);
+
+        list->click_attachment(rows[1].key, 0);
+        QVERIFY(list->video() != nullptr);
+        QCOMPARE(list->video()->attachment_id(), QStringLiteral("f1"));
+
+        QPointer first = list->video();
+        list->click_attachment(rows[1].key, 1);
+        QCOMPARE(list->video()->attachment_id(), QStringLiteral("f2"));
+        QTRY_VERIFY(first.isNull());
+        QCOMPARE(saves.count(), 0);
+
+        // Without a session at the guild the download fails, and there is nothing to save.
+        QTRY_VERIFY(!list->video()->error().isEmpty());
+        QVERIFY(!list->video()->loading() && !list->video()->can_save());
+
+        // A plain file is still saved.
+        list->click_attachment(rows[1].key, 2);
+        QCOMPARE(saves.count(), 1);
+
+        // Another channel ends it.
+        window.client()->channels()->click(1);
+        QVERIFY(list->video() == nullptr);
+    }
+
+    void a_video_shows_its_thumbnail_from_this_device()
+    {
+        QTemporaryDir dir;
+        binguschat::core::Config config;
+        config.cache_directory = dir.path().toStdU16String();
+
+        Bridge bridge { config };
+        MainWindow window { bridge };
+        window.show();
+
+        const QString origin = QStringLiteral("https://guild.example.org");
+        const QString made = QStringLiteral("10000000-0000-4000-8000-0000000000f1");
+        const QString missing = QStringLiteral("10000000-0000-4000-8000-0000000000f2");
+
+        QString thumbnail = bridge.thumbnail_path(origin, made);
+        QVERIFY(QDir { }.mkpath(QFileInfo { thumbnail }.path()));
+
+        QImage picture { 16, 9, QImage::Format_RGB32 };
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(thumbnail, "JPEG"));
+
+        emit bridge.restored(true, QStringLiteral("lena"), QStringLiteral("Lena"));
+        emit bridge.guild_added(origin);
+        emit bridge.guild_state_changed(origin, fake_state(origin));
+
+        auto clips = message("a", "m2", "look", 0min);
+
+        for (const QString& id : { made, missing }) {
+            clips.attachments.push_back({ .id = id.toStdString(), .filename = "clip.mp4", .size = 2048, .url = "", .width = std::nullopt,
+                .height = std::nullopt, .content_type = "video/mp4" });
+        }
+
+        emit bridge.channel_messages_changed(channel_messages(origin, { clips }, true));
+
+        auto* model = window.client()->messages()->messages();
+        QCOMPARE(model->rowCount(), 2);
+
+        auto files = model->index(1).data(binguschat::ui::MessageModel::ATTACHMENTS).toList();
+        QCOMPARE(files.size(), 2);
+        QCOMPARE(files[0].toMap().value(QStringLiteral("file")).toString(), QUrl::fromLocalFile(thumbnail).toString());
+
+        // It cannot be made without a session at the guild, and the video keeps its card.
+        QVERIFY(files[1].toMap().value(QStringLiteral("file")).toString().isEmpty());
+        QVERIFY(files[1].toMap().value(QStringLiteral("video")).toBool());
     }
 
     void tabs_each_show_their_own_channel_like_a_browser()

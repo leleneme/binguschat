@@ -29,6 +29,7 @@ Rectangle {
     // What the pointer is over, for the rows to show.
     property string hovered_key
     property int hovered_reaction: -1
+    property int hovered_attachment: -1
     property string tip
 
     // The first visible message and its place, kept while rows change.
@@ -610,6 +611,17 @@ Rectangle {
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
 
+        // A playing video's controls are below this, so it leaves their place to them.
+        containmentMask: QtObject {
+            function contains(point: point): bool {
+                if (point.x < 0 || point.y < 0 || point.x >= pointer.width || point.y >= pointer.height)
+                    return false;
+
+                const found = pointer.row_at(point.x, point.y);
+                return !found || !found.item.takes_pointer(found.point);
+            }
+        }
+
         function row_at(x, y) {
             const item = view.itemAt(x + view.contentX, y + view.contentY) as MessageItem;
             return item ? { item: item, point: item.mapFromItem(pointer, x, y) } : null;
@@ -687,6 +699,7 @@ Rectangle {
 
             root.hovered_key = found.key;
             root.hovered_reaction = found.reaction;
+            root.hovered_attachment = found.attachment;
 
             if (found.reaction >= 0) {
                 const item = row_at(x, y).item;
@@ -839,6 +852,7 @@ Rectangle {
         onExited: {
             root.hovered_key = "";
             root.hovered_reaction = -1;
+            root.hovered_attachment = -1;
             root.tip = "";
         }
 

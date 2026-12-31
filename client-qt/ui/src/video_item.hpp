@@ -34,6 +34,9 @@ public:
     [[nodiscard]] qreal radius() const noexcept { return radius_; }
     void set_radius(qreal radius);
 
+    // See VideoRenderer. Set before the first frame.
+    void set_from_file(bool from_file) noexcept { from_file_ = from_file; }
+
 signals:
     void mirrored_changed();
     void radius_changed();
@@ -49,6 +52,7 @@ private:
     bool fresh_ = false;
     bool mirrored_ = false;
     qreal radius_ = 0;
+    bool from_file_ = false;
 };
 
 } // namespace binguschat::ui

@@ -4,6 +4,7 @@
 #include "message_list.hpp"
 
 #include "emoji_markup.hpp"
+#include "video_player.hpp"
 
 #include <QFocusEvent>
 #include <QQuickItem>
@@ -483,10 +484,10 @@ int MessageList::measure(const MessageRow& row) const
         for (const AttachmentRow& attachment : row.attachments) {
             int height = metric("file");
 
-            if (attachment.image.isValid() && attachment.image.width() > 0 && attachment.image.height() > 0) {
-                qreal fit = std::min({ 1.0, std::min(metric("preview_width"), text_width_) / qreal(attachment.image.width()),
-                    metric("preview_height") / qreal(attachment.image.height()) });
-                height = qRound(attachment.image.height() * fit);
+            if (QSize shape = attachment.shape(); shape.isValid() && shape.width() > 0 && shape.height() > 0) {
+                qreal fit = std::min({ 1.0, std::min(metric("preview_width"), text_width_) / qreal(shape.width()),
+                    metric("preview_height") / qreal(shape.height()) });
+                height = qRound(shape.height() * fit);
             }
 
             files += (files > 0 ? gap : 0) + height;
@@ -861,6 +862,19 @@ void MessageList::to_latest()
     }
 }
 
+VideoPlayer* MessageList::video() const
+{
+    return video_;
+}
+
+void MessageList::set_video(VideoPlayer* video)
+{
+    if (video_ != video) {
+        video_ = video;
+        emit video_changed();
+    }
+}
+
 void MessageList::click_attachment(const QString& key, int attachment)
 {
     const MessageRow* row = row_of(key);
@@ -875,7 +889,11 @@ void MessageList::click_attachment(const QString& key, int attachment)
         emit picture_clicked(key, attachment);
     } else if (!file.id.isEmpty()) {
         // Unsent files have no ID yet; there is nothing to fetch.
-        emit attachment_clicked(file.id, file.filename);
+        if (file.video) {
+            emit video_clicked(file.id, file.filename);
+        } else {
+            emit attachment_clicked(file.id, file.filename);
+        }
     }
 }
 

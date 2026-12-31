@@ -66,6 +66,12 @@ Item {
         return shown ? shown.controls() : [];
     }
 
+    // Whether what is under `point` (in the row) handles the pointer itself: a playing video's controls.
+    function takes_pointer(point) {
+        const shown = content.item as Content;
+        return shown ? shown.takes_pointer(point) : false;
+    }
+
     function text_position(point, clamp, on_character) {
         const shown = content.item as Content;
         return shown ? shown.text_position(point, clamp, on_character) : clamp ? 0 : -1;
@@ -170,18 +176,27 @@ Item {
         }
     }
 
-    // A picture as a preview, or another file as a box with its name and size.
+    // A picture as a preview, a video as a card that plays in place, or another file as a box with its
+    // name and size.
     component FileBox: Item {
         id: file
 
         required property var modelData
+        required property int index
 
         readonly property bool picture: modelData.picture
-        readonly property real fit: picture ? Math.min(1, Math.min(Theme.preview_width, row.list.text_width) / modelData.width, Theme.preview_height / modelData.height) : 1
+        readonly property bool video: modelData.video
+        readonly property bool previewed: picture || video
+
+        readonly property VideoPlayer player: video && modelData.sent && row.list.video && row.list.video.attachment_id === modelData.id ? row.list.video : null
+
+        readonly property Item controls: playback.item ? (playback.item as VideoBox).controls : null
+
+        readonly property real fit: previewed ? Math.min(1, Math.min(Theme.preview_width, row.list.text_width) / modelData.width, Theme.preview_height / modelData.height) : 1
         readonly property bool ready: preview.item !== null && (preview.item as Preview).ready
 
-        width: picture ? Math.round(modelData.width * fit) : Math.min(row.list.text_width, file_label.implicitWidth)
-        height: picture ? Math.round(modelData.height * fit) : Theme.control_medium
+        width: previewed ? Math.round(modelData.width * fit) : Math.min(row.list.text_width, file_label.implicitWidth)
+        height: previewed ? Math.round(modelData.height * fit) : Theme.control_medium
 
         Rectangle {
             anchors.fill: parent
@@ -195,6 +210,7 @@ Item {
                 id: file_label
 
                 anchors.fill: parent
+                visible: !file.video
                 leftPadding: Theme.space_3
                 rightPadding: Theme.space_3
                 verticalAlignment: Text.AlignVCenter
@@ -209,11 +225,66 @@ Item {
             id: preview
 
             anchors.fill: parent
-            active: file.picture && file.modelData.file !== ""
+            active: file.previewed && file.modelData.file !== ""
+
+            // The video covers its thumbnail once it moves; its corners are rounder.
+            visible: !file.player || file.player.position === 0
 
             sourceComponent: Preview {
                 source: file.modelData.file
                 animated: file.modelData.animated
+            }
+        }
+
+        Item {
+            anchors.fill: parent
+            visible: file.video && !file.player
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Theme.control_large
+                height: width
+                radius: width / 2
+                color: Theme.scrim
+
+                Icon {
+                    anchors.centerIn: parent
+                    name: "play"
+                    color: Theme.on_scrim
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.space_1
+                height: Theme.control_small
+                radius: Theme.radius_small
+                color: Theme.scrim
+
+                Label {
+                    anchors.fill: parent
+                    leftPadding: Theme.space_2
+                    rightPadding: Theme.space_2
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideMiddle
+                    size: "small"
+                    color: Theme.on_scrim
+                    text: file.modelData.label
+                }
+            }
+        }
+
+        Loader {
+            id: playback
+
+            anchors.fill: parent
+            active: file.player !== null
+
+            sourceComponent: VideoBox {
+                player: file.player
+                hovered: row.hovered && row.stage.hovered_attachment === file.index
             }
         }
     }
@@ -418,6 +489,17 @@ Item {
             }
 
             return found;
+        }
+
+        function takes_pointer(point) {
+            const boxes = files.item as Files;
+
+            for (let i = 0; boxes && i < boxes.count; ++i) {
+                if (within(boxes.box(i).controls, point))
+                    return true;
+            }
+
+            return false;
         }
 
         // What the keyboard reaches in this row, in reading order, each with its place in the row and

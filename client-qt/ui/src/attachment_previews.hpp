@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "video_thumbnails.hpp"
+
 #include <QHash>
 #include <QObject>
 #include <QSet>
@@ -12,7 +14,8 @@ namespace binguschat::ui {
 
 class Bridge;
 
-// Downloaded image attachments, fetched with the guild session as their messages come into view.
+// Downloaded attachments: images, fetched with the guild session as their messages come into view, and
+// videos once they are played.
 class AttachmentPreviews : public QObject {
     Q_OBJECT
 
@@ -22,8 +25,11 @@ public:
     // The file once it is on this device; otherwise empty, and it is fetched once: `changed` says when.
     [[nodiscard]] QString file(const QString& origin, const QString& attachment_id);
 
-    // Like `file`, but asks again after a download failed.
+    // Like `file`, but asks again after a download failed or its file was deleted.
     [[nodiscard]] QString fetch(const QString& origin, const QString& attachment_id);
+
+    // Like `file`, for a video's thumbnail; `size` is the attachment's, in bytes.
+    [[nodiscard]] QString thumbnail(const QString& origin, const QString& attachment_id, qint64 size);
 
 signals:
     void changed();
@@ -31,6 +37,7 @@ signals:
 
 private:
     Bridge& bridge_;
+    VideoThumbnails thumbnails_;
     QHash<QString, QString> files_;
     QHash<quint64, QString> waiting_;
     QSet<QString> asked_;

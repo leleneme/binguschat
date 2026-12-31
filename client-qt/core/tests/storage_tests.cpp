@@ -229,6 +229,7 @@ TEST_CASE("a tombstone removes the cached files of its attachments")
     touch(detail::attachment_path(cache.path, origin, "a1"));
     touch(detail::attachment_path(cache.path, origin, "a2"));
     touch(detail::attachment_path(cache.path, origin, "other"));
+    touch(detail::thumbnail_path(cache.path, origin, "a1"));
 
     storage.handle(CacheMessages { origin, { message_with("m1", 1, { "a1", "a2" }) } });
     CHECK(fs::exists(detail::attachment_path(cache.path, origin, "a1")));
@@ -239,6 +240,7 @@ TEST_CASE("a tombstone removes the cached files of its attachments")
 
     CHECK_FALSE(fs::exists(detail::attachment_path(cache.path, origin, "a1")));
     CHECK_FALSE(fs::exists(detail::attachment_path(cache.path, origin, "a2")));
+    CHECK_FALSE(fs::exists(detail::thumbnail_path(cache.path, origin, "a1")));
     CHECK(fs::exists(detail::attachment_path(cache.path, origin, "other")));
 }
 

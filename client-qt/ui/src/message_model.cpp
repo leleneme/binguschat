@@ -179,6 +179,7 @@ namespace {
     AttachmentRow attachment_row(const core::Attachment& attachment)
     {
         AttachmentRow row { QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size, { }, { } };
+        row.video = attachment.content_type.starts_with("video/");
 
         if (previewable(attachment.content_type) && attachment.width.value_or(0) > 0 && attachment.height.value_or(0) > 0
             && attachment.size <= MAX_PREVIEW_BYTES) {
@@ -197,6 +198,8 @@ namespace {
         if (QSize size = preview_image_size(path); size.isValid()) {
             row.image = size;
             row.local_file = path;
+        } else {
+            row.video = is_video_file(path);
         }
 
         return row;
@@ -652,6 +655,7 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
     for (const AttachmentRow& attachment : row.attachments) {
         QString file = !attachment.local_file.isEmpty() ? attachment.local_file
             : attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id)
+            : attachment.video && previews_ != nullptr           ? previews_->thumbnail(origin, attachment.id, attachment.size)
                                                                  : QString { };
 
         bool animated = false;
@@ -665,12 +669,14 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
                                              : QStringLiteral("%1  ·  %2").arg(attachment.filename, QLocale().formattedDataSize(attachment.size));
 
         list.push_back(QVariantMap {
+            { QStringLiteral("id"), attachment.id },
             { QStringLiteral("name"), attachment.filename },
             { QStringLiteral("label"), label },
             { QStringLiteral("sent"), !attachment.id.isEmpty() },
             { QStringLiteral("picture"), attachment.image.isValid() },
-            { QStringLiteral("width"), attachment.image.width() },
-            { QStringLiteral("height"), attachment.image.height() },
+            { QStringLiteral("video"), attachment.video },
+            { QStringLiteral("width"), attachment.shape().width() },
+            { QStringLiteral("height"), attachment.shape().height() },
             { QStringLiteral("file"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
             { QStringLiteral("animated"), animated },
         });

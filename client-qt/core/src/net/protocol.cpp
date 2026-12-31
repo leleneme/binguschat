@@ -305,6 +305,15 @@ namespace guild_api {
         return request;
     }
 
+    HttpRequest download_attachment_part(const std::string& origin, const std::string& attachment_id, std::uint64_t offset, std::uint64_t length,
+        const std::filesystem::path& destination)
+    {
+        HttpRequest request = download_attachment(origin, attachment_id, destination);
+        request.headers.push_back({ "Range", std::format("bytes={}-{}", offset, offset + length - 1) });
+        request.max_response_bytes = static_cast<std::size_t>(length);
+        return request;
+    }
+
     HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id)
     {
         return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}/messages/{}", origin, channel_id, message_id));

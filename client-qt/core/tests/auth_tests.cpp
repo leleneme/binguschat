@@ -2441,6 +2441,44 @@ TEST_CASE("attachments download into the cache with the guild session")
     CHECK_FALSE(std::filesystem::exists(ready.path.parent_path() / (missing + ".part")));
 }
 
+TEST_CASE("a part of an attachment downloads into a file of its own")
+{
+    Joined joined;
+    std::string id = uuid_for("90000000", 1);
+
+    {
+        std::scoped_lock lock { joined.seen->mutex };
+        joined.seen->files[id] = Seen::FakeFile { "clip.mp4", "0123456789" };
+    }
+
+    auto fetch = [&](std::uint64_t offset, std::uint64_t length) {
+        joined.client.submit(FetchAttachmentPart { .request = { }, .origin = joined.guild->origin(), .attachment_id = id, .offset = offset, .length = length });
+    };
+
+    fetch(0, 4);
+    auto start = joined.client.until<AttachmentReady>();
+    CHECK(read_file(start.path) == "0123");
+
+    // Up to the end, however long the part asked for.
+    fetch(7, 100);
+    auto end = joined.client.until<AttachmentReady>();
+    CHECK(read_file(end.path) == "789");
+    CHECK(start.path != end.path);
+
+    // Clean-up takes the ones nobody removed, and none passes for the attachment itself.
+    CHECK(start.path.extension() == ".part");
+    joined.client.submit(FetchAttachment { .request = { }, .origin = joined.guild->origin(), .attachment_id = id });
+    CHECK(read_file(joined.client.until<AttachmentReady>().path) == "0123456789");
+
+    fetch(10, 1);
+    CHECK_FALSE(joined.client.until<AttachmentFailed>().failure.code.empty());
+
+    for (std::uint64_t length : { std::uint64_t { 0 }, MAX_ATTACHMENT_PART_BYTES + 1 }) {
+        fetch(0, length);
+        CHECK(joined.client.until<AttachmentFailed>().failure.code == "invalid_input");
+    }
+}
+
 TEST_CASE("an opened channel shows its cached history until the guild answers")
 {
     auto seen = std::make_shared<Seen>();

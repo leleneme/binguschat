@@ -21,6 +21,11 @@ std::filesystem::path attachment_path(const std::filesystem::path& cache_directo
     return attachment_folder(cache_directory, origin) / attachment_id;
 }
 
+std::filesystem::path thumbnail_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& attachment_id)
+{
+    return attachment_folder(cache_directory, origin) / (attachment_id + ".thumbnail");
+}
+
 std::optional<std::filesystem::path> guild_icon_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash)
 {
     bool valid = hash.size() == 64 && std::ranges::all_of(hash, [](char c) { return (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'); });

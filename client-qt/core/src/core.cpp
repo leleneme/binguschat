@@ -11,6 +11,7 @@
 #include "path_text.hpp"
 #include "storage/storage.hpp"
 #include "storage/store.hpp"
+#include "validation.hpp"
 #include "video_hub.hpp"
 
 #include "binguschat/core/fatal.hpp"
@@ -279,6 +280,28 @@ std::optional<std::filesystem::path> Core::cached_avatar(const std::string& issu
     }
 
     auto path = detail::avatar_path(*impl_->cache_directory, issuer, url);
+    std::error_code error;
+
+    if (!path || !std::filesystem::is_regular_file(*path, error)) {
+        return std::nullopt;
+    }
+
+    detail::touch_cached_file(*path);
+    return path;
+}
+
+std::optional<std::filesystem::path> Core::thumbnail_path(const std::string& origin, const std::string& attachment_id) const
+{
+    if (!impl_->cache_directory || !detail::is_uuid(attachment_id)) {
+        return std::nullopt;
+    }
+
+    return detail::thumbnail_path(*impl_->cache_directory, origin, attachment_id);
+}
+
+std::optional<std::filesystem::path> Core::cached_thumbnail(const std::string& origin, const std::string& attachment_id) const
+{
+    auto path = thumbnail_path(origin, attachment_id);
     std::error_code error;
 
     if (!path || !std::filesystem::is_regular_file(*path, error)) {

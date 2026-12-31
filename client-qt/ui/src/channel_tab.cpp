@@ -19,6 +19,7 @@
 #include "quick.hpp"
 #include "settings_common.hpp"
 #include "style.hpp"
+#include "video_player.hpp"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -250,6 +251,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     connect(message_view_, &MessageView::latest_requested, this, &ChannelTab::request_latest);
     connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::save_attachment);
     connect(message_view_, &MessageView::picture_clicked, this, &ChannelTab::view_picture);
+    connect(message_view_, &MessageView::video_clicked, this, &ChannelTab::play_video);
     connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
 
     connect(message_view_, &MessageView::reply_clicked, this, [this](const QString& message_id, const QString& cursor) {
@@ -572,6 +574,7 @@ void ChannelTab::close_channel()
     around_request_ = 0;
     reveal_.clear();
     open_failure_.clear();
+    close_video();
     message_view_->clear_messages();
     set_message_status({ });
 }
@@ -921,6 +924,37 @@ void ChannelTab::view_picture(const ViewedPicture& picture)
     });
 
     emit picture_changed();
+}
+
+void ChannelTab::play_video(const QString& attachment_id, const QString& filename)
+{
+    if (video_ != nullptr && video_->attachment_id() == attachment_id) {
+        video_->toggle();
+        return;
+    }
+
+    close_video();
+    video_ = new VideoPlayer { *previews_, open_origin_, attachment_id, filename, this };
+
+    connect(video_, &VideoPlayer::save_requested, this, [this, video = video_.data()] { save_file(video->file(), video->filename()); });
+
+    connect(video_, &VideoPlayer::full_screen_requested, this, [this, video = video_.data()](bool full_screen) {
+        if (full_screen) {
+            VideoWindow::show_video(*video, host_);
+        }
+    });
+
+    message_view_->set_video(video_);
+}
+
+void ChannelTab::close_video()
+{
+    if (video_ != nullptr) {
+        video_->leave_full_screen();
+        message_view_->set_video(nullptr);
+        video_->deleteLater();
+        video_ = nullptr;
+    }
 }
 
 PictureView* ChannelTab::picture() const

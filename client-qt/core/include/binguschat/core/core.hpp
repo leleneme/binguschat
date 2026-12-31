@@ -286,6 +286,19 @@ struct FetchAttachment {
     std::string attachment_id;
 };
 
+// Downloads `length` bytes from `offset`, at most MAX_ATTACHMENT_PART_BYTES, or up to the end if that is
+// sooner. Answered by AttachmentReady or AttachmentFailed. The part is a file of its own for every
+// request, and whoever asked removes it.
+struct FetchAttachmentPart {
+    RequestId request;
+    std::string origin;
+    std::string attachment_id;
+    std::uint64_t offset = 0;
+    std::uint64_t length = 0;
+};
+
+inline constexpr std::uint64_t MAX_ATTACHMENT_PART_BYTES = std::uint64_t { 4 } * 1024 * 1024;
+
 // Empty content removes the draft. No reply; drafts come back in Restored.
 struct SaveDraft {
     RequestId request;
@@ -772,7 +785,7 @@ struct CheckMicrophone {
 
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
-    FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
+    FetchAttachment, FetchAttachmentPart, SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchGuildEmoji, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
     SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetCamera, SetScreen, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, CheckMicrophone>;
 
@@ -1373,6 +1386,13 @@ public:
 
     // Like cached_avatar, for a custom emoji's image.
     [[nodiscard]] std::optional<std::filesystem::path> cached_guild_emoji(const std::string& origin, const std::string& hash) const;
+
+    // Where the thumbnail of a video attachment belongs in the cache directory, for the UI to make: it is
+    // removed with the attachment. Unset without a cache directory or for a malformed ID.
+    [[nodiscard]] std::optional<std::filesystem::path> thumbnail_path(const std::string& origin, const std::string& attachment_id) const;
+
+    // Like cached_avatar, for the thumbnail at thumbnail_path.
+    [[nodiscard]] std::optional<std::filesystem::path> cached_thumbnail(const std::string& origin, const std::string& attachment_id) const;
 
     // The same input for the core's lifetime; thread-safe.
     [[nodiscard]] std::shared_ptr<VideoInput> camera_input() const;

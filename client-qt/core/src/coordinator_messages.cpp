@@ -32,6 +32,9 @@ namespace {
     // Files per message, as the guild allows.
     constexpr std::size_t MAX_ATTACHMENTS = 10;
 
+    // Far beyond any upload, and safe to add a length to.
+    constexpr std::uint64_t MAX_ATTACHMENT_PART_OFFSET = std::uint64_t { 1 } << 50;
+
     // UTF-8 bytes of one emoji; the guild allows 32 UTF-16 code units.
     constexpr std::size_t MAX_EMOJI_BYTES = 128;
 
@@ -1256,6 +1259,54 @@ void Coordinator::download_finished(const DownloadFlow& flow, std::optional<Fail
             outbox_->push(AttachmentReady { request, flow.origin, flow.attachment_id, attachment_path(flow.origin, flow.attachment_id) });
         }
     }
+}
+
+void Coordinator::handle_fetch_attachment_part(FetchAttachmentPart&& command)
+{
+    if (!guilds_.contains(command.origin) || !is_uuid(command.attachment_id) || !cache_directory_ || command.length == 0
+        || command.length > MAX_ATTACHMENT_PART_BYTES || command.offset > MAX_ATTACHMENT_PART_OFFSET) {
+        outbox_->push(AttachmentFailed { command.request, command.attachment_id,
+            invalid("fetching part of an attachment needs a guild session, an attachment ID, a range and a cache directory") });
+        return;
+    }
+
+    // Named like an unfinished download, so clean-up takes it if nobody else does.
+    RequestId request = internal_request();
+    std::filesystem::path path = attachment_path(command.origin, command.attachment_id);
+    path += std::format(".{}.part", request.value);
+
+    flows_[request.value] = PartFlow {
+        .request = command.request,
+        .origin = command.origin,
+        .attachment_id = command.attachment_id,
+        .from_start = command.offset == 0,
+        .path = path,
+    };
+
+    send_guild(request, command.origin, net::guild_api::download_attachment_part(command.origin, command.attachment_id, command.offset, command.length, path));
+}
+
+void Coordinator::advance(RequestId request, PartFlow& flow, net::HttpResult&& result)
+{
+    // A server that ignores ranges answers 200 with the whole file, which is only right from its start.
+    bool part = flow.from_start || (result && result->status == 206);
+    auto downloaded = net::decode_response<net::NoContent>(std::move(result));
+
+    if (!downloaded) {
+        fail(request, failure_from(downloaded.error()));
+        return;
+    }
+
+    if (!part) {
+        std::error_code ignored;
+        std::filesystem::remove(flow.path, ignored);
+        fail(request, Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = "the guild does not serve parts of attachments" });
+        return;
+    }
+
+    PartFlow done = std::move(flow);
+    flows_.erase(request.value);
+    outbox_->push(AttachmentReady { done.request, std::move(done.origin), std::move(done.attachment_id), std::move(done.path) });
 }
 
 std::filesystem::path Coordinator::attachment_path(const std::string& origin, const std::string& attachment_id) const

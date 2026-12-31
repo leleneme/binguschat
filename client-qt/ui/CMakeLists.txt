@@ -191,8 +191,12 @@ add_library(binguschat_ui STATIC
     src/video_feeds.hpp
     src/video_item.cpp
     src/video_item.hpp
+    src/video_player.cpp
+    src/video_player.hpp
     src/video_renderer.cpp
     src/video_renderer.hpp
+    src/video_thumbnails.cpp
+    src/video_thumbnails.hpp
     src/voice_store.cpp
     src/voice_store.hpp)
 
@@ -288,6 +292,9 @@ qt_add_qml_module(binguschat_ui
         qml/SideListBody.qml
         qml/SwatchRow.qml
         qml/TabHeader.qml
+        qml/VideoBox.qml
+        qml/VideoControls.qml
+        qml/VideoWindow.qml
         qml/VoicePage.qml)
 
 cmake_language(DEFER CALL binguschat_quiet_generated_qml binguschat_ui)
@@ -333,7 +340,9 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/minimize.svg
         icons/feather/monitor.svg
         icons/feather/package.svg
+        icons/feather/pause.svg
         icons/feather/phone-off.svg
+        icons/feather/play.svg
         icons/feather/plus.svg
         icons/feather/search.svg
         icons/feather/settings.svg

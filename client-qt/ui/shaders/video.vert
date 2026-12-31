@@ -14,6 +14,8 @@ layout(std140, binding = 0) uniform Frame {
     float turns;
     vec2 picture;
     float radius;
+    float bt709;
+    float full_range;
 };
 
 void main()

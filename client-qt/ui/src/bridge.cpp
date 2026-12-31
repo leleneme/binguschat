@@ -499,6 +499,24 @@ quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachmen
     return submit(core::FetchAttachment { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString() });
 }
 
+quint64 Bridge::fetch_attachment_part(const QString& origin, const QString& attachment_id, qint64 offset, qint64 length)
+{
+    return submit(core::FetchAttachmentPart { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString(), static_cast<std::uint64_t>(offset),
+        static_cast<std::uint64_t>(length) });
+}
+
+QString Bridge::thumbnail_path(const QString& origin, const QString& attachment_id) const
+{
+    auto path = core_->thumbnail_path(origin.toStdString(), attachment_id.toStdString());
+    return path ? QString::fromStdU16String(path->generic_u16string()) : QString { };
+}
+
+QString Bridge::cached_thumbnail(const QString& origin, const QString& attachment_id) const
+{
+    auto path = core_->cached_thumbnail(origin.toStdString(), attachment_id.toStdString());
+    return path ? QString::fromStdU16String(path->generic_u16string()) : QString { };
+}
+
 QString Bridge::cached_avatar(const QString& issuer, const QString& url) const
 {
     auto path = core_->cached_avatar(issuer.toStdString(), url.toStdString());

@@ -202,6 +202,13 @@ public:
     // Downloads an attachment with the guild session; answered by attachment_ready or attachment_failed.
     quint64 fetch_attachment(const QString& origin, const QString& attachment_id);
 
+    // Downloads up to `length` bytes of it, answered the same way; whoever asks removes the file.
+    quint64 fetch_attachment_part(const QString& origin, const QString& attachment_id, qint64 offset, qint64 length);
+
+    // Where a video's thumbnail belongs, and the one already on this device (empty if none).
+    [[nodiscard]] QString thumbnail_path(const QString& origin, const QString& attachment_id) const;
+    [[nodiscard]] QString cached_thumbnail(const QString& origin, const QString& attachment_id) const;
+
     // A member's avatar already on this device (empty if not), and asking for one: answered by
     // avatar_ready or avatar_failed. Only pictures on the member's own ID server are fetched.
     [[nodiscard]] QString cached_avatar(const QString& issuer, const QString& url) const;

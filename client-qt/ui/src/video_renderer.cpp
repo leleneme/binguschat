@@ -25,6 +25,9 @@ namespace {
 
     constexpr quint32 UNIFORM_SIZE = 112;
 
+    // Taller pictures are HD, by the rule Qt has for its own conversions.
+    constexpr int MAX_SD_HEIGHT = 576;
+
     QShader load_shader(const QString& name)
     {
         QFile file { name };
@@ -34,6 +37,12 @@ namespace {
     QSize half(QSize size)
     {
         return { (size.width() + 1) / 2, (size.height() + 1) / 2 };
+    }
+
+    // A video file's own turn is in its format; the frame has what was added since.
+    int turn_of(const QVideoFrame& frame)
+    {
+        return (static_cast<int>(frame.surfaceFormat().rotation()) + static_cast<int>(frame.rotation())) % 360;
     }
 
 } // namespace
@@ -132,8 +141,8 @@ void VideoRenderer::render(QRhiCommandBuffer* buffer, QRhiRenderTarget* render_t
         float scale_x = frame_aspect > target_aspect ? 1.0F : static_cast<float>(frame_aspect / target_aspect);
         float scale_y = frame_aspect > target_aspect ? static_cast<float>(target_aspect / frame_aspect) : 1.0F;
 
-        // After the scale and the flags: padding, the picture's size in pixels, and its corners.
-        std::array<float, 9> values {
+        // After the scale and the flags: padding, the picture's size in pixels, its corners, and its colors.
+        std::array<float, 11> values {
             scale_x,
             scale_y,
             static_cast<float>(mode_),
@@ -143,6 +152,8 @@ void VideoRenderer::render(QRhiCommandBuffer* buffer, QRhiRenderTarget* render_t
             scale_x * static_cast<float>(target.width()),
             scale_y * static_cast<float>(target.height()),
             corner_radius_,
+            bt709_ ? 1.0F : 0.0F,
+            full_range_ ? 1.0F : 0.0F,
         };
 
         QMatrix4x4 clip = rhi_->clipSpaceCorrMatrix();
@@ -197,6 +208,8 @@ void VideoRenderer::upload(QRhiResourceUpdateBatch& batch)
             });
 
         rotation_ = frame.rotation();
+        bt709_ = false;
+        full_range_ = false;
         received_.reset();
         return;
     }
@@ -204,6 +217,9 @@ void VideoRenderer::upload(QRhiResourceUpdateBatch& batch)
     QVideoFrame frame = std::exchange(captured_, { });
     QSize size = frame.size();
     QVideoFrameFormat::PixelFormat format = frame.pixelFormat();
+    QVideoFrameFormat::ColorSpace colors = frame.surfaceFormat().colorSpace();
+    bt709_ = colors == QVideoFrameFormat::ColorSpace_BT709 || (from_file_ && colors == QVideoFrameFormat::ColorSpace_Undefined && size.height() > MAX_SD_HEIGHT);
+    full_range_ = frame.surfaceFormat().colorRange() == QVideoFrameFormat::ColorRange_Full;
 
     if ((format == QVideoFrameFormat::Format_YUV420P || format == QVideoFrameFormat::Format_NV12) && frame.map(QVideoFrame::ReadOnly)) {
         if (format == QVideoFrameFormat::Format_NV12) {
@@ -222,7 +238,7 @@ void VideoRenderer::upload(QRhiResourceUpdateBatch& batch)
                 });
         }
 
-        rotation_ = static_cast<int>(frame.rotation());
+        rotation_ = turn_of(frame);
         frame.unmap();
         return;
     }
@@ -239,7 +255,7 @@ void VideoRenderer::upload(QRhiResourceUpdateBatch& batch)
                 Plane { },
             });
 
-        rotation_ = static_cast<int>(frame.rotation());
+        rotation_ = turn_of(frame);
         frame.unmap();
         return;
     }
@@ -249,7 +265,7 @@ void VideoRenderer::upload(QRhiResourceUpdateBatch& batch)
 
     if ((rgba || bgra) && frame.map(QVideoFrame::ReadOnly)) {
         upload_planes(batch, Mode::RGBA, { Plane { frame.bits(0), frame.bytesPerLine(0), size, rgba ? QRhiTexture::RGBA8 : QRhiTexture::BGRA8 }, Plane { }, Plane { } });
-        rotation_ = static_cast<int>(frame.rotation());
+        rotation_ = turn_of(frame);
         frame.unmap();
         return;
     }

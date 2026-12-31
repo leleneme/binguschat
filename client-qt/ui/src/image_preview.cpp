@@ -6,8 +6,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QMimeDatabase>
 #include <QMovie>
 #include <QPixmapCache>
+
+#include <algorithm>
 
 namespace binguschat::ui {
 
@@ -24,6 +27,17 @@ QSize preview_image_size(const QString& path)
     }
 
     return { };
+}
+
+bool is_video_file(const QString& path)
+{
+    static const QStringList kinds { QStringLiteral("video/mp4"), QStringLiteral("video/quicktime"), QStringLiteral("video/webm"),
+        QStringLiteral("video/x-matroska"), QStringLiteral("video/x-msvideo") };
+
+    QMimeType type = QMimeDatabase { }.mimeTypeForFile(path);
+
+    // Some audio types inherit from the video type of their container.
+    return type.name().startsWith(QLatin1String("video/")) && std::ranges::any_of(kinds, [&](const QString& kind) { return type.inherits(kind); });
 }
 
 QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio)

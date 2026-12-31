@@ -25,6 +25,7 @@ class Composer;
 class EmojiPicker;
 class GuildStore;
 class PictureView;
+class VideoPlayer;
 class MessageView;
 class VoiceStore;
 struct ViewedPicture;
@@ -203,6 +204,8 @@ private:
     void save_attachment(const QString& attachment_id, const QString& filename);
     void save_file(const QString& file, const QString& filename);
     void view_picture(const ViewedPicture& picture);
+    void play_video(const QString& attachment_id, const QString& filename);
+    void close_video();
 
     void save_draft();
     void load_draft();
@@ -256,6 +259,7 @@ private:
     CallScene* scene_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
     QPointer<PictureView> picture_;
+    QPointer<VideoPlayer> video_;
     Composer* composer_ = nullptr;
     QTimer* draft_timer_ = nullptr;
     EmojiPicker& emoji_;

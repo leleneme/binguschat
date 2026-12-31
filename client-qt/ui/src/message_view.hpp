@@ -18,6 +18,7 @@ class AttachmentPreviews;
 class AvatarStore;
 class MessageList;
 class MessageModel;
+class VideoPlayer;
 struct MessageRow;
 
 // Stays at the bottom while the user is there, keeps the first visible message in place when
@@ -58,6 +59,9 @@ public:
     void set_avatars(AvatarStore* avatars);
     void set_previews(AttachmentPreviews* previews);
 
+    // The video playing in one of the messages, or null.
+    void set_video(VideoPlayer* video);
+
     void scroll_to_bottom();
 
     // A line over the messages about loading them; `failed` when something went wrong.
@@ -82,6 +86,7 @@ signals:
     void latest_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
     void picture_clicked(const ViewedPicture& picture);
+    void video_clicked(const QString& attachment_id, const QString& filename);
 
     // The avatar or name of a message's author was clicked, at `global`. Sent once the click is
     // known not to be the start of a double click.

@@ -38,6 +38,12 @@ struct AttachmentRow {
     QSize image;
     QString local_file;
 
+    bool video = false;
+
+    // The shape it is previewed in, or invalid for a plain file. A video's own is not known before it
+    // is downloaded.
+    [[nodiscard]] QSize shape() const { return video ? QSize { 1600, 900 } : image; }
+
     bool operator==(const AttachmentRow&) const = default;
 };
 

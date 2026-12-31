@@ -13,6 +13,7 @@
 #include <QHash>
 #include <QObject>
 #include <QPointF>
+#include <QPointer>
 #include <QSet>
 #include <QTimer>
 #include <QVariantMap>
@@ -25,10 +26,13 @@ class QQuickItem;
 
 namespace binguschat::ui {
 
+class VideoPlayer;
+
 class MessageList : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Made by MessageView")
+    Q_MOC_INCLUDE("video_player.hpp")
 
     Q_PROPERTY(binguschat::ui::MessageModel* model READ model CONSTANT)
 
@@ -63,6 +67,9 @@ class MessageList : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY status_changed)
     Q_PROPERTY(bool status_failed READ status_failed NOTIFY status_changed)
 
+    // The video playing in one of the messages, or null.
+    Q_PROPERTY(binguschat::ui::VideoPlayer* video READ video NOTIFY video_changed)
+
     Q_PROPERTY(int double_click_interval READ double_click_interval CONSTANT)
     Q_PROPERTY(int drag_distance READ drag_distance CONSTANT)
     Q_PROPERTY(int wheel_lines READ wheel_lines CONSTANT)
@@ -84,6 +91,9 @@ public:
     [[nodiscard]] const QString& status() const noexcept { return status_; }
     [[nodiscard]] bool status_failed() const noexcept { return status_failed_; }
     void set_status(const QString& status, bool failed);
+
+    [[nodiscard]] VideoPlayer* video() const;
+    void set_video(VideoPlayer* video);
 
     // Scrolls to a loaded message: to the middle, highlighted for a moment; or just into view.
     void reveal(const QString& key);
@@ -201,6 +211,7 @@ public:
 
 signals:
     void status_changed();
+    void video_changed();
     void texts_changed();
 
     // Custom emoji pictures arrived: the texts draw again.
@@ -231,6 +242,7 @@ signals:
     void latest_requested();
     void attachment_clicked(const QString& attachment_id, const QString& filename);
     void picture_clicked(const QString& key, int attachment);
+    void video_clicked(const QString& attachment_id, const QString& filename);
     void author_clicked(const QString& member_id, QPointF point);
     void author_opened(const QString& member_id);
     void reply_clicked(const QString& message_id, const QString& cursor);
@@ -281,6 +293,7 @@ private:
     bool browsing_ = false;
     QString status_;
     bool status_failed_ = false;
+    QPointer<VideoPlayer> video_;
     QTimer flash_timer_;
 
     int text_width_ = 400;

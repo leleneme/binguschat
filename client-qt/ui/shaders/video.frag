@@ -13,6 +13,8 @@ layout(std140, binding = 0) uniform Frame {
     float turns;
     vec2 picture;
     float radius;
+    float bt709;
+    float full_range;
 };
 
 layout(binding = 1) uniform sampler2D plane_y;
@@ -61,11 +63,18 @@ void main()
         chroma = vec2(texture(plane_u, v_coord).r, texture(plane_v, v_coord).r);
     }
 
-    // BT.601, limited range.
-    y = 1.164384 * (y - 0.0625);
+    // BT.601 or BT.709, for the limited range; the full range is not stretched.
+    vec4 weights = bt709 > 0.5 ? vec4(1.792741, 0.213249, 0.532909, 2.112402) : vec4(1.596027, 0.391762, 0.812968, 2.017232);
+
+    if (full_range > 0.5) {
+        weights *= 224.0 / 255.0;
+    } else {
+        y = 1.164384 * (y - 0.0625);
+    }
+
     float u = chroma.x - 0.5;
     float v = chroma.y - 0.5;
 
-    vec3 rgb = vec3(y + 1.596027 * v, y - 0.391762 * u - 0.812968 * v, y + 2.017232 * u);
+    vec3 rgb = vec3(y + weights.x * v, y - weights.y * u - weights.z * v, y + weights.w * u);
     color = rounded(clamp(rgb, 0.0, 1.0));
 }

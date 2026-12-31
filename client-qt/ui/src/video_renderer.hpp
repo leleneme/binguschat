@@ -29,8 +29,11 @@ public:
     // A received frame. It is uploaded on the next render and released then.
     void set_frame(std::shared_ptr<const core::VideoFrame> frame);
 
-    // A captured frame, for the user's own camera or screen.
+    // A captured frame, for the user's own camera or screen, or one of a video file.
     void set_frame(const QVideoFrame& frame);
+
+    // The frames are a video file's: an HD one that does not say how its colors are coded means BT.709.
+    void set_from_file(bool from_file) noexcept { from_file_ = from_file; }
 
     void set_mirrored(bool mirrored) noexcept { mirrored_ = mirrored; }
 
@@ -74,6 +77,12 @@ private:
     Mode mode_ = Mode::I420;
     QSize frame_size_;
     int rotation_ = 0;
+
+    bool from_file_ = false;
+
+    // BT.709 or else BT.601, over the full range or the limited one.
+    bool bt709_ = false;
+    bool full_range_ = false;
 
     QRhi* rhi_ = nullptr;
     std::unique_ptr<QRhiBuffer> vertices_;

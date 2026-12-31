@@ -219,6 +219,14 @@ private:
         std::string attachment_id;
     };
 
+    struct PartFlow {
+        RequestId request;
+        std::string origin;
+        std::string attachment_id;
+        bool from_start = false;
+        std::filesystem::path path;
+    };
+
     struct MessageActionFlow {
         std::string origin;
         std::string channel_id;
@@ -327,7 +335,7 @@ private:
     struct TypingFlow { };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
-        DownloadFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, PinListFlow, PinFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, GuildIconFlow, GuildEmojiFlow, ProfileFlow,
+        DownloadFlow, PartFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, PinListFlow, PinFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, GuildIconFlow, GuildEmojiFlow, ProfileFlow,
         VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow>;
 
     // Not persisted: rebuilt at startup.
@@ -511,6 +519,7 @@ private:
     void handle_list_pins(ListPins&& command);
     void handle_draft(SaveDraft&& command);
     void handle_fetch_attachment(FetchAttachment&& command);
+    void handle_fetch_attachment_part(FetchAttachmentPart&& command);
     void handle_cached_channel(CachedChannelLoaded&& loaded);
     void handle_http(HttpDone&& done);
     void handle_socket(SocketReport&& report);
@@ -527,6 +536,7 @@ private:
     void advance(RequestId request, SendFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, UploadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, PartFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, ReactionFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, PinFlow& flow, net::HttpResult&& result);

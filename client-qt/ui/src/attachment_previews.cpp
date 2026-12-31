@@ -5,6 +5,8 @@
 
 #include "bridge.hpp"
 
+#include <QFile>
+
 namespace binguschat::ui {
 
 namespace {
@@ -19,7 +21,10 @@ namespace {
 AttachmentPreviews::AttachmentPreviews(Bridge& bridge, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
+    , thumbnails_ { bridge }
 {
+    connect(&thumbnails_, &VideoThumbnails::changed, this, &AttachmentPreviews::changed);
+
     connect(&bridge_, &Bridge::attachment_ready, this, [this](quint64 request, const QString& path) {
         if (auto key = waiting_.take(request); !key.isEmpty()) {
             files_.insert(key, path);
@@ -63,11 +68,24 @@ QString AttachmentPreviews::file(const QString& origin, const QString& attachmen
 
 QString AttachmentPreviews::fetch(const QString& origin, const QString& attachment_id)
 {
-    if (failed_.remove(preview_key(origin, attachment_id))) {
-        asked_.remove(preview_key(origin, attachment_id));
+    QString key = preview_key(origin, attachment_id);
+
+    if (failed_.remove(key)) {
+        asked_.remove(key);
+    }
+
+    // The core's cache sweep may have deleted it since.
+    if (auto found = files_.constFind(key); found != files_.constEnd() && !QFile::exists(*found)) {
+        files_.erase(found);
+        asked_.remove(key);
     }
 
     return file(origin, attachment_id);
+}
+
+QString AttachmentPreviews::thumbnail(const QString& origin, const QString& attachment_id, qint64 size)
+{
+    return thumbnails_.file(origin, attachment_id, size);
 }
 
 } // namespace binguschat::ui

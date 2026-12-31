@@ -24,6 +24,10 @@ constexpr qint64 MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
 // invalid size. Reads only its header.
 [[nodiscard]] QSize preview_image_size(const QString& path);
 
+// Whether a file on this device is a video of a kind the guild recognizes, so an unsent one looks as it
+// will once sent.
+[[nodiscard]] bool is_video_file(const QString& path);
+
 // The picture in a file fitted in `size`, decoded at that size and cached; null when it cannot be
 // decoded.
 [[nodiscard]] QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio);

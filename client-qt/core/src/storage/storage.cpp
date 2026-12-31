@@ -42,6 +42,7 @@ void Storage::handle(StorageMessage&& message)
                                         for (const auto& id : *cached) {
                                             std::error_code ignored;
                                             std::filesystem::remove(detail::attachment_path(*cache_directory_, cache.origin, id), ignored);
+                                            std::filesystem::remove(detail::thumbnail_path(*cache_directory_, cache.origin, id), ignored);
                                         }
                                     }
 

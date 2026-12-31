@@ -17,6 +17,8 @@ protected:
     {
         auto* video = static_cast<VideoItem*>(item);
 
+        renderer_.set_from_file(video->from_file_);
+
         if (video->fresh_) {
             if (video->received_) {
                 renderer_.set_frame(std::move(video->received_));
