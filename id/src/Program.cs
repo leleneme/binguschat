@@ -166,6 +166,7 @@ public static class Program
 
         app.UseApiResponses();
         app.UseAnonymousLimits(config.Http);
+        app.UseProtocolVersion();
 
         if (config.Web.Enabled)
         {

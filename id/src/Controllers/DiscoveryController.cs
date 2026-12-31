@@ -5,6 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Binguschat.Id.Configuration;
+using Binguschat.Id.Http;
 using Binguschat.Id.Models.Responses;
 using Binguschat.Id.Services.Core;
 using Microsoft.AspNetCore.Authorization;
@@ -23,6 +24,6 @@ public sealed class DiscoveryController(AppConfig config, SigningKeys keys) : Co
     public ActionResult<DiscoveryResponse> Get()
     {
         Response.Headers.CacheControl = "public, max-age=3600";
-        return new DiscoveryResponse(config.Issuer, 1, config.Registration.Mode, keys.PublicKeys);
+        return new DiscoveryResponse(config.Issuer, ProtocolVersion.Current, config.Registration.Mode, keys.PublicKeys);
     }
 }
