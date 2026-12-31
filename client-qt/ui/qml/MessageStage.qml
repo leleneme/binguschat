@@ -8,8 +8,8 @@ import QtQuick.Templates as T
 import Binguschat
 import Binguschat.Design
 
-// The list is one stop for Tab. In it the arrow keys move between messages, and Tab steps through
-// the focused message's controls before leaving the list.
+// The arrow keys move between messages. Tab does too, stopping at each message's controls, and leaves
+// the list after the last one.
 Rectangle {
     id: root
 
@@ -287,9 +287,19 @@ Rectangle {
         return "";
     }
 
+    // The message before or after the focused one, or empty.
+    function neighbor(direction) {
+        for (let index = list.index_of(focus_key) + direction; index >= 0 && index < view.count; index += direction) {
+            if (list.is_entry(index))
+                return list.key_at(index);
+        }
+
+        return "";
+    }
+
     // Moves the focus to the previous or next message, or scrolls on toward history still to come.
     function step(direction) {
-        let index = focus_key === "" ? -1 : list.index_of(focus_key);
+        const index = focus_key === "" ? -1 : list.index_of(focus_key);
 
         if (index < 0 || !in_view(focused_item())) {
             set_focus(entry_near(view.height / 2, direction));
@@ -297,15 +307,15 @@ Rectangle {
             return;
         }
 
-        for (index += direction; index >= 0 && index < view.count; index += direction) {
-            if (list.is_entry(index)) {
-                set_focus(list.key_at(index));
-                show_focus();
-                return;
-            }
+        const next = neighbor(direction);
+
+        if (next === "") {
+            scroll_by(direction * line * 3, true);
+            return;
         }
 
-        scroll_by(direction * line * 3, true);
+        set_focus(next);
+        show_focus();
     }
 
     // In the window, as all points given to the list.
@@ -409,16 +419,30 @@ Rectangle {
 
             const count = item.controls().length;
 
-            if (forward && root.control + 1 < count)
-                ++root.control;
-            else if (!forward && root.control >= 0)
-                root.control = Math.min(root.control, count) - 1;
-            else {
+            if (!root.keyboard) {
+                // The message that was clicked comes first.
+                root.keyboard = true;
                 root.control = -1;
-                return;
+            } else if (forward && root.control + 1 < count) {
+                ++root.control;
+            } else if (!forward && root.control >= 0) {
+                root.control = Math.min(root.control, count) - 1;
+            } else {
+                const next = root.neighbor(forward ? 1 : -1);
+
+                if (next === "") {
+                    root.control = -1;
+                    return;
+                }
+
+                root.set_focus(next);
+                root.show_focus();
+
+                // Back into the message by its last control.
+                if (!forward)
+                    root.control = root.focused_item().controls().length - 1;
             }
 
-            root.keyboard = true;
             root.list.keep_tab();
             root.show_focus();
         }
@@ -949,7 +973,7 @@ Rectangle {
         const page = Math.max(line, view.height - line * 2);
         const plain = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) === 0;
 
-        // The focused message's controls take Tab first, then the next item does.
+        // Tab goes through the messages and their controls, then to the next item.
         if ((event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
             event.accepted = list.tab(event.key === Qt.Key_Tab && !(event.modifiers & Qt.ShiftModifier));
             return;

@@ -169,8 +169,8 @@ public:
     // What a screen reader says for a row: who wrote it, when, and what it says.
     Q_INVOKABLE QString spoken(const QString& key) const;
 
-    // Tab was pressed in the view, which keeps it when the focused message has another control to
-    // move to; otherwise focus moves on to the next widget.
+    // Tab was pressed in the view, which keeps it while there is another control or message to move
+    // to; otherwise focus moves on to the next widget.
     Q_INVOKABLE bool tab(bool forward);
 
     // Says focus_entered when `item` gets the focus from the keyboard.
