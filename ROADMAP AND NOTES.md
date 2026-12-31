@@ -22,7 +22,7 @@ ROADMAP AND NOTES
 - [~] Ditch LiveKit on the client-side, using libwebrtc directly and explore replacing it on the server-side also
   - [X] Everything works
   - [X] Hardware acceleration on Linux (VA-API and NVENC)
-  - [ ] Windows support (Linux feature parity)
+  - [~] Windows support (Almost done, missing hardware acceleration)
 - [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
 - [ ] URL previews (embeds) and Youtube preview (will it need webviews?)
 - [ ] Video player for attachments and video URLs
@@ -31,9 +31,6 @@ ROADMAP AND NOTES
 - [ ] Translations (English and Portuguese full coverage)
 - [ ] Flatpak releases and Windows releases (+ installer)
 - [ ] More defined design language and visual identity
-
-### Release 0.2:
-
 - [ ] System tray and minimize to tray (configurable)
 - [ ] Command pallete and go-to guild/channel. Think of VSCode's Ctrl-P or Emacs M-x
 - [ ] Plugins/Applications (Slash commands, and traditional messaging bots)
