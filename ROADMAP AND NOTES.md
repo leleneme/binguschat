@@ -24,9 +24,9 @@ ROADMAP AND NOTES
   - [X] Hardware acceleration on Linux (VA-API and NVENC)
   - [~] Windows support (Almost done, missing hardware acceleration)
 - [X] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
-- [ ] URL previews (embeds) and Youtube preview (will it need webviews?)
-- [ ] Video player for attachments and video URLs
-- [ ] Use system keychain for tokens and other sensitive data
+- [X] URL previews (embeds) and Youtube preview (will it need webviews?)
+  > Decided to not include Youtube video watching in embeds, but thumbs show up
+- [X] Video player for attachments and video URLs
 - [ ] Server-side client version checking
 - [ ] Translations (English and Portuguese full coverage)
 - [ ] Flatpak releases and Windows releases (+ installer)
@@ -38,6 +38,7 @@ ROADMAP AND NOTES
 - [ ] Spell checking
 
 ### Release 1.0:
+- [ ] Use system keychain for tokens and other sensitive data
 - [ ] Server-side profile (nicknames, custom PFP per-server)
 - [ ] Soundboard (client + server-side audios)
 - [ ] Polls
