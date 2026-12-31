@@ -81,7 +81,7 @@ Item {
             visible: !root.panel.floating
             size: "small"
             icon_name: "x"
-            tip: qsTr("Close")
+            tip: qsTrId("search.close")
             onActivated: root.panel.close_requested()
         }
     }

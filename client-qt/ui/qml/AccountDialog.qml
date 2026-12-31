@@ -137,9 +137,9 @@ Dialog {
         }
 
         Button {
-            text: qsTr("Cancel")
+            text: qsTrId("account.cancel")
             available: !dialog.waiting
-            tip: qsTr("Waiting for the ID server to answer.")
+            tip: qsTrId("account.waiting_for_id_server")
             onActivated: dialog.close()
         }
 
@@ -147,7 +147,7 @@ Dialog {
             text: dialog.submit_text
             variant: dialog.destructive ? "danger" : "primary"
             available: !dialog.waiting
-            tip: qsTr("Waiting for the ID server to answer.")
+            tip: qsTrId("account.waiting_for_id_server")
             onActivated: dialog.submit()
         }
     }

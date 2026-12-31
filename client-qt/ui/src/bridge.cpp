@@ -30,19 +30,19 @@ namespace {
         using core::FailureKind;
 
         if (failure.code == "client_outdated") {
-            return Bridge::tr("Update Binguschat to use this identity provider.");
+            return qtTrId("failure.update_binguschat_use_identity");
         }
 
         if (failure.code == "server_outdated") {
-            return Bridge::tr("This identity provider needs an update to work with this version of Binguschat.");
+            return qtTrId("failure.identity_provider_needs_update");
         }
 
         if (failure.code == "invalid_credentials") {
-            return Bridge::tr("Wrong email, username or password.");
+            return qtTrId("failure.wrong_email_username_password");
         }
 
         if (failure.code == "invalid_origin") {
-            return Bridge::tr("The identity provider's address is not valid.");
+            return qtTrId("failure.identity_provider_address_not");
         }
 
         // The core's message names the issuer to sign in with.
@@ -50,18 +50,18 @@ namespace {
             QString message = QString::fromStdString(failure.message);
             message[0] = message[0].toUpper();
 
-            return Bridge::tr("%1.").arg(message);
+            return qtTrId("failure.sentence").arg(message);
         }
 
         switch (failure.kind) {
         case FailureKind::NETWORK:
-            return Bridge::tr("Could not reach the identity provider. Check your connection and its address.");
+            return qtTrId("failure.could_not_reach_identity");
         case FailureKind::TLS:
-            return Bridge::tr("Could not make a secure connection to the identity provider.");
+            return qtTrId("failure.could_not_make_secure");
         case FailureKind::TIMEOUT:
-            return Bridge::tr("The identity provider took too long to answer. Try again.");
+            return qtTrId("failure.identity_provider_took_too");
         case FailureKind::PROTOCOL:
-            return Bridge::tr("That address does not answer like a Binguschat identity provider.");
+            return qtTrId("failure.address_does_not_answer");
         case FailureKind::SERVER:
             if (!failure.message.empty()) {
                 return QString::fromStdString(failure.message);
@@ -72,7 +72,7 @@ namespace {
             break;
         }
 
-        return Bridge::tr("Could not sign in (%1).").arg(QString::fromStdString(failure.code));
+        return qtTrId("failure.could_not_sign_in").arg(QString::fromStdString(failure.code));
     }
 
     QString join_message(const core::Failure& failure)
@@ -80,55 +80,55 @@ namespace {
         using core::FailureKind;
 
         if (failure.code == "client_outdated") {
-            return Bridge::tr("Update Binguschat to join this guild.");
+            return qtTrId("failure.update_binguschat_join_guild");
         }
 
         // Joining also asks the identity provider.
         if (failure.code == "server_outdated") {
-            return Bridge::tr("The guild or your identity provider needs an update to work with this version of Binguschat.");
+            return qtTrId("failure.guild_identity_provider_needs");
         }
 
         if (failure.code == "invalid_origin") {
-            return Bridge::tr("That is not a valid guild address.");
+            return qtTrId("failure.not_valid_guild_address");
         }
 
         if (failure.code == "invalid_invite" || failure.code == "invite_not_found") {
-            return Bridge::tr("The invite is not valid, or it expired.");
+            return qtTrId("failure.invite_not_valid_expired");
         }
 
         if (failure.code == "membership_required" || failure.code == "invite_only") {
-            return Bridge::tr("This guild needs an invite.");
+            return qtTrId("failure.guild_needs_invite");
         }
 
         if (failure.code == "member_banned") {
-            return Bridge::tr("You are banned from this guild.");
+            return qtTrId("failure.you_banned_from_guild");
         }
 
         if (failure.code == "email_verification_required") {
-            return Bridge::tr("Verify your email with your identity provider before joining guilds.");
+            return qtTrId("failure.verify_email_with_identity");
         }
 
         if (failure.code == "guild_destination_denied") {
-            return Bridge::tr("Your identity provider does not allow joining this guild.");
+            return qtTrId("failure.identity_provider_does_not");
         }
 
         if (failure.code == "issuer_not_trusted") {
-            return Bridge::tr("This guild does not accept accounts from your identity provider.");
+            return qtTrId("failure.guild_does_not_accept");
         }
 
         switch (failure.kind) {
         case FailureKind::NOT_SIGNED_IN:
-            return Bridge::tr("Sign in before joining a guild.");
+            return qtTrId("failure.sign_in_before_joining");
         case FailureKind::DECLINED:
-            return Bridge::tr("Joining was cancelled.");
+            return qtTrId("failure.joining_cancelled");
         case FailureKind::NETWORK:
-            return Bridge::tr("Could not reach the guild. Check your connection and its address.");
+            return qtTrId("failure.could_not_reach_guild");
         case FailureKind::TLS:
-            return Bridge::tr("Could not make a secure connection to the guild.");
+            return qtTrId("failure.could_not_make_secure_connection");
         case FailureKind::TIMEOUT:
-            return Bridge::tr("The guild took too long to answer. Try again.");
+            return qtTrId("failure.guild_took_too_long");
         case FailureKind::PROTOCOL:
-            return Bridge::tr("That address does not answer like a Binguschat guild.");
+            return qtTrId("failure.address_does_not_answer_like");
         case FailureKind::SERVER:
             if (!failure.message.empty()) {
                 return QString::fromStdString(failure.message);
@@ -139,7 +139,7 @@ namespace {
             break;
         }
 
-        return Bridge::tr("Could not join (%1).").arg(QString::fromStdString(failure.code));
+        return qtTrId("failure.could_not_join").arg(QString::fromStdString(failure.code));
     }
 
     // Loads and lost sessions: short, for a status line.
@@ -150,25 +150,25 @@ namespace {
         switch (failure.kind) {
         case FailureKind::NETWORK:
         case FailureKind::TIMEOUT:
-            return Bridge::tr("The guild could not be reached.");
+            return qtTrId("failure.guild_could_not_reached");
         case FailureKind::TLS:
-            return Bridge::tr("No secure connection to the guild.");
+            return qtTrId("failure.no_secure_connection_guild");
         case FailureKind::EXPIRED:
-            return Bridge::tr("The session expired.");
+            return qtTrId("failure.session_expired");
         default:
             break;
         }
 
         if (failure.code == "client_outdated") {
-            return Bridge::tr("Update Binguschat to use this guild.");
+            return qtTrId("failure.update_binguschat_use_guild");
         }
 
         if (failure.code == "server_outdated") {
-            return Bridge::tr("This guild's server needs an update.");
+            return qtTrId("failure.guild_server_needs_update");
         }
 
         if (failure.code == "member_banned") {
-            return Bridge::tr("You were banned.");
+            return qtTrId("failure.you_banned");
         }
 
         if (!failure.message.empty()) {
@@ -181,19 +181,19 @@ namespace {
     QString action_message(const core::Failure& failure)
     {
         if (failure.code == "missing_permission") {
-            return Bridge::tr("You do not have permission to do that.");
+            return qtTrId("failure.you_do_not_have");
         }
 
         if (failure.code == "message_not_found") {
-            return Bridge::tr("The message no longer exists.");
+            return qtTrId("failure.message_no_longer_exists");
         }
 
         if (failure.code == "revision_conflict") {
-            return Bridge::tr("The message changed meanwhile. Try again.");
+            return qtTrId("failure.message_changed_meanwhile_try");
         }
 
         if (failure.code == "not_message_author") {
-            return Bridge::tr("Only its author can edit a message.");
+            return qtTrId("failure.only_author_can_edit");
         }
 
         return guild_failure_message(failure);
@@ -202,7 +202,7 @@ namespace {
     QString search_message(const core::Failure& failure)
     {
         if (failure.code == "invalid_search") {
-            return Bridge::tr("That search is not valid.");
+            return qtTrId("failure.search_not_valid");
         }
 
         return guild_failure_message(failure);
@@ -211,7 +211,7 @@ namespace {
     QString leave_message(const core::Failure& failure)
     {
         if (failure.code == "owner_cannot_leave") {
-            return Bridge::tr("You own this guild. Transfer ownership before leaving.");
+            return qtTrId("failure.you_own_guild_transfer");
         }
 
         return guild_failure_message(failure);
@@ -220,11 +220,11 @@ namespace {
     QString signed_out_message(const core::Failure& failure, bool requested)
     {
         if (failure.code == "account_deleted") {
-            return Bridge::tr("Your account was deleted.");
+            return qtTrId("failure.account_deleted");
         }
 
         if (failure.code == "signed_out_everywhere") {
-            return Bridge::tr("You signed out on every device.");
+            return qtTrId("failure.you_signed_out_on");
         }
 
         // The user's own choice needs no explanation.
@@ -233,39 +233,39 @@ namespace {
         }
 
         if (failure.code == "password_changed") {
-            return Bridge::tr("Your password was changed. Sign in with the new one.");
+            return qtTrId("failure.password_changed_sign_in");
         }
 
         if (failure.kind == core::FailureKind::EXPIRED) {
-            return Bridge::tr("Your session expired. Sign in again.");
+            return qtTrId("failure.session_expired_sign_in");
         }
 
-        return Bridge::tr("You were signed out. Sign in again.");
+        return qtTrId("failure.you_signed_out_sign");
     }
 
     // Account settings: what went wrong, in the settings' own words.
     QString account_message(const core::Failure& failure)
     {
         static const QHash<QString, const char*> MESSAGES = {
-            { QStringLiteral("client_outdated"), QT_TRANSLATE_NOOP("Bridge", "Update Binguschat to use this ID server.") },
-            { QStringLiteral("server_outdated"), QT_TRANSLATE_NOOP("Bridge", "This ID server needs an update.") },
-            { QStringLiteral("invalid_credentials"), QT_TRANSLATE_NOOP("Bridge", "The password is not right.") },
-            { QStringLiteral("username_conflict"), QT_TRANSLATE_NOOP("Bridge", "That username is not available.") },
-            { QStringLiteral("username_cooldown"), QT_TRANSLATE_NOOP("Bridge", "Your username can change only once every 30 days.") },
-            { QStringLiteral("email_conflict"), QT_TRANSLATE_NOOP("Bridge", "That email address cannot be used.") },
-            { QStringLiteral("email_rate_limited"), QT_TRANSLATE_NOOP("Bridge", "Too many emails were sent to this account. Try again later.") },
-            { QStringLiteral("image_not_square"), QT_TRANSLATE_NOOP("Bridge", "The picture must be square.") },
-            { QStringLiteral("image_too_large"), QT_TRANSLATE_NOOP("Bridge", "The picture can have at most 16 megapixels.") },
-            { QStringLiteral("request_too_large"), QT_TRANSLATE_NOOP("Bridge", "The picture can be at most 5 MiB.") },
-            { QStringLiteral("animated_image"), QT_TRANSLATE_NOOP("Bridge", "Animated pictures are not supported.") },
-            { QStringLiteral("invalid_image"), QT_TRANSLATE_NOOP("Bridge", "That file is not a picture the ID server can read.") },
-            { QStringLiteral("unsupported_media_type"), QT_TRANSLATE_NOOP("Bridge", "Use a PNG, JPEG or WebP picture.") },
-            { QStringLiteral("invalid_session"), QT_TRANSLATE_NOOP("Bridge", "Your session ended. Sign in again.") },
-            { QStringLiteral("not_signed_in"), QT_TRANSLATE_NOOP("Bridge", "You are not signed in.") },
+            { QStringLiteral("client_outdated"), QT_TRID_NOOP("failure.update_binguschat_use_id") },
+            { QStringLiteral("server_outdated"), QT_TRID_NOOP("failure.id_server_needs_update") },
+            { QStringLiteral("invalid_credentials"), QT_TRID_NOOP("failure.password_not_right") },
+            { QStringLiteral("username_conflict"), QT_TRID_NOOP("failure.username_not_available") },
+            { QStringLiteral("username_cooldown"), QT_TRID_NOOP("failure.username_can_change_only") },
+            { QStringLiteral("email_conflict"), QT_TRID_NOOP("failure.email_address_cannot_used") },
+            { QStringLiteral("email_rate_limited"), QT_TRID_NOOP("failure.too_many_emails_sent") },
+            { QStringLiteral("image_not_square"), QT_TRID_NOOP("failure.picture_must_square") },
+            { QStringLiteral("image_too_large"), QT_TRID_NOOP("failure.picture_can_have_at") },
+            { QStringLiteral("request_too_large"), QT_TRID_NOOP("failure.picture_can_at_most") },
+            { QStringLiteral("animated_image"), QT_TRID_NOOP("failure.animated_pictures_not_supported") },
+            { QStringLiteral("invalid_image"), QT_TRID_NOOP("failure.file_not_picture_id") },
+            { QStringLiteral("unsupported_media_type"), QT_TRID_NOOP("failure.use_png_jpeg_webp") },
+            { QStringLiteral("invalid_session"), QT_TRID_NOOP("failure.session_ended_sign_in") },
+            { QStringLiteral("not_signed_in"), QT_TRID_NOOP("failure.you_not_signed_in") },
         };
 
         if (auto found = MESSAGES.constFind(QString::fromStdString(failure.code)); found != MESSAGES.constEnd()) {
-            return Bridge::tr(*found);
+            return qtTrId(*found);
         }
 
         // Validation: "display_name must contain …" reads as "Display name must contain …".
@@ -278,9 +278,9 @@ namespace {
         switch (failure.kind) {
         case core::FailureKind::NETWORK:
         case core::FailureKind::TIMEOUT:
-            return Bridge::tr("The ID server could not be reached.");
+            return qtTrId("failure.id_server_could_not");
         case core::FailureKind::TLS:
-            return Bridge::tr("No secure connection to the ID server.");
+            return qtTrId("failure.no_secure_connection_id");
         default:
             break;
         }

@@ -22,7 +22,7 @@ JoinDialog::JoinDialog(Bridge& bridge, QWindow* parent)
     , bridge_ { bridge }
     , view_ { new QQuickView { &quick_engine(), nullptr } }
 {
-    view_->setTitle(tr("Join a Guild"));
+    view_->setTitle(qtTrId("join.join_guild"));
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     view_->setColor(theme_tokens().content);
     view_->setModality(Qt::WindowModal);
@@ -122,7 +122,7 @@ void JoinDialog::submit()
     quint64 request = bridge_.join_guild(address_, invite_);
 
     if (request == 0) {
-        message_ = tr("Binguschat is busy. Try again.");
+        message_ = qtTrId("join.binguschat_busy_try_again");
     }
 
     request_ = request;

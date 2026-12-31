@@ -50,7 +50,7 @@ CameraCapture::CameraCapture(std::shared_ptr<core::VideoInput> input, QObject* p
 {
     connect(&devices_, &QMediaDevices::videoInputsChanged, this, [this] {
         if (camera_ != nullptr && !QMediaDevices::videoInputs().contains(camera_->cameraDevice())) {
-            fail(tr("The camera was disconnected."));
+            fail(qtTrId("call.camera_disconnected"));
         }
     });
 }
@@ -80,12 +80,12 @@ void CameraCapture::start()
             if (answer.status() == Qt::PermissionStatus::Granted) {
                 open();
             } else {
-                fail(tr("Binguschat may not use the camera."));
+                fail(qtTrId("call.binguschat_may_not_use"));
             }
         });
         return;
     case Qt::PermissionStatus::Denied:
-        fail(tr("Binguschat may not use the camera."));
+        fail(qtTrId("call.binguschat_may_not_use"));
         return;
     case Qt::PermissionStatus::Granted:
         break;
@@ -99,7 +99,7 @@ void CameraCapture::open()
     QCameraDevice device = QMediaDevices::defaultVideoInput();
 
     if (device.isNull()) {
-        fail(tr("No camera was found."));
+        fail(qtTrId("call.no_camera_found"));
         return;
     }
 
@@ -108,7 +108,7 @@ void CameraCapture::open()
 
     connect(camera_, &QCamera::errorOccurred, this, [this](QCamera::Error error, const QString& message) {
         if (error != QCamera::NoError) {
-            fail(message.isEmpty() ? tr("The camera failed.") : tr("The camera failed: %1").arg(message));
+            fail(message.isEmpty() ? qtTrId("call.camera_failed") : qtTrId("call.camera_failed_reason").arg(message));
         }
     });
 

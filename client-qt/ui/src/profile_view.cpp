@@ -90,8 +90,8 @@ ProfileView::ProfileView(const GuildStatePtr& state, const QString& member_id, A
 
     connect(bridge_, &Bridge::profile_failed, this, [this](quint64 request, bool not_found) {
         if (request == request_) {
-            note_ = not_found ? tr("This account no longer exists on its ID server.")
-                              : tr("Showing what this guild last heard; the ID server could not be reached.");
+            note_ = not_found ? qtTrId("profile.account_no_longer_exists")
+                              : qtTrId("profile.showing_what_guild_last");
             emit changed();
         }
     });
@@ -113,7 +113,7 @@ QString ProfileView::identity() const
     }
 
     if (owner_) {
-        parts << tr("owner");
+        parts << qtTrId("profile.owner");
     }
 
     return parts.join(QStringLiteral(" · "));
@@ -147,7 +147,7 @@ ProfileWindow::ProfileWindow(Bridge& bridge, const GuildStatePtr& state, const Q
 {
     setResizeMode(QQuickView::SizeViewToRootObject);
     setColor(theme_tokens().content);
-    setTitle(tr("%1’s Profile").arg(view_->name()));
+    setTitle(qtTrId("profile.profile").arg(view_->name()));
     setInitialProperties({ { QStringLiteral("profile"), QVariant::fromValue(view_) } });
     loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("Profile"));
 
@@ -157,7 +157,7 @@ ProfileWindow::ProfileWindow(Bridge& bridge, const GuildStatePtr& state, const Q
 
     connect(this, &QQuickWindow::closing, this, &QObject::deleteLater);
     connect(view_, &ProfileView::close_requested, this, &QWindow::close);
-    connect(view_, &ProfileView::changed, this, [this] { setTitle(tr("%1’s Profile").arg(view_->name())); });
+    connect(view_, &ProfileView::changed, this, [this] { setTitle(qtTrId("profile.profile").arg(view_->name())); });
 }
 
 // The scene lets go of the profile before it goes.

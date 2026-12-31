@@ -14,7 +14,7 @@ GuildPage {
 
     required property GuildMembers members
 
-    title: qsTr("Members")
+    title: qsTrId("guild_members.members")
 
     RowLayout {
         Layout.fillWidth: true
@@ -29,7 +29,7 @@ GuildPage {
 
             TextField {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Search members")
+                placeholderText: qsTrId("guild_members.search_members")
                 text: page.members.filter
                 onTextEdited: page.members.filter = text
             }
@@ -99,12 +99,12 @@ GuildPage {
 
             Hint {
                 visible: page.members.partial
-                text: qsTr("This guild has more members than the client loads at once, so some aren't listed.")
+                text: qsTrId("guild_members.guild_has_more_members")
             }
 
             Hint {
                 visible: page.members.members.length === 0 && page.members.filter !== ""
-                text: qsTr("Nobody matches “%1”.").arg(page.members.filter)
+                text: qsTrId("guild_members.nobody_matches").arg(page.members.filter)
             }
         }
 
@@ -145,7 +145,7 @@ GuildPage {
 
             SectionLabel {
                 Layout.topMargin: Theme.space_2
-                text: qsTr("Roles")
+                text: qsTrId("guild_members.roles")
             }
 
             Flickable {
@@ -199,7 +199,7 @@ GuildPage {
                     Hint {
                         width: roles.width
                         visible: page.members.member_roles.length === 0
-                        text: qsTr("This guild has no roles to give yet.")
+                        text: qsTrId("guild_members.guild_has_no_roles")
                     }
                 }
             }
@@ -222,14 +222,14 @@ GuildPage {
                 }
 
                 Button {
-                    text: qsTr("Kick…")
+                    text: qsTrId("guild_members.kick")
                     available: page.members.can_kick
                     tip: available ? "" : page.members.kick_tip
                     onActivated: kick_dialog.open()
                 }
 
                 Button {
-                    text: qsTr("Ban…")
+                    text: qsTrId("guild_members.ban")
                     variant: "danger"
                     available: page.members.can_ban
                     tip: available ? "" : page.members.ban_tip
@@ -248,9 +248,9 @@ GuildPage {
     ConfirmDialog {
         id: kick_dialog
 
-        title: qsTr("Kick Member")
-        message: qsTr("Kick %1 from the guild? They can join again.").arg(page.members.member_name)
-        confirm_text: qsTr("Kick")
+        title: qsTrId("guild_members.kick_member")
+        message: qsTrId("guild_members.kick_from_guild_can").arg(page.members.member_name)
+        confirm_text: qsTrId("guild_members.kick_confirm")
         onConfirmed: page.members.kick()
     }
 
@@ -263,7 +263,7 @@ GuildPage {
         }
 
         width: Theme.dialog_width
-        title: qsTr("Ban Member")
+        title: qsTrId("guild_members.ban_member")
 
         onAboutToShow: reason.clear()
         onOpened: reason.forceActiveFocus(Qt.TabFocusReason)
@@ -273,14 +273,14 @@ GuildPage {
 
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Ban %1 from the guild? They can't join again until the ban is lifted.").arg(page.members.member_name)
+                text: qsTrId("guild_members.ban_from_guild_cant").arg(page.members.member_name)
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
             }
 
             SectionLabel {
                 Layout.topMargin: Theme.space_2
-                text: qsTr("Reason (optional)")
+                text: qsTrId("guild_members.reason_optional")
             }
 
             TextField {
@@ -293,12 +293,12 @@ GuildPage {
 
         footer: DialogButtons {
             Button {
-                text: qsTr("Cancel")
+                text: qsTrId("guild_members.cancel")
                 onActivated: ban_dialog.close()
             }
 
             Button {
-                text: qsTr("Ban")
+                text: qsTrId("guild_members.ban_confirm")
                 variant: "danger"
                 onActivated: ban_dialog.ban()
             }

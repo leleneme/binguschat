@@ -77,13 +77,13 @@ Item {
                     Layout.fillWidth: true
                     size: "small"
                     quiet: true
-                    text: root.window ? qsTr("Account on %1").arg(root.profile.host) : root.profile.host
+                    text: root.window ? qsTrId("profile.account_on").arg(root.profile.host) : root.profile.host
                 }
             }
         }
 
         Section {
-            title: qsTr("About Me")
+            title: qsTrId("profile.about_me")
             visible: root.profile.bio !== ""
 
             Label {
@@ -95,7 +95,7 @@ Item {
         }
 
         Section {
-            title: qsTr("Roles")
+            title: qsTrId("profile.roles")
             visible: root.profile.roles.length > 0
 
             Flow {
@@ -144,7 +144,7 @@ Item {
         }
 
         Section {
-            title: qsTr("Member Since")
+            title: qsTrId("profile.member_since")
             visible: root.profile.joined !== ""
 
             Label {
@@ -169,14 +169,14 @@ Item {
                 visible: !root.window
                 size: "small"
                 variant: "secondary"
-                text: qsTr("View Profile")
+                text: qsTrId("profile.view_profile")
                 onActivated: root.profile.view_profile()
             }
 
             Button {
                 size: "small"
                 variant: root.window ? "secondary" : "quiet"
-                text: qsTr("Copy User ID")
+                text: qsTrId("profile.copy_user_id")
                 onActivated: {
                     root.profile.copy_user_id()
 
@@ -193,7 +193,7 @@ Item {
             Button {
                 visible: root.window
                 variant: "primary"
-                text: qsTr("Close")
+                text: qsTrId("profile.close")
                 onActivated: root.profile.close()
             }
         }

@@ -95,13 +95,13 @@ Item {
         width: panel.width - 2 * panel.padding
 
         TabButton {
-            text: qsTr("Emoji")
+            text: qsTrId("emoji.emoji")
             onClicked: panel.show_tab()
         }
 
         TabButton {
             visible: panel.picker.with_gifs
-            text: qsTr("GIFs")
+            text: qsTrId("emoji.gifs")
             onClicked: panel.show_tab()
         }
     }
@@ -123,7 +123,7 @@ Item {
             anchors.left: parent.left
             anchors.right: tone.left
             anchors.rightMargin: Theme.space_2
-            placeholderText: qsTr("Search emoji")
+            placeholderText: qsTrId("emoji.search_emoji")
             text: panel.chooser.query
             onTextEdited: panel.chooser.query = text
 
@@ -159,7 +159,7 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             source: panel.chooser.tones[panel.chooser.tone].source
-            tip: qsTr("Skin Tone")
+            tip: qsTrId("emoji.skin_tone")
             selected: panel.choosing_tone
             onClicked: panel.choosing_tone = !panel.choosing_tone
         }

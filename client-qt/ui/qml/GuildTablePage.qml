@@ -36,10 +36,10 @@ GuildPage {
         }
 
         Button {
-            text: qsTr("Refresh")
+            text: qsTrId("guild_settings.refresh")
             variant: "quiet"
             available: !page.list.loading
-            tip: available ? "" : qsTr("Loading…")
+            tip: available ? "" : qsTrId("guild_settings.loading")
             onActivated: page.list.refresh()
         }
 

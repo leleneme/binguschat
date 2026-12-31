@@ -32,13 +32,13 @@ Rectangle {
 
             TextField {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Filter")
+                placeholderText: qsTrId("debug.filter")
                 text: window.log.filter
                 onTextEdited: window.log.filter = text
             }
 
             Button {
-                text: qsTr("Clear")
+                text: qsTrId("debug.clear")
                 onClicked: window.log.clear()
             }
         }
@@ -49,11 +49,11 @@ Rectangle {
             onCurrentIndexChanged: window.log.tab = currentIndex
 
             TabButton {
-                text: qsTr("Network")
+                text: qsTrId("debug.network")
             }
 
             TabButton {
-                text: qsTr("Core")
+                text: qsTrId("debug.core")
             }
         }
 
@@ -179,14 +179,14 @@ Rectangle {
                 Layout.alignment: Qt.AlignTop
                 icon_name: "x"
                 size: "small"
-                tip: qsTr("Close the details")
+                tip: qsTrId("debug.close_details")
                 onActivated: window.log.close_details()
             }
         }
 
         SectionLabel {
             Layout.leftMargin: Theme.space_3
-            text: qsTr("Metadata")
+            text: qsTrId("debug.metadata")
         }
 
         ListView {
@@ -234,7 +234,7 @@ Rectangle {
 
         SectionLabel {
             Layout.leftMargin: Theme.space_3
-            text: qsTr("Raw data")
+            text: qsTrId("debug.raw_data")
         }
 
         Flickable {

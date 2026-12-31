@@ -271,9 +271,9 @@ void VideoPlayer::fail(const QString& reason)
     QString network = QString::fromStdString(stream_->failure());
 
     close();
-    error_ = !network.isEmpty() ? tr("Could not download the video: %1").arg(network)
-        : reason.isEmpty()      ? tr("Could not play the video.")
-                                : tr("Could not play the video: %1").arg(reason);
+    error_ = !network.isEmpty() ? qtTrId("video.could_not_download_video").arg(network)
+        : reason.isEmpty()      ? qtTrId("video.could_not_play_video")
+                                : qtTrId("video.could_not_play_video_reason").arg(reason);
     set_state(false, false);
     emit state_changed();
 }

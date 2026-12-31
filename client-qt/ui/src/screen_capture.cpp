@@ -36,7 +36,7 @@ void ScreenCapture::start(const Source& source)
 
     // Before the first frame, an error is mostly the user closing the system's picker.
     auto failed = [this](const QString& message) {
-        fail(started_ ? tr("Screen sharing stopped: %1").arg(message) : QString { });
+        fail(started_ ? qtTrId("screen.screen_sharing_stopped").arg(message) : QString { });
     };
 
     // A window that closed, or the system's own control to stop sharing, ends the capture.

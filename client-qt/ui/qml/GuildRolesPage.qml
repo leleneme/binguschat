@@ -29,7 +29,7 @@ GuildPage {
         }
     }
 
-    title: qsTr("Roles")
+    title: qsTrId("guild_roles.roles")
 
     RowLayout {
         Layout.fillWidth: true
@@ -45,20 +45,20 @@ GuildPage {
             PickList {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                title: qsTr("Roles")
+                title: qsTrId("guild_roles.roles")
                 model: page.roles.roles
 
                 IconButton {
                     icon_name: "plus"
                     size: "small"
-                    tip: qsTr("New Role")
+                    tip: qsTrId("guild_roles.new_role")
                     onActivated: create_dialog.open()
                 }
 
                 IconButton {
                     icon_name: "arrow-up"
                     size: "small"
-                    tip: qsTr("Move Up")
+                    tip: qsTrId("guild_roles.move_up")
                     available: page.roles.can_move_up
                     onActivated: page.roles.move(1)
                 }
@@ -66,7 +66,7 @@ GuildPage {
                 IconButton {
                     icon_name: "arrow-down"
                     size: "small"
-                    tip: qsTr("Move Down")
+                    tip: qsTrId("guild_roles.move_down")
                     available: page.roles.can_move_down
                     onActivated: page.roles.move(-1)
                 }
@@ -74,7 +74,7 @@ GuildPage {
                 IconButton {
                     icon_name: "trash-2"
                     size: "small"
-                    tip: qsTr("Delete Role")
+                    tip: qsTrId("guild_roles.delete_role")
                     available: page.roles.can_delete
                     onActivated: delete_dialog.open()
                 }
@@ -93,7 +93,7 @@ GuildPage {
             }
 
             Hint {
-                text: qsTr("Higher roles outrank lower ones. Members are listed under their highest role.")
+                text: qsTrId("guild_roles.higher_roles_outrank_lower")
             }
         }
 
@@ -125,11 +125,11 @@ GuildPage {
                         Layout.fillWidth: true
                         Layout.bottomMargin: Theme.space_2
                         visible: !page.roles.manageable
-                        text: qsTr("This role is ranked at or above your highest role, so you can't change it.")
+                        text: qsTrId("guild_roles.role_ranked_at_above")
                     }
 
                     SectionLabel {
-                        text: qsTr("Role Name")
+                        text: qsTrId("guild_roles.role_name")
                     }
 
                     TextField {
@@ -142,7 +142,7 @@ GuildPage {
 
                     SectionLabel {
                         Layout.topMargin: Theme.space_3
-                        text: qsTr("Color")
+                        text: qsTrId("guild_roles.color")
                     }
 
                     Flow {
@@ -151,7 +151,7 @@ GuildPage {
 
                         Swatch {
                             swatch: ""
-                            tip: qsTr("No Color")
+                            tip: qsTrId("guild_roles.no_color")
                         }
 
                         Repeater {
@@ -169,7 +169,7 @@ GuildPage {
                             width: Theme.control_large * 3
                             height: Theme.control_small
                             enabled: page.roles.manageable
-                            placeholderText: qsTr("#hex")
+                            placeholderText: qsTrId("guild_roles.hex")
                             text: page.roles.color.toUpperCase()
                             validator: RegularExpressionValidator {
                                 regularExpression: /#?[0-9A-Fa-f]{0,6}/
@@ -326,18 +326,18 @@ GuildPage {
     ConfirmDialog {
         id: discard_dialog
 
-        title: qsTr("Unsaved Changes")
-        message: qsTr("Discard the changes to %1?").arg(page.roles.role_name)
-        confirm_text: qsTr("Discard")
+        title: qsTrId("guild_roles.unsaved_changes")
+        message: qsTrId("guild_roles.discard_changes").arg(page.roles.role_name)
+        confirm_text: qsTrId("guild_roles.discard")
         onConfirmed: page.roles.select(page.pending_role)
     }
 
     ConfirmDialog {
         id: delete_dialog
 
-        title: qsTr("Delete Role")
-        message: qsTr("Delete the role %1? Members who have it lose it.").arg(page.roles.role_name)
-        confirm_text: qsTr("Delete Role")
+        title: qsTrId("guild_roles.delete_role")
+        message: qsTrId("guild_roles.delete_role_members_who").arg(page.roles.role_name)
+        confirm_text: qsTrId("guild_roles.delete_role")
         onConfirmed: page.roles.remove()
     }
 
@@ -354,7 +354,7 @@ GuildPage {
         }
 
         width: Theme.dialog_width
-        title: qsTr("New Role")
+        title: qsTrId("guild_roles.new_role")
 
         onAboutToShow: new_name.clear()
         onOpened: new_name.forceActiveFocus(Qt.TabFocusReason)
@@ -363,7 +363,7 @@ GuildPage {
             spacing: Theme.space_2
 
             SectionLabel {
-                text: qsTr("Role Name")
+                text: qsTrId("guild_roles.role_name")
             }
 
             TextField {
@@ -375,21 +375,21 @@ GuildPage {
             }
 
             Hint {
-                text: qsTr("New roles start just above @everyone.")
+                text: qsTrId("guild_roles.new_roles_start_just")
             }
         }
 
         footer: DialogButtons {
             Button {
-                text: qsTr("Cancel")
+                text: qsTrId("guild_roles.cancel")
                 onActivated: create_dialog.close()
             }
 
             Button {
-                text: qsTr("Create Role")
+                text: qsTrId("guild_roles.create_role")
                 variant: "primary"
                 available: create_dialog.ready
-                tip: available ? "" : qsTr("Give the role a name.")
+                tip: available ? "" : qsTrId("guild_roles.give_role_name")
                 onActivated: create_dialog.create()
             }
         }

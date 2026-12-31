@@ -12,13 +12,13 @@ SettingsPage {
     required property SettingsDialog settings
 
     readonly property bool can_save: page.settings.profile_dirty && !page.settings.profile_busy
-    readonly property string unavailable_reason: page.settings.profile_busy ? qsTr("Wait for the last change to finish.") : qsTr("Nothing has changed.")
+    readonly property string unavailable_reason: page.settings.profile_busy ? qsTrId("profile_settings.wait_for_last_change") : qsTrId("profile_settings.nothing_has_changed")
 
     function focus_display_name() {
         display_name.forceActiveFocus(Qt.TabFocusReason)
     }
 
-    title: qsTr("Profile")
+    title: qsTrId("profile_settings.profile")
 
     AvatarCropper {
         id: cropper
@@ -37,7 +37,7 @@ SettingsPage {
     }
 
     SectionLabel {
-        text: qsTr("Avatar")
+        text: qsTrId("profile_settings.avatar")
     }
 
     RowLayout {
@@ -52,16 +52,16 @@ SettingsPage {
             spacing: Theme.space_2
 
             Button {
-                text: qsTr("Change Avatar…")
+                text: qsTrId("profile_settings.change_avatar")
                 available: !page.settings.profile_busy
-                tip: qsTr("Wait for the last change to finish.")
+                tip: qsTrId("profile_settings.wait_for_last_change")
                 onActivated: page.settings.choose_avatar()
             }
 
             Button {
-                text: qsTr("Remove Avatar")
+                text: qsTrId("profile_settings.remove_avatar")
                 available: page.settings.can_remove_avatar
-                tip: page.settings.profile_busy ? qsTr("Wait for the last change to finish.") : qsTr("You have no avatar to remove.")
+                tip: page.settings.profile_busy ? qsTrId("profile_settings.wait_for_last_change") : qsTrId("profile_settings.you_have_no_avatar")
                 onActivated: page.settings.remove_avatar()
             }
         }
@@ -69,7 +69,7 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_2
-        text: qsTr("Display Name")
+        text: qsTrId("profile_settings.display_name")
     }
 
     TextField {
@@ -88,7 +88,7 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_2
-        text: qsTr("About Me")
+        text: qsTrId("profile_settings.about_me")
     }
 
     TextArea {
@@ -107,7 +107,7 @@ SettingsPage {
     Label {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignRight
-        text: qsTr("%1 / %2").arg(page.settings.bio_length).arg(page.settings.max_bio)
+        text: qsTrId("profile_settings.length").arg(page.settings.bio_length).arg(page.settings.max_bio)
         size: "small"
         quiet: true
     }
@@ -127,14 +127,14 @@ SettingsPage {
         Button {
             id: reset
 
-            text: qsTr("Reset")
+            text: qsTrId("profile_settings.reset")
             available: page.can_save
             tip: page.unavailable_reason
             onActivated: page.settings.reset_profile()
         }
 
         Button {
-            text: qsTr("Save Changes")
+            text: qsTrId("profile_settings.save_changes")
             variant: "primary"
             available: page.can_save
             tip: page.unavailable_reason

@@ -93,12 +93,12 @@ QString GuildMembers::member_details() const
     }
 
     if (shown->is_owner) {
-        details << tr("owner");
+        details << qtTrId("guild_members.owner");
     }
 
     if (shown->joined_at) {
         auto joined = QDateTime::fromMSecsSinceEpoch(shown->joined_at->time_since_epoch().count());
-        details << tr("joined %1").arg(QLocale { }.toString(joined.date(), QLocale::ShortFormat));
+        details << qtTrId("guild_members.joined").arg(QLocale { }.toString(joined.date(), QLocale::ShortFormat));
     }
 
     return details.join(QStringLiteral(" · "));
@@ -140,15 +140,15 @@ QString GuildMembers::roles_note() const
     }
 
     if (!state_->permissions.manage_roles) {
-        return tr("Giving roles needs the Manage Roles permission.");
+        return qtTrId("guild_members.giving_roles_needs_manage");
     }
 
     if (!reachable(*shown)) {
-        return tr("Their highest role is at or above yours.");
+        return qtTrId("guild_members.highest_role_at_above");
     }
 
     if (!state_->self.is_owner) {
-        return tr("Roles at or above your highest cannot be given or taken.");
+        return qtTrId("guild_members.roles_at_above_highest");
     }
 
     return { };
@@ -171,14 +171,14 @@ QString GuildMembers::kick_tip() const
     const core::Member* shown = member();
 
     if (shown == nullptr || !state_->permissions.kick_members) {
-        return tr("Needs the Kick Members permission.");
+        return qtTrId("guild_members.needs_kick_members_permission");
     }
 
     if (shown->id == state_->self.id) {
-        return tr("To leave, use Leave Guild.");
+        return qtTrId("guild_members.leave_use_leave_guild");
     }
 
-    return shown->is_owner ? tr("The owner cannot be kicked.") : tr("Their highest role is at or above yours.");
+    return shown->is_owner ? qtTrId("guild_members.owner_cannot_kicked") : qtTrId("guild_members.highest_role_at_above");
 }
 
 QString GuildMembers::ban_tip() const
@@ -186,14 +186,14 @@ QString GuildMembers::ban_tip() const
     const core::Member* shown = member();
 
     if (shown == nullptr || !state_->permissions.ban_members) {
-        return tr("Needs the Ban Members permission.");
+        return qtTrId("guild_members.needs_ban_members_permission");
     }
 
     if (shown->id == state_->self.id) {
-        return tr("You cannot ban yourself.");
+        return qtTrId("guild_members.you_cannot_ban_yourself");
     }
 
-    return shown->is_owner ? tr("The owner cannot be banned.") : tr("Their highest role is at or above yours.");
+    return shown->is_owner ? qtTrId("guild_members.owner_cannot_banned") : qtTrId("guild_members.highest_role_at_above");
 }
 
 void GuildMembers::select(int index)
@@ -244,7 +244,7 @@ void GuildMembers::set_role(int index, bool given)
     }
 
     ++pending_;
-    set_status(given ? tr("Giving %1…").arg(name) : tr("Taking %1…").arg(name));
+    set_status(given ? qtTrId("guild_members.giving").arg(name) : qtTrId("guild_members.taking").arg(name));
     emit member_changed();
 
     actions_.run(
@@ -270,11 +270,11 @@ void GuildMembers::kick()
     }
 
     QString name = ui::member_name(*shown);
-    set_status(tr("Kicking %1…").arg(name));
+    set_status(qtTrId("guild_members.kicking").arg(name));
 
     actions_.run(
         core::manage::KickMember { shown->id },
-        [this, name](const core::GuildActionResult&) { set_status(tr("%1 was kicked.").arg(name)); },
+        [this, name](const core::GuildActionResult&) { set_status(qtTrId("guild_members.kicked").arg(name)); },
         [this](const QString& message) { set_status(message, true); });
 }
 
@@ -288,11 +288,11 @@ void GuildMembers::ban(const QString& reason)
 
     QString name = ui::member_name(*shown);
     QString trimmed = reason.trimmed();
-    set_status(tr("Banning %1…").arg(name));
+    set_status(qtTrId("guild_members.banning").arg(name));
 
     actions_.run(
         core::manage::BanMember { shown->id, trimmed.isEmpty() ? std::nullopt : std::optional { trimmed.toStdString() } },
-        [this, name](const core::GuildActionResult&) { set_status(tr("%1 was banned.").arg(name)); },
+        [this, name](const core::GuildActionResult&) { set_status(qtTrId("guild_members.banned").arg(name)); },
         [this](const QString& message) { set_status(message, true); });
 }
 

@@ -222,15 +222,15 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
 
     connect(&bridge_, &Bridge::message_action_failed, this, [this](quint64 request, const QString& message) {
         if (deletes_.remove(request)) {
-            emit status_message(tr("Could not delete the message: %1").arg(message));
+            emit status_message(qtTrId("channel.could_not_delete_message").arg(message));
         } else if (edits_.remove(request)) {
-            emit status_message(tr("Could not edit the message: %1").arg(message));
+            emit status_message(qtTrId("channel.could_not_edit_message").arg(message));
         } else if (sends_.remove(request)) {
-            emit status_message(tr("Could not send the message: %1").arg(message));
+            emit status_message(qtTrId("channel.could_not_send_message").arg(message));
         } else if (reactions_.remove(request)) {
-            emit status_message(tr("Could not react: %1").arg(message));
+            emit status_message(qtTrId("channel.could_not_react").arg(message));
         } else if (auto pinning = pins_.find(request); pinning != pins_.end()) {
-            emit status_message(pinning.value() ? tr("Could not pin the message: %1").arg(message) : tr("Could not unpin the message: %1").arg(message));
+            emit status_message(pinning.value() ? qtTrId("channel.could_not_pin_message").arg(message) : qtTrId("channel.could_not_unpin_message").arg(message));
             pins_.erase(pinning);
         }
     });
@@ -244,7 +244,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
 
     connect(&bridge_, &Bridge::attachment_failed, this, [this](quint64 request, const QString& message) {
         if (auto name = downloads_.take(request); !name.isEmpty()) {
-            emit status_message(tr("Could not download %1: %2").arg(name, message));
+            emit status_message(qtTrId("channel.could_not_download").arg(name, message));
         }
     });
 
@@ -419,7 +419,7 @@ QString ChannelTab::title() const
         return (channel->type == "voice" ? QString { } : QStringLiteral("#")) + QString::fromStdString(channel->name);
     }
 
-    return tr("New Tab");
+    return qtTrId("channel.new_tab");
 }
 
 QString ChannelTab::full_title() const
@@ -492,19 +492,19 @@ void ChannelTab::update_notice()
 
     if (origin_.isEmpty()) {
         bool none = store_.origins().isEmpty();
-        notice_->set(none ? tr("You have not joined any guild yet.") : QString { }, none ? tr("Join a Guild…") : QString { });
+        notice_->set(none ? qtTrId("channel.you_have_not_joined") : QString { }, none ? qtTrId("channel.join_guild") : QString { });
     } else if (guild != nullptr && !guild->state && guild->status == GuildEntry::Status::FAILED) {
-        notice_->set(tr("Could not load %1.\n%2").arg(guild->name(), guild->failure), tr("Try Again"));
+        notice_->set(qtTrId("channel.could_not_load").arg(guild->name(), guild->failure), qtTrId("channel.try_again"));
     } else if (guild == nullptr || !guild->state) {
-        notice_->set(guild != nullptr ? tr("Loading %1…").arg(guild->name()) : tr("Loading…"));
+        notice_->set(guild != nullptr ? qtTrId("channel.loading").arg(guild->name()) : qtTrId("channel.loading_guild_unknown"));
     } else if (guild->state->channels.empty()) {
-        notice_->set(tr("There are no channels you can see in this guild."));
+        notice_->set(qtTrId("channel.there_no_channels_you"));
     } else if (channel != nullptr && !open_failure_.isEmpty()) {
-        notice_->set(tr("Could not load messages.\n%1").arg(open_failure_), tr("Try Again"));
+        notice_->set(qtTrId("channel.could_not_load_messages").arg(open_failure_), qtTrId("channel.try_again"));
     } else if (channel != nullptr) {
-        notice_->set(tr("Loading messages…"));
+        notice_->set(qtTrId("channel.loading_messages"));
     } else {
-        notice_->set(tr("Choose a channel."));
+        notice_->set(qtTrId("channel.choose_channel"));
     }
 
     bool call = showing_call();
@@ -564,7 +564,7 @@ void ChannelTab::open_channel()
     }
 
     if (bridge_.open_channel(view_, origin_, channel_id_) == 0) {
-        open_failure_ = tr("Binguschat is busy. Try again.");
+        open_failure_ = qtTrId("channel.binguschat_busy_try_again");
     }
 }
 
@@ -665,7 +665,7 @@ void ChannelTab::messages_changed(const ChannelMessagesPtr& messages)
     message_view_->set_messages(messages, reveal);
     update_notice();
 
-    set_message_status(messages->cached ? tr("Showing saved messages while the guild answers…") : QString { });
+    set_message_status(messages->cached ? qtTrId("channel.showing_saved_messages_while") : QString { });
 }
 
 void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& origin, const QString& channel_id, const QString& message)
@@ -676,13 +676,13 @@ void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& o
 
     if (request != 0 && request == older_request_) {
         older_request_ = 0;
-        set_message_status(tr("Could not load older messages: %1").arg(message), true);
+        set_message_status(qtTrId("channel.could_not_load_older").arg(message), true);
         return;
     }
 
     if (request != 0 && request == newer_request_) {
         newer_request_ = 0;
-        set_message_status(tr("Could not load newer messages: %1").arg(message), true);
+        set_message_status(qtTrId("channel.could_not_load_newer").arg(message), true);
         return;
     }
 
@@ -693,12 +693,12 @@ void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& o
     if (request != 0 && request == around_request_) {
         around_request_ = 0;
         reveal_.clear();
-        set_message_status(tr("Could not load the message: %1").arg(message), true);
+        set_message_status(qtTrId("channel.could_not_load_message").arg(message), true);
         return;
     }
 
     if (message_view_->messages()->messages()) {
-        set_message_status(tr("Could not load new messages: %1").arg(message), true);
+        set_message_status(qtTrId("channel.could_not_load_new").arg(message), true);
     } else {
         open_failure_ = message;
         update_notice();
@@ -733,20 +733,20 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     auto* menu = new ContextMenu { this };
 
     if (message_view_->has_text_selection()) {
-        menu->add(tr("&Copy"), [this] { QGuiApplication::clipboard()->setText(message_view_->selected_text()); },
+        menu->add(qtTrId("channel.copy"), [this] { QGuiApplication::clipboard()->setText(message_view_->selected_text()); },
             { .keys = QKeySequence { QKeySequence::Copy }.toString(QKeySequence::NativeText) });
     }
 
     if (!row.deleted) {
         if (!link.isEmpty()) {
-            menu->add(tr("Copy &Link"), [link] { QGuiApplication::clipboard()->setText(link); });
+            menu->add(qtTrId("channel.copy_link"), [link] { QGuiApplication::clipboard()->setText(link); });
         }
 
-        menu->add(tr("Copy &Text"), [row] { QGuiApplication::clipboard()->setText(MessageView::plain_text(row)); });
+        menu->add(qtTrId("channel.copy_text"), [row] { QGuiApplication::clipboard()->setText(MessageView::plain_text(row)); });
 
         for (const AttachmentRow& attachment : row.attachments) {
             if (!attachment.id.isEmpty()) {
-                menu->add(tr("&Save “%1”…").arg(attachment.filename), [this, attachment] {
+                menu->add(qtTrId("channel.save").arg(attachment.filename), [this, attachment] {
                     save_attachment(attachment.id, attachment.hash, attachment.filename);
                 });
             }
@@ -757,10 +757,10 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         menu->add_separator();
 
         if (row.failed) {
-            menu->add(tr("&Retry Sending"), [this, id = row.id] { bridge_.retry_message(id); });
-            menu->add(tr("&Discard"), [this, id = row.id] { bridge_.discard_message(id); });
+            menu->add(qtTrId("channel.retry_sending"), [this, id = row.id] { bridge_.retry_message(id); });
+            menu->add(qtTrId("channel.discard"), [this, id = row.id] { bridge_.discard_message(id); });
         } else {
-            menu->add(tr("&Cancel Sending"), [this, id = row.id] { bridge_.discard_message(id); });
+            menu->add(qtTrId("channel.cancel_sending"), [this, id = row.id] { bridge_.discard_message(id); });
         }
     }
 
@@ -768,14 +768,14 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     bool can_manage = channel != nullptr && channel->permissions.manage_messages;
 
     auto add_delete = [&] {
-        menu->add(tr("&Delete Message…"), [this, id = row.id, own = row.own] {
-            QString question = own ? tr("Delete this message? Everyone will see that it was deleted.")
-                                   : tr("Delete this message for everyone? Everyone will see that it was deleted.");
+        menu->add(qtTrId("channel.delete_message"), [this, id = row.id, own = row.own] {
+            QString question = own ? qtTrId("channel.delete_message_everyone_see")
+                                   : qtTrId("channel.delete_message_for_everyone");
 
             QString origin = open_origin_;
             QString channel_id = open_channel_;
 
-            Question::ask(this, tr("Delete Message"), question, tr("Delete"), true, [this, origin, channel_id, id] {
+            Question::ask(this, qtTrId("channel.delete_message_title"), question, qtTrId("channel.delete"), true, [this, origin, channel_id, id] {
                 if (quint64 request = bridge_.delete_message(origin, channel_id, id); request != 0) {
                     deletes_.insert(request);
                 }
@@ -786,13 +786,13 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
     if (row.kind == MessageRow::Kind::PIN) {
         if (row.reply && !row.reply->cursor.isEmpty()) {
             menu->add(
-                tr("&Jump to Pinned Message"), [this, line = *row.reply] { show_message(open_origin_, open_channel_, line.id, line.cursor); },
+                qtTrId("channel.jump_pinned_message"), [this, line = *row.reply] { show_message(open_origin_, open_channel_, line.id, line.cursor); },
                 { .icon = QStringLiteral("pin") });
         }
 
-        menu->add(tr("See All &Pinned Messages"), [this] { emit pins_requested(); });
+        menu->add(qtTrId("channel.see_all_pinned_messages"), [this] { emit pins_requested(); });
         menu->add_separator();
-        menu->add(tr("Copy Message &ID"), [id = row.id] { QGuiApplication::clipboard()->setText(id); });
+        menu->add(qtTrId("channel.copy_message_id"), [id = row.id] { QGuiApplication::clipboard()->setText(id); });
 
         if (row.own || can_manage) {
             add_delete();
@@ -803,28 +803,28 @@ void ChannelTab::show_message_menu(const QString& key, const QString& link, QPoi
         menu->add_separator();
 
         if (!row.author_id.isEmpty()) {
-            menu->add(tr("View &Profile"), [this, id = row.author_id] { emit author_opened(origin_, id); });
+            menu->add(qtTrId("channel.view_profile"), [this, id = row.author_id] { emit author_opened(origin_, id); });
         }
 
-        menu->add(tr("Copy Message &ID"), [id = row.id] { QGuiApplication::clipboard()->setText(id); });
+        menu->add(qtTrId("channel.copy_message_id"), [id = row.id] { QGuiApplication::clipboard()->setText(id); });
 
         if (!row.deleted && composing_) {
-            menu->add(tr("&Reply"), [this, id = row.id] { reply_to(id); }, { .enabled = !composer_->editing() });
+            menu->add(qtTrId("channel.reply"), [this, id = row.id] { reply_to(id); }, { .enabled = !composer_->editing() });
         }
 
         if (!row.deleted && channel != nullptr && channel->permissions.send_messages && channel->permissions.read_history) {
-            menu->add(tr("Add Re&action…"), [this, id = row.id, global] { choose_reaction(id, host_.mapFromGlobal(QPointF { global })); });
+            menu->add(qtTrId("channel.add_reaction"), [this, id = row.id, global] { choose_reaction(id, host_.mapFromGlobal(QPointF { global })); });
         }
 
         if (row.own && !row.deleted && composing_) {
-            menu->add(tr("&Edit Message"), [this, id = row.id] { start_edit(id); });
+            menu->add(qtTrId("channel.edit_message"), [this, id = row.id] { start_edit(id); });
         }
 
         if (!row.deleted && can_manage && channel->permissions.read_history) {
             if (row.pinned) {
-                menu->add(tr("U&npin Message"), [this, id = row.id] { pin(id, false); }, { .icon = QStringLiteral("pin-off") });
+                menu->add(qtTrId("channel.unpin_message"), [this, id = row.id] { pin(id, false); }, { .icon = QStringLiteral("pin-off") });
             } else {
-                menu->add(tr("&Pin Message"), [this, id = row.id] { pin(id, true); }, { .icon = QStringLiteral("pin") });
+                menu->add(qtTrId("channel.pin_message"), [this, id = row.id] { pin(id, true); }, { .icon = QStringLiteral("pin") });
             }
         }
 
@@ -912,7 +912,7 @@ void ChannelTab::save_attachment(const QString& attachment_id, const QString& ha
 {
     if (quint64 request = bridge_.fetch_attachment(open_origin_, attachment_id, hash); request != 0) {
         downloads_.insert(request, filename);
-        emit status_message(tr("Downloading %1…").arg(filename));
+        emit status_message(qtTrId("channel.downloading").arg(filename));
     }
 }
 
@@ -972,7 +972,7 @@ void ChannelTab::send(const QString& content, const QStringList& files, const QS
     quint64 request = bridge_.send_message(origin_, channel_id_, content, files, reply_to);
 
     if (request == 0) {
-        emit status_message(tr("Binguschat is busy. Try again."));
+        emit status_message(qtTrId("channel.binguschat_busy_try_again"));
         return;
     }
 
@@ -989,7 +989,7 @@ void ChannelTab::edit(const QString& message_id, const QString& content, int rev
     if (quint64 request = bridge_.edit_message(open_origin_, open_channel_, message_id, content, revision); request != 0) {
         edits_.insert(request);
     } else {
-        emit status_message(tr("Binguschat is busy. Try again."));
+        emit status_message(qtTrId("channel.binguschat_busy_try_again"));
     }
 }
 
@@ -1054,7 +1054,7 @@ void ChannelTab::update_typing()
     QStringList names;
 
     for (const QString& id : ids) {
-        QString name = tr("Someone");
+        QString name = qtTrId("channel.someone");
 
         if (guild != nullptr && guild->state) {
             auto member = std::ranges::find(guild->state->members, id.toStdString(), &core::Member::id);
@@ -1070,13 +1070,13 @@ void ChannelTab::update_typing()
     QString text;
 
     if (names.size() == 1) {
-        text = tr("%1 is typing…").arg(names[0]);
+        text = qtTrId("channel.typing_one").arg(names[0]);
     } else if (names.size() == 2) {
-        text = tr("%1 and %2 are typing…").arg(names[0], names[1]);
+        text = qtTrId("channel.typing_two").arg(names[0], names[1]);
     } else if (names.size() == 3) {
-        text = tr("%1, %2 and %3 are typing…").arg(names[0], names[1], names[2]);
+        text = qtTrId("channel.typing_three").arg(names[0], names[1], names[2]);
     } else if (names.size() > 3) {
-        text = tr("Several people are typing…");
+        text = qtTrId("channel.several_people_typing");
     }
 
     composer_->set_typing(text);

@@ -23,10 +23,10 @@ SettingsPage {
         delete_dialog.open()
     }
 
-    title: qsTr("Emojis")
+    title: qsTrId("guild_emojis.emojis")
 
     SectionLabel {
-        text: qsTr("Add Emoji")
+        text: qsTrId("guild_emojis.add_emoji")
     }
 
     RowLayout {
@@ -36,7 +36,7 @@ SettingsPage {
         TextField {
             Layout.fillWidth: true
             maximumLength: 32
-            placeholderText: qsTr("Emoji name")
+            placeholderText: qsTrId("guild_emojis.emoji_name")
             invalid: text !== "" && page.emojis.name_problem !== ""
             text: page.emojis.name
             onTextEdited: page.emojis.name = text
@@ -44,16 +44,16 @@ SettingsPage {
         }
 
         Button {
-            text: qsTr("Choose Image…")
+            text: qsTrId("guild_emojis.choose_image")
             variant: "primary"
             available: page.emojis.name_problem === "" && !page.emojis.busy
-            tip: page.emojis.busy ? qsTr("Wait for the last change to finish.") : page.emojis.name_problem
+            tip: page.emojis.busy ? qsTrId("guild_emojis.wait_for_last_change") : page.emojis.name_problem
             onActivated: page.emojis.add()
         }
     }
 
     Hint {
-        text: qsTr("PNG, JPEG, WebP or GIF, up to 1 MiB. The guild resizes it to 128 pixels, and keeps GIF and WebP animations.")
+        text: qsTrId("guild_emojis.png_jpeg_webp_gif")
     }
 
     Label {
@@ -67,12 +67,12 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_2
-        text: qsTr("Emojis")
+        text: qsTrId("guild_emojis.emojis")
     }
 
     Hint {
         visible: page.emojis.emojis.length === 0
-        text: qsTr("The guild has no custom emojis yet.")
+        text: qsTrId("guild_emojis.guild_has_no_custom")
     }
 
     Rectangle {
@@ -100,7 +100,7 @@ SettingsPage {
                 width: table.image_width
                 height: titles.height
                 verticalAlignment: Text.AlignVCenter
-                text: qsTr("Image")
+                text: qsTrId("guild_emojis.image")
                 size: "small"
                 strong: true
                 quiet: true
@@ -110,7 +110,7 @@ SettingsPage {
                 width: table.cell_width * 2 / 5
                 height: titles.height
                 verticalAlignment: Text.AlignVCenter
-                text: qsTr("Name")
+                text: qsTrId("guild_emojis.name")
                 size: "small"
                 strong: true
                 quiet: true
@@ -120,7 +120,7 @@ SettingsPage {
                 width: table.cell_width * 3 / 5
                 height: titles.height
                 verticalAlignment: Text.AlignVCenter
-                text: qsTr("Uploaded by")
+                text: qsTrId("guild_emojis.uploaded_by")
                 size: "small"
                 strong: true
                 quiet: true
@@ -279,7 +279,7 @@ SettingsPage {
 
                                 Label {
                                     Layout.fillWidth: true
-                                    text: row.modelData.creator_known ? row.modelData.creator_name : qsTr("Unknown member")
+                                    text: row.modelData.creator_known ? row.modelData.creator_name : qsTrId("guild_emojis.unknown_member")
                                     quiet: !row.modelData.creator_known
                                 }
 
@@ -309,11 +309,11 @@ SettingsPage {
                         Button {
                             id: rename
 
-                            text: row.editing ? qsTr("Save") : qsTr("Rename")
+                            text: row.editing ? qsTrId("guild_emojis.save") : qsTrId("guild_emojis.rename")
                             variant: "quiet"
                             size: "small"
                             available: !page.emojis.busy && (!row.editing || (row.changed && row.problem === ""))
-                            tip: page.emojis.busy ? qsTr("Wait for the last change to finish.") : row.editing ? row.problem : ""
+                            tip: page.emojis.busy ? qsTrId("guild_emojis.wait_for_last_change") : row.editing ? row.problem : ""
                             onActivated: if (row.editing) row.finish_rename(); else row.begin_rename()
                         }
 
@@ -322,7 +322,7 @@ SettingsPage {
 
                             icon_name: "trash-2"
                             size: "small"
-                            tip: qsTr("Delete Emoji")
+                            tip: qsTrId("guild_emojis.delete_emoji")
                             available: !page.emojis.busy
                             onActivated: page.ask_delete(row.modelData)
                         }
@@ -351,9 +351,9 @@ SettingsPage {
     ConfirmDialog {
         id: delete_dialog
 
-        title: qsTr("Delete Emoji")
-        message: qsTr("Delete :%1:? Messages that use it show its name instead.").arg(page.chosen_name)
-        confirm_text: qsTr("Delete")
+        title: qsTrId("guild_emojis.delete_emoji")
+        message: qsTrId("guild_emojis.delete_messages_use_show").arg(page.chosen_name)
+        confirm_text: qsTrId("guild_emojis.delete")
         onConfirmed: page.emojis.remove(page.chosen_id)
     }
 }

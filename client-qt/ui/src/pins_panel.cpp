@@ -20,7 +20,7 @@ PinsPanel::PinsPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars, To
     : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
-    , panel_ { new FoundPanel { tr("Pinned Messages"), QStringLiteral("pin"), true, this } }
+    , panel_ { new FoundPanel { qtTrId("pins.pinned_messages"), QStringLiteral("pin"), true, this } }
     , view_ { new MessageView { std::move(to_screen), true, this } }
 {
     view_->set_avatars(&avatars);
@@ -161,7 +161,7 @@ void PinsPanel::request()
     pending_ = bridge_.list_pins(origin_, channel_id_, last_cursor_);
 
     if (pending_ == 0) {
-        failure_ = tr("The pinned messages could not be loaded.");
+        failure_ = qtTrId("pins.pinned_messages_could_not");
     }
 
     refresh();
@@ -207,13 +207,13 @@ void PinsPanel::choose(const QString& message_id)
 void PinsPanel::show_pin_menu(const QString& message_id, QPoint global)
 {
     auto* menu = new ContextMenu { this };
-    menu->add(tr("&Jump to Message"), [this, message_id] { choose(message_id); }, { .icon = QStringLiteral("pin") });
+    menu->add(qtTrId("pins.jump_message"), [this, message_id] { choose(message_id); }, { .icon = QStringLiteral("pin") });
 
     const GuildEntry* guild = store_.find(origin_);
     const core::Channel* channel = find_channel(guild, channel_id_);
 
     if (channel != nullptr && channel->permissions.manage_messages) {
-        menu->add(tr("&Unpin Message"), [this, message_id] { bridge_.pin_message(origin_, channel_id_, message_id, false); },
+        menu->add(qtTrId("pins.unpin_message"), [this, message_id] { bridge_.pin_message(origin_, channel_id_, message_id, false); },
             { .icon = QStringLiteral("pin-off") });
     }
 
@@ -227,9 +227,9 @@ void PinsPanel::refresh()
     if (!failure_.isEmpty()) {
         status = failure_;
     } else if (pending_ != 0 && pins_.isEmpty()) {
-        status = tr("Loading…");
+        status = qtTrId("pins.loading");
     } else if (loaded_ && pins_.isEmpty()) {
-        status = tr("This channel has no pinned messages yet.");
+        status = qtTrId("pins.channel_has_no_pinned");
     }
 
     panel_->set_status(status);

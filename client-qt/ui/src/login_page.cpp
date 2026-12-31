@@ -100,7 +100,7 @@ void LoginForm::submit()
     quint64 request = bridge_.sign_in(issuer(), login_.trimmed(), password_);
 
     if (request == 0) {
-        show_message(tr("Binguschat is busy. Try again."));
+        show_message(qtTrId("login.binguschat_busy_try_again"));
         return;
     }
 

@@ -4,6 +4,7 @@
 #include "bridge.hpp"
 #include "build_config.hpp"
 #include "main_window.hpp"
+#include "strings.hpp"
 #include "style.hpp"
 
 #include <binguschat/core/log.hpp>
@@ -83,21 +84,22 @@ int main(int argc, char* argv[])
     // Qt's 10 MB would hold barely one screen of picture previews, which then decode again on every paint.
     QPixmapCache::setCacheLimit(64 * 1024);
 
+    binguschat::ui::install_strings();
+
     QCommandLineParser parser;
-    parser.setApplicationDescription(QGuiApplication::translate("main", "Binguschat desktop client"));
+    parser.setApplicationDescription(qtTrId("command_line.binguschat_desktop_client"));
     parser.addHelpOption();
     parser.addVersionOption();
 
     QCommandLineOption data_dir { "data-dir",
-        QGuiApplication::translate("main", "Keep the account, guilds, settings and cache in <directory> instead of the user's "
-                                        "directories, so another account can run at the same time."),
-        QGuiApplication::translate("main", "directory") };
+        qtTrId("command_line.keep_account_guilds_settings"),
+        qtTrId("command_line.directory") };
     parser.addOption(data_dir);
     parser.process(application);
 
     if (parser.isSet(data_dir) && parser.value(data_dir).isEmpty()) {
         parser.showMessageAndExit(QCommandLineParser::MessageType::Error,
-            QGuiApplication::translate("main", "--data-dir needs a directory."), 2);
+            qtTrId("command_line.data_dir_needs_directory"), 2);
     }
 
     binguschat::ui::install_style(application);

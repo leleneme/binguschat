@@ -58,9 +58,9 @@ QString SaveResult::notice() const
 {
     switch (status) {
     case Status::SAVED:
-        return QCoreApplication::translate("SaveResult", "Saved %1 to %2").arg(name, QDir::toNativeSeparators(folder));
+        return qtTrId("file.saved").arg(name, QDir::toNativeSeparators(folder));
     case Status::FAILED:
-        return QCoreApplication::translate("SaveResult", "Could not save %1: %2").arg(name, error);
+        return qtTrId("file.could_not_save").arg(name, error);
     case Status::CANCELED:
         break;
     }
@@ -83,7 +83,7 @@ void save_attachment(QObject* receiver, const QString& file, const QString& file
     QDir directory { start };
     QString suggested = directory.filePath(free_name(directory, safe_name(filename)));
 
-    FileRequest::Options options { .title = QCoreApplication::translate("SaveResult", "Save File"), .mode = QStringLiteral("save"),
+    FileRequest::Options options { .title = qtTrId("file.save_file"), .mode = QStringLiteral("save"),
         .folder = start, .file = suggested };
 
     FileRequest::ask(receiver, options, [file, done = std::move(done)](const QStringList& paths) {
@@ -96,7 +96,7 @@ void save_attachment(QObject* receiver, const QString& file, const QString& file
         // The dialog already asked before replacing a file, and a copy never overwrites.
         if (chosen.exists() && !QFile::remove(target)) {
             result.status = SaveResult::Status::FAILED;
-            result.error = QCoreApplication::translate("SaveResult", "the existing file could not be replaced");
+            result.error = qtTrId("file.existing_file_could_not");
         } else if (QFile source { file }; !source.copy(target)) {
             result.status = SaveResult::Status::FAILED;
             result.error = source.errorString();

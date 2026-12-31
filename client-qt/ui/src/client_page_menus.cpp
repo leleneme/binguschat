@@ -31,11 +31,11 @@ namespace {
         auto level_text = [](NotifyLevel level) {
             switch (level) {
             case NotifyLevel::ALL:
-                return ClientPage::tr("All Messages");
+                return qtTrId("guild.all_messages");
             case NotifyLevel::MENTIONS:
-                return ClientPage::tr("Only Mentions");
+                return qtTrId("guild.only_mentions");
             case NotifyLevel::NOTHING:
-                return ClientPage::tr("Nothing");
+                return qtTrId("guild.nothing");
             case NotifyLevel::DEFAULT:
                 break;
             }
@@ -45,12 +45,12 @@ namespace {
 
         const std::array<std::pair<NotifyLevel, QString>, 4> choices = { {
             { NotifyLevel::DEFAULT, default_label.arg(level_text(inherited)) },
-            { NotifyLevel::ALL, ClientPage::tr("&All Messages") },
-            { NotifyLevel::MENTIONS, ClientPage::tr("Only &Mentions") },
-            { NotifyLevel::NOTHING, ClientPage::tr("&Nothing") },
+            { NotifyLevel::ALL, qtTrId("guild.all_messages_menu") },
+            { NotifyLevel::MENTIONS, qtTrId("guild.only_mentions_menu") },
+            { NotifyLevel::NOTHING, qtTrId("guild.nothing_menu") },
         } };
 
-        menu.begin_submenu(ClientPage::tr("&Notifications"));
+        menu.begin_submenu(qtTrId("guild.notifications"));
 
         for (const auto& [level, label] : choices) {
             menu.add(label, [choose, level] { choose(level); }, { .checkable = true, .checked = level == current });
@@ -72,15 +72,15 @@ void ClientPage::popup_guild_menu(const QString& origin, QPoint global_position)
     }
 
     auto* menu = new ContextMenu { this };
-    menu->add(tr("Guild &Settings…"), [this, origin] { emit guild_settings_requested(origin); });
+    menu->add(qtTrId("guild.guild_settings"), [this, origin] { emit guild_settings_requested(origin); });
     menu->add_separator();
-    add_level_menu(*menu, notifications_->guild_level(origin), notifications_->default_level(), tr("&Default (%1)"),
+    add_level_menu(*menu, notifications_->guild_level(origin), notifications_->default_level(), qtTrId("guild.default"),
         [this, origin](NotifyLevel level) { notifications_->set_guild_level(origin, level); });
 
     // The guild always refuses its owner leaving.
     if (const GuildEntry* guild = store_.find(origin); guild == nullptr || !guild->state || !guild->state->self.is_owner) {
         menu->add_separator();
-        menu->add(tr("&Leave Guild…"), [this, origin] { emit leave_requested(origin); });
+        menu->add(qtTrId("guild.leave_guild"), [this, origin] { emit leave_requested(origin); });
     }
 
     menu->popup(global_position);
@@ -102,7 +102,7 @@ void ClientPage::show_channel_menu(int row, QPoint global_position)
     }
 
     auto* menu = new ContextMenu { this };
-    menu->add(tr("Open in New &Tab"), [this, origin = origin_, channel_id] { open_in_new_tab(origin, channel_id); });
+    menu->add(qtTrId("guild.open_in_new_tab"), [this, origin = origin_, channel_id] { open_in_new_tab(origin, channel_id); });
 
     if (notifications_ == nullptr) {
         menu->popup(global_position);
@@ -114,7 +114,7 @@ void ClientPage::show_channel_menu(int row, QPoint global_position)
     NotifyLevel inherited = guild == NotifyLevel::DEFAULT ? notifications_->default_level() : guild;
 
     menu->add_separator();
-    add_level_menu(*menu, notifications_->channel_level(origin_, channel_id), inherited, tr("Like the &Guild (%1)"),
+    add_level_menu(*menu, notifications_->channel_level(origin_, channel_id), inherited, qtTrId("guild.like_guild"),
         [this, origin = origin_, channel_id](NotifyLevel level) { notifications_->set_channel_level(origin, channel_id, level); });
     menu->popup(global_position);
 }
@@ -129,9 +129,9 @@ void ClientPage::show_member_menu(int row, QPoint global_position)
 
     // The guild may change while the menu is open: actions go to the one it was opened for.
     auto* menu = new ContextMenu { this };
-    menu->add(tr("View &Profile"), [this, origin = origin_, member_id] { open_profile(origin, member_id); });
+    menu->add(qtTrId("guild.view_profile"), [this, origin = origin_, member_id] { open_profile(origin, member_id); });
 
-    menu->add(tr("&Copy User ID"), [this, origin = origin_, member_id] {
+    menu->add(qtTrId("guild.copy_user_id_menu"), [this, origin = origin_, member_id] {
         const GuildEntry* guild = store_.find(origin);
         const core::Member* member = guild != nullptr ? find_member(guild->state.get(), member_id.toStdString()) : nullptr;
 
@@ -155,7 +155,7 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
 
     // The guild may change while the menu is open: actions go to the one it was opened for.
     auto* menu = new ContextMenu { this };
-    menu->add(tr("View &Profile"), [this, origin = origin_, member_id] { open_profile(origin, member_id); });
+    menu->add(qtTrId("guild.view_profile"), [this, origin = origin_, member_id] { open_profile(origin, member_id); });
 
     // Yourself is not heard back.
     if (member != nullptr && member_id.toStdString() != state->self.id) {
@@ -163,7 +163,7 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
         QString subject = QString::fromStdString(member->subject);
 
         menu->add_separator();
-        menu->add_slider(tr("User &Volume"), voice_.member_volume(issuer, subject), core::MAX_MEMBER_VOLUME,
+        menu->add_slider(qtTrId("guild.user_volume"), voice_.member_volume(issuer, subject), core::MAX_MEMBER_VOLUME,
             [this, issuer, subject](int percent) { voice_.set_member_volume(issuer, subject, percent); });
     }
 
@@ -174,12 +174,12 @@ void ClientPage::show_voice_member_menu(const QModelIndex& index, QPoint global_
         bool muted = (flags & VOICE_SERVER_MUTE) != 0;
         menu->add_separator();
 
-        menu->add(muted ? tr("Server &Unmute") : tr("Server &Mute"), [this, origin = origin_, channel_id, member_id, muted] {
+        menu->add(muted ? qtTrId("guild.server_unmute") : qtTrId("guild.server_mute"), [this, origin = origin_, channel_id, member_id, muted] {
             quint64 request = bridge_.manage_guild(origin, core::manage::ServerMuteVoice { channel_id.toStdString(), member_id.toStdString(), !muted });
             moderation_requests_.insert(request);
         });
 
-        menu->add(tr("&Disconnect"), [this, origin = origin_, channel_id, member_id] {
+        menu->add(qtTrId("guild.disconnect"), [this, origin = origin_, channel_id, member_id] {
             quint64 request = bridge_.manage_guild(origin, core::manage::DisconnectVoice { channel_id.toStdString(), member_id.toStdString() });
             moderation_requests_.insert(request);
         });

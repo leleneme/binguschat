@@ -13,7 +13,7 @@ VideoSurface {
     focus: true
 
     Accessible.role: Accessible.Pane
-    Accessible.name: qsTr("Video")
+    Accessible.name: qsTrId("video.video")
 
     Keys.onPressed: event => {
         screen.wake();

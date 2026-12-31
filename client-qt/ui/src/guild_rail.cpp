@@ -23,7 +23,7 @@ namespace {
         QString text = guild.name() + QStringLiteral("\n") + guild.origin;
 
         if (guild.status == GuildEntry::Status::LOADING) {
-            text += QStringLiteral("\n") + GuildRailModel::tr("Loading…");
+            text += QStringLiteral("\n") + qtTrId("guild.loading");
         } else if (!guild.failure.isEmpty()) {
             text += QStringLiteral("\n") + guild.failure;
         }

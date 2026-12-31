@@ -357,13 +357,13 @@ std::shared_ptr<const MessageText> MessageList::text_of(const QString& key) cons
     markdown::Document shown;
 
     if (row->deleted) {
-        shown.push_back({ .runs = { markdown::styled(tr("This message was deleted."), markdown::ITALIC) } });
+        shown.push_back({ .runs = { markdown::styled(qtTrId("message.message_deleted"), markdown::ITALIC) } });
     } else if (row->document) {
         shown = *row->document;
     }
 
     if (row->edited) {
-        markdown::mark_edited(shown, tr(" (edited)"));
+        markdown::mark_edited(shown, qtTrId("message.edited_mark"));
     }
 
     QPalette palette;
@@ -704,7 +704,7 @@ QString MessageList::spoken(const QString& key) const
     QString time = QLocale().toString(row->at, QLocale::ShortFormat);
 
     if (row->kind == MessageRow::Kind::PIN) {
-        return tr("%1 pinned a message, %2").arg(row->author, time);
+        return qtTrId("message.pinned_message").arg(row->author, time);
     }
 
     if (!is_message(*row)) {
@@ -715,31 +715,31 @@ QString MessageList::spoken(const QString& key) const
 
     // Hidden spoilers are left out of the text, as when copying, and only counted.
     if (row->deleted) {
-        parts.push_back(tr("This message was deleted."));
+        parts.push_back(qtTrId("message.message_deleted"));
     } else if (std::shared_ptr<const MessageText> text = text_of(key); text != nullptr) {
         parts.push_back(text->text({ 0, text->length() }));
 
         auto hidden = std::ranges::count_if(text->targets(), [](const MessageText::Target& target) { return target.hit.spoiler >= 0; });
 
         if (hidden > 0) {
-            parts.push_back(tr("%n hidden spoiler(s)", nullptr, static_cast<int>(hidden)));
+            parts.push_back(qtTrId("message.hidden_spoilers", static_cast<int>(hidden)));
         }
     }
 
     for (const AttachmentRow& attachment : row->attachments) {
-        parts.push_back((attachment.video.isValid() ? tr("Video %1") : attachment.link.isEmpty() ? tr("Attachment %1") : tr("Image %1")).arg(attachment.filename));
+        parts.push_back((attachment.video.isValid() ? qtTrId("message.video") : attachment.link.isEmpty() ? qtTrId("message.attachment") : qtTrId("message.image")).arg(attachment.filename));
     }
 
     for (const EmbedRow& embed : row->embeds) {
-        parts.push_back(tr("Preview of %1: %2").arg(embed.site, embed.title));
+        parts.push_back(qtTrId("message.preview").arg(embed.site, embed.title));
     }
 
     for (const ReactionChip& chip : row->reactions) {
-        parts.push_back(tr("%1 %n reaction(s)", nullptr, chip.count).arg(chip.emoji));
+        parts.push_back(qtTrId("message.reactions", chip.count).arg(chip.emoji));
     }
 
     if (row->edited && !row->deleted) {
-        parts.push_back(tr("Edited"));
+        parts.push_back(qtTrId("message.edited_word"));
     }
 
     if (!row->failure.isEmpty()) {

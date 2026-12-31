@@ -38,25 +38,25 @@ namespace {
     {
         switch (category) {
         case FREQUENT:
-            return EmojiChooser::tr("Frequently Used");
+            return qtTrId("emoji.frequently_used");
         case 1:
-            return EmojiChooser::tr("Smileys & Emotion");
+            return qtTrId("emoji.smileys_emotion");
         case 2:
-            return EmojiChooser::tr("People & Body");
+            return qtTrId("emoji.people_body");
         case 3:
-            return EmojiChooser::tr("Animals & Nature");
+            return qtTrId("emoji.animals_nature");
         case 4:
-            return EmojiChooser::tr("Food & Drink");
+            return qtTrId("emoji.food_drink");
         case 5:
-            return EmojiChooser::tr("Travel & Places");
+            return qtTrId("emoji.travel_places");
         case 6:
-            return EmojiChooser::tr("Activities");
+            return qtTrId("emoji.activities");
         case 7:
-            return EmojiChooser::tr("Objects");
+            return qtTrId("emoji.objects");
         case 8:
-            return EmojiChooser::tr("Symbols");
+            return qtTrId("emoji.symbols");
         default:
-            return EmojiChooser::tr("Flags");
+            return qtTrId("emoji.flags");
         }
     }
 
@@ -339,7 +339,7 @@ QString EmojiChooser::current_title() const
     const Item* item = item_at(current_);
 
     if (item == nullptr) {
-        return tr("Pick an emoji");
+        return qtTrId("emoji.pick_emoji");
     }
 
     if (item->custom >= 0) {
@@ -372,19 +372,19 @@ int EmojiChooser::tone() const noexcept
 QVariantList EmojiChooser::tones() const
 {
     static const std::array<const char*, 6> NAMES {
-        QT_TR_NOOP("Default skin tone"),
-        QT_TR_NOOP("Light skin tone"),
-        QT_TR_NOOP("Medium-light skin tone"),
-        QT_TR_NOOP("Medium skin tone"),
-        QT_TR_NOOP("Medium-dark skin tone"),
-        QT_TR_NOOP("Dark skin tone"),
+        QT_TRID_NOOP("emoji.default_skin_tone"),
+        QT_TRID_NOOP("emoji.light_skin_tone"),
+        QT_TRID_NOOP("emoji.medium_light_skin_tone"),
+        QT_TRID_NOOP("emoji.medium_skin_tone"),
+        QT_TRID_NOOP("emoji.medium_dark_skin_tone"),
+        QT_TRID_NOOP("emoji.dark_skin_tone"),
     };
 
     QVariantList list;
 
     for (int tone = 0; tone <= 5; ++tone) {
         list.push_back(QVariantMap { { QStringLiteral("source"), EmojiMarkup::source(emoji::text(emoji::with_skin_tone(raised_hand(), tone))) },
-            { QStringLiteral("title"), tr(NAMES[static_cast<std::size_t>(tone)]) } });
+            { QStringLiteral("title"), qtTrId(NAMES[static_cast<std::size_t>(tone)]) } });
     }
 
     return list;
@@ -520,7 +520,7 @@ void EmojiChooser::rebuild()
 
         std::ranges::stable_sort(found, { }, &std::pair<int, Item>::first);
 
-        Section section { -1, found.empty() ? tr("No emoji found") : tr("Search Results"), { } };
+        Section section { -1, found.empty() ? qtTrId("emoji.no_emoji_found") : qtTrId("emoji.search_results"), { } };
 
         for (const auto& [fit, item] : found) {
             section.emoji.push_back(item.custom >= 0 ? item : Item { &emoji::with_skin_tone(*item.emoji, preferences.skin_tone()), -1 });

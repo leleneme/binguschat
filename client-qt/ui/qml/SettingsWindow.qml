@@ -71,7 +71,7 @@ Rectangle {
 
                         Button {
                             Layout.leftMargin: -Theme.space_3
-                            text: qsTr("Edit Profile")
+                            text: qsTrId("settings.edit_profile")
                             variant: "quiet"
                             size: "small"
                             onActivated: window.settings.page = SettingsDialog.Page.PROFILE
@@ -90,26 +90,26 @@ Rectangle {
 
                     SectionLabel {
                         Layout.margins: Theme.space_2
-                        text: qsTr("User Settings")
+                        text: qsTrId("settings.user_settings")
                     }
 
                     ListRow {
                         Layout.fillWidth: true
-                        text: qsTr("My Account")
+                        text: qsTrId("settings.my_account")
                         selected: window.settings.page === SettingsDialog.Page.ACCOUNT
                         onClicked: window.settings.page = SettingsDialog.Page.ACCOUNT
                     }
 
                     ListRow {
                         Layout.fillWidth: true
-                        text: qsTr("Profile")
+                        text: qsTrId("settings.profile")
                         selected: window.settings.page === SettingsDialog.Page.PROFILE
                         onClicked: window.settings.page = SettingsDialog.Page.PROFILE
                     }
 
                     ListRow {
                         Layout.fillWidth: true
-                        text: qsTr("Devices")
+                        text: qsTrId("settings.devices")
                         selected: window.settings.page === SettingsDialog.Page.DEVICES
                         onClicked: window.settings.page = SettingsDialog.Page.DEVICES
                     }
@@ -117,33 +117,33 @@ Rectangle {
                     SectionLabel {
                         Layout.margins: Theme.space_2
                         Layout.topMargin: Theme.space_3
-                        text: qsTr("App Settings")
+                        text: qsTrId("settings.app_settings")
                     }
 
                     ListRow {
                         Layout.fillWidth: true
-                        text: qsTr("Appearance")
+                        text: qsTrId("settings.appearance")
                         selected: window.settings.page === SettingsDialog.Page.APPEARANCE
                         onClicked: window.settings.page = SettingsDialog.Page.APPEARANCE
                     }
 
                     ListRow {
                         Layout.fillWidth: true
-                        text: qsTr("Notifications")
+                        text: qsTrId("settings.notifications")
                         selected: window.settings.page === SettingsDialog.Page.NOTIFICATIONS
                         onClicked: window.settings.page = SettingsDialog.Page.NOTIFICATIONS
                     }
 
                     ListRow {
                         Layout.fillWidth: true
-                        text: qsTr("Voice & Audio")
+                        text: qsTrId("settings.voice_audio")
                         selected: window.settings.page === SettingsDialog.Page.VOICE
                         onClicked: window.settings.page = SettingsDialog.Page.VOICE
                     }
 
                     ListRow {
                         Layout.fillWidth: true
-                        text: qsTr("System")
+                        text: qsTrId("settings.system")
                         selected: window.settings.page === SettingsDialog.Page.SYSTEM
                         onClicked: window.settings.page = SettingsDialog.Page.SYSTEM
                     }
@@ -151,7 +151,7 @@ Rectangle {
                     ListRow {
                         Layout.fillWidth: true
                         Layout.topMargin: Theme.space_3
-                        text: qsTr("Log Out")
+                        text: qsTrId("settings.log_out")
                         danger: true
                         onClicked: window.settings.confirm_sign_out()
                     }
@@ -229,10 +229,10 @@ Rectangle {
 
         settings: window.settings
         form: SettingsDialog.Form.USERNAME
-        title: qsTr("Change Your Username")
-        explanation: qsTr("Usernames have 2–32 characters: a–z, 0–9 and _. You can change it once every 30 days.")
-        submit_text: qsTr("Change Username")
-        fields: [{ label: qsTr("Username"), secret: false }, { label: qsTr("Current password"), secret: true }]
+        title: qsTrId("settings.change_username")
+        explanation: qsTrId("settings.usernames_have_2_32")
+        submit_text: qsTrId("settings.change_username_confirm")
+        fields: [{ label: qsTrId("settings.username"), secret: false }, { label: qsTrId("settings.current_password"), secret: true }]
         initial: [window.settings.username]
     }
 
@@ -241,12 +241,12 @@ Rectangle {
 
         settings: window.settings
         form: SettingsDialog.Form.EMAIL
-        title: window.settings.has_email ? qsTr("Change Your Email") : qsTr("Add an Email")
+        title: window.settings.has_email ? qsTrId("settings.change_email") : qsTrId("settings.add_email")
         explanation: window.settings.has_email
-            ? qsTr("We send a link to the new address. Your current address stays until you open it.")
-            : qsTr("We send a link to the address. It is added once you open it.")
-        submit_text: qsTr("Send Link")
-        fields: [{ label: window.settings.has_email ? qsTr("New email") : qsTr("Email"), secret: false }, { label: qsTr("Current password"), secret: true }]
+            ? qsTrId("settings.we_send_link_new")
+            : qsTrId("settings.we_send_link_address")
+        submit_text: qsTrId("settings.send_link")
+        fields: [{ label: window.settings.has_email ? qsTrId("settings.new_email") : qsTrId("settings.email"), secret: false }, { label: qsTrId("settings.current_password"), secret: true }]
     }
 
     AccountDialog {
@@ -254,13 +254,13 @@ Rectangle {
 
         settings: window.settings
         form: SettingsDialog.Form.PASSWORD
-        title: qsTr("Change Your Password")
-        explanation: qsTr("You are signed out on every device, this one included, and sign in again with the new password.")
-        submit_text: qsTr("Change Password")
+        title: qsTrId("settings.change_password")
+        explanation: qsTrId("settings.you_signed_out_on")
+        submit_text: qsTrId("settings.change_password_confirm")
         fields: [
-            { label: qsTr("Current password"), secret: true },
-            { label: qsTr("New password"), secret: true },
-            { label: qsTr("Confirm new password"), secret: true }
+            { label: qsTrId("settings.current_password"), secret: true },
+            { label: qsTrId("settings.new_password"), secret: true },
+            { label: qsTrId("settings.confirm_new_password"), secret: true }
         ]
     }
 
@@ -269,10 +269,10 @@ Rectangle {
 
         settings: window.settings
         form: SettingsDialog.Form.RECOVERY_CODE
-        title: qsTr("New Recovery Code")
-        explanation: qsTr("The code you have now stops working.")
-        submit_text: qsTr("Generate")
-        fields: [{ label: qsTr("Current password"), secret: true }]
+        title: qsTrId("settings.new_recovery_code")
+        explanation: qsTrId("settings.code_you_have_now")
+        submit_text: qsTrId("settings.generate")
+        fields: [{ label: qsTrId("settings.current_password"), secret: true }]
     }
 
     AccountDialog {
@@ -280,11 +280,11 @@ Rectangle {
 
         settings: window.settings
         form: SettingsDialog.Form.DELETE_ACCOUNT
-        title: qsTr("Delete Account")
-        explanation: qsTr("This deletes %1 for good and cannot be undone. Guilds keep your messages under a deleted identity.").arg(window.settings.handle)
-        submit_text: qsTr("Delete Account")
+        title: qsTrId("settings.delete_account")
+        explanation: qsTrId("settings.deletes_for_good_cannot").arg(window.settings.handle)
+        submit_text: qsTrId("settings.delete_account")
         destructive: true
-        fields: [{ label: qsTr("Type your username"), secret: false }, { label: qsTr("Current password"), secret: true }]
+        fields: [{ label: qsTrId("settings.type_username"), secret: false }, { label: qsTrId("settings.current_password"), secret: true }]
     }
 
     AccountDialog {
@@ -292,30 +292,30 @@ Rectangle {
 
         settings: window.settings
         form: SettingsDialog.Form.SIGN_OUT_EVERYWHERE
-        title: qsTr("Log Out Everywhere")
-        explanation: qsTr("Every device signed in to your account is logged out, this one included.")
-        submit_text: qsTr("Log Out Everywhere")
+        title: qsTrId("settings.log_out_everywhere")
+        explanation: qsTrId("settings.every_device_signed_in")
+        submit_text: qsTrId("settings.log_out_everywhere")
         destructive: true
-        fields: [{ label: qsTr("Current password"), secret: true }]
+        fields: [{ label: qsTrId("settings.current_password"), secret: true }]
     }
 
     Dialog {
         id: check_email_dialog
 
         width: Theme.dialog_width
-        title: qsTr("Check Your Email")
+        title: qsTrId("settings.check_email")
 
         contentItem: Label {
             text: window.link_sent
-                ? qsTr("A confirmation link was sent to %1. Open it to start using the new address.").arg(window.link_address)
-                : qsTr("The change was saved, but the email could not be sent right now. Try again later.")
+                ? qsTrId("settings.confirmation_link_sent_open").arg(window.link_address)
+                : qsTrId("settings.change_saved_but_email")
             wrapMode: Text.Wrap
             elide: Text.ElideNone
         }
 
         footer: DialogButtons {
             Button {
-                text: qsTr("OK")
+                text: qsTrId("settings.ok")
                 variant: "primary"
                 onActivated: check_email_dialog.close()
             }
@@ -327,7 +327,7 @@ Rectangle {
 
         objectName: "confirm_sign_out"
         width: Theme.dialog_width
-        title: qsTr("Log Out")
+        title: qsTrId("settings.log_out")
 
         onOpened: cancel_sign_out.forceActiveFocus(Qt.TabFocusReason)
 
@@ -354,13 +354,13 @@ Rectangle {
             Button {
                 id: cancel_sign_out
 
-                text: qsTr("Cancel")
+                text: qsTrId("settings.cancel")
                 onActivated: sign_out_dialog.close()
             }
 
             Button {
                 objectName: "confirm_sign_out_button"
-                text: qsTr("Log Out")
+                text: qsTrId("settings.log_out")
                 variant: "danger"
                 onActivated: {
                     sign_out_dialog.close()

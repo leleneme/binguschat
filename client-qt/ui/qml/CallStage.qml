@@ -109,7 +109,7 @@ Rectangle {
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
             quiet: true
-            text: qsTr("No one is here yet.")
+            text: qsTrId("call.no_one_here_yet")
         }
     }
 

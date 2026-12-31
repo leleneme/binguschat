@@ -25,13 +25,13 @@ namespace {
     };
 
     constexpr std::array<Expiry, 7> EXPIRIES { {
-        { 1800, QT_TRANSLATE_NOOP("GuildSettings", "30 minutes") },
-        { 3600, QT_TRANSLATE_NOOP("GuildSettings", "1 hour") },
-        { 6 * 3600, QT_TRANSLATE_NOOP("GuildSettings", "6 hours") },
-        { 12 * 3600, QT_TRANSLATE_NOOP("GuildSettings", "12 hours") },
-        { 24 * 3600, QT_TRANSLATE_NOOP("GuildSettings", "1 day") },
-        { 7 * 24 * 3600, QT_TRANSLATE_NOOP("GuildSettings", "7 days") },
-        { 30 * 24 * 3600, QT_TRANSLATE_NOOP("GuildSettings", "30 days") },
+        { 1800, QT_TRID_NOOP("guild_invites.expiry_30_minutes") },
+        { 3600, QT_TRID_NOOP("guild_invites.expiry_1_hour") },
+        { 6 * 3600, QT_TRID_NOOP("guild_invites.expiry_6_hours") },
+        { 12 * 3600, QT_TRID_NOOP("guild_invites.expiry_12_hours") },
+        { 24 * 3600, QT_TRID_NOOP("guild_invites.expiry_1_day") },
+        { 7 * 24 * 3600, QT_TRID_NOOP("guild_invites.expiry_7_days") },
+        { 30 * 24 * 3600, QT_TRID_NOOP("guild_invites.expiry_30_days") },
     } };
 
     constexpr int DEFAULT_EXPIRY = 5;
@@ -40,26 +40,26 @@ namespace {
     QString action_text(const std::string& action)
     {
         static const QHash<QString, const char*> TEXTS {
-            { QStringLiteral("member.join"), QT_TRANSLATE_NOOP("GuildSettings", "joined") },
-            { QStringLiteral("member.leave"), QT_TRANSLATE_NOOP("GuildSettings", "left") },
-            { QStringLiteral("member.kick"), QT_TRANSLATE_NOOP("GuildSettings", "kicked") },
-            { QStringLiteral("member.ban"), QT_TRANSLATE_NOOP("GuildSettings", "banned") },
-            { QStringLiteral("member.unban"), QT_TRANSLATE_NOOP("GuildSettings", "lifted the ban on") },
-            { QStringLiteral("member.roles"), QT_TRANSLATE_NOOP("GuildSettings", "changed the roles of") },
-            { QStringLiteral("role.create"), QT_TRANSLATE_NOOP("GuildSettings", "created the role") },
-            { QStringLiteral("role.update"), QT_TRANSLATE_NOOP("GuildSettings", "changed the role") },
-            { QStringLiteral("role.delete"), QT_TRANSLATE_NOOP("GuildSettings", "deleted the role") },
-            { QStringLiteral("channel.create"), QT_TRANSLATE_NOOP("GuildSettings", "created the channel") },
-            { QStringLiteral("channel.update"), QT_TRANSLATE_NOOP("GuildSettings", "changed the channel") },
-            { QStringLiteral("channel.delete"), QT_TRANSLATE_NOOP("GuildSettings", "deleted the channel") },
-            { QStringLiteral("channel.override"), QT_TRANSLATE_NOOP("GuildSettings", "changed a role's permissions in") },
-            { QStringLiteral("voice.mute"), QT_TRANSLATE_NOOP("GuildSettings", "muted") },
-            { QStringLiteral("voice.unmute"), QT_TRANSLATE_NOOP("GuildSettings", "unmuted") },
-            { QStringLiteral("voice.disconnect"), QT_TRANSLATE_NOOP("GuildSettings", "disconnected from voice") },
-            { QStringLiteral("message.delete"), QT_TRANSLATE_NOOP("GuildSettings", "deleted a message by") },
-            { QStringLiteral("guild.update"), QT_TRANSLATE_NOOP("GuildSettings", "changed the guild settings") },
-            { QStringLiteral("invite.create"), QT_TRANSLATE_NOOP("GuildSettings", "created an invite") },
-            { QStringLiteral("invite.revoke"), QT_TRANSLATE_NOOP("GuildSettings", "revoked an invite") },
+            { QStringLiteral("member.join"), QT_TRID_NOOP("guild_audit.action_joined") },
+            { QStringLiteral("member.leave"), QT_TRID_NOOP("guild_audit.action_left") },
+            { QStringLiteral("member.kick"), QT_TRID_NOOP("guild_audit.action_kicked") },
+            { QStringLiteral("member.ban"), QT_TRID_NOOP("guild_audit.action_banned") },
+            { QStringLiteral("member.unban"), QT_TRID_NOOP("guild_audit.action_lifted_ban_on") },
+            { QStringLiteral("member.roles"), QT_TRID_NOOP("guild_audit.action_changed_roles") },
+            { QStringLiteral("role.create"), QT_TRID_NOOP("guild_audit.action_created_role") },
+            { QStringLiteral("role.update"), QT_TRID_NOOP("guild_audit.action_changed_role") },
+            { QStringLiteral("role.delete"), QT_TRID_NOOP("guild_audit.action_deleted_role") },
+            { QStringLiteral("channel.create"), QT_TRID_NOOP("guild_audit.action_created_channel") },
+            { QStringLiteral("channel.update"), QT_TRID_NOOP("guild_audit.action_changed_channel") },
+            { QStringLiteral("channel.delete"), QT_TRID_NOOP("guild_audit.action_deleted_channel") },
+            { QStringLiteral("channel.override"), QT_TRID_NOOP("guild_audit.action_changed_role_permissions_in") },
+            { QStringLiteral("voice.mute"), QT_TRID_NOOP("guild_audit.action_muted") },
+            { QStringLiteral("voice.unmute"), QT_TRID_NOOP("guild_audit.action_unmuted") },
+            { QStringLiteral("voice.disconnect"), QT_TRID_NOOP("guild_audit.action_disconnected_from_voice") },
+            { QStringLiteral("message.delete"), QT_TRID_NOOP("guild_audit.action_deleted_message_by") },
+            { QStringLiteral("guild.update"), QT_TRID_NOOP("guild_audit.action_changed_guild_settings") },
+            { QStringLiteral("invite.create"), QT_TRID_NOOP("guild_audit.action_created_invite") },
+            { QStringLiteral("invite.revoke"), QT_TRID_NOOP("guild_audit.action_revoked_invite") },
         };
 
         QString key = QString::fromStdString(action);
@@ -70,7 +70,7 @@ namespace {
         }
 
         auto found = TEXTS.find(key);
-        return found == TEXTS.end() ? QString::fromStdString(action) : QCoreApplication::translate("GuildSettings", found.value());
+        return found == TEXTS.end() ? QString::fromStdString(action) : qtTrId(found.value());
     }
 
 } // namespace
@@ -111,7 +111,7 @@ void GuildList::set_loading(bool loading)
     }
 
     if (loading) {
-        set_status(tr("Loading…"));
+        set_status(qtTrId("guild_settings.loading_list"));
     }
 }
 
@@ -125,7 +125,7 @@ QStringList GuildInvites::expiries()
     QStringList texts;
 
     for (const Expiry& expiry : EXPIRIES) {
-        texts << QCoreApplication::translate("GuildSettings", expiry.text);
+        texts << qtTrId(expiry.text);
     }
 
     return texts;
@@ -163,7 +163,7 @@ void GuildInvites::refresh()
             }
 
             set_rows(std::move(rows));
-            set_status(invites->empty() ? tr("No invites can be used right now.") : tr("%n usable invite(s).", nullptr, static_cast<int>(invites->size())));
+            set_status(invites->empty() ? qtTrId("guild_invites.none") : qtTrId("guild_invites.usable_invites", static_cast<int>(invites->size())));
         },
         [this](const QString& message) {
             set_loading(false);
@@ -177,7 +177,7 @@ void GuildInvites::create(int uses, int expiry)
         return;
     }
 
-    set_status(tr("Creating an invite…"));
+    set_status(qtTrId("guild_invites.creating_invite"));
 
     actions_.run(
         core::manage::CreateInvite { .max_uses = uses, .expires_in = std::chrono::seconds { EXPIRIES.at(static_cast<std::size_t>(expiry)).seconds } },
@@ -234,7 +234,7 @@ void GuildBans::refresh()
             }
 
             set_rows(std::move(rows));
-            set_status(bans->empty() ? tr("Nobody is banned.") : tr("%n ban(s).", nullptr, static_cast<int>(bans->size())));
+            set_status(bans->empty() ? qtTrId("guild_bans.none") : qtTrId("guild_bans.count", static_cast<int>(bans->size())));
         },
         [this](const QString& message) {
             set_loading(false);
@@ -301,7 +301,7 @@ void GuildAudit::fetch(bool fresh)
 
             more_ = page->more;
             set_rows(std::move(rows));
-            set_status(rows_.isEmpty() ? tr("Nothing recorded yet.") : QString { });
+            set_status(rows_.isEmpty() ? qtTrId("guild_audit.none") : QString { });
         },
         [this](const QString& message) {
             set_loading(false);
@@ -318,11 +318,11 @@ QString GuildAudit::target_text(const core::AuditEntry& entry) const
     }
 
     if (entry.target_role_id) {
-        parts << (entry.target_role_name ? QString::fromStdString(*entry.target_role_name) : tr("a deleted role"));
+        parts << (entry.target_role_name ? QString::fromStdString(*entry.target_role_name) : qtTrId("guild_audit.a_deleted_role"));
     }
 
     if (entry.target_channel_id) {
-        parts << (entry.target_channel_name ? QStringLiteral("#") + QString::fromStdString(*entry.target_channel_name) : tr("a deleted channel"));
+        parts << (entry.target_channel_name ? QStringLiteral("#") + QString::fromStdString(*entry.target_channel_name) : qtTrId("guild_audit.a_deleted_channel"));
     }
 
     return parts.join(QStringLiteral(", "));

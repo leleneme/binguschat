@@ -154,7 +154,7 @@ Rectangle {
                 }
 
                 RailTip {
-                    text: qsTr("Join a Guild")
+                    text: qsTrId("guild.join_guild")
                     visible: add_pointer_hover.hovered
                 }
             }

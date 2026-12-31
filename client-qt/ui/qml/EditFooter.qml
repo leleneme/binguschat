@@ -13,7 +13,7 @@ RowLayout {
     property bool dirty
 
     readonly property bool can_save: dirty && !section.busy
-    readonly property string reason: section.busy ? qsTr("Wait for the last change to finish.") : qsTr("Nothing has changed.")
+    readonly property string reason: section.busy ? qsTrId("composer.wait_for_last_change") : qsTrId("composer.nothing_has_changed")
 
     signal reset
     signal save
@@ -29,14 +29,14 @@ RowLayout {
     }
 
     Button {
-        text: qsTr("Reset")
+        text: qsTrId("composer.reset")
         available: footer.can_save
         tip: available ? "" : footer.reason
         onActivated: footer.reset()
     }
 
     Button {
-        text: qsTr("Save Changes")
+        text: qsTrId("composer.save_changes")
         variant: "primary"
         available: footer.can_save
         tip: available ? "" : footer.reason

@@ -100,7 +100,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: "small"
                 quiet: true
-                text: qsTr("Editing message — Enter to save, Escape to cancel")
+                text: qsTrId("composer.editing_message_enter_save")
             }
 
             Button {
@@ -110,7 +110,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: "small"
                 variant: "quiet"
-                text: qsTr("Cancel")
+                text: qsTrId("composer.cancel")
                 onActivated: area.box.cancel_edit()
             }
         }
@@ -129,7 +129,7 @@ Item {
                 Label {
                     size: "small"
                     quiet: true
-                    text: qsTr("Replying to")
+                    text: qsTrId("composer.replying")
                 }
 
                 Label {
@@ -145,7 +145,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: "small"
                 icon_name: "x"
-                tip: qsTr("Cancel Reply")
+                tip: qsTrId("composer.cancel_reply")
                 onActivated: area.box.cancel_reply()
             }
         }
@@ -237,7 +237,7 @@ Item {
                                 size: "small"
                                 variant: "overlay"
                                 icon_name: "eye"
-                                tip: qsTr("View")
+                                tip: qsTrId("composer.view")
                                 onActivated: area.box.view_file(card.modelData.path)
                             }
 
@@ -245,7 +245,7 @@ Item {
                                 size: "small"
                                 variant: "overlay"
                                 icon_name: "trash-2"
-                                tip: qsTr("Remove")
+                                tip: qsTrId("composer.remove")
                                 onActivated: area.box.remove_file(card.modelData.path)
                             }
                         }
@@ -308,9 +308,9 @@ Item {
                 size: "small"
                 icon_name: "plus"
                 available: area.box.can_attach
-                tip: area.box.editing ? qsTr("Files cannot be added while editing")
-                    : area.box.can_attach ? qsTr("Attach Files")
-                    : qsTr("At most %n file(s) per message", "", area.box.max_files)
+                tip: area.box.editing ? qsTrId("composer.files_cannot_added_while")
+                    : area.box.can_attach ? qsTrId("composer.attach_files")
+                    : qsTrId("composer.at_most_files_per", area.box.max_files)
                 onActivated: area.box.request_attach()
             }
 
@@ -414,9 +414,9 @@ Item {
                 visible: area.box.can_send
                 size: "small"
                 variant: "quiet"
-                text: qsTr("GIF")
+                text: qsTrId("composer.gif")
                 available: !area.box.editing
-                tip: area.box.editing ? qsTr("GIFs cannot be sent while editing") : qsTr("GIFs")
+                tip: area.box.editing ? qsTrId("composer.gifs_cannot_sent_while") : qsTrId("composer.gifs")
                 onActivated: {
                     const corner = field.mapToItem(null, field.width, 0)
                     area.box.request_gifs(Qt.point(corner.x, corner.y))
@@ -432,7 +432,7 @@ Item {
                 visible: area.box.can_send
                 size: "small"
                 icon_name: "smile"
-                tip: qsTr("Emoji")
+                tip: qsTrId("composer.emoji")
                 onActivated: {
                     const corner = field.mapToItem(null, field.width, 0)
                     area.box.request_emoji(Qt.point(corner.x, corner.y))

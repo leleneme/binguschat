@@ -112,7 +112,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
         }
 
         auto* menu = new ContextMenu { this };
-        menu->add(tr("Copy User &ID"), [this] { QGuiApplication::clipboard()->setText(account_id_); });
+        menu->add(qtTrId("guild.copy_user_id"), [this] { QGuiApplication::clipboard()->setText(account_id_); });
         menu->popup(to_screen_(position));
     });
 
@@ -526,7 +526,7 @@ void ClientPage::guild_changed(const QString& origin)
     const GuildEntry* guild = store_.find(origin);
 
     show_connection(guild);
-    tabs_->set_search_hint(guild ? tr("Search %1").arg(guild->name()) : tr("Search"));
+    tabs_->set_search_hint(guild ? qtTrId("guild.search").arg(guild->name()) : qtTrId("guild.search_nowhere"));
 
     fill_channels();
     fill_members();
@@ -608,19 +608,19 @@ void ClientPage::show_connection(const GuildEntry* guild)
     auto [name, tip] = [&]() -> std::pair<const char*, QString> {
         switch (guild->connection) {
         case core::GuildConnection::CONNECTED:
-            return { "connected", tr("Connected") };
+            return { "connected", qtTrId("guild.connected") };
         case core::GuildConnection::DISCONNECTED:
-            return { "disconnected", tr("Disconnected; trying again") };
+            return { "disconnected", qtTrId("guild.disconnected_trying_again") };
         case core::GuildConnection::PENDING:
             break;
         }
 
-        return { "pending", tr("Connecting…") };
+        return { "pending", qtTrId("guild.connecting") };
     }();
 
     // Why the guild is not up to date, which has no room under its name in a narrow sidebar.
     if (guild->status == GuildEntry::Status::CACHED) {
-        tip += QStringLiteral("\n") + tr("Offline copy; updating…");
+        tip += QStringLiteral("\n") + qtTrId("guild.offline_copy_updating");
     } else if (!guild->failure.isEmpty()) {
         tip += QStringLiteral("\n") + guild->failure;
     }
@@ -638,7 +638,7 @@ void ClientPage::fill_channels()
 
     bool any_text = guild != nullptr && guild->state
         && std::ranges::any_of(guild->state->channels, [](const core::Channel& channel) { return channel.type != "voice"; });
-    channels_->set_heading(any_text ? tr("Text Channels") : QString { });
+    channels_->set_heading(any_text ? qtTrId("guild.text_channels") : QString { });
 
     if (guild == nullptr || !guild->state) {
         channels_->refilled(false);
@@ -690,7 +690,7 @@ void ClientPage::fill_voice_channels(const core::GuildState& state)
         row->setSelectable(false);
     };
 
-    auto* heading = new QStandardItem { tr("Voice Channels").toUpper() };
+    auto* heading = new QStandardItem { qtTrId("guild.voice_channels").toUpper() };
     unselectable(heading, SECTION_HEADING);
     heading->setEnabled(false);
     channel_model_->appendRow(heading);
@@ -790,15 +790,15 @@ void ClientPage::update_call()
     auto [phase, text] = [&]() -> std::pair<const char*, QString> {
         switch (voice_.phase()) {
         case VoiceStore::Phase::CONNECTED:
-            return { "connected", tr("Voice Connected") };
+            return { "connected", qtTrId("guild.voice_connected") };
         case VoiceStore::Phase::RECONNECTING:
-            return { "reconnecting", tr("Reconnecting…") };
+            return { "reconnecting", qtTrId("guild.reconnecting") };
         case VoiceStore::Phase::CONNECTING:
         case VoiceStore::Phase::IDLE:
             break;
         }
 
-        return { "connecting", tr("Connecting…") };
+        return { "connecting", qtTrId("guild.connecting") };
     }();
 
     const GuildEntry* guild = store_.find(voice_.call_origin());
@@ -813,9 +813,9 @@ void ClientPage::update_call()
         { QStringLiteral("text"), text },
         { QStringLiteral("where"), guild != nullptr ? QStringLiteral("%1 / %2").arg(channel, guild->name()) : channel },
         { QStringLiteral("camera"), voice_.camera() != core::LocalVideoState::OFF },
-        { QStringLiteral("camera_tip"), camera_allowed ? QString { } : tr("You cannot use video in this channel") },
+        { QStringLiteral("camera_tip"), camera_allowed ? QString { } : qtTrId("guild.you_cannot_use_video") },
         { QStringLiteral("screen"), voice_.screen() != core::LocalVideoState::OFF },
-        { QStringLiteral("screen_tip"), screen_allowed ? QString { } : tr("You cannot share your screen in this channel") },
+        { QStringLiteral("screen_tip"), screen_allowed ? QString { } : qtTrId("guild.you_cannot_share_screen") },
     });
 }
 
@@ -825,7 +825,7 @@ void ClientPage::show_presence()
     QString tooltip = presence_name(status);
 
     if (status != presence_.chosen()) {
-        tooltip = tr("%1 (away)").arg(tooltip);
+        tooltip = qtTrId("guild.away").arg(tooltip);
     }
 
     QString dot = [status] {
@@ -849,7 +849,7 @@ void ClientPage::show_presence()
         { QStringLiteral("handle"), account_username_.isEmpty() ? QString { } : QStringLiteral("@") + account_username_ },
         { QStringLiteral("picture"), account_id_.isEmpty() ? QString { } : avatar_url(self_avatar_file_, account_name_, account_id_) },
         { QStringLiteral("presence"), account_id_.isEmpty() ? QString { } : dot },
-        { QStringLiteral("presence_tip"), tr("%1 · Set status").arg(tooltip) },
+        { QStringLiteral("presence_tip"), qtTrId("guild.set_status").arg(tooltip) },
     });
 }
 
@@ -864,9 +864,9 @@ void ClientPage::choose_presence(QPoint corner)
         QString tip;
 
         if (status == core::PresenceStatus::DO_NOT_DISTURB) {
-            tip = tr("No notifications pop up");
+            tip = qtTrId("guild.no_notifications_pop_up");
         } else if (status == core::PresenceStatus::INVISIBLE) {
-            tip = tr("Shown as offline to other members");
+            tip = qtTrId("guild.shown_offline_other_members");
         }
 
         menu->add(presence_name(status), [this, status] { presence_.choose(status); },
@@ -941,7 +941,7 @@ void ClientPage::fill_members()
             QString tooltip = member->username ? QStringLiteral("@") + QString::fromStdString(*member->username) : QString::fromStdString(member->subject);
 
             if (member->is_owner) {
-                tooltip += tr(" · owner");
+                tooltip += qtTrId("guild.owner");
             }
 
             row->setToolTip(tooltip);
@@ -954,11 +954,11 @@ void ClientPage::fill_members()
         }
     };
 
-    add_group(with_presence ? tr("Online") : tr("Members"), online, false);
-    add_group(tr("Offline"), offline, true);
+    add_group(with_presence ? qtTrId("guild.online") : qtTrId("guild.members"), online, false);
+    add_group(qtTrId("guild.offline"), offline, true);
 
     if (!state.members_complete) {
-        members_->set_note(tr("Only some members are shown."));
+        members_->set_note(qtTrId("guild.only_some_members_shown"));
     }
 
     members_->refilled(keep_place);

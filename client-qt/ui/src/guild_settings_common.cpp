@@ -52,7 +52,7 @@ void GuildActions::run(core::GuildAction action, Done done, Failed failed)
     quint64 request = bridge_.manage_guild(origin_, std::move(action));
 
     if (request == 0) {
-        failed(tr("The client is busy. Try again."));
+        failed(qtTrId("permission.client_busy_try_again"));
         return;
     }
 
@@ -90,13 +90,13 @@ void GuildSection::set_busy(bool busy)
 void GuildSection::save(core::GuildAction action)
 {
     set_busy(true);
-    set_status(tr("Saving…"));
+    set_status(qtTrId("permission.saving"));
 
     actions_.run(
         std::move(action),
         [this](const core::GuildActionResult&) {
             set_busy(false);
-            set_status(tr("Saved."));
+            set_status(qtTrId("permission.saved"));
         },
         [this](const QString& message) {
             set_busy(false);
@@ -107,22 +107,22 @@ void GuildSection::save(core::GuildAction action)
 const std::array<PermissionText, 8>& guild_permission_texts()
 {
     static const std::array<PermissionText, 8> TEXTS { {
-        { &core::GuildPermissions::manage_guild, QT_TRANSLATE_NOOP("GuildSettings", "Manage Guild"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Rename the guild, choose who can join and read the audit log.") },
-        { &core::GuildPermissions::manage_roles, QT_TRANSLATE_NOOP("GuildSettings", "Manage Roles"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Create, edit and assign roles below their own highest role.") },
-        { &core::GuildPermissions::manage_channels, QT_TRANSLATE_NOOP("GuildSettings", "Manage Channels"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Create, edit, reorder and delete channels, and set who can use them.") },
-        { &core::GuildPermissions::manage_emojis, QT_TRANSLATE_NOOP("GuildSettings", "Manage Emojis"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Add, rename and delete the guild's custom emojis.") },
-        { &core::GuildPermissions::manage_invites, QT_TRANSLATE_NOOP("GuildSettings", "Manage Invites"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Create and revoke invites.") },
-        { &core::GuildPermissions::kick_members, QT_TRANSLATE_NOOP("GuildSettings", "Kick Members"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Remove members ranked below them. They can join again.") },
-        { &core::GuildPermissions::ban_members, QT_TRANSLATE_NOOP("GuildSettings", "Ban Members"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Remove members ranked below them for good, and lift bans.") },
-        { &core::GuildPermissions::moderate_voice, QT_TRANSLATE_NOOP("GuildSettings", "Moderate Voice"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Mute and disconnect members ranked below them in voice channels.") },
+        { &core::GuildPermissions::manage_guild, QT_TRID_NOOP("permission.manage_guild"),
+            QT_TRID_NOOP("permission.rename_guild_choose_who") },
+        { &core::GuildPermissions::manage_roles, QT_TRID_NOOP("permission.manage_roles"),
+            QT_TRID_NOOP("permission.create_edit_assign_roles") },
+        { &core::GuildPermissions::manage_channels, QT_TRID_NOOP("permission.manage_channels"),
+            QT_TRID_NOOP("permission.create_edit_reorder_delete") },
+        { &core::GuildPermissions::manage_emojis, QT_TRID_NOOP("permission.manage_emojis"),
+            QT_TRID_NOOP("permission.add_rename_delete_guild") },
+        { &core::GuildPermissions::manage_invites, QT_TRID_NOOP("permission.manage_invites"),
+            QT_TRID_NOOP("permission.create_revoke_invites") },
+        { &core::GuildPermissions::kick_members, QT_TRID_NOOP("permission.kick_members"),
+            QT_TRID_NOOP("permission.remove_members_ranked_below") },
+        { &core::GuildPermissions::ban_members, QT_TRID_NOOP("permission.ban_members"),
+            QT_TRID_NOOP("permission.remove_members_ranked_below_for") },
+        { &core::GuildPermissions::moderate_voice, QT_TRID_NOOP("permission.moderate_voice"),
+            QT_TRID_NOOP("permission.mute_disconnect_members_ranked") },
     } };
 
     return TEXTS;
@@ -131,22 +131,22 @@ const std::array<PermissionText, 8>& guild_permission_texts()
 const std::array<PermissionText, 8>& channel_permission_texts()
 {
     static const std::array<PermissionText, 8> TEXTS { {
-        { &core::GuildPermissions::view_channel, QT_TRANSLATE_NOOP("GuildSettings", "View Channels"),
-            QT_TRANSLATE_NOOP("GuildSettings", "See the channel and new messages in it.") },
-        { &core::GuildPermissions::read_history, QT_TRANSLATE_NOOP("GuildSettings", "Read Message History"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Read messages sent before they opened the channel.") },
-        { &core::GuildPermissions::send_messages, QT_TRANSLATE_NOOP("GuildSettings", "Send Messages"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Write in the channel.") },
-        { &core::GuildPermissions::manage_messages, QT_TRANSLATE_NOOP("GuildSettings", "Manage Messages"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Delete messages of members ranked below them.") },
-        { &core::GuildPermissions::connect, QT_TRANSLATE_NOOP("GuildSettings", "Connect"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Join the voice channel.") },
-        { &core::GuildPermissions::speak, QT_TRANSLATE_NOOP("GuildSettings", "Speak"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Talk in the voice channel.") },
-        { &core::GuildPermissions::video, QT_TRANSLATE_NOOP("GuildSettings", "Video"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Share their camera in the voice channel.") },
-        { &core::GuildPermissions::stream, QT_TRANSLATE_NOOP("GuildSettings", "Stream"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Share their screen in the voice channel.") },
+        { &core::GuildPermissions::view_channel, QT_TRID_NOOP("permission.view_channels"),
+            QT_TRID_NOOP("permission.see_channel_new_messages") },
+        { &core::GuildPermissions::read_history, QT_TRID_NOOP("permission.read_message_history"),
+            QT_TRID_NOOP("permission.read_messages_sent_before") },
+        { &core::GuildPermissions::send_messages, QT_TRID_NOOP("permission.send_messages"),
+            QT_TRID_NOOP("permission.write_in_channel") },
+        { &core::GuildPermissions::manage_messages, QT_TRID_NOOP("permission.manage_messages"),
+            QT_TRID_NOOP("permission.delete_messages_members_ranked") },
+        { &core::GuildPermissions::connect, QT_TRID_NOOP("permission.connect"),
+            QT_TRID_NOOP("permission.join_voice_channel") },
+        { &core::GuildPermissions::speak, QT_TRID_NOOP("permission.speak"),
+            QT_TRID_NOOP("permission.talk_in_voice_channel") },
+        { &core::GuildPermissions::video, QT_TRID_NOOP("permission.video"),
+            QT_TRID_NOOP("permission.share_camera_in_voice") },
+        { &core::GuildPermissions::stream, QT_TRID_NOOP("permission.stream"),
+            QT_TRID_NOOP("permission.share_screen_in_voice") },
     } };
 
     return TEXTS;
@@ -194,7 +194,7 @@ QString member_label(const core::GuildState* state, const std::optional<std::str
         return QString::fromStdString(id->substr(0, 8));
     }
 
-    return QObject::tr("The operator");
+    return qtTrId("permission.operator");
 }
 
 int member_rank(const core::GuildState& state, const core::Member& member)

@@ -214,6 +214,8 @@ add_library(binguschat_ui STATIC
     src/side_panels.hpp
     src/sidebar_lists.cpp
     src/sidebar_lists.hpp
+    src/strings.cpp
+    src/strings.hpp
     src/style.cpp
     src/style.hpp
     src/tab_strip.cpp
@@ -340,6 +342,13 @@ qt_add_shaders(binguschat_ui "shaders"
     FILES
         shaders/video.vert
         shaders/video.frag)
+
+# The application's texts (tools/check_strings.py checks them against the code).
+qt_add_resources(binguschat_ui "strings"
+    PREFIX "/strings"
+    BASE strings
+    FILES
+        strings/en.json)
 
 # Feather icons (MIT, icons/feather/LICENSE).
 qt_add_resources(binguschat_ui "icons"

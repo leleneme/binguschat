@@ -20,7 +20,7 @@ SettingsPage {
         output_device.currentIndex = page.settings.output_device_index
     }
 
-    title: qsTr("Voice & Audio")
+    title: qsTrId("voice.voice_audio")
 
     Component.onCompleted: show_devices()
 
@@ -33,7 +33,7 @@ SettingsPage {
     }
 
     SectionLabel {
-        text: qsTr("Input Device")
+        text: qsTrId("voice.input_device")
     }
 
     ComboBox {
@@ -46,11 +46,11 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_3
-        text: qsTr("Input Sensitivity")
+        text: qsTrId("voice.input_sensitivity")
     }
 
     Switch {
-        text: qsTr("Automatically determine input sensitivity")
+        text: qsTrId("voice.automatically_determine_input_sensitivity")
         checked: page.settings.automatic_sensitivity
         onToggled: page.settings.automatic_sensitivity = checked
     }
@@ -63,19 +63,19 @@ SettingsPage {
         level: page.settings.mic_level
         open: page.settings.mic_open
         automatic: page.settings.automatic_sensitivity
-        value_text: qsTr("%1 dB").arg(Math.round(value))
+        value_text: qsTrId("voice.db").arg(Math.round(value))
         onMoved: page.settings.sensitivity_db = value
     }
 
     Hint {
         text: page.settings.automatic_sensitivity
-            ? qsTr("Only your voice is sent, leaving out keyboards, clicks and other sounds.")
-            : qsTr("Only sound above the line is sent: drag it just above the noise you want left out.")
+            ? qsTrId("voice.only_voice_sent_leaving")
+            : qsTrId("voice.only_sound_above_line")
     }
 
     SectionLabel {
         Layout.topMargin: Theme.space_3
-        text: qsTr("Noise Suppression")
+        text: qsTrId("voice.noise_suppression")
     }
 
     ColumnLayout {
@@ -96,17 +96,17 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_3
-        text: qsTr("Microphone Test")
+        text: qsTrId("voice.microphone_test")
     }
 
     Hint {
-        text: qsTr("Hear yourself as the others do, to compare these settings. Use headphones.")
+        text: qsTrId("voice.hear_yourself_others_do")
     }
 
     Button {
-        text: page.settings.microphone_listening ? qsTr("Stop Checking") : qsTr("Let's Check")
+        text: page.settings.microphone_listening ? qsTrId("voice.stop_checking") : qsTrId("voice.let_check")
         available: page.settings.microphone_test_available
-        tip: qsTr("Not available during a call.")
+        tip: qsTrId("voice.not_available_during_call")
         onActivated: page.settings.toggle_microphone_test()
     }
 
@@ -121,7 +121,7 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_3
-        text: qsTr("Output Device")
+        text: qsTrId("voice.output_device")
     }
 
     ComboBox {

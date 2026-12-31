@@ -13,15 +13,15 @@ SettingsPage {
 
     required property SettingsDialog settings
 
-    title: qsTr("System")
+    title: qsTrId("settings.system")
 
     SectionLabel {
-        text: qsTr("Screen Sharing")
+        text: qsTrId("settings.screen_sharing")
     }
 
     Switch {
         objectName: "hardware_encoding"
-        text: qsTr("Enable hardware acceleration")
+        text: qsTrId("settings.enable_hardware_acceleration")
         enabled: page.settings.hardware_encoding_supported
         checked: page.settings.hardware_encoding_supported && page.settings.hardware_encoding
         onToggled: page.settings.hardware_encoding = checked
@@ -29,7 +29,7 @@ SettingsPage {
 
     Hint {
         text: page.settings.hardware_encoding_supported
-            ? qsTr("Uses your GPU for encoding video on calls. Turn this off if others see problems in the screen you share.")
-            : qsTr("Not available right now. Software encoding is used instead.")
+            ? qsTrId("settings.uses_gpu_for_encoding")
+            : qsTrId("settings.not_available_right_now")
     }
 }

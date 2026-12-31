@@ -60,8 +60,8 @@ void ScreenShareDialog::toggle(VoiceStore& voice, QWindow* parent, QObject* rece
     auto* menu = new ContextMenu { receiver };
     QPointer<QWindow> host { parent };
 
-    menu->add(tr("&Stop Sharing"), [&voice] { voice.stop_screen(); });
-    menu->add(tr("Share Se&ttings…"), [&voice, host] { open(voice, host, true); });
+    menu->add(qtTrId("screen.stop_sharing"), [&voice] { voice.stop_screen(); });
+    menu->add(qtTrId("screen.share_settings_menu"), [&voice, host] { open(voice, host, true); });
     menu->popup(anchor, true);
 }
 
@@ -93,12 +93,12 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent, bool ed
     // Without the system's picker, the screens and windows to choose from.
     if (!ScreenCapture::system_picker()) {
         for (QScreen* screen : QGuiApplication::screens()) {
-            source_names_ << tr("Screen: %1 (%2×%3)").arg(screen->name()).arg(screen->size().width()).arg(screen->size().height());
+            source_names_ << qtTrId("screen.screen").arg(screen->name()).arg(screen->size().width()).arg(screen->size().height());
             sources_.emplace_back(QPointer<QScreen> { screen });
         }
 
         for (const QCapturableWindow& window : QWindowCapture::capturableWindows()) {
-            source_names_ << tr("Window: %1").arg(window.description());
+            source_names_ << qtTrId("screen.window").arg(window.description());
             sources_.emplace_back(window);
         }
     }
@@ -111,7 +111,7 @@ ScreenShareDialog::ScreenShareDialog(VoiceStore& voice, QWindow* parent, bool ed
         kbps_ = static_cast<int>(automatic_kbps());
     }
 
-    view_->setTitle(editing_ ? tr("Share Settings") : tr("Share Your Screen"));
+    view_->setTitle(editing_ ? qtTrId("screen.share_settings") : qtTrId("screen.share_screen"));
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     view_->setColor(theme_tokens().content);
 
@@ -400,7 +400,7 @@ QStringList ScreenShareDialog::audio_rates() const
     QStringList rates;
 
     for (std::uint32_t rate : AUDIO_RATES) {
-        rates << tr("%1 kbps").arg(rate);
+        rates << qtTrId("screen.kbps_value").arg(rate);
     }
 
     return rates;

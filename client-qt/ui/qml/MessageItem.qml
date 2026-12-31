@@ -687,9 +687,9 @@ Item {
             const head = header.item as Header;
 
             if (head)
-                add(head.name, "author", 0, qsTr("Profile of %1").arg(row.model.author), 0);
+                add(head.name, "author", 0, qsTrId("message.profile").arg(row.model.author), 0);
 
-            add(reply_line.item, "reply", 0, qsTr("Go to the message this replies to"), 0);
+            add(reply_line.item, "reply", 0, qsTrId("message.go_message_replies"), 0);
 
             const pin = sentence.item as Sentence;
 
@@ -697,11 +697,11 @@ Item {
                 const piece = pin.piece(i);
 
                 if (piece.link === "author")
-                    add(piece, "author", 0, qsTr("Profile of %1").arg(row.model.author), 0);
+                    add(piece, "author", 0, qsTrId("message.profile").arg(row.model.author), 0);
                 else if (piece.link === "message")
-                    add(piece, "reply", 0, qsTr("Go to the pinned message"), 0);
+                    add(piece, "reply", 0, qsTrId("message.go_pinned_message"), 0);
                 else if (piece.link === "pins")
-                    add(piece, "pins", 0, qsTr("See all pinned messages"), 0);
+                    add(piece, "pins", 0, qsTrId("message.see_all_pinned_messages"), 0);
             }
 
             if (formatted.visible && !row.model.deleted) {
@@ -715,7 +715,7 @@ Item {
                         x: at.x, y: at.y, width: target.width, height: target.height, radius: 0,
                         kind: target.spoiler >= 0 ? "spoiler" : "link", index: target.spoiler,
                         url: target.url, masked: target.masked,
-                        label: target.spoiler >= 0 ? qsTr("Hidden spoiler") : qsTr("Link %1").arg(target.url)
+                        label: target.spoiler >= 0 ? qsTrId("message.hidden_spoiler") : qsTrId("message.link").arg(target.url)
                     });
                 }
             }
@@ -724,19 +724,19 @@ Item {
 
             for (let i = 0; boxes && i < boxes.count; ++i) {
                 const attachment = row.model.attachments[i];
-                const control = add(boxes.box(i), "attachment", i, attachment.video !== "" ? qsTr("Play video %1").arg(attachment.name) : attachment.link !== "" ? qsTr("Image %1").arg(attachment.name) : qsTr("Attachment %1").arg(attachment.name), Theme.radius_small);
+                const control = add(boxes.box(i), "attachment", i, attachment.video !== "" ? qsTrId("message.play_video").arg(attachment.name) : attachment.link !== "" ? qsTrId("message.image").arg(attachment.name) : qsTrId("message.attachment").arg(attachment.name), Theme.radius_small);
 
                 if (control)
                     control.url = attachment.link;
 
-                add(boxes.box(i).star, "star", i, row.model.stars[i] === "saved" ? qsTr("Remove from Saved GIFs") : qsTr("Save GIF"), Theme.control_small / 2);
+                add(boxes.box(i).star, "star", i, row.model.stars[i] === "saved" ? qsTrId("message.remove_from_saved_gifs") : qsTrId("message.save_gif"), Theme.control_small / 2);
             }
 
             const cards = embeds.item as Embeds;
 
             for (let i = 0; cards && i < cards.count; ++i) {
                 const card = cards.card(i);
-                const title = add(card.title, "link", i, qsTr("Link %1").arg(card.modelData.title), 0);
+                const title = add(card.title, "link", i, qsTrId("message.link").arg(card.modelData.title), 0);
 
                 if (title) {
                     title.url = card.modelData.url;
@@ -744,7 +744,7 @@ Item {
                 }
 
                 if (card.video)
-                    add(card.picture, "embed", i, qsTr("Play the video of %1").arg(card.modelData.title), Theme.radius_small);
+                    add(card.picture, "embed", i, qsTrId("message.play_linked_video").arg(card.modelData.title), Theme.radius_small);
                 else if (card.modelData.blocked)
                     add(card.picture, "embed", i, card.modelData.label, Theme.radius_small);
             }
@@ -752,7 +752,7 @@ Item {
             const chips = reactions_row.item as Reactions;
 
             for (let i = 0; chips && i <= chips.count; ++i)
-                add(chips.chip(i), "reaction", i, i < chips.count ? row.model.reactions[i].tip : qsTr("Add Reaction"), Theme.radius_small);
+                add(chips.chip(i), "reaction", i, i < chips.count ? row.model.reactions[i].tip : qsTrId("message.add_reaction"), Theme.radius_small);
 
             return found;
         }
@@ -800,9 +800,9 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         quiet: true
-                        text: row.kind === "older" ? qsTr("Loading older messages…")
-                            : row.list.browsing ? qsTr("Loading more…")
-                            : qsTr("Loading newer messages…")
+                        text: row.kind === "older" ? qsTrId("message.loading_older_messages")
+                            : row.list.browsing ? qsTrId("message.loading_more")
+                            : qsTrId("message.loading_newer_messages")
                     }
                 }
             }
@@ -822,14 +822,14 @@ Item {
                     width: parent.width - Theme.space_4 * 2
                     size: "title"
                     strong: true
-                    text: row.model.title === "" ? qsTr("The beginning of this channel") : qsTr("Welcome to %1").arg("#" + row.model.title)
+                    text: row.model.title === "" ? qsTrId("message.beginning_channel") : qsTrId("message.welcome").arg("#" + row.model.title)
                 }
 
                 Label {
                     width: parent.width - Theme.space_4 * 2
                     quiet: true
                     wrapMode: Text.Wrap
-                    text: row.model.title === "" ? qsTr("There are no older messages.") : qsTr("This is the start of the %1 channel.").arg("#" + row.model.title)
+                    text: row.model.title === "" ? qsTrId("message.there_no_older_messages") : qsTrId("message.start_channel").arg("#" + row.model.title)
                 }
             }
         }

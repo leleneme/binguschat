@@ -71,7 +71,7 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     , bridge_ { bridge }
     , notifier_ { notifier }
 {
-    setTitle(tr("Binguschat"));
+    setTitle(qtTrId("menu.app_name"));
     setResizeMode(QQuickView::SizeRootObjectToView);
     setColor(theme_tokens().sidebar);
     resize(1100, 700);
@@ -143,7 +143,7 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
         [this](const QString& key, const QString& value) { bridge_.save_setting(key, value); });
 
     SavedGifs::instance().set_directory(bridge_.saved_gifs_directory());
-    connect(&SavedGifs::instance(), &SavedGifs::failed, this, [this](const QString& message) { show_status(tr("Could not save the GIF: %1").arg(message)); });
+    connect(&SavedGifs::instance(), &SavedGifs::failed, this, [this](const QString& message) { show_status(qtTrId("menu.could_not_save_gif").arg(message)); });
 
     connect(&SavedGifs::instance(), &SavedGifs::setting_changed, this,
         [this](const QString& key, const QString& value) { bridge_.save_setting(key, value); });
@@ -154,7 +154,7 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     connect(&bridge_, &Bridge::signed_in, this, &MainWindow::show_signed_in);
     connect(&bridge_, &Bridge::signed_out, this, &MainWindow::show_login);
 
-    connect(&bridge_, &Bridge::storage_failed, this, [this](const QString& message) { show_status(tr("Could not save: %1").arg(message)); });
+    connect(&bridge_, &Bridge::storage_failed, this, [this](const QString& message) { show_status(qtTrId("menu.could_not_save").arg(message)); });
 
     // Without a reason the user left on purpose (signing out), and needs no notice.
     connect(guilds_, &GuildStore::guild_removed, this, [this](const QString& origin, const QString& reason) {
@@ -163,7 +163,7 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
         }
 
         if (!reason.isEmpty()) {
-            show_status(tr("Left %1: %2").arg(origin, reason));
+            show_status(qtTrId("menu.left").arg(origin, reason));
         }
     });
 
@@ -192,7 +192,7 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     connect(&bridge_, &Bridge::guild_leave_failed, this, [this](quint64 request, const QString&, const QString& message) {
         if (request == leaving_) {
             leaving_ = 0;
-            show_status(tr("Could not leave the guild: %1").arg(message));
+            show_status(qtTrId("menu.could_not_leave_guild").arg(message));
         }
     });
 
@@ -201,7 +201,7 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     connect(client_, &ClientPage::status_message, this, &MainWindow::show_status);
 
     connect(client_, &ClientPage::title_changed, this, [this](const QString& title) {
-        setTitle(title.isEmpty() ? tr("Binguschat") : tr("%1 — Binguschat").arg(title));
+        setTitle(title.isEmpty() ? qtTrId("menu.app_name") : qtTrId("menu.window_title").arg(title));
     });
 
     setInitialProperties({ { QStringLiteral("app"), QVariant::fromValue(this) } });
@@ -351,7 +351,7 @@ void MainWindow::join_guild()
 
     connect(dialog, &JoinDialog::joined, this, [this](const QString& origin) {
         client_->select_guild(origin);
-        show_status(tr("Joined %1.").arg(origin));
+        show_status(qtTrId("menu.joined").arg(origin));
     });
 
     dialog->open();
@@ -573,7 +573,7 @@ void MainWindow::leave(const QString& origin)
     }
 
     leaving_ = bridge_.leave_guild(origin);
-    show_status(tr("Leaving %1…").arg(guild->name()));
+    show_status(qtTrId("menu.leaving").arg(guild->name()));
 }
 
 SettingsDialog* MainWindow::settings() const

@@ -32,7 +32,7 @@ SearchPanel::SearchPanel(Bridge& bridge, GuildStore& store, AvatarStore& avatars
     : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
-    , panel_ { new FoundPanel { tr("Search Results"), QStringLiteral("search"), false, this } }
+    , panel_ { new FoundPanel { qtTrId("search.search_results"), QStringLiteral("search"), false, this } }
     , view_ { new MessageView { std::move(to_screen), true, this } }
 {
     view_->set_avatars(&avatars);
@@ -131,7 +131,7 @@ void SearchPanel::request(const QString& before)
     pending_ = bridge_.search_messages(origin_, query_.text, query_.author_ids, query_.channel_ids, query_.mentions, query_.has, before);
 
     if (pending_ == 0) {
-        failure_ = tr("The search could not be started.");
+        failure_ = qtTrId("search.search_could_not_started");
     }
 
     refresh();
@@ -145,13 +145,13 @@ void SearchPanel::refresh()
     if (!failure_.isEmpty() && count == 0) {
         status = failure_;
     } else if (pending_ != 0 && count == 0) {
-        status = tr("Searching…");
+        status = qtTrId("search.searching");
     } else if (count == 0 && !origin_.isEmpty()) {
-        status = tr("No results");
+        status = qtTrId("search.no_results");
     }
 
     panel_->set_status(status);
-    panel_->set_detail(count == 0 ? QString { } : more_ ? tr("%1+ results").arg(count) : tr("%n result(s)", nullptr, count));
+    panel_->set_detail(count == 0 ? QString { } : more_ ? qtTrId("search.results_more").arg(count) : qtTrId("search.result_count", count));
 
     if (count > 0 || pending_ == 0) {
         view_->set_found(results_, more_, highlight_);

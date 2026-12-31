@@ -29,21 +29,21 @@ namespace {
     };
 
     constexpr std::array<Section, 8> SECTIONS { {
-        { QT_TRANSLATE_NOOP("GuildSettings", "Overview"), nullptr },
-        { QT_TRANSLATE_NOOP("GuildSettings", "Channels"), &core::GuildPermissions::manage_channels },
-        { QT_TRANSLATE_NOOP("GuildSettings", "Emojis"), &core::GuildPermissions::manage_emojis },
-        { QT_TRANSLATE_NOOP("GuildSettings", "Roles"), &core::GuildPermissions::manage_roles },
-        { QT_TRANSLATE_NOOP("GuildSettings", "Members"), nullptr },
-        { QT_TRANSLATE_NOOP("GuildSettings", "Invites"), &core::GuildPermissions::manage_invites },
-        { QT_TRANSLATE_NOOP("GuildSettings", "Bans"), &core::GuildPermissions::ban_members },
-        { QT_TRANSLATE_NOOP("GuildSettings", "Audit Log"), &core::GuildPermissions::manage_guild },
+        { QT_TRID_NOOP("guild_settings.overview"), nullptr },
+        { QT_TRID_NOOP("guild_settings.channels"), &core::GuildPermissions::manage_channels },
+        { QT_TRID_NOOP("guild_settings.emojis"), &core::GuildPermissions::manage_emojis },
+        { QT_TRID_NOOP("guild_settings.roles"), &core::GuildPermissions::manage_roles },
+        { QT_TRID_NOOP("guild_settings.members"), nullptr },
+        { QT_TRID_NOOP("guild_settings.invites"), &core::GuildPermissions::manage_invites },
+        { QT_TRID_NOOP("guild_settings.bans"), &core::GuildPermissions::ban_members },
+        { QT_TRID_NOOP("guild_settings.audit_log"), &core::GuildPermissions::manage_guild },
     } };
 
     QString needs_text(bool core::GuildPermissions::* flag)
     {
         for (const auto& text : guild_permission_texts()) {
             if (text.flag == flag) {
-                return GuildSettings::tr("Needs the %1 permission.").arg(QCoreApplication::translate("GuildSettings", text.name));
+                return qtTrId("guild_settings.needs_permission").arg(qtTrId(text.name));
             }
         }
 
@@ -89,8 +89,8 @@ GuildSettings::GuildSettings(Bridge& bridge, GuildStore& store, AvatarStore& ava
     overview_->set_window(view_);
     emojis_->set_window(view_);
 
-    view_->setTitle(tr("%1 — Guild Settings").arg(name()));
-    connect(this, &GuildSettings::guild_changed, view_, [this] { view_->setTitle(tr("%1 — Guild Settings").arg(name())); });
+    view_->setTitle(qtTrId("guild_settings.guild_settings").arg(name()));
+    connect(this, &GuildSettings::guild_changed, view_, [this] { view_->setTitle(qtTrId("guild_settings.guild_settings").arg(name())); });
 
     view_->setInitialProperties({ { QStringLiteral("guild"), QVariant::fromValue(this) } });
     view_->loadFromModule(QStringLiteral("Binguschat"), QStringLiteral("GuildSettingsWindow"));
@@ -137,7 +137,7 @@ QVariantList GuildSettings::sections() const
         bool open = allowed(static_cast<Page>(index));
 
         list.append(QVariantMap {
-            { QStringLiteral("name"), QCoreApplication::translate("GuildSettings", SECTIONS.at(index).name) },
+            { QStringLiteral("name"), qtTrId(SECTIONS.at(index).name) },
             { QStringLiteral("allowed"), open },
             { QStringLiteral("tip"), open ? QString { } : needs_text(SECTIONS.at(index).needs) },
         });

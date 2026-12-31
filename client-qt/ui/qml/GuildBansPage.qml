@@ -12,28 +12,28 @@ GuildTablePage {
 
     readonly property string chosen_name: bans.current >= 0 && bans.current < bans.rows.length ? bans.rows[bans.current].member : ""
 
-    title: qsTr("Bans")
+    title: qsTrId("guild_bans.bans")
     list: bans
     columns: [
-        { title: qsTr("Member"), role: "member", weight: 3 },
-        { title: qsTr("Reason"), role: "reason", weight: 4 },
-        { title: qsTr("Banned By"), role: "by", weight: 3 },
-        { title: qsTr("Date"), role: "date", weight: 3 }
+        { title: qsTrId("guild_bans.member"), role: "member", weight: 3 },
+        { title: qsTrId("guild_bans.reason"), role: "reason", weight: 4 },
+        { title: qsTrId("guild_bans.banned_by"), role: "by", weight: 3 },
+        { title: qsTrId("guild_bans.date"), role: "date", weight: 3 }
     ]
 
     Button {
-        text: qsTr("Lift Ban")
+        text: qsTrId("guild_bans.lift_ban")
         available: page.bans.current >= 0
-        tip: available ? "" : qsTr("Choose a ban first.")
+        tip: available ? "" : qsTrId("guild_bans.choose_ban_first")
         onActivated: unban_dialog.open()
     }
 
     ConfirmDialog {
         id: unban_dialog
 
-        title: qsTr("Lift Ban")
-        message: qsTr("Lift the ban on %1? They can join again as the guild's membership mode allows.").arg(page.chosen_name)
-        confirm_text: qsTr("Lift Ban")
+        title: qsTrId("guild_bans.lift_ban")
+        message: qsTrId("guild_bans.lift_ban_on_can").arg(page.chosen_name)
+        confirm_text: qsTrId("guild_bans.lift_ban")
         destructive: false
         onConfirmed: page.bans.unban()
     }

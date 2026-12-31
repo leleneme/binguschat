@@ -93,7 +93,7 @@ namespace {
     QString author_name(const Directory& directory, const std::string& id)
     {
         const core::Member* member = directory.member(id);
-        return member ? member_name(*member) : MessageModel::tr("Unknown member");
+        return member ? member_name(*member) : qtTrId("message.unknown_member");
     }
 
     markdown::Document parse_content(const Directory& directory, const QString& content)
@@ -117,7 +117,7 @@ namespace {
         const core::Member* member = directory.member(id);
 
         row.author_id = QString::fromStdString(id);
-        row.author = member ? member_name(*member) : MessageModel::tr("Unknown member");
+        row.author = member ? member_name(*member) : qtTrId("message.unknown_member");
         row.author_color = role_color(directory.state, member);
         row.own = directory.state != nullptr && directory.state->self.id == id;
 
@@ -154,12 +154,12 @@ namespace {
             deleted = preview->deleted;
             attachments = !content;
         } else {
-            line.notice = MessageModel::tr("Original message could not be loaded");
+            line.notice = qtTrId("message.original_message_could_not");
             return line;
         }
 
         if (deleted) {
-            line.notice = MessageModel::tr("Original message was deleted");
+            line.notice = qtTrId("message.original_message_deleted");
             return line;
         }
 
@@ -171,7 +171,7 @@ namespace {
         }
 
         if (line.text.isEmpty() && attachments) {
-            line.text = MessageModel::tr("Click to see attachment");
+            line.text = qtTrId("message.click_see_attachment");
         }
 
         return line;
@@ -265,14 +265,14 @@ namespace {
     QString reaction_tip(const ReactionChip& chip)
     {
         if (chip.me && chip.count == 1) {
-            return MessageModel::tr("You reacted");
+            return qtTrId("message.you_reacted");
         }
 
         QString name = chip.name.isEmpty() ? shortcode_of(chip.emoji) : chip.name;
-        QString who = chip.me ? MessageModel::tr("You and %n other(s) reacted", nullptr, chip.count - 1)
-                              : MessageModel::tr("%n member(s) reacted", nullptr, chip.count);
+        QString who = chip.me ? qtTrId("message.you_others_reacted", chip.count - 1)
+                              : qtTrId("message.members_reacted", chip.count);
 
-        return name.isEmpty() ? who : QStringLiteral("%1 %2").arg(who, MessageModel::tr("with %1").arg(name));
+        return name.isEmpty() ? who : QStringLiteral("%1 %2").arg(who, qtTrId("message.reacted_with").arg(name));
     }
 
     ReactionChip reaction_chip(const Directory& directory, const core::Reaction& reaction)
@@ -282,7 +282,7 @@ namespace {
         if (chip.emoji.startsWith(CUSTOM_REACTION_PREFIX)) {
             const core::Emoji* emoji = directory.emoji(reaction.emoji.substr(CUSTOM_REACTION_PREFIX.size()));
 
-            chip.name = QStringLiteral(":%1:").arg(emoji ? QString::fromStdString(emoji->name) : MessageModel::tr("emoji"));
+            chip.name = QStringLiteral(":%1:").arg(emoji ? QString::fromStdString(emoji->name) : qtTrId("message.emoji"));
             chip.hash = emoji ? QString::fromStdString(emoji->hash) : QString { };
         }
 
@@ -310,7 +310,7 @@ namespace {
     QVariantList pieces_of(const MessageRow& row)
     {
         QVariantList pieces;
-        QString sentence = MessageModel::tr("%1 pinned %2 in this channel. See all %3.");
+        QString sentence = qtTrId("message.pinned_in_channel_see");
         bool space = false;
 
         auto add = [&](const QString& text, const QString& link) {
@@ -344,9 +344,9 @@ namespace {
             if (number == 1) {
                 add(row.author, QStringLiteral("author"));
             } else if (number == 2) {
-                add(MessageModel::tr("a message"), row.reply ? QStringLiteral("message") : QString { });
+                add(qtTrId("message.message"), row.reply ? QStringLiteral("message") : QString { });
             } else {
-                add(MessageModel::tr("pinned messages"), QStringLiteral("pins"));
+                add(qtTrId("message.pinned_messages"), QStringLiteral("pins"));
             }
 
             from = at + 2;
@@ -502,7 +502,7 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
         QString tip = locale.toString(row.at, QLocale::LongFormat);
 
         if (row.edited_at.isValid()) {
-            tip += QStringLiteral("\n") + tr("Edited %1").arg(locale.toString(row.edited_at, QLocale::LongFormat));
+            tip += QStringLiteral("\n") + qtTrId("message.edited_at").arg(locale.toString(row.edited_at, QLocale::LongFormat));
         }
 
         return tip;
@@ -533,7 +533,7 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
     case FAILED:
         return row.failed;
     case STATUS:
-        return row.failed ? tr("Not sent: %1. Right-click to retry or discard.").arg(row.failure) : row.failure;
+        return row.failed ? qtTrId("message.not_sent_right_click").arg(row.failure) : row.failure;
     case MENTIONS_ME:
         return row.mentions_me;
     case HAS_TEXT:
@@ -715,7 +715,7 @@ QVariantList MessageModel::embeds_of(const MessageRow& row) const
             { QStringLiteral("description"), embed.description },
             { QStringLiteral("picture"), embed.size.isValid() && !embed.blocked },
             { QStringLiteral("blocked"), embed.blocked },
-            { QStringLiteral("label"), embed.blocked ? tr("Show image from %1").arg(QUrl { embed.image }.host()) : QString { } },
+            { QStringLiteral("label"), embed.blocked ? qtTrId("message.show_image_from").arg(QUrl { embed.image }.host()) : QString { } },
             { QStringLiteral("width"), embed.size.width() },
             { QStringLiteral("height"), embed.size.height() },
             { QStringLiteral("file"), embed.file.isEmpty() ? QString { } : QUrl::fromLocalFile(embed.file).toString() },
@@ -873,7 +873,7 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
         QString file = file_of(attachment);
         QSize shown = attachment.video.isValid() ? attachment.video : attachment.image;
 
-        QString label = attachment.blocked ? tr("Show image from %1").arg(QUrl { attachment.link }.host())
+        QString label = attachment.blocked ? qtTrId("message.show_image_from").arg(QUrl { attachment.link }.host())
             : attachment.size <= 0         ? attachment.filename
                                              : QStringLiteral("%1  ·  %2").arg(attachment.filename, QLocale().formattedDataSize(attachment.size));
 
@@ -939,7 +939,7 @@ std::vector<MessageRow> MessageModel::build_found()
         }
 
         const core::Channel* channel = find_channel(state, message.channel_id);
-        row.place = QStringLiteral("#") + (channel ? QString::fromStdString(channel->name) : tr("unknown channel"));
+        row.place = QStringLiteral("#") + (channel ? QString::fromStdString(channel->name) : qtTrId("message.unknown_channel"));
         row.day_start = previous == nullptr || previous->place != row.place || previous->at.date() != row.at.date();
         row.group_start = true;
 
@@ -1111,7 +1111,7 @@ std::vector<MessageRow> MessageModel::build()
             row.failed = true;
             row.failure = pending.failure_message.empty() ? QString::fromStdString(pending.failure_code) : QString::fromStdString(pending.failure_message);
         } else if (pending.attempts > 0) {
-            row.failure = tr("Trying again…");
+            row.failure = qtTrId("message.trying_again");
         }
 
         rows.push_back(std::move(row));

@@ -35,7 +35,7 @@ Item {
         width: parent.width
         enabled: panel.chooser.can_search
         opacity: enabled ? 1 : Theme.unavailable_opacity
-        placeholderText: panel.chooser.can_search ? qsTr("Search KLIPY") : qsTr("GIF search is not available")
+        placeholderText: panel.chooser.can_search ? qsTrId("gif.search_klipy") : qsTrId("gif.gif_search_not_available")
         text: panel.chooser.query
         onTextEdited: panel.chooser.query = text
         onAccepted: panel.chooser.search_now()
@@ -135,7 +135,7 @@ Item {
                             size: "small"
                             variant: "overlay"
                             icon_name: tile.saved ? "star-filled" : "star"
-                            tip: tile.saved ? qsTr("Remove from Saved") : qsTr("Save")
+                            tip: tile.saved ? qsTrId("gif.remove_from_saved") : qsTrId("gif.save")
                             onActivated: panel.chooser.toggle_saved(tile.index)
                         }
                     }
@@ -181,7 +181,7 @@ Item {
         Button {
             anchors.verticalCenter: parent.verticalCenter
             size: "small"
-            text: qsTr("Try Again")
+            text: qsTrId("gif.try_again")
             onActivated: panel.chooser.retry()
         }
     }

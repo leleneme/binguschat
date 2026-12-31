@@ -87,7 +87,7 @@ Rectangle {
                 size: "small"
                 selected: on
                 available: on || (bar.panel.call.camera_tip ?? "") === ""
-                tip: !available ? bar.panel.call.camera_tip : on ? qsTr("Turn Off Camera") : qsTr("Turn On Camera")
+                tip: !available ? bar.panel.call.camera_tip : on ? qsTrId("account_bar.turn_off_camera") : qsTrId("account_bar.turn_on_camera")
                 onActivated: if (available) bar.panel.camera_toggled()
             }
 
@@ -98,7 +98,7 @@ Rectangle {
                 size: "small"
                 selected: on
                 available: on || (bar.panel.call.screen_tip ?? "") === ""
-                tip: !available ? bar.panel.call.screen_tip : on ? qsTr("Stop Sharing") : qsTr("Share Your Screen")
+                tip: !available ? bar.panel.call.screen_tip : on ? qsTrId("account_bar.stop_sharing") : qsTrId("account_bar.share_screen")
                 onActivated: {
                     if (available) {
                         const corner = mapToItem(null, 0, 0)
@@ -110,7 +110,7 @@ Rectangle {
             IconButton {
                 icon_name: "phone-off"
                 size: "small"
-                tip: qsTr("Disconnect")
+                tip: qsTrId("account_bar.disconnect")
                 onActivated: bar.panel.leave_requested()
             }
         }
@@ -204,7 +204,7 @@ Rectangle {
                 icon_name: on ? "mic-off" : "mic"
                 size: "small"
                 variant: on ? "danger" : "plain"
-                tip: on ? qsTr("Unmute") : qsTr("Mute")
+                tip: on ? qsTrId("account_bar.unmute") : qsTrId("account_bar.mute")
                 onActivated: bar.panel.mute_toggled()
             }
 
@@ -212,14 +212,14 @@ Rectangle {
                 icon_name: bar.panel.deafened ? "volume-x" : "headphones"
                 size: "small"
                 variant: bar.panel.deafened ? "danger" : "plain"
-                tip: bar.panel.deafened ? qsTr("Undeafen") : qsTr("Deafen")
+                tip: bar.panel.deafened ? qsTrId("account_bar.undeafen") : qsTrId("account_bar.deafen")
                 onActivated: bar.panel.deafen_toggled()
             }
 
             IconButton {
                 icon_name: "settings"
                 size: "small"
-                tip: qsTr("User Settings")
+                tip: qsTrId("account_bar.user_settings")
                 onActivated: bar.panel.settings_requested()
             }
         }

@@ -85,7 +85,7 @@ Rectangle {
     Component.onCompleted: list.watch_focus(root)
 
     Accessible.role: Accessible.List
-    Accessible.name: qsTr("Messages")
+    Accessible.name: qsTrId("message.messages")
 
     FontMetrics {
         id: body_font
@@ -737,9 +737,9 @@ Rectangle {
 
             if (found.reaction >= 0) {
                 const item = row_at(x, y).item;
-                root.tip = found.reaction < item.model.reactions.length ? item.model.reactions[found.reaction].tip : qsTr("Add Reaction");
+                root.tip = found.reaction < item.model.reactions.length ? item.model.reactions[found.reaction].tip : qsTrId("message.add_reaction");
             } else if (found.star) {
-                root.tip = row_at(x, y).item.model.stars[found.attachment] === "saved" ? qsTr("Remove from Saved GIFs") : qsTr("Save GIF");
+                root.tip = row_at(x, y).item.model.stars[found.attachment] === "saved" ? qsTrId("message.remove_from_saved_gifs") : qsTrId("message.save_gif");
             } else {
                 root.tip = found.text && found.text.url ? found.text.url : found.embed >= 0 ? found.link : found.tip ?? "";
             }

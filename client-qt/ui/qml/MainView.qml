@@ -54,7 +54,7 @@ Rectangle {
 
         property var keys: "Ctrl+J"
 
-        text: qsTr("&Join Guild…")
+        text: qsTrId("menu.join_guild")
         enabled: root.signed_in
         onTriggered: root.app.join_guild()
     }
@@ -64,7 +64,7 @@ Rectangle {
 
         property var keys: "Ctrl+T"
 
-        text: qsTr("New &Tab")
+        text: qsTrId("menu.new_tab")
         enabled: root.signed_in
         onTriggered: root.app.client.new_tab()
     }
@@ -74,7 +74,7 @@ Rectangle {
 
         property var keys: "Ctrl+W"
 
-        text: qsTr("&Close Tab")
+        text: qsTrId("menu.close_tab")
         enabled: root.signed_in
         onTriggered: root.app.client.close_current_tab()
     }
@@ -84,7 +84,7 @@ Rectangle {
 
         property var keys: "Ctrl+,"
 
-        text: qsTr("&Settings…")
+        text: qsTrId("menu.settings")
         enabled: root.signed_in
         onTriggered: root.app.open_settings()
     }
@@ -92,7 +92,7 @@ Rectangle {
     T.Action {
         id: sign_out_action
 
-        text: qsTr("&Log Out…")
+        text: qsTrId("menu.log_out")
         enabled: root.signed_in
         onTriggered: sign_out_dialog.open()
     }
@@ -102,7 +102,7 @@ Rectangle {
 
         property var keys: StandardKey.Quit
 
-        text: qsTr("&Quit")
+        text: qsTrId("menu.quit")
         onTriggered: root.app.quit()
     }
 
@@ -111,7 +111,7 @@ Rectangle {
 
         property var keys: "Ctrl+U"
 
-        text: qsTr("&Member List")
+        text: qsTrId("menu.member_list")
         checkable: true
         checked: root.app.member_list
         onTriggered: root.app.member_list = checked
@@ -122,7 +122,7 @@ Rectangle {
 
         property var keys: "F12"
 
-        text: qsTr("&Debug Console")
+        text: qsTrId("menu.debug_console")
         onTriggered: root.app.toggle_debug()
     }
 
@@ -131,7 +131,7 @@ Rectangle {
 
         property var keys: StandardKey.Refresh
 
-        text: qsTr("&Refresh")
+        text: qsTrId("menu.refresh")
         enabled: root.signed_in && root.app.has_guild
         onTriggered: root.app.refresh_guild()
     }
@@ -195,7 +195,7 @@ Rectangle {
             visible: root.app.menu_bar_shown
 
             Menu {
-                title: qsTr("&File")
+                title: qsTrId("menu.file")
                 onClosed: root.menu_closed()
 
                 MenuItem { action: join_action; keys: root.app.keys(join_action.keys) }
@@ -210,26 +210,26 @@ Rectangle {
             }
 
             Menu {
-                title: qsTr("&View")
+                title: qsTrId("menu.view")
                 onClosed: root.menu_closed()
 
                 MenuItem { action: member_list_action; keys: root.app.keys(member_list_action.keys) }
 
                 MenuItem {
-                    text: qsTr("Menu &Bar")
+                    text: qsTrId("menu.menu_bar")
                     checkable: true
                     checked: root.app.menu_bar_kept
                     onTriggered: root.app.menu_bar_kept = checked
                 }
 
                 Menu {
-                    title: qsTr("&Theme")
+                    title: qsTrId("menu.theme")
 
                     Repeater {
                         model: [
-                            { name: "system", text: qsTr("&System") },
-                            { name: "light", text: qsTr("&Light") },
-                            { name: "dark", text: qsTr("&Dark") },
+                            { name: "system", text: qsTrId("menu.system") },
+                            { name: "light", text: qsTrId("menu.light") },
+                            { name: "dark", text: qsTrId("menu.dark") },
                         ]
 
                         delegate: MenuItem {
@@ -248,19 +248,19 @@ Rectangle {
             }
 
             Menu {
-                title: qsTr("&Guild")
+                title: qsTrId("menu.guild")
                 onClosed: root.menu_closed()
 
                 MenuItem { action: refresh_action; keys: root.app.keys(refresh_action.keys) }
 
                 MenuItem {
-                    text: qsTr("Guild &Settings…")
+                    text: qsTrId("menu.guild_settings")
                     enabled: root.signed_in && root.app.has_guild
                     onTriggered: root.app.open_current_guild_settings()
                 }
 
                 MenuItem {
-                    text: qsTr("&Leave Guild…")
+                    text: qsTrId("menu.leave_guild")
                     enabled: root.signed_in && root.app.has_guild
                     visible: !root.app.owns_guild
                     onTriggered: root.app.leave_current_guild()
@@ -268,11 +268,11 @@ Rectangle {
             }
 
             Menu {
-                title: qsTr("&Help")
+                title: qsTrId("menu.help")
                 onClosed: root.menu_closed()
 
                 MenuItem {
-                    text: qsTr("&About Binguschat")
+                    text: qsTrId("menu.about_binguschat")
                     onTriggered: about_dialog.open()
                 }
             }
@@ -596,7 +596,7 @@ Rectangle {
 
         function onLeave_asked(origin: string, name: string) {
             leave_dialog.origin = origin;
-            leave_dialog.message = qsTr("Leave %1? You will need to join again, and an invite if the guild requires one.").arg(name);
+            leave_dialog.message = qsTrId("menu.leave_you_need_join").arg(name);
             leave_dialog.open();
         }
     }
@@ -606,29 +606,29 @@ Rectangle {
 
         property string origin
 
-        title: qsTr("Leave Guild")
-        confirm_text: qsTr("Leave")
+        title: qsTrId("menu.leave_guild_title")
+        confirm_text: qsTrId("menu.leave")
         onConfirmed: root.app.leave(origin)
     }
 
     ConfirmDialog {
         id: sign_out_dialog
 
-        title: qsTr("Log Out")
+        title: qsTrId("menu.log_out_confirm")
         message: root.app.sign_out_question
-        confirm_text: qsTr("Log Out")
+        confirm_text: qsTrId("menu.log_out_confirm")
         onConfirmed: root.app.sign_out()
     }
 
     Dialog {
         id: about_dialog
 
-        title: qsTr("About Binguschat")
+        title: qsTrId("menu.about_title")
         width: Theme.dialog_width
         onOpened: ok.forceActiveFocus(Qt.TabFocusReason)
 
         contentItem: Label {
-            text: qsTr("Binguschat %1\nA federated chat client.").arg(root.app.version)
+            text: qsTrId("menu.about_text").arg(root.app.version)
             wrapMode: Text.Wrap
             elide: Text.ElideNone
         }
@@ -637,7 +637,7 @@ Rectangle {
             Button {
                 id: ok
 
-                text: qsTr("OK")
+                text: qsTrId("menu.ok")
                 variant: "primary"
                 onActivated: about_dialog.close()
             }

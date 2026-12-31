@@ -37,7 +37,7 @@ Rectangle {
         IconButton {
             icon_name: "chevron-left"
             size: "small"
-            tip: qsTr("Back (Alt+Left)")
+            tip: qsTrId("tabs.back_alt_left")
             available: bar.strip.can_go_back
             onActivated: bar.strip.back_requested()
         }
@@ -45,7 +45,7 @@ Rectangle {
         IconButton {
             icon_name: "chevron-right"
             size: "small"
-            tip: qsTr("Forward (Alt+Right)")
+            tip: qsTrId("tabs.forward_alt_right")
             available: bar.strip.can_go_forward
             onActivated: bar.strip.forward_requested()
         }
@@ -191,7 +191,7 @@ Rectangle {
                 height: Theme.icon_medium
                 icon_name: "x"
                 size: "small"
-                tip: qsTr("Close Tab (Ctrl+W)")
+                tip: qsTrId("tabs.close_tab_ctrl_w")
                 visible: bar.strip.closable && (tab.current || pointer_hover.hovered || hovered)
                 onActivated: bar.strip.close(tab.index)
             }
@@ -250,7 +250,7 @@ Rectangle {
         IconButton {
             icon_name: "plus"
             size: "small"
-            tip: qsTr("New Tab (Ctrl+T)")
+            tip: qsTrId("tabs.new_tab_ctrl_t")
             onActivated: bar.strip.new_tab_requested()
         }
 
@@ -264,7 +264,7 @@ Rectangle {
 
             icon_name: "pin"
             size: "small"
-            tip: qsTr("Pinned Messages")
+            tip: qsTrId("tabs.pinned_messages")
             available: bar.strip.pins_available
             onActivated: bar.strip.open_pins()
         }
@@ -272,7 +272,7 @@ Rectangle {
         IconButton {
             icon_name: "sidebar"
             size: "small"
-            tip: qsTr("Member List (Ctrl+U)")
+            tip: qsTrId("tabs.member_list_ctrl_u")
             selected: bar.strip.members_shown
             onActivated: bar.strip.members_toggled()
         }
@@ -308,7 +308,7 @@ Rectangle {
                 height: Theme.icon_medium
                 size: "small"
                 icon_name: search.text === "" ? "search" : "x"
-                tip: search.text === "" ? "" : qsTr("Close Search")
+                tip: search.text === "" ? "" : qsTrId("tabs.close_search")
                 onActivated: {
                     bar.strip.search_closed()
                     search.forceActiveFocus()
@@ -316,13 +316,7 @@ Rectangle {
             }
 
             ToolTip {
-                text: qsTr("Search the messages of this guild. Press Enter to search, Escape to close.\n\n"
-                           + "from:name  messages by a member\n"
-                           + "mentions:name  messages that mention a member\n"
-                           + "in:#channel  messages in a channel\n"
-                           + "has:image or has:file  messages with pictures or files\n\n"
-                           + "Quotes keep names with spaces and exact phrases together: from:Lena \"good morning\".\n"
-                           + "OR and -word also work.")
+                text: qsTrId("tabs.search_messages_guild_press")
                 visible: search.hovered && !search.activeFocus
                 y: parent.height + Theme.space_1
                 x: parent.width - implicitWidth

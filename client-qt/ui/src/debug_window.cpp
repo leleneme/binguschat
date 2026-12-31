@@ -42,7 +42,7 @@ DebugWindow::DebugWindow(Bridge& bridge, QObject* parent)
     connect(timer_, &QTimer::timeout, this, &DebugWindow::refresh);
 
     view_ = new QQuickView { &quick_engine(), nullptr };
-    view_->setTitle(tr("Binguschat — Debug"));
+    view_->setTitle(qtTrId("debug.binguschat_debug"));
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     view_->setColor(theme_tokens().content);
     view_->resize(1100, 640);
@@ -118,10 +118,10 @@ QVariantMap DebugWindow::details() const
         fields.push_back(QVariantMap { { QStringLiteral("name"), name }, { QStringLiteral("value"), value } });
     };
 
-    add(tr("Entry"), QStringLiteral("#%1").arg(record->id));
-    add(tr("Time"), record->at.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz")));
-    add(tr("Direction"), record->sent ? tr("Sent") : tr("Received"));
-    add(tr("Kind"), record->kind);
+    add(qtTrId("debug.entry"), QStringLiteral("#%1").arg(record->id));
+    add(qtTrId("debug.time"), record->at.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz")));
+    add(qtTrId("debug.direction"), record->sent ? qtTrId("debug.sent") : qtTrId("debug.received"));
+    add(qtTrId("debug.kind"), record->kind);
 
     for (const auto& [name, value] : record->metadata) {
         add(name, value);
@@ -129,13 +129,13 @@ QVariantMap DebugWindow::details() const
 
     if (record->answers) {
         const DebugRecord* answered = tab.model->find(*record->answers);
-        add(tr("In reply to"), answered ? QStringLiteral("#%1 %2").arg(*record->answers).arg(answered->summary) : QStringLiteral("#%1").arg(*record->answers));
+        add(qtTrId("debug.in_reply"), answered ? QStringLiteral("#%1 %2").arg(*record->answers).arg(answered->summary) : QStringLiteral("#%1").arg(*record->answers));
     }
 
     return {
         { QStringLiteral("title"), QStringLiteral("%1 %2").arg(record->sent ? QStringLiteral("→") : QStringLiteral("←"), record->summary) },
         { QStringLiteral("fields"), fields },
-        { QStringLiteral("raw"), record->raw.isEmpty() ? tr("(nothing)") : record->raw },
+        { QStringLiteral("raw"), record->raw.isEmpty() ? qtTrId("debug.nothing") : record->raw },
     };
 }
 

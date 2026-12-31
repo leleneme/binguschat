@@ -117,7 +117,7 @@ void SavedGifs::toggle_file(const QString& file, const QString& name, QSize size
     QString key = key_of(file);
 
     if (key.isEmpty() || !can_keep_files()) {
-        emit failed(tr("the file cannot be read"));
+        emit failed(qtTrId("gif.file_cannot_read"));
         return;
     }
 
@@ -131,7 +131,7 @@ void SavedGifs::toggle_file(const QString& file, const QString& name, QSize size
     QString copy = folder.filePath(plain_name(name));
 
     if (!folder.mkpath(QStringLiteral(".")) || (!QFile::exists(copy) && !QFile::copy(file, copy))) {
-        emit failed(tr("the GIF cannot be copied"));
+        emit failed(qtTrId("gif.gif_cannot_copied"));
         return;
     }
 

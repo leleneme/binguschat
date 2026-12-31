@@ -53,19 +53,19 @@ Rectangle {
                 Layout.fillWidth: true
                 size: "heading"
                 strong: true
-                text: qsTr("Join a Guild")
+                text: qsTrId("join.join_guild")
             }
 
             Label {
                 Layout.fillWidth: true
                 quiet: true
                 wrapMode: Text.Wrap
-                text: qsTr("Enter the address of the guild you want to join.")
+                text: qsTrId("join.enter_address_guild_you")
             }
         }
 
         Field {
-            title: qsTr("Address")
+            title: qsTrId("join.address")
 
             TextField {
                 id: address
@@ -74,7 +74,7 @@ Rectangle {
                 Layout.fillWidth: true
                 focus: true
                 enabled: !window.dialog.busy
-                placeholderText: qsTr("guild.example.org")
+                placeholderText: qsTrId("join.guild_example_org")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
                 text: window.dialog.address
                 onTextEdited: window.dialog.address = text
@@ -83,13 +83,13 @@ Rectangle {
         }
 
         Field {
-            title: qsTr("Invite code")
+            title: qsTrId("join.invite_code")
 
             TextField {
                 objectName: "invite"
                 Layout.fillWidth: true
                 enabled: !window.dialog.busy
-                placeholderText: qsTr("Optional")
+                placeholderText: qsTrId("join.optional")
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 text: window.dialog.invite
                 onTextEdited: window.dialog.invite = text
@@ -119,20 +119,20 @@ Rectangle {
             Layout.fillWidth: true
             size: "heading"
             strong: true
-            text: qsTr("Guild Moved")
+            text: qsTrId("join.guild_moved")
         }
 
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("The guild at %1 says its address is now %2.").arg(window.dialog.moved_from).arg(window.dialog.moved_to)
+            text: qsTrId("join.guild_at_says_address").arg(window.dialog.moved_from).arg(window.dialog.moved_to)
         }
 
         Label {
             Layout.fillWidth: true
             quiet: true
             wrapMode: Text.Wrap
-            text: qsTr("Continue only if you expected it to move.")
+            text: qsTrId("join.continue_only_if_you")
         }
     }
 
@@ -156,7 +156,7 @@ Rectangle {
         Button {
             id: stay
 
-            text: qsTr("Cancel")
+            text: qsTrId("join.cancel")
             onActivated: {
                 if (window.asking) {
                     window.dialog.answer_move(false)
@@ -169,11 +169,11 @@ Rectangle {
         Button {
             objectName: "join"
             variant: "primary"
-            text: window.asking ? qsTr("Continue")
-                : window.dialog.busy ? qsTr("Joining…")
-                : qsTr("Join")
+            text: window.asking ? qsTrId("join.continue")
+                : window.dialog.busy ? qsTrId("join.joining")
+                : qsTrId("join.join")
             available: window.asking || (!window.dialog.busy && window.dialog.address.trim() !== "")
-            tip: window.dialog.busy ? qsTr("Waiting for the guild to answer.") : qsTr("Enter the guild's address.")
+            tip: window.dialog.busy ? qsTrId("join.waiting_for_guild_answer") : qsTrId("join.enter_guild_address")
             onActivated: {
                 if (window.asking) {
                     window.dialog.answer_move(true)

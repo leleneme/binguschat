@@ -13,6 +13,7 @@
 #include "message_view.hpp"
 #include "settings_dialog.hpp"
 #include "sidebar_lists.hpp"
+#include "strings.hpp"
 #include "tab_strip.hpp"
 
 #include <QGuiApplication>
@@ -155,6 +156,11 @@ class MainWindowTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        binguschat::ui::install_strings();
+    }
+
     void signing_in_shows_the_client_page_and_follows_the_account()
     {
         Bridge bridge;

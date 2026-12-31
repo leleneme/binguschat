@@ -12,13 +12,13 @@ GuildTablePage {
 
     required property GuildInvites invites
 
-    title: qsTr("Invites")
+    title: qsTrId("guild_invites.invites")
     list: invites
     columns: [
-        { title: qsTr("Created By"), role: "by", weight: 3 },
-        { title: qsTr("Uses Left"), role: "uses", weight: 2 },
-        { title: qsTr("Expires"), role: "expires", weight: 3 },
-        { title: qsTr("Created"), role: "created", weight: 3 }
+        { title: qsTrId("guild_invites.created_by"), role: "by", weight: 3 },
+        { title: qsTrId("guild_invites.uses_left"), role: "uses", weight: 2 },
+        { title: qsTrId("guild_invites.expires"), role: "expires", weight: 3 },
+        { title: qsTrId("guild_invites.created"), role: "created", weight: 3 }
     ]
 
     Connections {
@@ -32,15 +32,15 @@ GuildTablePage {
     }
 
     Button {
-        text: qsTr("Revoke")
+        text: qsTrId("guild_invites.revoke")
         variant: "danger"
         available: page.invites.current >= 0
-        tip: available ? "" : qsTr("Choose an invite first.")
+        tip: available ? "" : qsTrId("guild_invites.choose_invite_first")
         onActivated: revoke_dialog.open()
     }
 
     Button {
-        text: qsTr("Create Invite…")
+        text: qsTrId("guild_invites.create_invite")
         variant: "primary"
         onActivated: create_dialog.open()
     }
@@ -48,9 +48,9 @@ GuildTablePage {
     ConfirmDialog {
         id: revoke_dialog
 
-        title: qsTr("Revoke Invite")
-        message: qsTr("Revoke this invite? Nobody can use it after this.")
-        confirm_text: qsTr("Revoke")
+        title: qsTrId("guild_invites.revoke_invite")
+        message: qsTrId("guild_invites.revoke_invite_nobody_can")
+        confirm_text: qsTrId("guild_invites.revoke")
         onConfirmed: page.invites.revoke()
     }
 
@@ -68,7 +68,7 @@ GuildTablePage {
         }
 
         width: Theme.dialog_width
-        title: qsTr("Create Invite")
+        title: qsTrId("guild_invites.create_invite_title")
 
         onAboutToShow: {
             uses_field.text = "1"
@@ -87,7 +87,7 @@ GuildTablePage {
                 rowSpacing: Theme.space_3
 
                 Label {
-                    text: qsTr("Uses")
+                    text: qsTrId("guild_invites.uses")
                 }
 
                 TextField {
@@ -104,7 +104,7 @@ GuildTablePage {
                 }
 
                 Label {
-                    text: qsTr("Expires after")
+                    text: qsTrId("guild_invites.expires_after")
                 }
 
                 ComboBox {
@@ -117,21 +117,21 @@ GuildTablePage {
 
             Hint {
                 Layout.topMargin: Theme.space_2
-                text: qsTr("An invite can be used 1 to 1000 times. Invites never give roles.")
+                text: qsTrId("guild_invites.uses_hint")
             }
         }
 
         footer: DialogButtons {
             Button {
-                text: qsTr("Cancel")
+                text: qsTrId("guild_invites.cancel")
                 onActivated: create_dialog.close()
             }
 
             Button {
-                text: qsTr("Create Invite")
+                text: qsTrId("guild_invites.create_invite_title")
                 variant: "primary"
                 available: create_dialog.ready
-                tip: available ? "" : qsTr("Enter a number of uses from 1 to 1000.")
+                tip: available ? "" : qsTrId("guild_invites.enter_number_uses_from")
                 onActivated: create_dialog.create()
             }
         }
@@ -144,18 +144,18 @@ GuildTablePage {
         property string code
 
         width: Theme.dialog_width + Theme.control_large * 2
-        title: qsTr("Invite Created")
+        title: qsTrId("guild_invites.invite_created")
 
         contentItem: ColumnLayout {
             spacing: Theme.space_2
 
             Hint {
-                text: qsTr("Give both to the person you invite. They enter them under Join Guild. The code is shown only now.")
+                text: qsTrId("guild_invites.give_both_person_you")
             }
 
             SectionLabel {
                 Layout.topMargin: Theme.space_2
-                text: qsTr("Guild Address")
+                text: qsTrId("guild_invites.guild_address")
             }
 
             RowLayout {
@@ -171,7 +171,7 @@ GuildTablePage {
                 }
 
                 Button {
-                    text: qsTr("Copy")
+                    text: qsTrId("guild_invites.copy")
                     onActivated: {
                         address_field.selectAll()
                         address_field.copy()
@@ -181,7 +181,7 @@ GuildTablePage {
 
             SectionLabel {
                 Layout.topMargin: Theme.space_2
-                text: qsTr("Invite Code")
+                text: qsTrId("guild_invites.invite_code")
             }
 
             RowLayout {
@@ -198,7 +198,7 @@ GuildTablePage {
                 }
 
                 Button {
-                    text: qsTr("Copy")
+                    text: qsTrId("guild_invites.copy")
                     onActivated: {
                         code_field.selectAll()
                         code_field.copy()
@@ -209,7 +209,7 @@ GuildTablePage {
 
         footer: DialogButtons {
             Button {
-                text: qsTr("Done")
+                text: qsTrId("guild_invites.done")
                 variant: "primary"
                 onActivated: created_dialog.close()
             }

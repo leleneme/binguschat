@@ -156,10 +156,10 @@ bool GifChooser::loading() const noexcept
 QString GifChooser::empty_text() const
 {
     if (saved()) {
-        return tr("GIFs you save with the star show up here.");
+        return qtTrId("gif.gifs_you_save_with");
     }
 
-    return tr("No GIFs found.");
+    return qtTrId("gif.no_gifs_found");
 }
 
 void GifChooser::set_query(const QString& query)
@@ -279,14 +279,14 @@ void GifChooser::set_problem(core::GifProblem problem)
 {
     switch (problem) {
     case core::GifProblem::RATE_LIMITED:
-        problem_ = tr("You are rate limited from Klipy");
+        problem_ = qtTrId("gif.you_rate_limited_from");
         break;
     case core::GifProblem::UNREACHABLE:
-        problem_ = tr("Could not reach Klipy");
+        problem_ = qtTrId("gif.could_not_reach_klipy");
         break;
     case core::GifProblem::INVALID_KEY:
     case core::GifProblem::FAILED:
-        problem_ = tr("Failed to retrieve GIFs from Klipy");
+        problem_ = qtTrId("gif.failed_retrieve_gifs_from");
         break;
     }
 }

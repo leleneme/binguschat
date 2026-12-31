@@ -13,7 +13,7 @@ SettingsPage {
 
     required property GuildOverview overview
 
-    title: qsTr("Overview")
+    title: qsTrId("guild_overview.overview")
 
     AvatarCropper {
         id: cropper
@@ -33,7 +33,7 @@ SettingsPage {
 
     SectionLabel {
         visible: page.overview.editable
-        text: qsTr("Picture")
+        text: qsTrId("guild_overview.picture")
     }
 
     RowLayout {
@@ -49,16 +49,16 @@ SettingsPage {
             spacing: Theme.space_2
 
             Button {
-                text: qsTr("Change Picture…")
+                text: qsTrId("guild_overview.change_picture")
                 available: !page.overview.busy
-                tip: qsTr("Wait for the last change to finish.")
+                tip: qsTrId("guild_overview.wait_for_last_change")
                 onActivated: page.overview.choose_picture()
             }
 
             Button {
-                text: qsTr("Remove Picture")
+                text: qsTrId("guild_overview.remove_picture")
                 available: page.overview.has_picture && !page.overview.busy
-                tip: page.overview.busy ? qsTr("Wait for the last change to finish.") : qsTr("The guild has no picture to remove.")
+                tip: page.overview.busy ? qsTrId("guild_overview.wait_for_last_change") : qsTrId("guild_overview.guild_has_no_picture")
                 onActivated: page.overview.remove_picture()
             }
         }
@@ -66,7 +66,7 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: page.overview.editable ? Theme.space_2 : 0
-        text: qsTr("Guild Name")
+        text: qsTrId("guild_overview.guild_name")
     }
 
     TextField {
@@ -80,7 +80,7 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_2
-        text: qsTr("Who Can Join")
+        text: qsTrId("guild_overview.who_can_join")
     }
 
     ColumnLayout {
@@ -124,7 +124,7 @@ SettingsPage {
         rowSpacing: Theme.space_2
 
         Label {
-            text: qsTr("Owner")
+            text: qsTrId("guild_overview.owner")
             quiet: true
         }
 
@@ -134,7 +134,7 @@ SettingsPage {
         }
 
         Label {
-            text: qsTr("Address")
+            text: qsTrId("guild_overview.address")
             quiet: true
         }
 
@@ -153,7 +153,7 @@ SettingsPage {
     Hint {
         Layout.topMargin: Theme.space_2
         visible: !page.overview.editable
-        text: qsTr("Only members with the Manage Guild permission can change these.")
+        text: qsTrId("guild_overview.only_members_with_manage")
     }
 
     EditFooter {

@@ -35,7 +35,7 @@ void SettingsDialog::show_sessions(const QList<IdSessionRow>& sessions)
     session_rows_.clear();
 
     for (const IdSessionRow& session : sessions) {
-        QString name = session.current ? tr("This device") : tr("Device %1").arg(session.id.left(8));
+        QString name = session.current ? qtTrId("devices.this_device") : qtTrId("devices.device_number").arg(session.id.left(8));
 
         session_rows_.append(QVariantMap {
             { QStringLiteral("name"), name },

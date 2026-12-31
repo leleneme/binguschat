@@ -604,11 +604,11 @@ void VoiceStore::connection_changed(const QString& origin, const QString& channe
         }
 
         if (reason == QStringLiteral("participant_removed")) {
-            emit notice(tr("You were disconnected from voice."));
+            emit notice(qtTrId("call.you_disconnected_from_voice"));
         } else if (reason == QStringLiteral("duplicate_identity")) {
-            emit notice(tr("You joined voice from another device."));
+            emit notice(qtTrId("call.you_joined_voice_from"));
         } else if (reason == QStringLiteral("connection_lost")) {
-            emit notice(tr("The voice connection was lost."));
+            emit notice(qtTrId("call.voice_connection_lost"));
         }
     } else {
         call_origin_ = origin;
@@ -629,40 +629,40 @@ void VoiceStore::failed(quint64 request, const QString& code, const QString& mes
         check_ = core::MicrophoneCheck::OFF;
         check_request_ = 0;
         emit microphone_check_changed();
-        emit microphone_check_failed(code == QStringLiteral("in_call") ? tr("You cannot hear yourself during a call.") : tr("The microphone could not be checked."));
+        emit microphone_check_failed(code == QStringLiteral("in_call") ? qtTrId("call.you_cannot_hear_yourself") : qtTrId("call.microphone_could_not_checked"));
         return;
     }
 
     if (request != 0 && request == camera_.request) {
         stop_video(core::VideoSource::CAMERA);
-        emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot use your camera in this channel.") : tr("Your camera could not be shared."));
+        emit notice(code == QStringLiteral("missing_permission") ? qtTrId("call.you_cannot_use_camera") : qtTrId("call.camera_could_not_shared"));
         return;
     }
 
     if (request != 0 && request == screen_.request) {
         if (code == QStringLiteral("screen_audio_failed")) {
             screen_options_.audio = false;
-            emit notice(tr("Your screen is shared without sound: the applications could not be heard."));
+            emit notice(qtTrId("call.screen_shared_without_sound"));
             return;
         }
 
         stop_video(core::VideoSource::SCREEN);
-        emit notice(code == QStringLiteral("missing_permission") ? tr("You cannot share your screen in this channel.") : tr("Your screen could not be shared."));
+        emit notice(code == QStringLiteral("missing_permission") ? qtTrId("call.you_cannot_share_screen_in") : qtTrId("call.screen_could_not_shared"));
         return;
     }
 
     if (code == QStringLiteral("voice_unavailable")) {
-        emit notice(tr("This guild does not offer voice."));
+        emit notice(qtTrId("call.guild_does_not_offer"));
     } else if (code == QStringLiteral("voice_channel_full")) {
-        emit notice(tr("That voice channel is full."));
+        emit notice(qtTrId("call.voice_channel_full"));
     } else if (code == QStringLiteral("missing_permission")) {
-        emit notice(tr("You cannot join that channel."));
+        emit notice(qtTrId("call.you_cannot_join_channel"));
     } else if (code == QStringLiteral("voice_unsupported")) {
-        emit notice(tr("Voice is not available in this build."));
+        emit notice(qtTrId("call.voice_not_available_in"));
     } else if (code == QStringLiteral("device_not_found")) {
-        emit notice(tr("That audio device was not found."));
+        emit notice(qtTrId("call.audio_device_not_found"));
     } else {
-        emit notice(message.isEmpty() ? tr("Voice failed.") : message);
+        emit notice(message.isEmpty() ? qtTrId("call.voice_failed") : message);
     }
 }
 

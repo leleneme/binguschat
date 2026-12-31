@@ -26,12 +26,12 @@ namespace {
     };
 
     constexpr std::array<Mode, 3> MODES { {
-        { "open", QT_TRANSLATE_NOOP("GuildSettings", "Open"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Anyone whose ID server the guild accepts can join.") },
-        { "invite_only", QT_TRANSLATE_NOOP("GuildSettings", "Invite only"),
-            QT_TRANSLATE_NOOP("GuildSettings", "People need an invite to join.") },
-        { "closed", QT_TRANSLATE_NOOP("GuildSettings", "Closed"),
-            QT_TRANSLATE_NOOP("GuildSettings", "Nobody new can join, even with an invite.") },
+        { "open", QT_TRID_NOOP("guild_overview.open"),
+            QT_TRID_NOOP("guild_overview.anyone_whose_id_server") },
+        { "invite_only", QT_TRID_NOOP("guild_overview.invite_only"),
+            QT_TRID_NOOP("guild_overview.people_need_invite_join") },
+        { "closed", QT_TRID_NOOP("guild_overview.closed"),
+            QT_TRID_NOOP("guild_overview.nobody_new_can_join") },
     } };
 
     int mode_index(const std::string& mode)
@@ -105,8 +105,8 @@ QVariantList GuildOverview::modes() const
 
     for (const Mode& mode : MODES) {
         list.append(QVariantMap {
-            { QStringLiteral("name"), QCoreApplication::translate("GuildSettings", mode.name) },
-            { QStringLiteral("description"), QCoreApplication::translate("GuildSettings", mode.description) },
+            { QStringLiteral("name"), qtTrId(mode.name) },
+            { QStringLiteral("description"), qtTrId(mode.description) },
         });
     }
 
@@ -124,7 +124,7 @@ QString GuildOverview::owner() const
         return { };
     }
 
-    return state_->owner_member_id ? member_label(state_.get(), state_->owner_member_id) : tr("Nobody yet");
+    return state_->owner_member_id ? member_label(state_.get(), state_->owner_member_id) : qtTrId("guild_overview.nobody_yet");
 }
 
 QString GuildOverview::address() const
@@ -153,7 +153,7 @@ void GuildOverview::choose_picture()
         return;
     }
 
-    FileRequest::Options options { .title = tr("Choose Guild Picture"), .filters = { tr("Pictures (*.png *.jpg *.jpeg *.webp)") }, .window = window_ };
+    FileRequest::Options options { .title = qtTrId("guild_overview.choose_guild_picture"), .filters = { qtTrId("guild_overview.pictures_png_jpg_jpeg") }, .window = window_ };
 
     FileRequest::ask(this, options, [this](const QStringList& paths) {
         auto image = read_avatar(paths.front());
@@ -239,7 +239,7 @@ void GuildOverview::apply()
     QString name = name_.trimmed();
 
     if (name.isEmpty()) {
-        set_status(tr("The guild needs a name."), true);
+        set_status(qtTrId("guild_overview.guild_needs_name"), true);
         return;
     }
 

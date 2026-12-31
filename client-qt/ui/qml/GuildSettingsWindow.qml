@@ -63,7 +63,7 @@ Rectangle {
 
                     SectionLabel {
                         Layout.margins: Theme.space_2
-                        text: qsTr("Guild")
+                        text: qsTrId("guild_settings.guild")
                     }
 
                     SectionRow {
@@ -85,7 +85,7 @@ Rectangle {
                     SectionLabel {
                         Layout.margins: Theme.space_2
                         Layout.topMargin: Theme.space_3
-                        text: qsTr("People")
+                        text: qsTrId("guild_settings.people")
                     }
 
                     SectionRow {
@@ -103,7 +103,7 @@ Rectangle {
                     SectionLabel {
                         Layout.margins: Theme.space_2
                         Layout.topMargin: Theme.space_3
-                        text: qsTr("Moderation")
+                        text: qsTrId("guild_settings.moderation")
                     }
 
                     SectionRow {

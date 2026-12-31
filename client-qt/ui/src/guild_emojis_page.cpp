@@ -101,19 +101,19 @@ void GuildEmojis::set_name(const QString& name)
 
 QString GuildEmojis::name_problem() const
 {
-    return name_.isEmpty() ? tr("Type a name for the emoji first.") : problem_with(name_);
+    return name_.isEmpty() ? qtTrId("guild_emojis.type_name_for_emoji") : problem_with(name_);
 }
 
 QString GuildEmojis::problem_with(const QString& name, const QString& except) const
 {
     if (!valid_name(name)) {
-        return tr("Names are 2 to 32 letters, digits or underscores.");
+        return qtTrId("guild_emojis.names_2_32_letters");
     }
 
     if (state_) {
         for (const core::Emoji& emoji : state_->emojis) {
             if (QString::fromStdString(emoji.name) == name && QString::fromStdString(emoji.id) != except) {
-                return tr("The guild already has an emoji named :%1:.").arg(name);
+                return qtTrId("guild_emojis.guild_already_has_emoji").arg(name);
             }
         }
     }
@@ -127,18 +127,18 @@ void GuildEmojis::add()
         return;
     }
 
-    FileRequest::Options options { .title = tr("Choose Emoji Image"), .filters = { tr("Pictures (*.png *.jpg *.jpeg *.webp *.gif)") }, .window = window_ };
+    FileRequest::Options options { .title = qtTrId("guild_emojis.choose_emoji_image"), .filters = { qtTrId("guild_emojis.pictures_png_jpg_jpeg") }, .window = window_ };
 
     FileRequest::ask(this, options, [this](const QStringList& paths) {
         QFile file { paths.front() };
 
         if (file.size() > MAX_IMAGE_BYTES) {
-            set_status(tr("Emoji images are at most 1 MiB."), true);
+            set_status(qtTrId("guild_emojis.emoji_images_at_most"), true);
             return;
         }
 
         if (!file.open(QIODevice::ReadOnly)) {
-            set_status(tr("The image could not be read."), true);
+            set_status(qtTrId("guild_emojis.image_could_not_read"), true);
             return;
         }
 
@@ -146,18 +146,18 @@ void GuildEmojis::add()
         QString type = QMimeDatabase().mimeTypeForData(bytes).name();
 
         if (type != u"image/png" && type != u"image/jpeg" && type != u"image/webp" && type != u"image/gif") {
-            set_status(tr("Emojis are PNG, JPEG, WebP or GIF images."), true);
+            set_status(qtTrId("guild_emojis.emojis_png_jpeg_webp"), true);
             return;
         }
 
         set_busy(true);
-        set_status(tr("Saving…"));
+        set_status(qtTrId("guild_emojis.saving"));
 
         actions_.run(
             core::manage::CreateEmoji { name_.toStdString(), bytes.toStdString(), type.toStdString() },
             [this](const core::GuildActionResult&) {
                 set_busy(false);
-                set_status(tr("Added."));
+                set_status(qtTrId("guild_emojis.added"));
                 name_.clear();
                 emit draft_changed();
             },

@@ -19,18 +19,18 @@ namespace {
     QString slowmode_text(int seconds)
     {
         if (seconds == 0) {
-            return GuildChannels::tr("Off");
+            return qtTrId("guild_channels.off");
         }
 
         if (seconds < 60) {
-            return GuildChannels::tr("%n second(s)", nullptr, seconds);
+            return qtTrId("guild_channels.seconds", seconds);
         }
 
         if (seconds < 3600) {
-            return GuildChannels::tr("%n minute(s)", nullptr, seconds / 60);
+            return qtTrId("guild_channels.minutes", seconds / 60);
         }
 
-        return GuildChannels::tr("%n hour(s)", nullptr, seconds / 3600);
+        return qtTrId("guild_channels.hours", seconds / 3600);
     }
 
     int override_state(std::optional<bool> value)
@@ -255,9 +255,9 @@ QVariantList GuildChannels::permissions() const
 
         list.append(QVariantMap {
             { QStringLiteral("index"), static_cast<int>(index) },
-            { QStringLiteral("name"), QCoreApplication::translate("GuildSettings", text.name) },
+            { QStringLiteral("name"), qtTrId(text.name) },
             { QStringLiteral("value"), override_state(value.*override_field(index)) },
-            { QStringLiteral("inherited"), role_has ? tr("The role allows this guild-wide.") : tr("The role does not allow this guild-wide.") },
+            { QStringLiteral("inherited"), role_has ? qtTrId("guild_channels.role_allows_guild_wide") : qtTrId("guild_channels.role_does_not_allow") },
         });
     }
 
@@ -304,7 +304,7 @@ void GuildChannels::set_override(int permission, int value)
         shown->permissions.stream };
 
     if (wanted == true && !own.at(index) && saved_override(role_id_).*override_field(index) != true) {
-        set_status(tr("You can only allow what you can do in this channel."), true);
+        set_status(qtTrId("guild_channels.you_can_only_allow"), true);
         emit overrides_changed();
         return;
     }
@@ -331,12 +331,12 @@ void GuildChannels::apply()
     QString name = name_.trimmed();
 
     if (name.isEmpty()) {
-        set_status(tr("The channel needs a name."), true);
+        set_status(qtTrId("guild_channels.channel_needs_name"), true);
         return;
     }
 
     if (topic_.size() > MAX_TOPIC) {
-        set_status(tr("The topic is too long."), true);
+        set_status(qtTrId("guild_channels.topic_too_long"), true);
         return;
     }
 
@@ -377,7 +377,7 @@ void GuildChannels::create(const QString& name, bool voice)
         return;
     }
 
-    set_status(tr("Creating %1…").arg(trimmed));
+    set_status(qtTrId("guild_channels.creating").arg(trimmed));
 
     actions_.run(
         core::manage::CreateChannel { .name = trimmed.toStdString(), .topic = { }, .slowmode_seconds = 0, .type = voice ? "voice" : "text" },
@@ -401,7 +401,7 @@ void GuildChannels::remove()
 
     actions_.run(
         core::manage::DeleteChannel { shown->id },
-        [this](const core::GuildActionResult&) { set_status(tr("Deleted.")); },
+        [this](const core::GuildActionResult&) { set_status(qtTrId("guild_channels.deleted")); },
         [this](const QString& message) { set_status(message, true); });
 }
 
@@ -512,7 +512,7 @@ void GuildChannels::run_all(std::vector<core::GuildAction> changes)
     waiting_ = static_cast<int>(changes.size());
     failure_.clear();
     set_busy(true);
-    set_status(tr("Saving…"));
+    set_status(qtTrId("guild_channels.saving"));
 
     for (auto& change : changes) {
         std::optional<std::string> role_id;
@@ -544,7 +544,7 @@ void GuildChannels::answered()
     }
 
     set_busy(false);
-    set_status(failure_.isEmpty() ? tr("Saved.") : failure_, !failure_.isEmpty());
+    set_status(failure_.isEmpty() ? qtTrId("guild_channels.saved") : failure_, !failure_.isEmpty());
     emit draft_changed();
 }
 

@@ -50,11 +50,6 @@ namespace {
         return value.trimmed();
     }
 
-    QString tr(const char* text)
-    {
-        return QCoreApplication::translate("SearchQuery", text);
-    }
-
     bool same(const QString& a, const QString& b)
     {
         return a.compare(b, Qt::CaseInsensitive) == 0;
@@ -95,12 +90,12 @@ namespace {
         }
 
         if (ids.isEmpty()) {
-            error = tr("No member is named %1.").arg(name);
+            error = qtTrId("search.no_member_named").arg(name);
             return { };
         }
 
         if (ids.size() > 1) {
-            error = tr("More than one member is named %1.").arg(name);
+            error = qtTrId("search.more_than_one_member").arg(name);
             return { };
         }
 
@@ -121,7 +116,7 @@ namespace {
             }
         }
 
-        error = tr("No channel is named %1.").arg(name);
+        error = qtTrId("search.no_channel_named").arg(name);
         return { };
     }
 
@@ -152,7 +147,7 @@ SearchQuery parse_search(const QString& input, const core::GuildState* state)
         QString error;
 
         if (value.isEmpty()) {
-            query.error = tr("%1: needs a value.").arg(key);
+            query.error = qtTrId("search.needs_value").arg(key);
             return query;
         }
 
@@ -170,7 +165,7 @@ SearchQuery parse_search(const QString& input, const core::GuildState* state)
         } else if (same(value, QStringLiteral("file")) || same(value, QStringLiteral("attachment"))) {
             query.has = core::SearchHas::ATTACHMENT;
         } else {
-            error = tr("has: takes image or file.");
+            error = qtTrId("search.has_takes_image_file");
         }
 
         if (!error.isEmpty()) {

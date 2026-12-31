@@ -14,19 +14,18 @@ namespace binguschat::ui {
 
 QString SettingsDialog::sign_out_question()
 {
-    return tr("Log out of Binguschat on this device?");
+    return qtTrId("account.log_out_binguschat_on");
 }
 
 QString SettingsDialog::sign_out_detail()
 {
-    return tr("You leave every guild on this device too. Your guilds keep your membership: sign in and "
-              "join them again to come back. Unsent messages and drafts on this device are deleted.");
+    return qtTrId("account.you_leave_every_guild");
 }
 
 void show_recovery_code(QObject* owner, QWindow* transient_for, const QString& code, const QString& intro)
 {
     auto* view = new QQuickView { &quick_engine(), nullptr };
-    view->setTitle(SettingsDialog::tr("Recovery Code"));
+    view->setTitle(qtTrId("account.recovery_code"));
     view->setFlag(Qt::Dialog);
     view->setResizeMode(QQuickView::SizeViewToRootObject);
     view->setColor(theme_tokens().content);

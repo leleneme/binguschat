@@ -31,7 +31,7 @@ Composer::Composer(EmojiPicker& emoji, QObject* parent)
     connect(box_, &ComposeBox::field_changed, this, [this] { emit field_height_changed(field_height()); });
 
     connect(box_, &ComposeBox::attach_requested, this, [this] {
-        FileRequest::ask(this, { .title = tr("Attach Files"), .mode = QStringLiteral("open_many") }, [this](const QStringList& paths) {
+        FileRequest::ask(this, { .title = qtTrId("composer.attach_files"), .mode = QStringLiteral("open_many") }, [this](const QStringList& paths) {
             box_->add_files(paths);
             emit box_->focus_requested();
         });

@@ -48,7 +48,7 @@ SettingsPage {
         }
     }
 
-    title: qsTr("My Account")
+    title: qsTrId("account.my_account")
 
     Card {
         Layout.fillWidth: true
@@ -85,7 +85,7 @@ SettingsPage {
                 }
 
                 Button {
-                    text: qsTr("Edit Profile")
+                    text: qsTrId("account.edit_profile")
                     onActivated: page.edit_profile()
                 }
             }
@@ -95,38 +95,38 @@ SettingsPage {
             }
 
             Detail {
-                title: qsTr("Display Name")
+                title: qsTrId("account.display_name")
                 value: page.settings.display_name_text
 
                 Button {
-                    text: qsTr("Edit")
+                    text: qsTrId("account.edit")
                     onActivated: page.edit_display_name()
                 }
             }
 
             Detail {
-                title: qsTr("Username")
+                title: qsTrId("account.username")
                 value: page.settings.username
 
                 Button {
-                    text: qsTr("Edit")
+                    text: qsTrId("account.edit")
                     onActivated: page.form_requested(SettingsDialog.Form.USERNAME)
                 }
             }
 
             Detail {
-                title: qsTr("Email")
+                title: qsTrId("account.email")
                 value: page.settings.email_text
 
                 Button {
                     visible: page.settings.has_email
                     variant: "quiet"
-                    text: page.settings.email_shown ? qsTr("Hide") : qsTr("Show")
+                    text: page.settings.email_shown ? qsTrId("account.hide") : qsTrId("account.show")
                     onActivated: page.settings.toggle_email_shown()
                 }
 
                 Button {
-                    text: page.settings.has_email ? qsTr("Edit") : qsTr("Add")
+                    text: page.settings.has_email ? qsTrId("account.edit") : qsTrId("account.add")
                     onActivated: page.form_requested(SettingsDialog.Form.EMAIL)
                 }
             }
@@ -138,29 +138,29 @@ SettingsPage {
     }
 
     Label {
-        text: qsTr("Password and Security")
+        text: qsTrId("account.password_security")
         strong: true
     }
 
     Button {
-        text: qsTr("Change Password…")
+        text: qsTrId("account.change_password")
         onActivated: page.form_requested(SettingsDialog.Form.PASSWORD)
     }
 
     Hint {
-        text: qsTr("Changing your password signs you out on every device, this one included.")
+        text: qsTrId("account.changing_password_signs_you")
     }
 
     SectionLabel {
-        text: qsTr("Recovery Code")
+        text: qsTrId("account.recovery_code")
     }
 
     Hint {
-        text: qsTr("Gets you back into your account if you forget your password. A new code replaces the old one.")
+        text: qsTrId("account.gets_you_back_into")
     }
 
     Button {
-        text: qsTr("Generate New Recovery Code…")
+        text: qsTrId("account.generate_new_recovery_code")
         onActivated: page.form_requested(SettingsDialog.Form.RECOVERY_CODE)
     }
 
@@ -169,17 +169,17 @@ SettingsPage {
     }
 
     Label {
-        text: qsTr("Account Removal")
+        text: qsTrId("account.account_removal")
         strong: true
     }
 
     Hint {
-        text: qsTr("Deleting your account cannot be undone. Your username is held for three months, then anyone may take it.")
+        text: qsTrId("account.deleting_account_cannot_undone")
     }
 
     Button {
         variant: "danger"
-        text: qsTr("Delete Account…")
+        text: qsTrId("account.delete_account")
         onActivated: page.form_requested(SettingsDialog.Form.DELETE_ACCOUNT)
     }
 }

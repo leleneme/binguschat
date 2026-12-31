@@ -29,7 +29,7 @@ Dialog {
         Button {
             id: cancel
 
-            text: qsTr("Cancel")
+            text: qsTrId("dialog.cancel")
             onActivated: dialog.close()
         }
 

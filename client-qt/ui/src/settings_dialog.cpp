@@ -48,11 +48,11 @@ SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountI
     , bio_draft_ { account.bio }
     , theme_ { theme }
     , member_list_ { member_list }
-    , input_ { { tr("Loading…") }, 0, false }
-    , output_ { { tr("Loading…") }, 0, false }
+    , input_ { { qtTrId("settings.loading") }, 0, false }
+    , output_ { { qtTrId("settings.loading") }, 0, false }
 {
     view_ = new QQuickView { &quick_engine(), nullptr };
-    view_->setTitle(tr("Settings"));
+    view_->setTitle(qtTrId("settings.settings"));
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     view_->setColor(theme_tokens().content);
     view_->setMinimumSize(MINIMUM_SIZE);
@@ -92,7 +92,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountI
 
         if (request == profile_request_) {
             profile_request_ = 0;
-            set_profile_status(tr("Saved."), false);
+            set_profile_status(qtTrId("settings.saved"), false);
         } else if (request == end_request_) {
             end_request_ = 0;
             load_sessions();
@@ -281,7 +281,7 @@ QString SettingsDialog::handle() const
 
 QString SettingsDialog::display_name_text() const
 {
-    return account_.display_name.isEmpty() ? tr("Not set") : account_.display_name;
+    return account_.display_name.isEmpty() ? qtTrId("settings.not_set") : account_.display_name;
 }
 
 QString SettingsDialog::avatar() const
@@ -296,10 +296,10 @@ bool SettingsDialog::has_email() const
 
 QString SettingsDialog::email_text() const
 {
-    QString email = account_.email.isEmpty() ? tr("None") : email_shown_ ? account_.email : masked_email(account_.email);
+    QString email = account_.email.isEmpty() ? qtTrId("settings.none") : email_shown_ ? account_.email : masked_email(account_.email);
 
     if (!account_.email.isEmpty() && (account_.activation_pending || !account_.email_verified)) {
-        email += tr(" (not verified)");
+        email += qtTrId("settings.not_verified");
     }
 
     return email;
@@ -325,8 +325,8 @@ QVariantList SettingsDialog::theme_choices() const
 
     QVariantList choices;
 
-    for (const Choice& choice : { Choice { tr("Follow the system"), ThemeMode::SYSTEM }, Choice { tr("Light"), ThemeMode::LIGHT },
-             Choice { tr("Dark"), ThemeMode::DARK } }) {
+    for (const Choice& choice : { Choice { qtTrId("settings.follow_system"), ThemeMode::SYSTEM }, Choice { qtTrId("settings.light"), ThemeMode::LIGHT },
+             Choice { qtTrId("settings.dark"), ThemeMode::DARK } }) {
         choices.append(QVariantMap { { QStringLiteral("label"), choice.label }, { QStringLiteral("value"), static_cast<int>(choice.mode) } });
     }
 
@@ -372,8 +372,8 @@ QVariantList SettingsDialog::notify_choices() const
 
     QVariantList choices;
 
-    for (const Choice& choice : { Choice { tr("All messages"), NotifyLevel::ALL }, Choice { tr("Only mentions of me"), NotifyLevel::MENTIONS },
-             Choice { tr("Nothing"), NotifyLevel::NOTHING } }) {
+    for (const Choice& choice : { Choice { qtTrId("settings.all_messages"), NotifyLevel::ALL }, Choice { qtTrId("settings.only_mentions_me"), NotifyLevel::MENTIONS },
+             Choice { qtTrId("settings.nothing"), NotifyLevel::NOTHING } }) {
         choices.append(QVariantMap { { QStringLiteral("label"), choice.label }, { QStringLiteral("value"), static_cast<int>(choice.level) } });
     }
 

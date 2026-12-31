@@ -13,19 +13,19 @@ SettingsPage {
 
     signal sign_out_everywhere
 
-    title: qsTr("Devices")
+    title: qsTrId("devices.devices")
 
     Hint {
-        text: qsTr("Where your account is signed in. Log out any device you do not recognize, then change your password.")
+        text: qsTrId("devices.where_account_signed_in")
     }
 
     Table {
         Layout.fillWidth: true
         columns: [
-            { title: qsTr("Device"), role: "name", weight: 2 },
-            { title: qsTr("Signed In"), role: "created", weight: 2 },
-            { title: qsTr("Last Active"), role: "active", weight: 2 },
-            { title: qsTr("Expires"), role: "expires", weight: 2 }
+            { title: qsTrId("devices.device"), role: "name", weight: 2 },
+            { title: qsTrId("devices.signed_in"), role: "created", weight: 2 },
+            { title: qsTrId("devices.last_active"), role: "active", weight: 2 },
+            { title: qsTrId("devices.expires"), role: "expires", weight: 2 }
         ]
         rows: page.settings.sessions
         strong_role: "current"
@@ -44,14 +44,14 @@ SettingsPage {
         spacing: Theme.space_2
 
         Button {
-            text: qsTr("Log Out Device")
+            text: qsTrId("devices.log_out_device")
             available: page.settings.can_end_session
-            tip: page.settings.selected_session < 0 ? qsTr("Choose a device first.") : qsTr("Wait for the last change to finish.")
+            tip: page.settings.selected_session < 0 ? qsTrId("devices.choose_device_first") : qsTrId("devices.wait_for_last_change")
             onActivated: page.settings.end_session()
         }
 
         Button {
-            text: qsTr("Refresh")
+            text: qsTrId("devices.refresh")
             variant: "quiet"
             onActivated: page.settings.refresh_sessions()
         }
@@ -61,7 +61,7 @@ SettingsPage {
         }
 
         Button {
-            text: qsTr("Log Out Everywhere…")
+            text: qsTrId("devices.log_out_everywhere")
             variant: "danger"
             onActivated: page.sign_out_everywhere()
         }

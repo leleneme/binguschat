@@ -132,7 +132,7 @@ namespace {
             // Servers may read the body as simple markup; it is the user's text, not ours.
             QDBusMessage call = QDBusMessage::createMethodCall(SERVICE, PATH, INTERFACE, QStringLiteral("Notify"));
             call << QStringLiteral("Binguschat") << ids_.value(key, 0U) << QString { } << notification.summary
-                 << notification.body.toHtmlEscaped() << QStringList { QStringLiteral("default"), tr("Open") } << hints << -1;
+                 << notification.body.toHtmlEscaped() << QStringList { QStringLiteral("default"), qtTrId("notification.open") } << hints << -1;
 
             auto* watcher = new QDBusPendingCallWatcher { bus_.asyncCall(call), this };
 
@@ -380,7 +380,7 @@ void NotificationCenter::channel_read(const QString& origin, const QString& chan
 
 void NotificationCenter::show_test()
 {
-    notifier_.show(QStringLiteral("test"), { .summary = tr("Binguschat"), .body = tr("This is how notifications look."), .image = { }, .mention = false });
+    notifier_.show(QStringLiteral("test"), { .summary = qtTrId("notification.app_name"), .body = qtTrId("notification.how_notifications_look"), .image = { }, .mention = false });
 }
 
 void NotificationCenter::save(const QString& key, NotifyLevel level)
@@ -423,7 +423,7 @@ void NotificationCenter::message_received(const QString& origin, const IncomingM
     }
 
     auto member = std::ranges::find(state.members, message.author_member_id.toStdString(), &core::Member::id);
-    QString author = member != state.members.end() ? member_name(*member) : tr("Someone");
+    QString author = member != state.members.end() ? member_name(*member) : qtTrId("notification.someone");
 
     QString image;
 
@@ -435,7 +435,7 @@ void NotificationCenter::message_received(const QString& origin, const IncomingM
     if (pin) {
         QString excerpt = readable_text(&state, message.content).simplified();
         show(origin, message.channel_id,
-            { .summary = tr("%1 pinned your message").arg(author), .body = excerpt.isEmpty() ? tr("A message of yours was pinned.") : excerpt,
+            { .summary = qtTrId("notification.pinned_message").arg(author), .body = excerpt.isEmpty() ? qtTrId("notification.message_yours_pinned") : excerpt,
                 .image = image, .mention = true });
         return;
     }
@@ -443,12 +443,12 @@ void NotificationCenter::message_received(const QString& origin, const IncomingM
     QString body = readable_text(&state, message.content);
 
     if (body.isEmpty() && !message.attachments.isEmpty()) {
-        body = message.attachments.size() == 1 ? tr("Sent a file: %1").arg(message.attachments.front())
-                                               : tr("Sent %1 files: %2").arg(message.attachments.size()).arg(message.attachments.join(QStringLiteral(", ")));
+        body = message.attachments.size() == 1 ? qtTrId("notification.sent_file").arg(message.attachments.front())
+                                               : qtTrId("notification.sent_files", static_cast<int>(message.attachments.size())).arg(message.attachments.join(QStringLiteral(", ")));
     }
 
     show(origin, message.channel_id,
-        { .summary = mention ? tr("%1 mentioned you").arg(author) : author, .body = body, .image = image, .mention = mention });
+        { .summary = mention ? qtTrId("notification.mentioned_you").arg(author) : author, .body = body, .image = image, .mention = mention });
 }
 
 void NotificationCenter::messages_counted(const QString& origin, const ChannelCounts& channels)
@@ -467,8 +467,8 @@ void NotificationCenter::messages_counted(const QString& origin, const ChannelCo
         }
 
         show(origin, channel_id,
-            { .summary = tr("New messages"),
-                .body = count == 1 ? tr("1 new message") : tr("%1 new messages").arg(count),
+            { .summary = qtTrId("notification.new_messages"),
+                .body = qtTrId("notification.new_message_count", static_cast<int>(count)),
                 .image = avatars_.guild_file(origin, guild->icon_hash()),
                 .mention = false },
             static_cast<int>(count));
@@ -497,12 +497,12 @@ void NotificationCenter::show(const QString& origin, const QString& channel_id, 
     QString key = notification_key(origin, channel_id);
     int earlier = waiting_.value(key);
     waiting_[key] = earlier + count;
-    QString place = channel_name.isEmpty() ? (guild ? guild->name() : origin) : tr("#%1, %2").arg(channel_name, guild ? guild->name() : origin);
+    QString place = channel_name.isEmpty() ? (guild ? guild->name() : origin) : qtTrId("notification.channel_in_guild").arg(channel_name, guild ? guild->name() : origin);
 
-    notification.summary = tr("%1 (%2)").arg(notification.summary, place);
+    notification.summary = qtTrId("notification.author_place").arg(notification.summary, place);
 
     if (earlier > 0) {
-        notification.body += u'\n' + tr("and %1 more").arg(earlier);
+        notification.body += u'\n' + qtTrId("notification.and_more").arg(earlier);
     }
 
     notifier_.show(key, notification);

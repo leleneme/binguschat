@@ -119,14 +119,14 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: !tile.compact
             quiet: true
-            text: tile.screen_state === CallTiles.OFFERED ? qsTr("Sharing their screen") : qsTr("Watching in another window")
+            text: tile.screen_state === CallTiles.OFFERED ? qsTrId("call.sharing_screen") : qsTrId("call.watching_in_another_window")
         }
 
         Button {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: tile.screen_state === CallTiles.OFFERED
             variant: "primary"
-            text: qsTr("Watch Stream")
+            text: qsTrId("call.watch_stream")
             onActivated: tile.scene.watch_screen(tile.member_id)
         }
     }

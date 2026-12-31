@@ -33,7 +33,7 @@ Rectangle {
 
         Control {
             icon_name: controls.player.playing ? "pause" : "play"
-            tip: controls.player.playing ? qsTr("Pause") : qsTr("Play")
+            tip: controls.player.playing ? qsTrId("video.pause") : qsTrId("video.play")
             onActivated: controls.player.toggle()
         }
 
@@ -41,7 +41,7 @@ Rectangle {
             visible: !controls.narrow
             size: "small"
             color: Theme.on_scrim
-            text: qsTr("%1 / %2").arg(controls.player.time_text(controls.player.position)).arg(controls.player.time_text(controls.player.duration))
+            text: qsTrId("video.position").arg(controls.player.time_text(controls.player.position)).arg(controls.player.time_text(controls.player.duration))
         }
 
         // Goes there once let go: each place asks for another part of the file.
@@ -80,7 +80,7 @@ Rectangle {
             icon_name: controls.player.muted || controls.player.volume < 0.005 ? "volume-x"
                 : controls.player.volume < 0.34 ? "volume"
                 : controls.player.volume < 0.67 ? "volume-1" : "volume-2"
-            tip: controls.player.muted ? qsTr("Unmute") : qsTr("Mute")
+            tip: controls.player.muted ? qsTrId("video.unmute") : qsTrId("video.mute")
             onActivated: controls.player.muted = !controls.player.muted
         }
 
@@ -98,20 +98,20 @@ Rectangle {
 
             ToolTip {
                 visible: volume.pressed
-                text: qsTr("Volume: %1%").arg(Math.round(volume.value * 100))
+                text: qsTrId("video.volume").arg(Math.round(volume.value * 100))
             }
         }
 
         Control {
             visible: controls.can_save
             icon_name: "download"
-            tip: qsTr("Download")
+            tip: qsTrId("video.download")
             onActivated: controls.save_requested()
         }
 
         Control {
             icon_name: controls.player.full_screen ? "minimize" : "maximize"
-            tip: controls.player.full_screen ? qsTr("Exit Full Screen") : qsTr("Full Screen")
+            tip: controls.player.full_screen ? qsTrId("video.exit_full_screen") : qsTrId("video.full_screen")
             onActivated: controls.player.full_screen = !controls.player.full_screen
         }
     }

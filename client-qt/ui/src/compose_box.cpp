@@ -49,14 +49,14 @@ namespace {
     QString seconds_text(int seconds)
     {
         if (seconds % 3600 == 0) {
-            return ComposeBox::tr("%n hour(s)", nullptr, seconds / 3600);
+            return qtTrId("composer.hours", seconds / 3600);
         }
 
         if (seconds % 60 == 0) {
-            return ComposeBox::tr("%n minute(s)", nullptr, seconds / 60);
+            return qtTrId("composer.minutes", seconds / 60);
         }
 
-        return ComposeBox::tr("%n second(s)", nullptr, seconds);
+        return qtTrId("composer.seconds", seconds);
     }
 
 } // namespace
@@ -315,12 +315,12 @@ bool ComposeBox::counter_shown() const
 QString ComposeBox::counter_tip() const
 {
     int left = remaining();
-    return left < 0 ? tr("Too long by %n character(s)", nullptr, -left) : tr("%n character(s) left", nullptr, left);
+    return left < 0 ? qtTrId("composer.too_long_by_characters", -left) : qtTrId("composer.characters_left", left);
 }
 
 QString ComposeBox::drop_text() const
 {
-    return tr("Drop to attach to #%1").arg(channel_name_);
+    return qtTrId("composer.drop_attach").arg(channel_name_);
 }
 
 bool ComposeBox::completing() const noexcept
@@ -486,14 +486,14 @@ void ComposeBox::set_channel(const GuildStatePtr& state, const QString& channel_
     }
 
     channel_name_ = channel ? QString::fromStdString(channel->name) : QString { };
-    placeholder_ = tr("Message #%1").arg(channel_name_);
+    placeholder_ = qtTrId("composer.message").arg(channel_name_);
 
     if (channel && channel->slowmode_seconds > 0 && !channel->permissions.manage_messages) {
-        placeholder_ += tr(" — slowmode: one message every %1").arg(seconds_text(channel->slowmode_seconds));
+        placeholder_ += qtTrId("composer.slowmode_one_message_every").arg(seconds_text(channel->slowmode_seconds));
     }
 
     can_send_ = channel != nullptr && channel->permissions.send_messages;
-    blocked_text_ = channel ? tr("You do not have permission to send messages in #%1.").arg(channel_name_) : QString { };
+    blocked_text_ = channel ? qtTrId("composer.you_do_not_have").arg(channel_name_) : QString { };
 
     if (!can_send_) {
         cancel_edit();
@@ -597,14 +597,14 @@ bool ComposeBox::paste()
 void ComposeBox::attach_image(const QImage& image)
 {
     if (editing()) {
-        emit notice(tr("Files cannot be added to a message already sent."));
+        emit notice(qtTrId("composer.files_cannot_added_message"));
         return;
     }
 
     QDir directory { paste_directory_.isEmpty() ? QDir::tempPath() + QStringLiteral("/binguschat-pasted") : paste_directory_ };
 
     if (!directory.mkpath(QStringLiteral("."))) {
-        emit notice(tr("The pasted picture could not be saved."));
+        emit notice(qtTrId("composer.pasted_picture_could_not"));
         return;
     }
 
@@ -624,7 +624,7 @@ void ComposeBox::attach_image(const QImage& image)
     QSaveFile file { path };
 
     if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
-        emit notice(tr("The pasted picture could not be saved."));
+        emit notice(qtTrId("composer.pasted_picture_could_not"));
         return;
     }
 
@@ -639,7 +639,7 @@ void ComposeBox::add_files(const QStringList& paths)
     }
 
     if (editing()) {
-        emit notice(tr("Files cannot be added to a message already sent."));
+        emit notice(qtTrId("composer.files_cannot_added_message"));
         return;
     }
 
@@ -647,12 +647,12 @@ void ComposeBox::add_files(const QStringList& paths)
         QFileInfo info { path };
 
         if (!info.isFile() || !info.isReadable()) {
-            emit notice(tr("%1 cannot be read.").arg(info.fileName()));
+            emit notice(qtTrId("composer.cannot_read").arg(info.fileName()));
             continue;
         }
 
         if (info.size() == 0) {
-            emit notice(tr("%1 is empty; empty files cannot be sent.").arg(info.fileName()));
+            emit notice(qtTrId("composer.empty_empty_files_cannot").arg(info.fileName()));
             continue;
         }
 
@@ -663,7 +663,7 @@ void ComposeBox::add_files(const QStringList& paths)
         }
 
         if (files_.size() >= MAX_FILES) {
-            emit notice(tr("At most %n file(s) go with one message.", nullptr, MAX_FILES));
+            emit notice(qtTrId("composer.at_most_files_go", MAX_FILES));
             break;
         }
 
@@ -1029,13 +1029,13 @@ void ComposeBox::submit()
     qsizetype length = wire.toUcs4().size();
 
     if (length > MAX_LENGTH) {
-        emit notice(tr("The message is %n character(s) too long.", nullptr, static_cast<int>(length - MAX_LENGTH)));
+        emit notice(qtTrId("composer.message_characters_too_long", static_cast<int>(length - MAX_LENGTH)));
         return;
     }
 
     if (editing()) {
         if (text.trimmed().isEmpty()) {
-            emit notice(tr("A message cannot be empty. To remove it, delete it instead."));
+            emit notice(qtTrId("composer.message_cannot_empty_remove"));
             return;
         }
 
@@ -1159,7 +1159,7 @@ bool ComposeBox::update_mention_completion()
         return true;
     }
 
-    show_completions(tr("Members"), std::move(entries), true);
+    show_completions(qtTrId("composer.members"), std::move(entries), true);
 
     return true;
 }
@@ -1235,7 +1235,7 @@ void ComposeBox::update_shortcode_completion()
         return;
     }
 
-    show_completions(tr("Emoji matching :%1").arg(typed->name), std::move(entries), false);
+    show_completions(qtTrId("composer.emoji_matching").arg(typed->name), std::move(entries), false);
 }
 
 void ComposeBox::show_completions(const QString& caption, std::vector<Completion> entries, bool mention)

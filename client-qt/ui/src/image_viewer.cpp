@@ -72,7 +72,7 @@ PictureView::PictureView(AttachmentPreviews* previews, const QString& origin, Vi
     }
 
     if (previews_ == nullptr) {
-        error_ = tr("The picture is not available.");
+        error_ = qtTrId("image.picture_not_available");
         return;
     }
 
@@ -86,7 +86,7 @@ PictureView::PictureView(AttachmentPreviews* previews, const QString& origin, Vi
 
     connect(previews_, &AttachmentPreviews::failed, this, [this](const QString& failed_origin, const QString& id, const QString& message) {
         if (file_.isEmpty() && failed_origin == origin_ && id == picture_.id) {
-            error_ = tr("Could not load the picture: %1").arg(message);
+            error_ = qtTrId("image.could_not_load_picture").arg(message);
             emit changed();
         }
     });
@@ -108,7 +108,7 @@ void PictureView::load(const QString& file)
 
 void PictureView::failed()
 {
-    error_ = tr("The picture could not be opened.");
+    error_ = qtTrId("image.picture_could_not_opened");
     emit changed();
 }
 

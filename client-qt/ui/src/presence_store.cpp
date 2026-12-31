@@ -171,18 +171,18 @@ QString presence_name(core::PresenceStatus status)
 {
     switch (status) {
     case core::PresenceStatus::ONLINE:
-        return PresenceStore::tr("Online");
+        return qtTrId("account_bar.online");
     case core::PresenceStatus::IDLE:
-        return PresenceStore::tr("Idle");
+        return qtTrId("account_bar.idle");
     case core::PresenceStatus::DO_NOT_DISTURB:
-        return PresenceStore::tr("Do Not Disturb");
+        return qtTrId("account_bar.do_not_disturb");
     case core::PresenceStatus::INVISIBLE:
-        return PresenceStore::tr("Invisible");
+        return qtTrId("account_bar.invisible");
     case core::PresenceStatus::OFFLINE:
         break;
     }
 
-    return PresenceStore::tr("Offline");
+    return qtTrId("account_bar.offline");
 }
 
 QColor presence_color(core::PresenceStatus status)

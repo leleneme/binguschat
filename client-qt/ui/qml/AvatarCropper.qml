@@ -34,7 +34,7 @@ Dialog {
     property bool applied: false
 
     width: Theme.dialog_width + Theme.space_6
-    title: qsTr("Edit Image")
+    title: qsTrId("profile_settings.edit_image")
     closePolicy: T.Popup.CloseOnEscape
 
     Behavior on zoom {
@@ -223,7 +223,7 @@ Dialog {
 
             IconButton {
                 icon_name: "zoom-out"
-                tip: qsTr("Zoom Out")
+                tip: qsTrId("profile_settings.zoom_out")
                 available: dialog.target_zoom > 1
                 onActivated: dialog.set_zoom(dialog.target_zoom / dialog.zoom_step, true)
             }
@@ -239,7 +239,7 @@ Dialog {
 
             IconButton {
                 icon_name: "zoom-in"
-                tip: qsTr("Zoom In")
+                tip: qsTrId("profile_settings.zoom_in")
                 available: dialog.target_zoom < dialog.max_zoom
                 onActivated: dialog.set_zoom(dialog.target_zoom * dialog.zoom_step, true)
             }
@@ -250,20 +250,20 @@ Dialog {
             size: "small"
             quiet: true
             wrapMode: Text.Wrap
-            text: qsTr("Drag to move the picture; scroll or use the slider to zoom.")
+            text: qsTrId("profile_settings.drag_move_picture_scroll")
         }
     }
 
     footer: DialogButtons {
         Button {
-            text: qsTr("Cancel")
+            text: qsTrId("profile_settings.cancel")
             onActivated: dialog.close()
         }
 
         Button {
             objectName: "crop_apply"
             variant: "primary"
-            text: qsTr("Apply")
+            text: qsTrId("profile_settings.apply")
             onActivated: dialog.apply()
         }
     }

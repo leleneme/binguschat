@@ -168,7 +168,7 @@ void MessageView::open_link(const QString& url, bool masked)
         return;
     }
 
-    Question::ask(this, tr("Open Link"), tr("Open %1?").arg(url), tr("Open"), false, [url] { QDesktopServices::openUrl(QUrl { url }); });
+    Question::ask(this, qtTrId("message.open_link"), qtTrId("message.open_question").arg(url), qtTrId("message.open_confirm"), false, [url] { QDesktopServices::openUrl(QUrl { url }); });
 }
 
 } // namespace binguschat::ui

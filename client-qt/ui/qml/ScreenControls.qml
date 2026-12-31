@@ -37,7 +37,7 @@ Rectangle {
                 : controls.volume < 0.84 ? "volume-1" : "volume-2"
             variant: "overlay"
             size: "small"
-            tip: controls.sound_muted ? qsTr("Unmute") : qsTr("Mute")
+            tip: controls.sound_muted ? qsTrId("screen.unmute") : qsTrId("screen.mute")
             onActivated: controls.sound_toggled()
         }
 
@@ -53,7 +53,7 @@ Rectangle {
 
             ToolTip {
                 visible: volume_slider.hovered || volume_slider.pressed
-                text: qsTr("Volume: %1%").arg(Math.round(volume_slider.value))
+                text: qsTrId("screen.volume").arg(Math.round(volume_slider.value))
             }
         }
 
@@ -67,7 +67,7 @@ Rectangle {
             icon_name: "external-link"
             variant: "overlay"
             size: "small"
-            tip: qsTr("Pop Out")
+            tip: qsTrId("screen.pop_out")
             onActivated: controls.pop_out_requested()
         }
 
@@ -75,7 +75,7 @@ Rectangle {
             icon_name: controls.full_screen ? "minimize" : "maximize"
             variant: "overlay"
             size: "small"
-            tip: controls.full_screen ? qsTr("Exit Full Screen") : qsTr("Full Screen")
+            tip: controls.full_screen ? qsTrId("screen.exit_full_screen") : qsTrId("screen.full_screen")
             onActivated: controls.full_screen_requested()
         }
 
@@ -84,7 +84,7 @@ Rectangle {
             icon_name: "eye-off"
             variant: "overlay"
             size: "small"
-            tip: qsTr("Stop Watching")
+            tip: qsTrId("screen.stop_watching")
             onActivated: controls.stop_requested()
         }
     }

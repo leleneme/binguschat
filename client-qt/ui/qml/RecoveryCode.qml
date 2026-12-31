@@ -29,7 +29,7 @@ Rectangle {
 
         Label {
             width: parent.width
-            text: qsTr("Your new recovery code")
+            text: qsTrId("account.new_recovery_code")
             size: "heading"
             strong: true
         }
@@ -58,7 +58,7 @@ Rectangle {
             Button {
                 id: copy
 
-                text: qsTr("Copy")
+                text: qsTrId("account.copy")
                 onActivated: {
                     field.selectAll()
                     field.copy()
@@ -68,7 +68,7 @@ Rectangle {
 
         Label {
             width: parent.width
-            text: qsTr("Keep it somewhere safe, apart from your password: it is shown only this once. With it you can get back into your account if you forget the password.")
+            text: qsTrId("account.keep_somewhere_safe_apart")
             quiet: true
             wrapMode: Text.Wrap
             elide: Text.ElideNone
@@ -80,7 +80,7 @@ Rectangle {
 
             Button {
                 anchors.right: parent.right
-                text: qsTr("Close")
+                text: qsTrId("account.close")
                 variant: "primary"
                 onActivated: Window.window.close()
             }

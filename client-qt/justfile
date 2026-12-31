@@ -10,3 +10,7 @@ test preset="clang-debug": (build preset)
 # Extra arguments reach the client, e.g. a second account: just client run clang-debug --data-dir /tmp/other-client
 run preset="clang-debug" *args: (build preset)
     ./build/{{preset}}/ui/binguschat {{args}}
+
+# Checks that the code and ui/strings agree.
+strings:
+    python3 tools/check_strings.py

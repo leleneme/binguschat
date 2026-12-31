@@ -26,7 +26,7 @@ Rectangle {
             visible: dock.scene.can_join
             variant: "primary"
             size: "large"
-            text: qsTr("Join Voice")
+            text: qsTrId("call.join_voice")
             onActivated: dock.scene.join()
         }
 
@@ -35,7 +35,7 @@ Rectangle {
             icon_name: dock.scene.muted ? "mic-off" : "mic"
             variant: dock.scene.muted ? "alert" : "plain"
             size: "large"
-            tip: dock.scene.muted ? qsTr("Unmute") : qsTr("Mute")
+            tip: dock.scene.muted ? qsTrId("call.unmute") : qsTrId("call.mute")
             onActivated: dock.scene.toggle_muted()
         }
 
@@ -45,8 +45,8 @@ Rectangle {
             size: "large"
             selected: dock.scene.camera_on
             available: dock.scene.camera_allowed || dock.scene.camera_on
-            tip: !available ? qsTr("You cannot use video in this channel")
-                : dock.scene.camera_on ? qsTr("Turn Off Camera") : qsTr("Turn On Camera")
+            tip: !available ? qsTrId("call.you_cannot_use_video")
+                : dock.scene.camera_on ? qsTrId("call.turn_off_camera") : qsTrId("call.turn_on_camera")
             onActivated: dock.scene.toggle_camera()
         }
 
@@ -56,8 +56,8 @@ Rectangle {
             size: "large"
             selected: dock.scene.sharing
             available: dock.scene.share_allowed || dock.scene.sharing
-            tip: !available ? qsTr("You cannot share your screen in this channel")
-                : dock.scene.sharing ? qsTr("Stop Sharing") : qsTr("Share Your Screen")
+            tip: !available ? qsTrId("call.you_cannot_share_screen")
+                : dock.scene.sharing ? qsTrId("call.stop_sharing") : qsTrId("call.share_screen")
             onActivated: {
                 const corner = mapToItem(null, 0, 0)
                 dock.scene.share_screen(Qt.point(corner.x, corner.y))
@@ -76,7 +76,7 @@ Rectangle {
             icon_name: "phone-off"
             variant: "danger"
             size: "large"
-            tip: qsTr("Disconnect")
+            tip: qsTrId("call.disconnect")
             onActivated: dock.scene.leave()
         }
     }

@@ -17,13 +17,13 @@ std::expected<QImage, QString> read_avatar(const QString& path)
     reader.setAutoTransform(true);
 
     if (reader.supportsAnimation() && reader.imageCount() > 1) {
-        return std::unexpected { SettingsDialog::tr("Animated pictures are not supported.") };
+        return std::unexpected { qtTrId("profile_settings.animated_pictures_not_supported") };
     }
 
     QImage image = reader.read();
 
     if (image.isNull()) {
-        return std::unexpected { SettingsDialog::tr("Could not read the picture: %1").arg(reader.errorString()) };
+        return std::unexpected { qtTrId("profile_settings.could_not_read_picture").arg(reader.errorString()) };
     }
 
     return image;
@@ -55,7 +55,7 @@ std::expected<PreparedAvatar, QString> encode_avatar(QImage image)
     }
 
     if (prepared.image.isEmpty() || prepared.image.size() > MAX_AVATAR_BYTES) {
-        return std::unexpected { SettingsDialog::tr("The picture is too large, even made smaller.") };
+        return std::unexpected { qtTrId("profile_settings.picture_too_large_even") };
     }
 
     return prepared;

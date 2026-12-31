@@ -24,3 +24,10 @@ then `ctest --preset clang-debug --parallel`; presets are listed in `CMakePreset
 The client logs to stdout and to `binguschat.log` next to the program: failures, the state of calls, and which
 encoder a shared screen uses, with the reason when a GPU encoder does not open. The file starts over at the
 next start once it passes 5 MB.
+
+## Texts
+
+Every text the client shows is in `ui/strings/en.json`, grouped by screen. The code holds only IDs:
+`qsTrId("login.sign_in")` in QML, `qtTrId("login.sign_in")` in C++. `%1` stands for a value and `%n` for a
+count; a text with a count has the forms `one` and `other`. An ID without a text shows as the ID itself and
+is logged. `just client strings` finds missing and unused texts.

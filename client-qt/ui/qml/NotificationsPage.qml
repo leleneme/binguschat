@@ -13,16 +13,16 @@ SettingsPage {
 
     required property SettingsDialog settings
 
-    title: qsTr("Notifications")
+    title: qsTrId("notification.notifications")
 
     Hint {
         visible: !page.settings.notifier_available
-        text: qsTr("Desktop notifications are not available on this system yet.")
+        text: qsTrId("notification.desktop_notifications_not_available")
     }
 
     Switch {
         visible: page.settings.has_notifications
-        text: qsTr("Show desktop notifications")
+        text: qsTrId("notification.show_desktop_notifications")
         checked: page.settings.notifications_enabled
         onToggled: page.settings.notifications_enabled = checked
     }
@@ -30,7 +30,7 @@ SettingsPage {
     SectionLabel {
         Layout.topMargin: Theme.space_3
         visible: page.settings.has_notifications
-        text: qsTr("Notify me about")
+        text: qsTrId("notification.notify_me_about")
     }
 
     ColumnLayout {
@@ -53,15 +53,15 @@ SettingsPage {
 
     Hint {
         visible: page.settings.has_notifications
-        text: qsTr("For every guild. Right-click a guild or a channel to choose differently there. Messages in the channel you are looking at, and your own, never notify.")
+        text: qsTrId("notification.for_every_guild_right")
     }
 
     Button {
         Layout.topMargin: Theme.space_3
         visible: page.settings.has_notifications
-        text: qsTr("Send a Test Notification")
+        text: qsTrId("notification.send_test_notification")
         available: page.settings.notifier_available
-        tip: qsTr("Desktop notifications are not available on this system yet.")
+        tip: qsTrId("notification.desktop_notifications_not_available")
         onActivated: page.settings.show_test_notification()
     }
 }

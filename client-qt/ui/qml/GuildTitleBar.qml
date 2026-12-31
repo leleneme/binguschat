@@ -22,7 +22,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(implicitWidth, parent.width - anchors.leftMargin - Theme.space_3 - (dot.visible ? dot.width + Theme.space_2 : 0))
         textFormat: Text.StyledText
-        text: Emoji.markup(bar.title.name !== "" ? bar.title.name : qsTr("No guild"), Theme.text_body)
+        text: Emoji.markup(bar.title.name !== "" ? bar.title.name : qsTrId("guild.no_guild"), Theme.text_body)
         strong: true
     }
 

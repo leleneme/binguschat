@@ -13,10 +13,10 @@ SettingsPage {
 
     required property SettingsDialog settings
 
-    title: qsTr("Appearance")
+    title: qsTrId("settings.appearance")
 
     SectionLabel {
-        text: qsTr("Theme")
+        text: qsTrId("settings.theme")
     }
 
     ColumnLayout {
@@ -37,22 +37,22 @@ SettingsPage {
 
     SectionLabel {
         Layout.topMargin: Theme.space_3
-        text: qsTr("Layout")
+        text: qsTrId("settings.layout")
     }
 
     Switch {
-        text: qsTr("Show the member list beside messages")
+        text: qsTrId("settings.show_member_list_beside")
         checked: page.settings.member_list
         onToggled: page.settings.choose_member_list(checked)
     }
 
     SectionLabel {
         Layout.topMargin: Theme.space_3
-        text: qsTr("Messages")
+        text: qsTrId("settings.messages")
     }
 
     Switch {
-        text: qsTr("Load images from links")
+        text: qsTrId("settings.load_images_from_links")
         checked: page.settings.linked_images
         onToggled: page.settings.linked_images = checked
     }

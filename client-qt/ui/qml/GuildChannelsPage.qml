@@ -33,7 +33,7 @@ GuildPage {
         }
     }
 
-    title: qsTr("Channels")
+    title: qsTrId("guild_channels.channels")
 
     RowLayout {
         Layout.fillWidth: true
@@ -48,14 +48,14 @@ GuildPage {
             IconButton {
                 icon_name: "plus"
                 size: "small"
-                tip: qsTr("New Channel")
+                tip: qsTrId("guild_channels.new_channel")
                 onActivated: create_dialog.open()
             }
 
             IconButton {
                 icon_name: "arrow-up"
                 size: "small"
-                tip: qsTr("Move Up")
+                tip: qsTrId("guild_channels.move_up")
                 available: page.channels.can_move_up
                 onActivated: page.channels.move(-1)
             }
@@ -63,7 +63,7 @@ GuildPage {
             IconButton {
                 icon_name: "arrow-down"
                 size: "small"
-                tip: qsTr("Move Down")
+                tip: qsTrId("guild_channels.move_down")
                 available: page.channels.can_move_down
                 onActivated: page.channels.move(1)
             }
@@ -71,7 +71,7 @@ GuildPage {
             IconButton {
                 icon_name: "trash-2"
                 size: "small"
-                tip: qsTr("Delete Channel")
+                tip: qsTrId("guild_channels.delete_channel")
                 available: page.channels.has_channel
                 onActivated: delete_dialog.open()
             }
@@ -100,11 +100,11 @@ GuildPage {
                 Layout.fillWidth: true
 
                 TabButton {
-                    text: qsTr("Properties")
+                    text: qsTrId("guild_channels.properties")
                 }
 
                 TabButton {
-                    text: qsTr("Permissions")
+                    text: qsTrId("guild_channels.permissions")
                 }
             }
 
@@ -130,7 +130,7 @@ GuildPage {
                         spacing: Theme.space_2
 
                         SectionLabel {
-                            text: qsTr("Channel Name")
+                            text: qsTrId("guild_channels.channel_name")
                         }
 
                         TextField {
@@ -146,11 +146,11 @@ GuildPage {
 
                             SectionLabel {
                                 Layout.fillWidth: true
-                                text: qsTr("Topic")
+                                text: qsTrId("guild_channels.topic")
                             }
 
                             Label {
-                                text: qsTr("%1 / %2").arg(page.channels.topic.length).arg(page.channels.max_topic)
+                                text: qsTrId("guild_channels.length").arg(page.channels.topic.length).arg(page.channels.max_topic)
                                 size: "small"
                                 quiet: true
                                 color: page.channels.topic.length > page.channels.max_topic ? Theme.alert : Theme.text_quiet
@@ -167,7 +167,7 @@ GuildPage {
 
                         SectionLabel {
                             Layout.topMargin: Theme.space_3
-                            text: qsTr("Slowmode")
+                            text: qsTrId("guild_channels.slowmode")
                         }
 
                         ComboBox {
@@ -177,7 +177,7 @@ GuildPage {
                         }
 
                         Hint {
-                            text: qsTr("How long members wait between messages. Members who can manage messages are not slowed.")
+                            text: qsTrId("guild_channels.how_long_members_wait")
                         }
                     }
                 }
@@ -219,13 +219,13 @@ GuildPage {
                         }
 
                         Hint {
-                            text: qsTr("Roles in bold have settings of their own in this channel.")
+                            text: qsTrId("guild_channels.roles_in_bold_have")
                         }
 
                         Label {
                             Layout.fillWidth: true
                             Layout.topMargin: Theme.space_2
-                            text: qsTr("%1 in this channel").arg(page.channels.role_name)
+                            text: qsTrId("guild_channels.in_channel").arg(page.channels.role_name)
                             strong: true
                         }
 
@@ -260,7 +260,7 @@ GuildPage {
                                 }
 
                                 SegmentedControl {
-                                    model: [qsTr("Deny"), qsTr("Default"), qsTr("Allow")]
+                                    model: [qsTrId("guild_channels.deny"), qsTrId("guild_channels.default"), qsTrId("guild_channels.allow")]
                                     current_index: permission.modelData.value
                                     enabled: page.channels.role_editable
                                     onChosen: index => page.channels.set_override(permission.modelData.index, index)
@@ -271,8 +271,8 @@ GuildPage {
                         Hint {
                             Layout.topMargin: Theme.space_2
                             text: page.channels.role_editable
-                                ? qsTr("Default follows the role's own setting. A member gets a permission when any of their roles allows it.")
-                                : qsTr("This role is ranked at or above your highest role, so you can't change it.")
+                                ? qsTrId("guild_channels.default_follows_role_own")
+                                : qsTrId("guild_channels.role_ranked_at_above")
                         }
                     }
                 }
@@ -299,13 +299,13 @@ GuildPage {
 
             Label {
                 Layout.alignment: Qt.AlignHCenter
-                text: qsTr("This guild has no channels yet.")
+                text: qsTrId("guild_channels.guild_has_no_channels")
                 quiet: true
             }
 
             Button {
                 Layout.alignment: Qt.AlignHCenter
-                text: qsTr("New Channel…")
+                text: qsTrId("guild_channels.new_channel_title")
                 variant: "primary"
                 onActivated: create_dialog.open()
             }
@@ -376,18 +376,18 @@ GuildPage {
     ConfirmDialog {
         id: discard_dialog
 
-        title: qsTr("Unsaved Changes")
-        message: qsTr("Discard the changes to #%1?").arg(page.channel_name)
-        confirm_text: qsTr("Discard")
+        title: qsTrId("guild_channels.unsaved_changes")
+        message: qsTrId("guild_channels.discard_changes").arg(page.channel_name)
+        confirm_text: qsTrId("guild_channels.discard")
         onConfirmed: page.channels.select(page.pending_channel)
     }
 
     ConfirmDialog {
         id: delete_dialog
 
-        title: qsTr("Delete Channel")
-        message: qsTr("Delete #%1? Nobody will see it anymore. Its messages stay stored until the guild's operator purges them.").arg(page.channel_name)
-        confirm_text: qsTr("Delete Channel")
+        title: qsTrId("guild_channels.delete_channel")
+        message: qsTrId("guild_channels.delete_nobody_see_anymore").arg(page.channel_name)
+        confirm_text: qsTrId("guild_channels.delete_channel")
         onConfirmed: page.channels.remove()
     }
 
@@ -404,7 +404,7 @@ GuildPage {
         }
 
         width: Theme.dialog_width
-        title: qsTr("New Channel")
+        title: qsTrId("guild_channels.new_channel")
 
         onAboutToShow: {
             new_name.clear()
@@ -417,19 +417,19 @@ GuildPage {
             spacing: Theme.space_2
 
             SectionLabel {
-                text: qsTr("Type")
+                text: qsTrId("guild_channels.type")
             }
 
             SegmentedControl {
                 id: kind
 
                 Layout.fillWidth: true
-                model: [qsTr("Text"), qsTr("Voice")]
+                model: [qsTrId("guild_channels.type_text"), qsTrId("guild_channels.type_voice")]
             }
 
             SectionLabel {
                 Layout.topMargin: Theme.space_2
-                text: qsTr("Channel Name")
+                text: qsTrId("guild_channels.channel_name")
             }
 
             TextField {
@@ -437,22 +437,22 @@ GuildPage {
 
                 Layout.fillWidth: true
                 maximumLength: 100
-                placeholderText: kind.current_index === 1 ? qsTr("Lounge") : qsTr("general")
+                placeholderText: kind.current_index === 1 ? qsTrId("guild_channels.lounge") : qsTrId("guild_channels.general")
                 onAccepted: create_dialog.create()
             }
         }
 
         footer: DialogButtons {
             Button {
-                text: qsTr("Cancel")
+                text: qsTrId("guild_channels.cancel")
                 onActivated: create_dialog.close()
             }
 
             Button {
-                text: qsTr("Create Channel")
+                text: qsTrId("guild_channels.create_channel")
                 variant: "primary"
                 available: create_dialog.ready
-                tip: available ? "" : qsTr("Give the channel a name.")
+                tip: available ? "" : qsTrId("guild_channels.give_channel_name")
                 onActivated: create_dialog.create()
             }
         }

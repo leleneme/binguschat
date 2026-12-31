@@ -38,7 +38,7 @@ Rectangle {
             Layout.fillWidth: true
             size: "heading"
             strong: true
-            text: window.dialog.editing ? qsTr("Share Settings") : qsTr("Share Your Screen")
+            text: window.dialog.editing ? qsTrId("screen.share_settings") : qsTrId("screen.share_screen")
         }
 
         Rectangle {
@@ -71,14 +71,14 @@ Rectangle {
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     quiet: true
-                    text: qsTr("Waiting for the picture…")
+                    text: qsTrId("screen.waiting_for_picture")
                 }
             }
         }
 
         Field {
             visible: window.dialog.sources.length > 0
-            title: qsTr("Share")
+            title: qsTrId("screen.share")
 
             ComboBox {
                 objectName: "screen_source"
@@ -92,7 +92,7 @@ Rectangle {
         CheckBox {
             objectName: "screen_change_source"
             visible: window.dialog.editing && window.dialog.picker
-            text: qsTr("Choose another screen or window")
+            text: qsTrId("screen.choose_another_screen_window")
             checked: window.dialog.change_source
             onToggled: window.dialog.change_source = checked
         }
@@ -107,36 +107,36 @@ Rectangle {
         spacing: Theme.space_4
 
         Field {
-            title: qsTr("Resolution")
-            detail: window.dialog.source_size === "" ? "" : qsTr("Source is %1").arg(window.dialog.source_size)
+            title: qsTrId("screen.resolution")
+            detail: window.dialog.source_size === "" ? "" : qsTrId("screen.source_resolution").arg(window.dialog.source_size)
 
             SegmentedControl {
                 objectName: "screen_resolution"
                 Layout.fillWidth: true
-                model: [qsTr("720p"), qsTr("1080p"), qsTr("1440p"), qsTr("Source")]
+                model: [qsTrId("screen.720p"), qsTrId("screen.1080p"), qsTrId("screen.1440p"), qsTrId("screen.source_option")]
                 current_index: window.dialog.resolution
                 onChosen: index => window.dialog.resolution = index
             }
         }
 
         Field {
-            title: qsTr("Frame rate")
+            title: qsTrId("screen.frame_rate")
 
             SegmentedControl {
                 objectName: "screen_fps"
                 Layout.fillWidth: true
-                model: [qsTr("15 fps"), qsTr("30 fps"), qsTr("60 fps")]
+                model: [qsTrId("screen.15_fps"), qsTrId("screen.30_fps"), qsTrId("screen.60_fps")]
                 current_index: window.dialog.rate
                 onChosen: index => window.dialog.rate = index
             }
         }
 
         Field {
-            title: qsTr("When the connection is short")
+            title: qsTrId("screen.when_connection_short")
 
             SegmentedControl {
                 Layout.fillWidth: true
-                model: [qsTr("Clearer text"), qsTr("Smoother motion")]
+                model: [qsTrId("screen.clearer_text"), qsTrId("screen.smoother_motion")]
                 current_index: window.dialog.motion ? 1 : 0
                 onChosen: index => window.dialog.motion = index === 1
             }
@@ -148,8 +148,8 @@ Rectangle {
                 quiet: true
                 wrapMode: Text.Wrap
                 text: window.dialog.motion
-                    ? qsTr("Keeps motion fluid, with a softer picture.")
-                    : qsTr("Keeps text sharp, with fewer frames.")
+                    ? qsTrId("screen.keeps_motion_fluid_with")
+                    : qsTrId("screen.keeps_text_sharp_with")
             }
         }
 
@@ -160,7 +160,7 @@ Rectangle {
             Switch {
                 objectName: "screen_audio"
                 Layout.fillWidth: true
-                text: qsTr("Share application audio")
+                text: qsTrId("screen.share_application_audio")
                 enabled: window.dialog.audio_available
                 checked: window.dialog.audio
                 onToggled: window.dialog.audio = checked
@@ -171,7 +171,7 @@ Rectangle {
                 visible: !window.dialog.audio_available
                 size: "small"
                 quiet: true
-                text: qsTr("Not available on this system yet.")
+                text: qsTrId("screen.not_available_on_system")
             }
 
             Rectangle {
@@ -202,7 +202,7 @@ Rectangle {
 
                     header: AppRow {
                         width: ListView.view.width
-                        name: qsTr("All applications")
+                        name: qsTrId("screen.all_applications")
                         icon: "image://icon/volume-2?color=" + Theme.text
                         chosen: window.dialog.all_apps
                         onToggled: chosen => window.dialog.all_apps = chosen
@@ -216,7 +216,7 @@ Rectangle {
                         icon: modelData.icon
                         chosen: window.dialog.all_apps || modelData.chosen
                         available: !window.dialog.all_apps
-                        note: modelData.playing ? "" : qsTr("Not playing anything right now.")
+                        note: modelData.playing ? "" : qsTrId("screen.not_playing_anything_right")
                         onToggled: chosen => window.dialog.choose_app(modelData.key, chosen)
                     }
 
@@ -228,7 +228,7 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         size: "small"
                         quiet: true
-                        text: qsTr("No other application is playing sound.")
+                        text: qsTrId("screen.no_other_application_playing")
                     }
                 }
             }
@@ -239,7 +239,7 @@ Rectangle {
                 size: "small"
                 quiet: true
                 wrapMode: Text.Wrap
-                text: qsTr("Never Binguschat's own sound, so the call is not heard twice.")
+                text: qsTrId("screen.never_binguschat_own_sound")
             }
         }
 
@@ -248,14 +248,14 @@ Rectangle {
             Layout.leftMargin: -Theme.space_3
             variant: "quiet"
             size: "small"
-            text: qsTr("Advanced")
+            text: qsTrId("screen.advanced")
             icon_name: window.advanced ? "chevron-down" : "chevron-right"
             onActivated: window.advanced = !window.advanced
         }
 
         Field {
             visible: window.advanced
-            title: qsTr("Bitrate")
+            title: qsTrId("screen.bitrate")
 
             RowLayout {
                 Layout.fillWidth: true
@@ -285,12 +285,12 @@ Rectangle {
                         anchors.rightMargin: Theme.space_3
                         anchors.verticalCenter: parent.verticalCenter
                         quiet: true
-                        text: qsTr("kbps")
+                        text: qsTrId("screen.kbps_unit")
                     }
                 }
 
                 CheckBox {
-                    text: qsTr("Automatic")
+                    text: qsTrId("screen.automatic")
                     checked: window.dialog.automatic
                     onToggled: window.dialog.automatic = checked
                 }
@@ -303,7 +303,7 @@ Rectangle {
 
         Field {
             visible: window.advanced
-            title: qsTr("Audio bitrate")
+            title: qsTrId("screen.audio_bitrate")
 
             ComboBox {
                 objectName: "screen_audio_kbps"
@@ -324,7 +324,7 @@ Rectangle {
         anchors.bottom: parent.bottom
 
         Button {
-            text: qsTr("Cancel")
+            text: qsTrId("screen.cancel")
             onActivated: window.dialog.close()
         }
 
@@ -332,9 +332,9 @@ Rectangle {
             objectName: "go_live"
             variant: "primary"
             icon_name: window.dialog.editing ? "check" : "monitor"
-            text: window.dialog.editing ? qsTr("Apply") : qsTr("Go Live")
+            text: window.dialog.editing ? qsTrId("screen.apply") : qsTrId("screen.go_live")
             available: window.dialog.ready
-            tip: qsTr("Waiting for the picture.")
+            tip: qsTrId("screen.waiting_for_picture_tip")
             onActivated: window.dialog.go_live()
         }
     }
@@ -443,7 +443,7 @@ Rectangle {
                 visible: row.note !== ""
                 size: "small"
                 quiet: true
-                text: qsTr("Silent")
+                text: qsTrId("screen.silent")
             }
         }
 

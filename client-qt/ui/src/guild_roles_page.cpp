@@ -197,8 +197,8 @@ QVariantList GuildRoles::groups() const
 
             list.append(QVariantMap {
                 { QStringLiteral("index"), static_cast<int>(index) },
-                { QStringLiteral("name"), QCoreApplication::translate("GuildSettings", text.name) },
-                { QStringLiteral("description"), QCoreApplication::translate("GuildSettings", text.description) },
+                { QStringLiteral("name"), qtTrId(text.name) },
+                { QStringLiteral("description"), qtTrId(text.description) },
                 { QStringLiteral("checked"), checked_.at(index) },
 
                 // A role can only gain permissions you have yourself.
@@ -213,11 +213,11 @@ QVariantList GuildRoles::groups() const
     std::size_t text_end = guild_end + TEXT_CHANNEL_PERMISSIONS;
 
     return {
-        QVariantMap { { QStringLiteral("title"), tr("Guild Permissions") }, { QStringLiteral("note"), QString { } },
+        QVariantMap { { QStringLiteral("title"), qtTrId("guild_roles.guild_permissions") }, { QStringLiteral("note"), QString { } },
             { QStringLiteral("items"), items(0, guild_end) } },
-        QVariantMap { { QStringLiteral("title"), tr("Text Channel Permissions") },
-            { QStringLiteral("note"), tr("Each channel can allow or deny these for the role.") }, { QStringLiteral("items"), items(guild_end, text_end) } },
-        QVariantMap { { QStringLiteral("title"), tr("Voice Channel Permissions") }, { QStringLiteral("note"), QString { } },
+        QVariantMap { { QStringLiteral("title"), qtTrId("guild_roles.text_channel_permissions") },
+            { QStringLiteral("note"), qtTrId("guild_roles.each_channel_can_allow") }, { QStringLiteral("items"), items(guild_end, text_end) } },
+        QVariantMap { { QStringLiteral("title"), qtTrId("guild_roles.voice_channel_permissions") }, { QStringLiteral("note"), QString { } },
             { QStringLiteral("items"), items(text_end, PERMISSIONS) } },
     };
 }
@@ -264,7 +264,7 @@ void GuildRoles::apply()
     QString name = name_.trimmed();
 
     if (name.isEmpty()) {
-        set_status(tr("The role needs a name."), true);
+        set_status(qtTrId("guild_roles.role_needs_name"), true);
         return;
     }
 
@@ -313,7 +313,7 @@ void GuildRoles::remove()
 
     actions_.run(
         core::manage::DeleteRole { shown->id },
-        [this](const core::GuildActionResult&) { set_status(tr("Deleted.")); },
+        [this](const core::GuildActionResult&) { set_status(qtTrId("guild_roles.deleted")); },
         [this](const QString& message) { set_status(message, true); });
 }
 

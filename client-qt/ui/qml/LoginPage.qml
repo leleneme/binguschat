@@ -61,13 +61,13 @@ Rectangle {
                         Layout.fillWidth: true
                         size: "title"
                         strong: true
-                        text: qsTr("Sign in to Binguschat")
+                        text: qsTrId("login.sign_in_binguschat")
                     }
 
                     Label {
                         Layout.fillWidth: true
                         quiet: true
-                        text: qsTr("With your account on %1").arg(page.form.host)
+                        text: qsTrId("login.with_account_on").arg(page.form.host)
                     }
                 }
 
@@ -79,7 +79,7 @@ Rectangle {
                 }
 
                 Field {
-                    title: qsTr("Email or username")
+                    title: qsTrId("login.email_username")
 
                     TextField {
                         id: login
@@ -96,7 +96,7 @@ Rectangle {
                 }
 
                 Field {
-                    title: qsTr("Password")
+                    title: qsTrId("login.password")
 
                     TextField {
                         id: password
@@ -117,9 +117,9 @@ Rectangle {
                     Layout.topMargin: Theme.space_1
                     variant: "primary"
                     size: "large"
-                    text: page.form.busy ? qsTr("Signing in…") : qsTr("Sign In")
+                    text: page.form.busy ? qsTrId("login.signing_in") : qsTrId("login.sign_in")
                     available: page.form.can_submit
-                    tip: page.form.busy ? qsTr("Waiting for the ID server to answer.") : qsTr("Enter your email or username and password.")
+                    tip: page.form.busy ? qsTrId("login.waiting_for_id_server") : qsTrId("login.enter_email_username_password")
                     onActivated: page.form.submit()
 
                     Spinner {
@@ -143,12 +143,12 @@ Rectangle {
                     Layout.leftMargin: -Theme.space_3
                     variant: "quiet"
                     size: "small"
-                    text: qsTr("Advanced")
+                    text: qsTrId("login.advanced")
                     icon_name: page.advanced ? "chevron-down" : "chevron-right"
                     enabled: !page.form.busy
                     onActivated: page.advanced = !page.advanced
 
-                    Accessible.description: page.advanced ? qsTr("Expanded") : qsTr("Collapsed")
+                    Accessible.description: page.advanced ? qsTrId("login.expanded") : qsTrId("login.collapsed")
                 }
 
                 Item {
@@ -163,7 +163,7 @@ Rectangle {
                         id: issuer_field
 
                         width: parent.width
-                        title: qsTr("Identity provider")
+                        title: qsTrId("login.identity_provider")
 
                         TextField {
                             objectName: "issuer"

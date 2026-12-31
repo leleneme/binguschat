@@ -538,7 +538,7 @@ void CallScene::update_tiles()
         }
 
         QString key = SCREEN_KEY + id;
-        QString title = tr("%1's screen").arg(name);
+        QString title = qtTrId("call.screen").arg(name);
         screen_titles_.insert(id, title);
 
         CallTiles::Screen screen = CallTiles::Screen::NONE;

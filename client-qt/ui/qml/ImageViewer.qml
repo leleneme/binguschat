@@ -251,7 +251,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 color: Theme.on_scrim
-                text: root.view.error === "" ? qsTr("Loading…") : root.view.error
+                text: root.view.error === "" ? qsTrId("image.loading") : root.view.error
             }
         }
     }
@@ -371,7 +371,7 @@ Item {
         IconButton {
             variant: "overlay"
             icon_name: "download"
-            tip: qsTr("Download")
+            tip: qsTrId("image.download")
             available: root.view.can_save
             onActivated: root.view.save()
         }
@@ -379,7 +379,7 @@ Item {
         IconButton {
             variant: "overlay"
             icon_name: "x"
-            tip: qsTr("Close (Esc)")
+            tip: qsTrId("image.close_esc")
             onActivated: root.dismiss()
         }
     }

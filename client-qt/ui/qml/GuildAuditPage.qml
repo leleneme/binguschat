@@ -10,19 +10,19 @@ GuildTablePage {
 
     required property GuildAudit audit
 
-    title: qsTr("Audit Log")
+    title: qsTrId("guild_audit.audit_log")
     list: audit
     columns: [
-        { title: qsTr("Date"), role: "date", weight: 3 },
-        { title: qsTr("Member"), role: "member", weight: 3 },
-        { title: qsTr("Action"), role: "action", weight: 4 },
-        { title: qsTr("Target"), role: "target", weight: 3 }
+        { title: qsTrId("guild_audit.date"), role: "date", weight: 3 },
+        { title: qsTrId("guild_audit.member"), role: "member", weight: 3 },
+        { title: qsTrId("guild_audit.action"), role: "action", weight: 4 },
+        { title: qsTrId("guild_audit.target"), role: "target", weight: 3 }
     ]
 
     Button {
-        text: qsTr("Load Older")
+        text: qsTrId("guild_audit.load_older")
         available: page.audit.more && !page.audit.loading
-        tip: available ? "" : page.audit.loading ? qsTr("Loading…") : qsTr("Everything is loaded.")
+        tip: available ? "" : page.audit.loading ? qsTrId("guild_audit.loading") : qsTrId("guild_audit.everything_loaded")
         onActivated: page.audit.load_older()
     }
 }

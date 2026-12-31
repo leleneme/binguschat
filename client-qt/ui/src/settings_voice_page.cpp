@@ -50,7 +50,7 @@ void SettingsDialog::show_devices(core::AudioKind kind, const QStringList& devic
     Devices& list = devices_of(kind);
 
     if (devices.isEmpty()) {
-        list = { { tr("No devices found") }, 0, false };
+        list = { { qtTrId("voice.no_devices_found") }, 0, false };
     } else {
         list = { devices, std::max(0, static_cast<int>(devices.indexOf(current))), true };
     }
@@ -125,9 +125,9 @@ QVariantList SettingsDialog::noise_choices() const
 
     QVariantList choices;
 
-    for (const Choice& choice : { Choice { core::NoiseSuppression::HIGH, tr("High: removes background noise like fans, traffic and typing") },
-             Choice { core::NoiseSuppression::LOW, tr("Low: lowers background noise, for a more natural voice") },
-             Choice { core::NoiseSuppression::OFF, tr("Off: sends your microphone as it is") } }) {
+    for (const Choice& choice : { Choice { core::NoiseSuppression::HIGH, qtTrId("voice.high_removes_background_noise") },
+             Choice { core::NoiseSuppression::LOW, qtTrId("voice.low_lowers_background_noise") },
+             Choice { core::NoiseSuppression::OFF, qtTrId("voice.off_sends_microphone") } }) {
         choices.append(QVariantMap { { QStringLiteral("label"), choice.label }, { QStringLiteral("value"), static_cast<int>(choice.value) } });
     }
 

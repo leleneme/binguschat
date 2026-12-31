@@ -69,9 +69,9 @@ void SettingsDialog::remove_avatar()
     profile_request_ = bridge_.remove_avatar();
 
     if (profile_request_ != 0) {
-        set_profile_status(tr("Removing…"), false);
+        set_profile_status(qtTrId("profile_settings.removing"), false);
     } else {
-        set_profile_status(tr("Binguschat is busy. Try again."), true);
+        set_profile_status(qtTrId("profile_settings.binguschat_busy_try_again"), true);
     }
 }
 
@@ -81,7 +81,7 @@ void SettingsDialog::choose_avatar()
         return;
     }
 
-    FileRequest::Options options { .title = tr("Choose Avatar"), .filters = { tr("Pictures (*.png *.jpg *.jpeg *.webp)") }, .window = view_ };
+    FileRequest::Options options { .title = qtTrId("profile_settings.choose_avatar"), .filters = { qtTrId("profile_settings.pictures_png_jpg_jpeg") }, .window = view_ };
 
     FileRequest::ask(this, options, [this](const QStringList& paths) {
         auto image = read_avatar(paths.front());
@@ -128,9 +128,9 @@ void SettingsDialog::apply_crop(QRectF square)
     profile_request_ = bridge_.set_avatar(prepared->image, prepared->content_type);
 
     if (profile_request_ != 0) {
-        set_profile_status(tr("Uploading…"), false);
+        set_profile_status(qtTrId("profile_settings.uploading"), false);
     } else {
-        set_profile_status(tr("Binguschat is busy. Try again."), true);
+        set_profile_status(qtTrId("profile_settings.binguschat_busy_try_again"), true);
     }
 }
 
@@ -157,7 +157,7 @@ void SettingsDialog::save_profile()
 
     if (display_name_draft_ != account_.display_name) {
         if (display_name_draft_.trimmed().isEmpty()) {
-            set_profile_status(tr("A display name needs some text."), true);
+            set_profile_status(qtTrId("profile_settings.display_name_needs_some"), true);
             return;
         }
 
@@ -169,16 +169,16 @@ void SettingsDialog::save_profile()
     }
 
     if (bio && bio->toUcs4().size() > MAX_BIO) {
-        set_profile_status(tr("About Me can have at most %1 characters.").arg(MAX_BIO), true);
+        set_profile_status(qtTrId("profile_settings.about_me_can_have").arg(MAX_BIO), true);
         return;
     }
 
     profile_request_ = bridge_.update_profile(name, bio);
 
     if (profile_request_ != 0) {
-        set_profile_status(tr("Saving…"), false);
+        set_profile_status(qtTrId("profile_settings.saving"), false);
     } else {
-        set_profile_status(tr("Binguschat is busy. Try again."), true);
+        set_profile_status(qtTrId("profile_settings.binguschat_busy_try_again"), true);
     }
 }
 
