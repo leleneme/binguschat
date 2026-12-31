@@ -78,12 +78,16 @@ struct IncomingMessage {
     QString system_kind = { };
 };
 
-// A GIF of Klipy's: the picture to share, and a small one of `size` to show in a list.
+// A GIF to send: the picture to share, and a small one of `size` to show in a list.
 struct GifInfo {
     QString title;
     QString url;
     QString preview;
     QSize size;
+
+    // For a GIF saved from a file someone attached, which has no URL to share: the copy to send. Its
+    // `url` and `preview` only identify it (see SavedGifs::key_of).
+    QString file = { };
 };
 
 // One of the account's ID sessions (a signed-in device).
@@ -325,6 +329,9 @@ public:
     // removes them. Empty without a cache directory.
     [[nodiscard]] QString pasted_directory() const;
 
+    // Where copies of saved GIFs go; empty when nothing is kept on this device.
+    [[nodiscard]] QString saved_gifs_directory() const;
+
     // Whether the core's debug log records: only while the debug window is open. Stopping forgets it.
     void set_debug_recording(bool recording);
 
@@ -488,6 +495,7 @@ private:
 
     std::unique_ptr<core::Core> core_;
     QString pasted_directory_;
+    QString saved_gifs_directory_;
     bool gif_search_supported_ = false;
 
     // Events drained but not delivered yet. A slot that runs a nested event loop drains again inside it;

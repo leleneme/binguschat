@@ -215,7 +215,7 @@ public:
     // Gets what is picked, and whether the panel stays open (Shift was held).
     using Chosen = std::function<void(const QString& text, bool keep_open)>;
 
-    using GifChosen = std::function<void(const QString& url)>;
+    using GifChosen = std::function<void(const GifInfo& gif)>;
 
     explicit EmojiPicker(Bridge& bridge, QObject* parent = nullptr);
 

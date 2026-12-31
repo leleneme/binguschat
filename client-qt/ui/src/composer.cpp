@@ -193,8 +193,13 @@ void Composer::open_emoji_panel(QPointF corner, bool at_gifs)
 
     // A message being edited takes emoji, but a GIF is a message of its own.
     if (!box_->editing()) {
-        send_gif = [this](const QString& url) {
-            box_->send_alone(url);
+        send_gif = [this](const GifInfo& gif) {
+            if (gif.file.isEmpty()) {
+                box_->send_alone(gif.url);
+            } else {
+                box_->send_alone({ }, { gif.file });
+            }
+
             emit box_->focus_requested();
         };
     }

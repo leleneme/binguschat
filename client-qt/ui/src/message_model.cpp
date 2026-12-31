@@ -10,6 +10,7 @@
 #include "image_preview.hpp"
 #include "linked_images.hpp"
 #include "quick.hpp"
+#include "saved_gifs.hpp"
 
 #include <QImageReader>
 #include <QLocale>
@@ -399,6 +400,7 @@ bool MessageRow::same_as(const MessageRow& other) const
 MessageModel::MessageModel(QObject* parent)
     : QAbstractListModel { parent }
 {
+    connect(&SavedGifs::instance(), &SavedGifs::changed, this, [this] { refresh(STARS); });
 }
 
 void MessageModel::set_guild(const GuildStatePtr& state)
@@ -522,6 +524,8 @@ QVariant MessageModel::data(const QModelIndex& index, int role) const
         return reply_of(row);
     case ATTACHMENTS:
         return row.deleted ? QVariantList { } : attachments_of(row);
+    case STARS:
+        return stars_of(row);
     case REACTIONS:
         return reactions_of(row);
     case PIECES:
@@ -551,6 +555,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         { VERSION, "version" },
         { REPLY, "reply" },
         { ATTACHMENTS, "attachments" },
+        { STARS, "stars" },
         { REACTIONS, "reactions" },
         { PIECES, "pieces" },
         { Qt::DisplayRole, "title" },
@@ -568,7 +573,10 @@ void MessageModel::set_avatars(AvatarStore* avatars)
 void MessageModel::set_previews(AttachmentPreviews* previews)
 {
     previews_ = previews;
-    connect(previews, &AttachmentPreviews::changed, this, [this] { refresh(ATTACHMENTS); });
+    connect(previews, &AttachmentPreviews::changed, this, [this] {
+        refresh(ATTACHMENTS);
+        refresh(STARS);
+    });
     refresh(ATTACHMENTS);
 }
 
@@ -684,26 +692,77 @@ QPixmap MessageModel::custom_emoji_image(const QString& id, int size, qreal rati
     return emoji_pixmap(file, size, ratio, viewer, area);
 }
 
+QString MessageModel::file_of(const AttachmentRow& attachment) const
+{
+    if (!attachment.local_file.isEmpty()) {
+        return attachment.local_file;
+    }
+
+    QString origin = messages_ ? QString::fromStdString(messages_->origin) : QString { };
+    return attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id) : QString { };
+}
+
+bool MessageModel::animated(const QString& file) const
+{
+    if (file.isEmpty()) {
+        return false;
+    }
+
+    auto known = animated_.constFind(file);
+
+    if (known != animated_.cend()) {
+        return *known;
+    }
+
+    // GIF and WebP files may hold a single picture.
+    QImageReader reader { file };
+    return *animated_.insert(file, reader.supportsAnimation() && reader.imageCount() != 1);
+}
+
+QStringList MessageModel::stars_of(const MessageRow& row) const
+{
+    const SavedGifs& saved = SavedGifs::instance();
+    QStringList stars;
+
+    for (const AttachmentRow& attachment : row.attachments) {
+        QString key;
+
+        if (row.kind == MessageRow::Kind::MESSAGE && animated(file_of(attachment))) {
+            key = !attachment.link.isEmpty() ? attachment.link : saved.can_keep_files() ? saved.key_of(file_of(attachment)) : QString { };
+        }
+
+        stars.push_back(key.isEmpty() ? QString { } : saved.contains(key) ? QStringLiteral("saved") : QStringLiteral("unsaved"));
+    }
+
+    return stars;
+}
+
+void MessageModel::toggle_saved_gif(const MessageRow& row, int attachment)
+{
+    if (stars_of(row).value(attachment).isEmpty()) {
+        return;
+    }
+
+    // A copy: saving updates the rows.
+    AttachmentRow gif = row.attachments.at(attachment);
+
+    if (gif.link.isEmpty()) {
+        SavedGifs::instance().toggle_file(file_of(gif), gif.filename, gif.image);
+    } else {
+        SavedGifs::instance().toggle({ .title = gif.filename, .url = gif.link, .preview = gif.link, .size = gif.image });
+    }
+}
+
 QVariantList MessageModel::attachments_of(const MessageRow& row) const
 {
     QVariantList list;
-    QString origin = messages_ ? QString::fromStdString(messages_->origin) : QString { };
 
     for (const AttachmentRow& attachment : row.attachments) {
         if (!attachment.link.isEmpty() && links_ != nullptr) {
             links_->load(attachment.link);
         }
 
-        QString file = !attachment.local_file.isEmpty() ? attachment.local_file
-            : attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id)
-                                                                 : QString { };
-
-        bool animated = false;
-
-        if (!file.isEmpty()) {
-            auto known = animated_.constFind(file);
-            animated = known != animated_.cend() ? *known : *animated_.insert(file, QImageReader { file }.supportsAnimation());
-        }
+        QString file = file_of(attachment);
 
         QString label = attachment.blocked ? tr("Show image from %1").arg(QUrl { attachment.link }.host())
             : attachment.size <= 0         ? attachment.filename
@@ -718,7 +777,7 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
             { QStringLiteral("width"), attachment.image.width() },
             { QStringLiteral("height"), attachment.image.height() },
             { QStringLiteral("file"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
-            { QStringLiteral("animated"), animated },
+            { QStringLiteral("animated"), animated(file) },
         });
     }
 

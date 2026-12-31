@@ -760,11 +760,11 @@ EmojiPicker::EmojiPicker(Bridge& bridge, QObject* parent)
 
     connect(chooser_, &EmojiChooser::close_requested, this, [this] { set_shown(false); });
 
-    connect(gifs_, &GifChooser::chosen, this, [this](const QString& url) {
+    connect(gifs_, &GifChooser::chosen, this, [this](const GifInfo& gif) {
         set_shown(false);
 
         if (receiver_ != nullptr && gif_chosen_) {
-            gif_chosen_(url);
+            gif_chosen_(gif);
         }
     });
 }

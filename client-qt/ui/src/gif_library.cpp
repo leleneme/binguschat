@@ -4,12 +4,22 @@
 #include "gif_library.hpp"
 
 #include "bridge.hpp"
+#include "linked_images.hpp"
+#include "saved_gifs.hpp"
+
+#include <QFile>
 
 namespace binguschat::ui {
 
 namespace {
 
     constexpr qsizetype MAX_BYTES = qsizetype { 64 } * 1024 * 1024;
+
+    QByteArray contents(const QString& path)
+    {
+        QFile file { path };
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray { };
+    }
 
 } // namespace
 
@@ -28,6 +38,18 @@ GifLibrary::GifLibrary(Bridge& bridge, QObject* parent)
         fetching_.remove(url);
         emit failed(url, problem);
     });
+
+    connect(&bridge_, &Bridge::linked_image_ready, this, [this](quint64 request, const QString& path) {
+        if (QString url = linked_.take(request); !url.isEmpty()) {
+            QByteArray image = contents(path);
+
+            fetching_.remove(url);
+            images_.insert(url, new QByteArray { image }, image.size());
+            emit ready(url);
+        }
+    });
+
+    connect(&bridge_, &Bridge::linked_image_failed, this, [this](quint64 request) { fetching_.remove(linked_.take(request)); });
 }
 
 QByteArray GifLibrary::image(const QString& url)
@@ -36,8 +58,23 @@ QByteArray GifLibrary::image(const QString& url)
         return *image;
     }
 
-    if (!fetching_.contains(url) && bridge_.fetch_gif(url) != 0) {
+    if (QString file = SavedGifs::instance().file_of(url); !file.isEmpty()) {
+        return contents(file);
+    }
+
+    if (fetching_.contains(url)) {
+        return { };
+    }
+
+    bool klipy = LinkedImages::on_klipy(url);
+    quint64 request = klipy ? bridge_.fetch_gif(url) : bridge_.fetch_linked_image(url);
+
+    if (request != 0) {
         fetching_.insert(url);
+
+        if (!klipy) {
+            linked_.insert(request, url);
+        }
     }
 
     return { };

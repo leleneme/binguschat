@@ -294,7 +294,7 @@ void GifChooser::set_problem(core::GifProblem problem)
 void GifChooser::pick(int index)
 {
     if (const GifInfo* gif = tiles_->at(index)) {
-        emit chosen(gif->url);
+        emit chosen(GifInfo { *gif });
     }
 }
 

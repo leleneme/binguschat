@@ -142,6 +142,9 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     connect(&EmojiPreferences::instance(), &EmojiPreferences::setting_changed, this,
         [this](const QString& key, const QString& value) { bridge_.save_setting(key, value); });
 
+    SavedGifs::instance().set_directory(bridge_.saved_gifs_directory());
+    connect(&SavedGifs::instance(), &SavedGifs::failed, this, [this](const QString& message) { show_status(tr("Could not save the GIF: %1").arg(message)); });
+
     connect(&SavedGifs::instance(), &SavedGifs::setting_changed, this,
         [this](const QString& key, const QString& value) { bridge_.save_setting(key, value); });
 

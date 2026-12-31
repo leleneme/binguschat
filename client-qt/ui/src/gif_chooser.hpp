@@ -107,7 +107,7 @@ public:
 signals:
     void changed();
     void restarted();
-    void chosen(const QString& url);
+    void chosen(const binguschat::ui::GifInfo& gif);
 
 private:
     struct Results {

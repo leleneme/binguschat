@@ -344,6 +344,10 @@ Bridge::Bridge(core::Config config, QObject* parent)
         pasted_directory_ = QString::fromStdU16String((*config.cache_directory / "pasted").u16string());
     }
 
+    if (config.database_path) {
+        saved_gifs_directory_ = QString::fromStdU16String((config.database_path->parent_path() / "gifs").u16string());
+    }
+
     // Called on a core thread: only queue a drain on this object's (the UI) thread.
     core_ = std::make_unique<core::Core>(config, [this] {
         QMetaObject::invokeMethod(this, &Bridge::drain, Qt::QueuedConnection);
@@ -608,6 +612,11 @@ quint64 Bridge::submit(core::Command command)
 {
     quint64 request = std::visit([](const auto& value) { return value.request.value; }, command);
     return core_->submit(std::move(command)) ? request : 0;
+}
+
+QString Bridge::saved_gifs_directory() const
+{
+    return saved_gifs_directory_;
 }
 
 QString Bridge::pasted_directory() const

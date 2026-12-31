@@ -1060,14 +1060,14 @@ void ComposeBox::submit()
     emit changed();
 }
 
-void ComposeBox::send_alone(const QString& content)
+void ComposeBox::send_alone(const QString& content, const QStringList& files)
 {
     if (!can_send_ || editing()) {
         return;
     }
 
     QString reply_to = std::exchange(reply_id_, { });
-    emit send_requested(content, { }, reply_to);
+    emit send_requested(content, files, reply_to);
     emit changed();
 }
 

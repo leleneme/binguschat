@@ -69,6 +69,9 @@ public:
     // Whether the message is one such link and nothing else.
     [[nodiscard]] static bool only_link(const markdown::Document& document);
 
+    // Whether a URL is on Klipy, whose images load whatever the preference: the app talks to it anyway.
+    [[nodiscard]] static bool on_klipy(const QString& url);
+
     // What to call the image a link names, with its format as the ending.
     [[nodiscard]] static QString file_name(const QString& link);
 

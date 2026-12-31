@@ -899,6 +899,13 @@ void MessageList::click_attachment(const QString& key, int attachment)
     }
 }
 
+void MessageList::toggle_saved_gif(const QString& key, int attachment)
+{
+    if (const MessageRow* row = row_of(key)) {
+        model_->toggle_saved_gif(*row, attachment);
+    }
+}
+
 void MessageList::click_author(const QString& key, QPointF point)
 {
     if (const MessageRow* row = row_of(key); row != nullptr && !row->author_id.isEmpty()) {

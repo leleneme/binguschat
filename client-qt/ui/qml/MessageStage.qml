@@ -29,6 +29,7 @@ Rectangle {
     // What the pointer is over, for the rows to show.
     property string hovered_key
     property int hovered_reaction: -1
+    property int hovered_attachment: -1
     property string tip
 
     // The first visible message and its place, kept while rows change.
@@ -320,6 +321,8 @@ Rectangle {
         }
         else if (focused.kind === "link")
             list.open_link(focused.url, focused.masked);
+        else if (focused.kind === "star")
+            list.toggle_saved_gif(focus_key, focused.index);
         else if (focused.kind === "attachment")
             list.click_attachment(focus_key, focused.index);
         else if (focused.kind === "reaction")
@@ -688,10 +691,13 @@ Rectangle {
 
             root.hovered_key = found.key;
             root.hovered_reaction = found.reaction;
+            root.hovered_attachment = found.attachment;
 
             if (found.reaction >= 0) {
                 const item = row_at(x, y).item;
                 root.tip = found.reaction < item.model.reactions.length ? item.model.reactions[found.reaction].tip : qsTr("Add Reaction");
+            } else if (found.star) {
+                root.tip = row_at(x, y).item.model.stars[found.attachment] === "saved" ? qsTr("Remove from Saved GIFs") : qsTr("Save GIF");
             } else {
                 root.tip = found.text && found.text.url ? found.text.url : found.tip ?? "";
             }
@@ -816,7 +822,9 @@ Rectangle {
                     root.list.reveal_spoiler(found.key, found.text.spoiler);
                 else
                     root.list.open_link(found.text.url, found.text.masked);
-            } else if (found.attachment >= 0)
+            } else if (found.star)
+                root.list.toggle_saved_gif(found.key, found.attachment);
+            else if (found.attachment >= 0)
                 root.list.click_attachment(found.key, found.attachment);
         }
 
@@ -840,6 +848,7 @@ Rectangle {
         onExited: {
             root.hovered_key = "";
             root.hovered_reaction = -1;
+            root.hovered_attachment = -1;
             root.tip = "";
         }
 

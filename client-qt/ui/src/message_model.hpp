@@ -185,6 +185,7 @@ public:
         VERSION,
         REPLY,
         ATTACHMENTS,
+        STARS,
         REACTIONS,
         PIECES,
     };
@@ -199,6 +200,9 @@ public:
     void set_links(LinkedImages* links);
     [[nodiscard]] LinkedImages* links() const noexcept { return links_; }
     void update_links();
+
+    // Saves a GIF of a message for the picker, or removes it.
+    void toggle_saved_gif(const MessageRow& row, int attachment);
 
     // The picture of one of the guild's custom emoji; null until it is on this device. For an animated
     // one, the frame showing now for the `viewer` painting it in `area`.
@@ -246,6 +250,12 @@ private:
     void refresh(Role role);
     [[nodiscard]] QString avatar_of(const MessageRow& row) const;
     [[nodiscard]] QVariantList attachments_of(const MessageRow& row) const;
+
+    // For each attachment, "saved" or "unsaved" when it is a GIF the user can save, else empty. Apart
+    // from the attachments, so that saving one does not load them again.
+    [[nodiscard]] QStringList stars_of(const MessageRow& row) const;
+    [[nodiscard]] QString file_of(const AttachmentRow& attachment) const;
+    [[nodiscard]] bool animated(const QString& file) const;
     [[nodiscard]] QVariantList reactions_of(const MessageRow& row) const;
 
     GuildStatePtr guild_;

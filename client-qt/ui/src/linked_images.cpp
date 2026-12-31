@@ -60,12 +60,6 @@ namespace {
         return url.scheme() == QLatin1String("https") && !format_of(url).isEmpty();
     }
 
-    // The app talks to Klipy anyway, to search it.
-    bool on_klipy(const QString& url)
-    {
-        return QUrl { url }.host().endsWith(QLatin1String(".klipy.com"));
-    }
-
 } // namespace
 
 LinkedImagePreference& LinkedImagePreference::instance()
@@ -109,6 +103,11 @@ LinkedImages::LinkedImages(Bridge& bridge, QObject* parent)
             emit changed();
         }
     });
+}
+
+bool LinkedImages::on_klipy(const QString& url)
+{
+    return QUrl { url }.host().endsWith(QLatin1String(".klipy.com"));
 }
 
 QStringList LinkedImages::links_in(const markdown::Document& document)

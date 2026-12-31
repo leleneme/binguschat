@@ -175,6 +175,11 @@ Item {
         id: file
 
         required property var modelData
+        required property int index
+
+        // "saved" or "unsaved" for a GIF the user can save, else empty.
+        readonly property string saving: row.model.stars[index] ?? ""
+        readonly property alias star: star
 
         readonly property bool picture: modelData.picture
         readonly property real fit: picture ? Math.min(1, Math.min(Theme.preview_width, row.list.text_width) / modelData.width, Theme.preview_height / modelData.height) : 1
@@ -214,6 +219,26 @@ Item {
             sourceComponent: Preview {
                 source: file.modelData.file
                 animated: file.modelData.animated
+            }
+        }
+
+        Rectangle {
+            id: star
+
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: Theme.space_1
+            width: Theme.control_small
+            height: width
+            radius: width / 2
+            color: Theme.scrim
+            visible: file.saving !== "" && file.ready && ((row.hovered && row.stage.hovered_attachment === file.index) || row.keyboard_focus)
+
+            Icon {
+                anchors.centerIn: parent
+                size: Theme.icon_small
+                color: Theme.on_scrim
+                name: file.saving === "saved" ? "star-filled" : "star"
             }
         }
     }
@@ -376,7 +401,7 @@ Item {
         // pins, a reaction or the add button after them (their count), an attachment, or a link or
         // hidden spoiler in the text.
         function hit(point) {
-            let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, link: "", text: null };
+            let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, star: false, link: "", text: null };
 
             if (!row.is_entry)
                 return found;
@@ -409,6 +434,7 @@ Item {
             for (let i = 0; boxes && i < boxes.count; ++i) {
                 if (within(boxes.box(i), point)) {
                     found.attachment = i;
+                    found.star = within(boxes.box(i).star, point);
                     found.link = row.model.attachments[i].link;
                 }
             }
@@ -487,6 +513,8 @@ Item {
 
                 if (control)
                     control.url = attachment.link;
+
+                add(boxes.box(i).star, "star", i, row.model.stars[i] === "saved" ? qsTr("Remove from Saved GIFs") : qsTr("Save GIF"), Theme.control_small / 2);
             }
 
             const chips = reactions_row.item as Reactions;

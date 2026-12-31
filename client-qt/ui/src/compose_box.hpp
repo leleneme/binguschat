@@ -142,8 +142,8 @@ public:
     void add_files(const QStringList& paths);
     void clear_files();
 
-    // Sends `content` as a message of its own, with the reply under way; the text and files stay.
-    void send_alone(const QString& content);
+    // Sends a message of its own, with the reply under way; the text and files in the box stay.
+    void send_alone(const QString& content, const QStringList& files = { });
 
     void start_edit(const QString& message_id, const QString& content, int revision);
     [[nodiscard]] QString editing_id() const;
