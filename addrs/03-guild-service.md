@@ -330,8 +330,10 @@ sequence of its `message.pinned` event.
   member. Sent attachments are readable by every active member while their
   message and channel exist.
 - The content type comes from the bytes: PNG, JPEG, GIF and WebP with parseable
-  dimensions are images with `width` and `height`; everything else is
-  `application/octet-stream`. Downloads carry `nosniff`,
+  dimensions are images with `width` and `height`. MP4, QuickTime, WebM and
+  Matroska files with a video track are `video/…`, also with `width` and
+  `height`, as shown upright. Everything else is `application/octet-stream`.
+  Downloads answer `Range` requests and carry `nosniff`,
   `Content-Security-Policy: default-src 'none'; sandbox`,
   `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private`;
   images are `inline`, everything else `attachment`.
