@@ -19,6 +19,7 @@ namespace binguschat::ui {
 
 class AttachmentPreviews;
 class LinkedImages;
+class VideoPlayer;
 class AvatarStore;
 class CallScene;
 class ComposeBox;
@@ -115,7 +116,7 @@ class ChannelTab : public QObject {
 public:
     // `host` is the window the tab is shown in, for the windows it opens.
     ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-        LinkedImages& links, EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent = nullptr);
+        LinkedImages& links, VideoPlayer& video, EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent = nullptr);
     ~ChannelTab() override;
 
     ChannelTab(const ChannelTab&) = delete;

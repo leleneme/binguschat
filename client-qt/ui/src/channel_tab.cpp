@@ -19,6 +19,7 @@
 #include "quick.hpp"
 #include "settings_common.hpp"
 #include "style.hpp"
+#include "video_player.hpp"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -120,7 +121,7 @@ void TabNotice::act()
 }
 
 ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-    LinkedImages& links, EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent)
+    LinkedImages& links, VideoPlayer& video, EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
@@ -138,6 +139,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     previews_ = new AttachmentPreviews { bridge_, this };
     message_view_->set_previews(previews_);
     message_view_->set_links(&links);
+    message_view_->set_video(&video);
 
     scene_ = new CallScene { bridge_, store_, voice, avatars, view_, host_ };
 
@@ -251,6 +253,12 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     connect(message_view_, &MessageView::latest_requested, this, &ChannelTab::request_latest);
     connect(message_view_, &MessageView::attachment_clicked, this, &ChannelTab::save_attachment);
     connect(message_view_, &MessageView::picture_clicked, this, &ChannelTab::view_picture);
+
+    connect(message_view_, &MessageView::video_clicked, this, [this, &video](VideoSource source) {
+        source.origin = open_origin_;
+        video.activate(source);
+    });
+
     connect(message_view_, &MessageView::author_clicked, this, [this](const QString& member_id, QPoint global) { emit author_clicked(origin_, member_id, global); });
 
     connect(message_view_, &MessageView::reply_clicked, this, [this](const QString& message_id, const QString& cursor) {

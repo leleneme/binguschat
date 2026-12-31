@@ -16,6 +16,7 @@
 #include "outbox.hpp"
 #include "outgoing_queue.hpp"
 #include "poll_ranking.hpp"
+#include "range_stream.hpp"
 #include "storage/storage.hpp"
 #include "video_hub.hpp"
 #include "voice/app_audio.hpp"
@@ -81,8 +82,16 @@ struct AppAudioReport {
     std::optional<std::vector<ShareableApp>> apps;
 };
 
+// Gives a stream what to read: an attachment of a guild by its ID, or without an origin, a URL on a
+// public server.
+struct OpenMedia {
+    std::shared_ptr<RangeStream> stream;
+    std::string origin;
+    std::string target;
+};
+
 using CoordinatorMessage
-    = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceSocketReport, media::Event, AppAudioReport>;
+    = std::variant<Command, HttpDone, SocketReport, CachedChannelLoaded, VoiceSocketReport, media::Event, AppAudioReport, OpenMedia>;
 
 [[nodiscard]] Failure failure_from_http(const net::HttpError& error);
 [[nodiscard]] Failure failure_from(const net::ApiFailure& failure);
@@ -694,6 +703,8 @@ private:
     void handle_fetch_gif(FetchGif&& command);
     void advance(RequestId request, GifFetchFlow& flow, net::HttpResult&& result);
     void handle_fetch_linked_image(FetchLinkedImage&& command);
+    void handle_open_media(OpenMedia&& open);
+    void close_media();
     void advance(RequestId request, LinkedImageFlow& flow, net::HttpResult&& result);
 
     void handle_sign_out(SignOut&& command);
@@ -841,6 +852,9 @@ private:
     std::optional<Address<CoordinatorMessage>> self_;
     std::unordered_map<std::uint64_t, Flow> flows_;
     std::unordered_map<std::uint64_t, net::HttpRequestId> transfers_;
+
+    // Closed when the core stops: they use the HTTP client.
+    std::vector<std::weak_ptr<RangeStream>> media_streams_;
 
     std::unordered_map<std::uint64_t, std::string> guild_requests_;
     std::optional<storage::IdSessionRecord> id_session_;

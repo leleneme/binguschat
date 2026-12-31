@@ -464,6 +464,9 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
 // guild sent, so the session token only ever goes to the guild itself.
 [[nodiscard]] HttpRequest download_attachment(const std::string& origin, const std::string& attachment_id, const std::filesystem::path& destination);
 
+// The same file, to read in parts.
+[[nodiscard]] HttpRequest read_attachment(const std::string& origin, const std::string& attachment_id);
+
 [[nodiscard]] HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id);
 
 // Adds or removes the caller's reaction; the emoji is escaped.

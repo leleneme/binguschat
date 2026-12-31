@@ -752,6 +752,16 @@ void Bridge::set_member_volume(const QString& issuer, const QString& subject, in
     submit(core::SetMemberVolume { core_->next_request_id(), issuer.toStdString(), subject.toStdString(), percent });
 }
 
+std::shared_ptr<core::MediaStream> Bridge::open_attachment(const QString& origin, const QString& attachment_id) const
+{
+    return core_->open_attachment(origin.toStdString(), attachment_id.toStdString());
+}
+
+std::shared_ptr<core::MediaStream> Bridge::open_linked_video(const QString& url) const
+{
+    return core_->open_linked_video(url.toStdString());
+}
+
 std::shared_ptr<core::VideoFeed> Bridge::video_feed(const QString& member_id, core::VideoSource source) const
 {
     return core_->video_feed(member_id.toStdString(), source);

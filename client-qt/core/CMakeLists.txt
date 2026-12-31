@@ -122,6 +122,7 @@ add_library(binguschat_core
     src/coordinator_guilds.cpp
     src/coordinator_gifs.cpp
     src/coordinator_linked_images.cpp
+    src/coordinator_media.cpp
     src/coordinator_polls.cpp
     src/coordinator_profiles.cpp
     src/coordinator_live.cpp
@@ -139,6 +140,7 @@ add_library(binguschat_core
     src/coordinator_presence.cpp
     src/coordinator_typing.cpp
     src/poll_ranking.cpp
+    src/range_stream.cpp
     src/coordinator_upkeep.cpp
     src/cache.cpp
     src/downloads.cpp

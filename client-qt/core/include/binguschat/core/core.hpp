@@ -6,6 +6,7 @@
 #include "binguschat/core/debug.hpp"
 #include "binguschat/core/guild_state.hpp"
 #include "binguschat/core/ids.hpp"
+#include "binguschat/core/media_stream.hpp"
 #include "binguschat/core/messages.hpp"
 #include "binguschat/core/queue.hpp"
 #include "binguschat/core/time.hpp"
@@ -1494,6 +1495,11 @@ public:
     // The newest frames of a member's camera or screen while it is watched. Asking again for a track
     // whose feed is still held returns that same feed. Thread-safe.
     [[nodiscard]] std::shared_ptr<VideoFeed> video_feed(const std::string& member_id, VideoSource source) const;
+
+    // Opens a video attachment with the guild session, or a video on any public https server, to read in
+    // parts. Thread-safe.
+    [[nodiscard]] std::shared_ptr<MediaStream> open_attachment(const std::string& origin, const std::string& attachment_id) const;
+    [[nodiscard]] std::shared_ptr<MediaStream> open_linked_video(const std::string& url) const;
 
     // Only record while a console is open: the log holds copies of whole message lists. Stopping
     // forgets what was recorded.

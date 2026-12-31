@@ -289,6 +289,11 @@ namespace guild_api {
         return request;
     }
 
+    HttpRequest read_attachment(const std::string& origin, const std::string& attachment_id)
+    {
+        return api_request(HttpMethod::GET, std::format("{}/attachments/{}", origin, attachment_id));
+    }
+
     HttpRequest delete_message(const std::string& origin, const std::string& channel_id, const std::string& message_id)
     {
         return api_request(HttpMethod::DELETE_, std::format("{}/api/v1/channels/{}/messages/{}", origin, channel_id, message_id));

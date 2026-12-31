@@ -8,6 +8,7 @@
 #include "channel_tab.hpp"
 
 #include "quick.hpp"
+#include "video_player.hpp"
 
 #include <QHash>
 #include <QPointer>
@@ -64,6 +65,7 @@ class ClientPage : public QObject {
     Q_PROPERTY(binguschat::ui::SearchPanel* search READ search CONSTANT)
     Q_PROPERTY(binguschat::ui::PinsPanel* pins READ pins CONSTANT)
     Q_PROPERTY(binguschat::ui::EmojiPicker* emoji READ emoji CONSTANT)
+    Q_PROPERTY(binguschat::ui::VideoPlayer* video READ video CONSTANT)
 
     // A member's profile in a card beside `card_anchor` in the scene, to its left when `card_left`;
     // null while none is open.
@@ -109,6 +111,7 @@ public:
     [[nodiscard]] TabStrip* tabs() const noexcept;
     [[nodiscard]] PinsPanel* pins() const noexcept { return pins_panel_; }
     [[nodiscard]] EmojiPicker* emoji() const noexcept { return emoji_; }
+    [[nodiscard]] VideoPlayer* video() const noexcept { return video_; }
     [[nodiscard]] ProfileView* card() const;
     [[nodiscard]] QPointF card_anchor() const noexcept { return card_anchor_; }
     [[nodiscard]] bool card_left() const noexcept { return card_left_; }
@@ -278,6 +281,7 @@ private:
 
     AvatarStore* avatars_ = nullptr;
     LinkedImages* links_ = nullptr;
+    VideoPlayer* video_ = nullptr;
     NotificationCenter* notifications_ = nullptr;
     QString self_member_id_;
 

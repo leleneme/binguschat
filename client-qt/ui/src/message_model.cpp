@@ -19,6 +19,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <ranges>
@@ -181,6 +182,15 @@ namespace {
         return content_type == "image/png" || content_type == "image/jpeg" || content_type == "image/gif" || content_type == "image/webp";
     }
 
+    constexpr QSize UNKNOWN_VIDEO_SIZE { 1280, 720 };
+
+    // Guilds that do not look into videos send them without a type.
+    bool named_like_video(const QString& filename)
+    {
+        return std::ranges::any_of(std::array { u".mp4", u".m4v", u".mov", u".webm", u".mkv" },
+            [&](const char16_t* ending) { return filename.endsWith(QStringView { ending }, Qt::CaseInsensitive); });
+    }
+
     AttachmentRow attachment_row(const core::Attachment& attachment)
     {
         AttachmentRow row { QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size, { }, { }, { } };
@@ -189,6 +199,12 @@ namespace {
         if (previewable(attachment.content_type) && attachment.width.value_or(0) > 0 && attachment.height.value_or(0) > 0
             && attachment.size <= MAX_PREVIEW_BYTES) {
             row.image = QSize { *attachment.width, *attachment.height };
+        }
+
+        if (attachment.content_type.starts_with("video/") && attachment.width.value_or(0) > 0 && attachment.height.value_or(0) > 0) {
+            row.video = QSize { *attachment.width, *attachment.height };
+        } else if (attachment.content_type == "application/octet-stream" && named_like_video(row.filename)) {
+            row.video = UNKNOWN_VIDEO_SIZE;
         }
 
         return row;
@@ -637,27 +653,44 @@ EmbedRow MessageModel::embed_row(const core::Embed& embed) const
         .size = { },
         .file = { },
         .blocked = false,
-        .video = !embed.video_url.empty(),
+        .video = QString::fromStdString(embed.video_url),
         .at = embed.published_at ? local_time(*embed.published_at) : QDateTime { },
     };
 
-    if (links_ == nullptr || embed.image_url.empty()) {
-        return row;
+    if (links_ != nullptr && !embed.image_url.empty()) {
+        QString url = QString::fromStdString(embed.image_url);
+        LinkedImage image = links_->find(url);
+        bool ready = image.state == LinkedImage::State::READY;
+        bool small = ready && std::min(image.size.width(), image.size.height()) < SMALLEST_EMBED_IMAGE;
+
+        if (image.state != LinkedImage::State::FAILED && !small) {
+            row.image = url;
+            row.file = image.file;
+            row.blocked = image.state == LinkedImage::State::BLOCKED;
+            row.size = ready ? image.size : QSize { embed.image_width.value_or(-1), embed.image_height.value_or(-1) };
+        }
     }
 
-    QString url = QString::fromStdString(embed.image_url);
-    LinkedImage image = links_->find(url);
-    bool ready = image.state == LinkedImage::State::READY;
+    // A video can play without its picture.
+    if (!row.video.isEmpty()) {
+        row.blocked = false;
 
-    if (image.state == LinkedImage::State::FAILED || (ready && std::min(image.size.width(), image.size.height()) < SMALLEST_EMBED_IMAGE)) {
-        return row;
+        if (row.size.isEmpty()) {
+            row.size = UNKNOWN_VIDEO_SIZE;
+        }
     }
 
-    row.image = url;
-    row.file = image.file;
-    row.blocked = image.state == LinkedImage::State::BLOCKED;
-    row.size = ready ? image.size : QSize { embed.image_width.value_or(-1), embed.image_height.value_or(-1) };
     return row;
+}
+
+QString MessageModel::video_item(const AttachmentRow& attachment)
+{
+    return attachment.video.isValid() && !attachment.id.isEmpty() ? QStringLiteral("attachment:") + attachment.id : QString { };
+}
+
+QString MessageModel::video_item(const MessageRow& row, const EmbedRow& embed)
+{
+    return embed.video.isEmpty() ? QString { } : QStringLiteral("%1 %2").arg(row.key, embed.video);
 }
 
 QVariantList MessageModel::embeds_of(const MessageRow& row) const
@@ -687,7 +720,7 @@ QVariantList MessageModel::embeds_of(const MessageRow& row) const
             { QStringLiteral("height"), embed.size.height() },
             { QStringLiteral("file"), embed.file.isEmpty() ? QString { } : QUrl::fromLocalFile(embed.file).toString() },
             { QStringLiteral("animated"), animated(embed.file) },
-            { QStringLiteral("video"), embed.video },
+            { QStringLiteral("video"), video_item(row, embed) },
         });
     }
 
@@ -838,6 +871,7 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
         }
 
         QString file = file_of(attachment);
+        QSize shown = attachment.video.isValid() ? attachment.video : attachment.image;
 
         QString label = attachment.blocked ? tr("Show image from %1").arg(QUrl { attachment.link }.host())
             : attachment.size <= 0         ? attachment.filename
@@ -849,8 +883,9 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
             { QStringLiteral("label"), label },
             { QStringLiteral("sent"), !attachment.id.isEmpty() || attachment.blocked },
             { QStringLiteral("picture"), attachment.image.isValid() },
-            { QStringLiteral("width"), attachment.image.width() },
-            { QStringLiteral("height"), attachment.image.height() },
+            { QStringLiteral("video"), video_item(attachment) },
+            { QStringLiteral("width"), shown.width() },
+            { QStringLiteral("height"), shown.height() },
             { QStringLiteral("file"), file.isEmpty() ? QString { } : QUrl::fromLocalFile(file).toString() },
             { QStringLiteral("animated"), animated(file) },
         });

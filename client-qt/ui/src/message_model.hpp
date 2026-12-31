@@ -47,6 +47,9 @@ struct AttachmentRow {
     // Of the content, for a file the guild knows it for.
     QString hash = { };
 
+    // The size a video is shown at; invalid for anything else.
+    QSize video = { };
+
     bool operator==(const AttachmentRow&) const = default;
 };
 
@@ -64,8 +67,8 @@ struct EmbedRow {
     QString file;
     bool blocked = false;
 
-    // The picture stands for a video.
-    bool video = false;
+    // The video the picture stands for: its URL, or empty.
+    QString video;
 
     QDateTime at;
 
@@ -224,6 +227,10 @@ public:
     void set_previews(AttachmentPreviews* previews);
 
     // Shows the images that messages link to. Call update_links() when they change.
+    // What names a video to the player, or empty.
+    [[nodiscard]] static QString video_item(const AttachmentRow& attachment);
+    [[nodiscard]] static QString video_item(const MessageRow& row, const EmbedRow& embed);
+
     void set_links(LinkedImages* links);
     [[nodiscard]] LinkedImages* links() const noexcept { return links_; }
     void update_links();

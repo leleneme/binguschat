@@ -473,6 +473,12 @@ int MessageList::height_of(const QString& key) const
     return value;
 }
 
+int MessageList::video_height(QSize size, int room) const
+{
+    qreal fit = std::min(room / qreal(size.width()), metric("preview_height") / qreal(size.height()));
+    return std::max(metric("video_height"), qRound(size.height() * fit));
+}
+
 // Follows MessageItem.qml: the day line, then the reply line, the header or the pin sentence, the
 // text, the attachments, the link previews, the reactions and the status, one gap apart.
 int MessageList::measure(const MessageRow& row) const
@@ -522,7 +528,9 @@ int MessageList::measure(const MessageRow& row) const
         for (const AttachmentRow& attachment : row.attachments) {
             int height = metric("file");
 
-            if (attachment.image.isValid() && attachment.image.width() > 0 && attachment.image.height() > 0) {
+            if (attachment.video.isValid()) {
+                height = video_height(attachment.video, std::min(metric("preview_width"), text_width_));
+            } else if (attachment.image.isValid() && attachment.image.width() > 0 && attachment.image.height() > 0) {
                 qreal fit = std::min({ 1.0, std::min(metric("preview_width"), text_width_) / qreal(attachment.image.width()),
                     metric("preview_height") / qreal(attachment.image.height()) });
                 height = qRound(attachment.image.height() * fit);
@@ -551,7 +559,9 @@ int MessageList::measure(const MessageRow& row) const
                 height += gap + line_count(embed.description, font_, width, metric("embed_lines")) * metric("body");
             }
 
-            if (embed.blocked) {
+            if (!embed.video.isEmpty()) {
+                height += gap + video_height(embed.size, width);
+            } else if (embed.blocked) {
                 height += gap + metric("file");
             } else if (embed.size.isValid()) {
                 height += gap + qRound(embed.size.height() * std::min({ 1.0, width / qreal(embed.size.width()), metric("preview_height") / qreal(embed.size.height()) }));
@@ -717,7 +727,7 @@ QString MessageList::spoken(const QString& key) const
     }
 
     for (const AttachmentRow& attachment : row->attachments) {
-        parts.push_back(attachment.link.isEmpty() ? tr("Attachment %1").arg(attachment.filename) : tr("Image %1").arg(attachment.filename));
+        parts.push_back((attachment.video.isValid() ? tr("Video %1") : attachment.link.isEmpty() ? tr("Attachment %1") : tr("Image %1")).arg(attachment.filename));
     }
 
     for (const EmbedRow& embed : row->embeds) {
@@ -950,6 +960,8 @@ void MessageList::click_attachment(const QString& key, int attachment)
         model_->links()->allow(QString { file.link });
     } else if (file.image.isValid()) {
         emit picture_clicked(key, attachment);
+    } else if (QString item = MessageModel::video_item(file); !item.isEmpty() && video_ != nullptr) {
+        emit video_clicked({ item, { }, file.id, { } });
     } else if (!file.id.isEmpty()) {
         // Unsent files have no ID yet; there is nothing to fetch.
         emit attachment_clicked(file.id, file.hash, file.filename);
@@ -967,10 +979,22 @@ void MessageList::click_embed_picture(const QString& key, int embed)
     // A copy: the row changes.
     EmbedRow shown = row->embeds.at(embed);
 
-    if (shown.blocked) {
+    if (!shown.video.isEmpty() && video_ != nullptr) {
+        emit video_clicked({ MessageModel::video_item(*row, shown), { }, { }, shown.video });
+    } else if (shown.blocked) {
         model_->links()->allow(shown.image);
     } else {
         open_link(shown.url, false);
+    }
+}
+
+void MessageList::save_attachment(const QString& key, int attachment)
+{
+    const MessageRow* row = row_of(key);
+
+    if (row != nullptr && attachment >= 0 && attachment < row->attachments.size()) {
+        const AttachmentRow& file = row->attachments.at(attachment);
+        emit attachment_clicked(file.id, file.hash, file.filename);
     }
 }
 

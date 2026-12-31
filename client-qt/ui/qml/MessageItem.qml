@@ -182,11 +182,13 @@ Item {
         readonly property alias star: star
 
         readonly property bool picture: modelData.picture
+        readonly property bool video: modelData.video !== ""
+        readonly property size video_size: video ? row.stage.video_size(modelData.width, modelData.height, Math.min(Theme.preview_width, row.list.text_width)) : Qt.size(0, 0)
         readonly property real fit: picture ? Math.min(1, Math.min(Theme.preview_width, row.list.text_width) / modelData.width, Theme.preview_height / modelData.height) : 1
         readonly property bool ready: preview.item !== null && (preview.item as Preview).ready
 
-        width: picture ? Math.round(modelData.width * fit) : Math.min(row.list.text_width, file_label.implicitWidth)
-        height: picture ? Math.round(modelData.height * fit) : Theme.control_medium
+        width: video ? video_size.width : picture ? Math.round(modelData.width * fit) : Math.min(row.list.text_width, file_label.implicitWidth)
+        height: video ? video_size.height : picture ? Math.round(modelData.height * fit) : Theme.control_medium
 
         Rectangle {
             anchors.fill: parent
@@ -202,10 +204,11 @@ Item {
                 anchors.fill: parent
                 leftPadding: Theme.space_3
                 rightPadding: Theme.space_3
-                verticalAlignment: Text.AlignVCenter
+                topPadding: file.video ? Theme.space_2 : 0
+                verticalAlignment: file.video ? Text.AlignTop : Text.AlignVCenter
                 horizontalAlignment: file.picture ? Text.AlignHCenter : Text.AlignLeft
                 elide: Text.ElideMiddle
-                color: file.picture || !file.modelData.sent ? Theme.text_quiet : Theme.link
+                color: file.picture || file.video || !file.modelData.sent ? Theme.text_quiet : Theme.link
                 text: file.picture ? file.modelData.name : file.modelData.label
             }
         }
@@ -220,6 +223,17 @@ Item {
                 source: file.modelData.file
                 animated: file.modelData.animated
             }
+        }
+
+        PlayBadge {
+            visible: file.video
+        }
+
+        OpenVideo {
+            anchors.fill: parent
+            item_name: file.modelData.video
+            can_save: true
+            onSave_requested: row.list.save_attachment(row.key, file.index)
         }
 
         Rectangle {
@@ -271,6 +285,8 @@ Item {
         readonly property alias picture: card_picture
 
         readonly property real room: width - Theme.space_3 * 2
+        readonly property bool video: modelData.video !== ""
+        readonly property size video_size: video ? row.stage.video_size(modelData.width, modelData.height, room) : Qt.size(0, 0)
         readonly property real fit: modelData.picture ? Math.min(1, room / modelData.width, Theme.preview_height / modelData.height) : 1
 
         width: Math.min(row.list.text_width, Theme.preview_width + Theme.space_3 * 2)
@@ -322,8 +338,8 @@ Item {
                 id: card_picture
 
                 visible: card.modelData.picture || card.modelData.blocked
-                width: card.modelData.picture ? Math.round(card.modelData.width * card.fit) : parent.width
-                height: card.modelData.picture ? Math.round(card.modelData.height * card.fit) : Theme.control_medium
+                width: card.video ? card.video_size.width : card.modelData.picture ? Math.round(card.modelData.width * card.fit) : parent.width
+                height: card.video ? card.video_size.height : card.modelData.picture ? Math.round(card.modelData.height * card.fit) : Theme.control_medium
 
                 Rectangle {
                     anchors.fill: parent
@@ -356,21 +372,74 @@ Item {
                     }
                 }
 
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: Theme.control_large
-                    height: width
-                    radius: width / 2
-                    color: Theme.scrim
-                    visible: card.modelData.video && card.modelData.picture
-
-                    Icon {
-                        anchors.centerIn: parent
-                        size: Theme.icon_medium
-                        color: Theme.on_scrim
-                        name: "play"
-                    }
+                PlayBadge {
+                    visible: card.video
                 }
+
+                OpenVideo {
+                    anchors.fill: parent
+                    item_name: card.modelData.video
+                }
+            }
+        }
+    }
+
+    component PlayBadge: Rectangle {
+        anchors.centerIn: parent
+        width: Theme.control_large
+        height: width
+        radius: width / 2
+        color: Theme.scrim
+
+        Icon {
+            anchors.centerIn: parent
+            size: Theme.icon_medium
+            color: Theme.on_scrim
+            name: "play"
+        }
+    }
+
+    component OpenVideo: Loader {
+        id: open_video
+
+        property string item_name
+        property bool can_save: false
+
+        signal save_requested
+
+        active: item_name !== "" && row.list.video !== null && row.list.video.item === item_name
+
+        sourceComponent: VideoSurface {
+            id: surface
+
+            player: row.list.video
+            can_save: open_video.can_save
+
+            // The software renderer draws no effects: there the corners stay square.
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: corners
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1
+            }
+
+            onSave_requested: open_video.save_requested()
+            onMenu_requested: at => row.list.request_menu(row.key, "", at)
+
+            Component.onCompleted: row.stage.open_video = surface
+            Component.onDestruction: {
+                if (row.stage.open_video === surface)
+                    row.stage.open_video = null;
+            }
+
+            Rectangle {
+                id: corners
+
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                radius: Theme.radius_small
             }
         }
     }
@@ -655,7 +724,7 @@ Item {
 
             for (let i = 0; boxes && i < boxes.count; ++i) {
                 const attachment = row.model.attachments[i];
-                const control = add(boxes.box(i), "attachment", i, attachment.link !== "" ? qsTr("Image %1").arg(attachment.name) : qsTr("Attachment %1").arg(attachment.name), Theme.radius_small);
+                const control = add(boxes.box(i), "attachment", i, attachment.video !== "" ? qsTr("Play video %1").arg(attachment.name) : attachment.link !== "" ? qsTr("Image %1").arg(attachment.name) : qsTr("Attachment %1").arg(attachment.name), Theme.radius_small);
 
                 if (control)
                     control.url = attachment.link;
@@ -674,7 +743,9 @@ Item {
                     title.masked = false;
                 }
 
-                if (card.modelData.blocked)
+                if (card.video)
+                    add(card.picture, "embed", i, qsTr("Play the video of %1").arg(card.modelData.title), Theme.radius_small);
+                else if (card.modelData.blocked)
                     add(card.picture, "embed", i, card.modelData.label, Theme.radius_small);
             }
 

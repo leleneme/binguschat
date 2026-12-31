@@ -74,6 +74,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     drafts_ = new DraftStore { bridge_, this };
     avatars_ = new AvatarStore { bridge_, this };
     links_ = new LinkedImages { bridge_, this };
+    video_ = new VideoPlayer { bridge_, host_, this };
 
     rail_ = new GuildRailModel { store_, *avatars_, this };
     guild_title_ = new GuildTitle { this };

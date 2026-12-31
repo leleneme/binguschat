@@ -226,6 +226,8 @@ add_library(binguschat_ui STATIC
     src/video_feeds.hpp
     src/video_item.cpp
     src/video_item.hpp
+    src/video_player.cpp
+    src/video_player.hpp
     src/video_renderer.cpp
     src/video_renderer.hpp
     src/voice_store.cpp
@@ -319,6 +321,9 @@ qt_add_qml_module(binguschat_ui
         qml/ScreenControls.qml
         qml/ScreenShareWindow.qml
         qml/ScreenWindow.qml
+        qml/VideoControls.qml
+        qml/VideoScreen.qml
+        qml/VideoSurface.qml
         qml/SettingsPage.qml
         qml/SettingsWindow.qml
         qml/SideListBody.qml
@@ -371,6 +376,7 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/monitor.svg
         icons/feather/package.svg
         icons/feather/phone-off.svg
+        icons/feather/pause.svg
         icons/feather/play.svg
         icons/feather/plus.svg
         icons/feather/search.svg

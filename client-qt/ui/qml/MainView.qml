@@ -378,6 +378,30 @@ Rectangle {
         }
     }
 
+    // Over the bars too.
+    Loader {
+        id: video_screen
+
+        property Item returns_to
+
+        anchors.fill: parent
+        active: root.signed_in && root.app.client.video.full_screen
+
+        sourceComponent: VideoScreen {
+            player: root.app.client.video
+        }
+
+        onLoaded: {
+            returns_to = Window.activeFocusItem;
+            (item as Item).forceActiveFocus();
+        }
+
+        onActiveChanged: {
+            if (!active && returns_to)
+                returns_to.forceActiveFocus();
+        }
+    }
+
     // The client's columns at their narrowest, or the login card, with the bars above and below.
     Binding {
         target: root.Window.window

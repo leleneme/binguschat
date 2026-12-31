@@ -27,6 +27,7 @@ MessageView::MessageView(ToScreen to_screen, bool browsing, QObject* parent)
     connect(list_, &MessageList::newer_requested, this, &MessageView::newer_requested);
     connect(list_, &MessageList::latest_requested, this, &MessageView::latest_requested);
     connect(list_, &MessageList::attachment_clicked, this, &MessageView::attachment_clicked);
+    connect(list_, &MessageList::video_clicked, this, &MessageView::video_clicked);
     connect(list_, &MessageList::author_opened, this, &MessageView::author_opened);
     connect(list_, &MessageList::reply_clicked, this, &MessageView::reply_clicked);
     connect(list_, &MessageList::pins_requested, this, &MessageView::pins_requested);
@@ -118,6 +119,11 @@ void MessageView::set_previews(AttachmentPreviews* previews)
 void MessageView::set_links(LinkedImages* links)
 {
     list_->set_links(links);
+}
+
+void MessageView::set_video(VideoPlayer* video)
+{
+    list_->set_video(video);
 }
 
 void MessageView::set_status(const QString& status, bool failed)

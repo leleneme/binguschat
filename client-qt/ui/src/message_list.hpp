@@ -6,6 +6,7 @@
 #include "bridge.hpp"
 #include "message_model.hpp"
 #include "message_text.hpp"
+#include "video_player.hpp"
 
 #include <QCache>
 #include <QColor>
@@ -59,6 +60,9 @@ class MessageList : public QObject {
     // on a message chooses it.
     Q_PROPERTY(bool browsing READ browsing CONSTANT)
 
+    // Plays the videos in the messages, or null where they cannot play.
+    Q_PROPERTY(binguschat::ui::VideoPlayer* video READ video CONSTANT)
+
     // A line over the messages about loading them, or empty; `status_failed` when it is a failure.
     Q_PROPERTY(QString status READ status NOTIFY status_changed)
     Q_PROPERTY(bool status_failed READ status_failed NOTIFY status_changed)
@@ -78,6 +82,10 @@ public:
     void set_messages(const ChannelMessagesPtr& messages, const QString& reveal);
 
     void set_links(LinkedImages* links);
+
+    // Before the view is made.
+    void set_video(VideoPlayer* video) { video_ = video; }
+    [[nodiscard]] VideoPlayer* video() const noexcept { return video_; }
 
     void set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight = { });
 
@@ -195,7 +203,9 @@ public:
     // Clicks, by row key; points are in the view.
     Q_INVOKABLE void click_attachment(const QString& key, int attachment);
 
-    // Loads the picture when it waits for that, else opens the link.
+    Q_INVOKABLE void save_attachment(const QString& key, int attachment);
+
+    // Plays its video, loads the picture when it waits for that, else opens the link.
     Q_INVOKABLE void click_embed_picture(const QString& key, int embed);
     Q_INVOKABLE void toggle_saved_gif(const QString& key, int attachment);
     Q_INVOKABLE void click_author(const QString& key, QPointF point);
@@ -237,6 +247,7 @@ signals:
     void latest_requested();
     void attachment_clicked(const QString& attachment_id, const QString& hash, const QString& filename);
     void picture_clicked(const QString& key, int attachment);
+    void video_clicked(const binguschat::ui::VideoSource& video);
     void author_clicked(const QString& member_id, QPointF point);
     void author_opened(const QString& member_id);
     void reply_clicked(const QString& message_id, const QString& cursor);
@@ -283,7 +294,11 @@ private:
     void change(QColor& field, const QColor& color);
     void sync_selection();
 
+    // The height of a video's box in a column `room` wide, as MessageStage.video_size().
+    [[nodiscard]] int video_height(QSize size, int room) const;
+
     MessageModel* model_;
+    VideoPlayer* video_ = nullptr;
     bool browsing_ = false;
     QString status_;
     bool status_failed_ = false;

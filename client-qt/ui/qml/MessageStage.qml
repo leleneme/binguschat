@@ -37,6 +37,18 @@ Rectangle {
     readonly property int embed_lines: 6
     property string tip
 
+    // The smallest box a video gets, for its controls to fit.
+    readonly property int video_width: 240
+    readonly property int video_height: Theme.control_large * 3
+
+    // The box of the open video, which handles the pointer itself.
+    property Item open_video: null
+
+    function video_size(width, height, room) {
+        const fit = Math.min(room / width, Theme.preview_height / height);
+        return Qt.size(Math.min(room, Math.max(video_width, Math.round(width * fit))), Math.max(video_height, Math.round(height * fit)));
+    }
+
     // The first visible message and its place, kept while rows change.
     property string anchor_key
     property real anchor_offset
@@ -110,6 +122,7 @@ Rectangle {
             file: Theme.control_medium,
             preview_width: Theme.preview_width,
             preview_height: Theme.preview_height,
+            video_height: root.video_height,
             chip: Theme.control_small,
             chip_gap: Theme.space_1,
             chip_spacing: Theme.space_1,
@@ -515,6 +528,7 @@ Rectangle {
         anchors.right: bar.left
         model: root.list.model
         boundsBehavior: Flickable.StopAtBounds
+        acceptedButtons: Qt.NoButton
         reuseItems: true
 
         // Every loaded row exists, light until near the view, so the content's height is the rows'
@@ -624,6 +638,17 @@ Rectangle {
         anchors.fill: view
         hoverEnabled: true
         preventStealing: true
+
+        containmentMask: QtObject {
+            function contains(point: point): bool {
+                if (point.x < 0 || point.y < 0 || point.x >= pointer.width || point.y >= pointer.height)
+                    return false;
+
+                const video = root.open_video;
+                return !video || !video.visible || !video.contains(video.mapFromItem(pointer, point.x, point.y));
+            }
+        }
+
         acceptedButtons: Qt.LeftButton | Qt.RightButton
 
         function row_at(x, y) {

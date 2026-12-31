@@ -278,6 +278,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                    [this](VoiceSocketReport& report) { handle_voice_socket(std::move(report)); },
                    [this](media::Event& event) { handle_media_event(std::move(event)); },
                    [this](AppAudioReport& report) { handle_app_audio(std::move(report)); },
+                   [this](OpenMedia& open) { handle_open_media(std::move(open)); },
                },
         message);
 
@@ -295,6 +296,8 @@ void Coordinator::on_unhandled(CoordinatorMessage&& message)
         } else if (auto* draft = std::get_if<SaveDraft>(command)) {
             handle_draft(std::move(*draft));
         }
+    } else if (auto* media = std::get_if<OpenMedia>(&message)) {
+        media->stream->close();
     }
 }
 

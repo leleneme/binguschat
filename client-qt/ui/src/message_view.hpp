@@ -17,6 +17,8 @@ namespace binguschat::ui {
 class AttachmentPreviews;
 class AvatarStore;
 class LinkedImages;
+class VideoPlayer;
+struct VideoSource;
 class MessageList;
 class MessageModel;
 struct MessageRow;
@@ -59,6 +61,7 @@ public:
     void set_avatars(AvatarStore* avatars);
     void set_previews(AttachmentPreviews* previews);
     void set_links(LinkedImages* links);
+    void set_video(VideoPlayer* video);
 
     void scroll_to_bottom();
 
@@ -84,6 +87,7 @@ signals:
     void latest_requested();
     void attachment_clicked(const QString& attachment_id, const QString& hash, const QString& filename);
     void picture_clicked(const ViewedPicture& picture);
+    void video_clicked(const VideoSource& video);
 
     // The avatar or name of a message's author was clicked, at `global`. Sent once the click is
     // known not to be the start of a double click.

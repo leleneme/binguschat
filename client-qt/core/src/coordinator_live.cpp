@@ -628,6 +628,7 @@ void Coordinator::on_stop()
 {
     run_state_saves(true);
     say_goodbye();
+    close_media();
 
     // Each socket's thread is joined here, while what its sink uses still exists.
     live_.clear();

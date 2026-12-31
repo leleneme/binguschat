@@ -383,6 +383,31 @@ std::shared_ptr<VideoFeed> Core::video_feed(const std::string& member_id, VideoS
     return impl_->video->feed(member_id, source);
 }
 
+namespace {
+
+    std::shared_ptr<MediaStream> open_media(const Address<detail::CoordinatorMessage>& coordinator, std::string origin, std::string target)
+    {
+        auto stream = std::make_shared<detail::RangeStream>();
+
+        if (!coordinator.send(detail::CoordinatorMessage { detail::OpenMedia { stream, std::move(origin), std::move(target) } })) {
+            stream->fail("the app is too busy");
+        }
+
+        return stream;
+    }
+
+} // namespace
+
+std::shared_ptr<MediaStream> Core::open_attachment(const std::string& origin, const std::string& attachment_id) const
+{
+    return open_media(impl_->coordinator.address(), origin, attachment_id);
+}
+
+std::shared_ptr<MediaStream> Core::open_linked_video(const std::string& url) const
+{
+    return open_media(impl_->coordinator.address(), { }, url);
+}
+
 RequestId Core::next_request_id() noexcept
 {
     return RequestId { impl_->next_request.fetch_add(1, std::memory_order_relaxed) };
