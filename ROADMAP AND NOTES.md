@@ -16,11 +16,13 @@ ROADMAP AND NOTES
 - [X] Enter/exit a stream
 - [X] QtWidgets -> QML rewrite
 - [X] Allow changing screen sharing settings without stoping
-- [~] Hardware acceleration
-  > Problems on Windows! Disabled at compile-time
 - [X] Per-member voice volume
 - [X] Guild picture
 - [X] Custom emojis
+- [~] Ditch LiveKit on the client-side, using libwebrtc directly and explore replacing it on the server-side also
+  - [X] Everything works
+  - [X] Hardware acceleration on Linux (VA-API and NVENC)
+  - [ ] Windows support (Linux feature parity)
 - [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
 - [ ] URL previews (embeds) and Youtube preview (will it need webviews?)
 - [ ] Video player for attachments and video URLs
@@ -41,23 +43,17 @@ ROADMAP AND NOTES
 
 ### Release 1.0:
 - [ ] Server-side profile (nicknames, custom PFP per-server)
-- [ ] Ditch LiveKit on the client-side, using libwebrtc directly and explore replacing it on the server-side also
 - [ ] Soundboard (client + server-side audios)
 - [ ] Polls
 
 ## Bugs:
 
-- [X] Joining a call before fully loading audio devices does not work (sometimes, it's flaky) 
-  > Seems to be fixed, needs more checking
-- [X] Clicking on a search result does not jump to the message, only the channel
 - [ ] Notifications seems to not be working anymore, needs investigation
-- [ ] Windows build not working
 
 ## Improvements (not quite bugs):
 
 - [ ] If a user logs in (in the app) with a unverified account, then verifies it, the client assume it is not verified
 - [ ] Hide information on guild settings when the user has no access to it, instead of showing disabled controls
-- [X] The "X is typing..." indicator is at the bottom of the screen, making the message composer have space underneath it, which looks horrible, put it on top of the composer instead
 
 ## Server/infra plans:
 
