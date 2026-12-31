@@ -6,6 +6,7 @@
 #include "attachment_previews.hpp"
 #include "avatar.hpp"
 #include "emoji.hpp"
+#include "error_text.hpp"
 #include "guild_store.hpp"
 #include "image_preview.hpp"
 #include "linked_images.hpp"
@@ -1109,7 +1110,7 @@ std::vector<MessageRow> MessageModel::build()
 
         if (pending.state == core::PendingState::FAILED) {
             row.failed = true;
-            row.failure = pending.failure_message.empty() ? QString::fromStdString(pending.failure_code) : QString::fromStdString(pending.failure_message);
+            row.failure = error_text(core::Failure { .code = pending.failure_code, .message = pending.failure_message });
         } else if (pending.attempts > 0) {
             row.failure = qtTrId("message.trying_again");
         }

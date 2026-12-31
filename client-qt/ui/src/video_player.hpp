@@ -98,7 +98,7 @@ signals:
 private:
     void open(qint64 position);
     void close();
-    void fail(const QString& reason);
+    void fail();
     void set_state(bool playing, bool waiting);
     void status_changed(QMediaPlayer::MediaStatus status);
     void apply_sound();

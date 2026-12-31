@@ -23,7 +23,8 @@ std::expected<QImage, QString> read_avatar(const QString& path)
     QImage image = reader.read();
 
     if (image.isNull()) {
-        return std::unexpected { qtTrId("profile_settings.could_not_read_picture").arg(reader.errorString()) };
+        qWarning("Cannot read the picture: %s", qUtf8Printable(reader.errorString()));
+        return std::unexpected { qtTrId("profile_settings.could_not_read_picture") };
     }
 
     return image;

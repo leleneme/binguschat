@@ -29,6 +29,11 @@ namespace {
         return Failure { .kind = FailureKind::INVALID_INPUT, .code = "invalid_input", .message = std::move(message) };
     }
 
+    Failure unsupported_image(std::string message)
+    {
+        return Failure { .kind = FailureKind::INVALID_INPUT, .code = "unsupported_media_type", .message = std::move(message) };
+    }
+
     Failure unexpected(std::string message)
     {
         return Failure { .kind = FailureKind::PROTOCOL, .code = "unexpected_response", .message = std::move(message) };
@@ -75,7 +80,7 @@ namespace {
                               },
                               [&](manage::SetGuildIcon& set) -> std::expected<Planned, Failure> {
                                   if (set.content_type != "image/png" && set.content_type != "image/jpeg" && set.content_type != "image/webp") {
-                                      return std::unexpected { invalid("a guild picture is a PNG, JPEG or WebP image") };
+                                      return std::unexpected { unsupported_image("a guild picture is a PNG, JPEG or WebP image") };
                                   }
 
                                   return reloading(api::set_icon(origin, std::move(set.image), set.content_type));
@@ -85,7 +90,7 @@ namespace {
                               },
                               [&](manage::CreateEmoji& create) -> std::expected<Planned, Failure> {
                                   if (create.content_type != "image/png" && create.content_type != "image/jpeg" && create.content_type != "image/webp" && create.content_type != "image/gif") {
-                                      return std::unexpected { invalid("an emoji is a PNG, JPEG, WebP or GIF image") };
+                                      return std::unexpected { unsupported_image("an emoji is a PNG, JPEG, WebP or GIF image") };
                                   }
 
                                   return reloading(api::create_emoji(origin, create.name, std::move(create.image), create.content_type), ManageAnswer::CREATED);

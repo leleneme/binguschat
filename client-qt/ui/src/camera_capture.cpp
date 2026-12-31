@@ -108,7 +108,8 @@ void CameraCapture::open()
 
     connect(camera_, &QCamera::errorOccurred, this, [this](QCamera::Error error, const QString& message) {
         if (error != QCamera::NoError) {
-            fail(message.isEmpty() ? qtTrId("call.camera_failed") : qtTrId("call.camera_failed_reason").arg(message));
+            qWarning("The camera failed: %s", qUtf8Printable(message));
+            fail(qtTrId("call.camera_failed"));
         }
     });
 

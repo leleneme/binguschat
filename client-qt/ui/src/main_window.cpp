@@ -154,7 +154,7 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     connect(&bridge_, &Bridge::signed_in, this, &MainWindow::show_signed_in);
     connect(&bridge_, &Bridge::signed_out, this, &MainWindow::show_login);
 
-    connect(&bridge_, &Bridge::storage_failed, this, [this](const QString& message) { show_status(qtTrId("menu.could_not_save").arg(message)); });
+    connect(&bridge_, &Bridge::storage_failed, this, [this] { show_status(qtTrId("menu.could_not_save")); });
 
     // Without a reason the user left on purpose (signing out), and needs no notice.
     connect(guilds_, &GuildStore::guild_removed, this, [this](const QString& origin, const QString& reason) {

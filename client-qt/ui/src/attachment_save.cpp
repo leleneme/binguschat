@@ -99,7 +99,8 @@ void save_attachment(QObject* receiver, const QString& file, const QString& file
             result.error = qtTrId("file.existing_file_could_not");
         } else if (QFile source { file }; !source.copy(target)) {
             result.status = SaveResult::Status::FAILED;
-            result.error = source.errorString();
+            result.error = qtTrId("file.could_not_write");
+            qWarning("Cannot save the file: %s", qUtf8Printable(source.errorString()));
         }
 
         done(result);

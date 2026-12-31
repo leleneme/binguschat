@@ -69,6 +69,7 @@ Failure failure_from(const net::ApiFailure& api_failure)
 
                                   for (const auto& issue : problem.error.details) {
                                       reason.message += std::format("{}{} {}", reason.message.empty() ? "" : "; ", issue.field, issue.message);
+                                      reason.fields.push_back(issue.field);
                                   }
                               }
 
@@ -413,7 +414,9 @@ void Coordinator::advance(RequestId request, SignInFlow& flow, net::HttpResult&&
         // The ID server's identity is its configured issuer. Talking to it under another origin
         // would make every proof name a different issuer than the one the user chose.
         if (me->issuer != flow.issuer) {
-            fail(request, failure(FailureKind::PROTOCOL, "issuer_mismatch", std::format("this ID server's issuer is {}; sign in there instead", me->issuer)));
+            Failure mismatch = failure(FailureKind::PROTOCOL, "issuer_mismatch", std::format("this ID server's issuer is {}; sign in there instead", me->issuer));
+            mismatch.subject = me->issuer;
+            fail(request, std::move(mismatch));
             return;
         }
 

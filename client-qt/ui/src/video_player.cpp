@@ -187,7 +187,10 @@ void VideoPlayer::open(qint64 position)
 
     // The player must outlive its own signal.
     connect(
-        player_.get(), &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString& text) { fail(text); },
+        player_.get(), &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString& text) {
+            qWarning("Cannot play the video: %s", qUtf8Printable(text));
+            fail();
+        },
         Qt::QueuedConnection);
 
     connect(player_.get(), &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
@@ -256,24 +259,26 @@ void VideoPlayer::status_changed(QMediaPlayer::MediaStatus status)
     if (status == QMediaPlayer::EndOfMedia && !stream_->failure().empty()) {
         QMetaObject::invokeMethod(this, [this, stream = stream_] {
             if (stream == stream_) {
-                fail({ });
+                fail();
             }
         }, Qt::QueuedConnection);
     }
 }
 
-void VideoPlayer::fail(const QString& reason)
+void VideoPlayer::fail()
 {
     if (!stream_) {
         return;
     }
 
-    QString network = QString::fromStdString(stream_->failure());
+    std::string network = stream_->failure();
+
+    if (!network.empty()) {
+        qWarning("Cannot download the video: %s", network.c_str());
+    }
 
     close();
-    error_ = !network.isEmpty() ? qtTrId("video.could_not_download_video").arg(network)
-        : reason.isEmpty()      ? qtTrId("video.could_not_play_video")
-                                : qtTrId("video.could_not_play_video_reason").arg(reason);
+    error_ = network.empty() ? qtTrId("video.could_not_play_video") : qtTrId("video.could_not_download_video");
     set_state(false, false);
     emit state_changed();
 }

@@ -3,6 +3,8 @@
 
 #include "bridge.hpp"
 
+#include "error_text.hpp"
+
 #include <binguschat/core/overloaded.hpp>
 
 #include <QElapsedTimer>
@@ -23,8 +25,7 @@ namespace {
     constexpr qint64 SLOW_DELIVERY_MS = 100;
 #endif
 
-    // What a failed sign-in tells the user. Servers' own messages are shown as plain text, and
-    // only for errors we have no wording of our own for.
+    // What a failed sign-in tells the user.
     QString sign_in_message(const core::Failure& failure)
     {
         using core::FailureKind;
@@ -45,12 +46,8 @@ namespace {
             return qtTrId("failure.identity_provider_address_not");
         }
 
-        // The core's message names the issuer to sign in with.
-        if (failure.code == "issuer_mismatch" && !failure.message.empty()) {
-            QString message = QString::fromStdString(failure.message);
-            message[0] = message[0].toUpper();
-
-            return qtTrId("failure.sentence").arg(message);
+        if (failure.code == "issuer_mismatch") {
+            return qtTrId("failure.other_issuer").arg(QString::fromStdString(failure.subject));
         }
 
         switch (failure.kind) {
@@ -63,11 +60,7 @@ namespace {
         case FailureKind::PROTOCOL:
             return qtTrId("failure.address_does_not_answer");
         case FailureKind::SERVER:
-            if (!failure.message.empty()) {
-                return QString::fromStdString(failure.message);
-            }
-
-            break;
+            return error_text(failure);
         default:
             break;
         }
@@ -130,11 +123,7 @@ namespace {
         case FailureKind::PROTOCOL:
             return qtTrId("failure.address_does_not_answer_like");
         case FailureKind::SERVER:
-            if (!failure.message.empty()) {
-                return QString::fromStdString(failure.message);
-            }
-
-            break;
+            return error_text(failure);
         default:
             break;
         }
@@ -171,47 +160,13 @@ namespace {
             return qtTrId("failure.you_banned");
         }
 
-        if (!failure.message.empty()) {
-            return QString::fromStdString(failure.message);
-        }
-
-        return QString::fromStdString(failure.code);
+        return error_text(failure);
     }
 
     QString action_message(const core::Failure& failure)
     {
-        if (failure.code == "missing_permission") {
-            return qtTrId("failure.you_do_not_have");
-        }
-
-        if (failure.code == "message_not_found") {
-            return qtTrId("failure.message_no_longer_exists");
-        }
-
         if (failure.code == "revision_conflict") {
             return qtTrId("failure.message_changed_meanwhile_try");
-        }
-
-        if (failure.code == "not_message_author") {
-            return qtTrId("failure.only_author_can_edit");
-        }
-
-        return guild_failure_message(failure);
-    }
-
-    QString search_message(const core::Failure& failure)
-    {
-        if (failure.code == "invalid_search") {
-            return qtTrId("failure.search_not_valid");
-        }
-
-        return guild_failure_message(failure);
-    }
-
-    QString leave_message(const core::Failure& failure)
-    {
-        if (failure.code == "owner_cannot_leave") {
-            return qtTrId("failure.you_own_guild_transfer");
         }
 
         return guild_failure_message(failure);
@@ -250,10 +205,7 @@ namespace {
             { QStringLiteral("client_outdated"), QT_TRID_NOOP("failure.update_binguschat_use_id") },
             { QStringLiteral("server_outdated"), QT_TRID_NOOP("failure.id_server_needs_update") },
             { QStringLiteral("invalid_credentials"), QT_TRID_NOOP("failure.password_not_right") },
-            { QStringLiteral("username_conflict"), QT_TRID_NOOP("failure.username_not_available") },
             { QStringLiteral("username_cooldown"), QT_TRID_NOOP("failure.username_can_change_only") },
-            { QStringLiteral("email_conflict"), QT_TRID_NOOP("failure.email_address_cannot_used") },
-            { QStringLiteral("email_rate_limited"), QT_TRID_NOOP("failure.too_many_emails_sent") },
             { QStringLiteral("image_not_square"), QT_TRID_NOOP("failure.picture_must_square") },
             { QStringLiteral("image_too_large"), QT_TRID_NOOP("failure.picture_can_have_at") },
             { QStringLiteral("request_too_large"), QT_TRID_NOOP("failure.picture_can_at_most") },
@@ -261,18 +213,10 @@ namespace {
             { QStringLiteral("invalid_image"), QT_TRID_NOOP("failure.file_not_picture_id") },
             { QStringLiteral("unsupported_media_type"), QT_TRID_NOOP("failure.use_png_jpeg_webp") },
             { QStringLiteral("invalid_session"), QT_TRID_NOOP("failure.session_ended_sign_in") },
-            { QStringLiteral("not_signed_in"), QT_TRID_NOOP("failure.you_not_signed_in") },
         };
 
         if (auto found = MESSAGES.constFind(QString::fromStdString(failure.code)); found != MESSAGES.constEnd()) {
             return qtTrId(*found);
-        }
-
-        // Validation: "display_name must contain …" reads as "Display name must contain …".
-        if (failure.code == "validation_failed" && !failure.message.empty()) {
-            QString message = QString::fromStdString(failure.message).replace(u'_', u' ');
-            message[0] = message[0].toUpper();
-            return message.endsWith(u'.') ? message : message + u'.';
         }
 
         switch (failure.kind) {
@@ -285,7 +229,7 @@ namespace {
             break;
         }
 
-        return failure.message.empty() ? QString::fromStdString(failure.code) : QString::fromStdString(failure.message);
+        return error_text(failure);
     }
 
     IncomingMessage incoming(const core::Message& message)
@@ -1041,7 +985,7 @@ void Bridge::deliver(core::Event& event)
                        emit linked_image_ready(ready.request.value, QString::fromStdU16String(ready.path.generic_u16string()));
                    },
                    [this](core::LinkedImageFailed& failed) { emit linked_image_failed(failed.request.value); },
-                   [this](core::StorageFailed& failed) { emit storage_failed(QString::fromStdString(failed.message)); },
+                   [this](core::StorageFailed&) { emit storage_failed(); },
                    [this](core::SignedIn& signed_in) {
                        emit account_changed(account_info(signed_in.account));
                        emit this->signed_in(signed_in.request.value, QString::fromStdString(signed_in.account.username),
@@ -1104,7 +1048,7 @@ void Bridge::deliver(core::Event& event)
                    },
                    [this](core::GuildLeft& left) { emit guild_left(left.request.value, QString::fromStdString(left.origin)); },
                    [this](core::GuildLeaveFailed& failed) {
-                       emit guild_leave_failed(failed.request.value, QString::fromStdString(failed.origin), leave_message(failed.failure));
+                       emit guild_leave_failed(failed.request.value, QString::fromStdString(failed.origin), guild_failure_message(failed.failure));
                    },
                    [this](core::MessagesFound& found) {
                        QList<FoundMessage> messages;
@@ -1159,7 +1103,7 @@ void Bridge::deliver(core::Event& event)
                        }
                    },
                    [this](core::MessagesFailed& failed) {
-                       emit messages_search_failed(failed.request.value, QString::fromStdString(failed.origin), search_message(failed.failure));
+                       emit messages_search_failed(failed.request.value, QString::fromStdString(failed.origin), guild_failure_message(failed.failure));
                    },
                    [this](core::VoiceConnectionChanged& changed) {
                        emit voice_connection_changed(QString::fromStdString(changed.origin), QString::fromStdString(changed.channel_id),
@@ -1242,7 +1186,7 @@ void Bridge::deliver(core::Event& event)
                    },
                    [this](core::MicrophoneLevel& level) { emit microphone_level(level.level_db, level.open); },
                    [this](core::VoiceFailed& failed) {
-                       emit voice_failed(failed.request.value, QString::fromStdString(failed.code), QString::fromStdString(failed.message));
+                       emit voice_failed(failed.request.value, QString::fromStdString(failed.code), error_text(failed.code));
                    },
                    // Sends show through the channel's messages (ChannelMessagesChanged).
                    [](auto&) { },

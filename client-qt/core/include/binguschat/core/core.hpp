@@ -49,6 +49,12 @@ struct Failure {
     std::string code;
     std::string message;
 
+    // The input the server refused, by its name in the request ("validation_failed").
+    std::vector<std::string> fields = { };
+
+    // What the code is about: the server's own issuer for "issuer_mismatch".
+    std::string subject = { };
+
     // How long the server asked to wait before trying again (slowmode, rate limits, busy).
     std::optional<std::chrono::seconds> retry_after = std::nullopt;
 };

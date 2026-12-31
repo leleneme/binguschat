@@ -402,7 +402,7 @@ signals:
     void origin_change_requested(quint64 request, const QString& from, const QString& to);
 
     // The database could not be written; changes may not survive a restart.
-    void storage_failed(const QString& message);
+    void storage_failed();
 
     void signed_in(quint64 request, const QString& username, const QString& display_name);
 

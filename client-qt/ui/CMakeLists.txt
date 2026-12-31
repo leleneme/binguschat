@@ -128,6 +128,8 @@ add_library(binguschat_ui STATIC
     src/emoji_preferences.hpp
     src/emoji_shortcode.cpp
     src/emoji_shortcode.hpp
+    src/error_text.cpp
+    src/error_text.hpp
     src/formatted_text.cpp
     src/formatted_text.hpp
     src/gif_chooser.cpp
