@@ -116,7 +116,7 @@ public:
     Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
         Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
         std::shared_ptr<VideoHub> video, std::optional<std::filesystem::path> cache_directory = std::nullopt,
-        std::shared_ptr<DebugLog> debug = nullptr, bool preload_audio = false);
+        std::shared_ptr<DebugLog> debug = nullptr, bool preload_audio = false, KlipyConfig klipy = { });
 
     void on_start(Address<CoordinatorMessage> self);
     void handle(CoordinatorMessage&& message);
@@ -342,9 +342,15 @@ private:
 
     struct TypingFlow { };
 
+    struct GifSearchFlow { };
+
+    struct GifFetchFlow {
+        std::string url;
+    };
+
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
         DownloadFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, PinListFlow, PinFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, GuildIconFlow, GuildEmojiFlow, ProfileFlow,
-        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow>;
+        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow, GifSearchFlow, GifFetchFlow>;
 
     // Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -678,6 +684,11 @@ private:
     void handle_search(SearchMessages&& command);
     void advance(RequestId request, SearchFlow& flow, net::HttpResult&& result);
 
+    void handle_search_gifs(SearchGifs&& command);
+    void advance(RequestId request, GifSearchFlow& flow, net::HttpResult&& result);
+    void handle_fetch_gif(FetchGif&& command);
+    void advance(RequestId request, GifFetchFlow& flow, net::HttpResult&& result);
+
     void handle_sign_out(SignOut&& command);
     void start_account(RequestId request, AccountFlow flow, const std::function<net::HttpRequest(const std::string&, const std::string&)>& build);
     void advance(RequestId request, AccountFlow& flow, net::HttpResult&& result);
@@ -896,6 +907,7 @@ private:
     std::array<bool, 2> devices_loaded_ = { false, false };
 
     bool preload_audio_ = false;
+    KlipyConfig klipy_;
     std::vector<std::string> speaking_;
     bool voice_self_in_flight_ = false;
     bool voice_self_dirty_ = false;

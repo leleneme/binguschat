@@ -120,6 +120,7 @@ add_library(binguschat_core
     src/debug_log.cpp
     src/coordinator.cpp
     src/coordinator_guilds.cpp
+    src/coordinator_gifs.cpp
     src/coordinator_polls.cpp
     src/coordinator_profiles.cpp
     src/coordinator_live.cpp
@@ -149,6 +150,7 @@ add_library(binguschat_core
     src/net/curl.cpp
     src/net/http.cpp
     src/net/http_client.cpp
+    src/net/klipy.cpp
     src/net/web_socket.cpp
     src/net/origin.cpp
     src/net/protocol.cpp

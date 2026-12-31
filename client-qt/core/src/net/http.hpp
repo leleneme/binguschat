@@ -50,6 +50,9 @@ struct HttpRequest {
     // directories are created owner-only.
     std::optional<std::filesystem::path> response_file;
 
+    // Part of the URL that the debug log must not show.
+    std::string secret;
+
     // For the whole exchange, connecting included.
     std::chrono::milliseconds timeout = DEFAULT_HTTP_TIMEOUT;
 

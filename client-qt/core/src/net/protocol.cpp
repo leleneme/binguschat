@@ -21,22 +21,6 @@ namespace {
     constexpr std::chrono::milliseconds FILE_TIMEOUT = 10min;
     constexpr std::size_t MAX_DOWNLOAD_BYTES = std::size_t { 1 } << 30;
 
-    // Percent-encodes everything but unreserved characters (RFC 3986).
-    std::string query_escape(std::string_view text)
-    {
-        std::string escaped;
-
-        for (char c : text) {
-            auto byte = static_cast<unsigned char>(c);
-            bool unreserved = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || c == '-'
-                || c == '.' || c == '_' || c == '~';
-
-            escaped += unreserved ? std::string(1, c) : std::format("%{:02X}", byte);
-        }
-
-        return escaped;
-    }
-
     // A held poll answers by the end of its wait; this covers the exchange around it.
     constexpr std::chrono::milliseconds POLL_TIMEOUT_MARGIN = 20s;
 

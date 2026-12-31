@@ -83,7 +83,8 @@ Failure failure_from(const net::ApiFailure& api_failure)
 
 Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, net::OriginPolicy policy,
     Address<storage::StorageMessage> storage, storage::StoredState restored, std::function<WallTime()> wall_clock,
-    std::shared_ptr<VideoHub> video, std::optional<std::filesystem::path> cache_directory, std::shared_ptr<DebugLog> debug, bool preload_audio)
+    std::shared_ptr<VideoHub> video, std::optional<std::filesystem::path> cache_directory, std::shared_ptr<DebugLog> debug, bool preload_audio,
+    KlipyConfig klipy)
     : outbox_ { std::move(outbox) }
     , http_ { &http }
     , policy_ { policy }
@@ -94,6 +95,7 @@ Coordinator::Coordinator(std::shared_ptr<Outbox> outbox, net::HttpClient& http, 
     , random_ { std::random_device { }() }
     , video_ { std::move(video) }
     , preload_audio_ { preload_audio }
+    , klipy_ { std::move(klipy) }
 {
     cache_directory_ = std::move(cache_directory);
     debug_ = std::move(debug);
@@ -188,6 +190,8 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](ManageGuild& manage) { handle_manage(std::move(manage)); },
                                       [this](LeaveGuild& leave) { handle_leave(std::move(leave)); },
                                       [this](SearchMessages& search) { handle_search(std::move(search)); },
+                                      [this](SearchGifs& search) { handle_search_gifs(std::move(search)); },
+                                      [this](FetchGif& fetch) { handle_fetch_gif(std::move(fetch)); },
                                       [this](JoinVoice& join) { handle_join_voice(std::move(join)); },
                                       [this](LeaveVoice& leave) { handle_leave_voice(std::move(leave)); },
                                       [this](SetVoiceMuted& muted) { handle_voice_muted(std::move(muted)); },
@@ -717,6 +721,8 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const PresenceReportFlow& report) { presence_report_failed(report); },
                    [&](const PresencesFlow& presences) { finish_presences(presences.origin, std::nullopt); },
                    [](const TypingFlow&) { },
+                   [&](const GifSearchFlow&) { outbox_->push(GifSearchFailed { request, { GifProblem::UNREACHABLE, std::move(reason.message) } }); },
+                   [&](const GifFetchFlow& gif) { outbox_->push(GifFetchFailed { request, gif.url, { GifProblem::UNREACHABLE, std::move(reason.message) } }); },
                },
         flow);
 }

@@ -183,6 +183,8 @@ namespace {
                     log_error(std::format("storage: {}", value.message));
                 } else if constexpr (std::same_as<T, GuildSessionLost>) {
                     log_error(std::format("{}: session lost: {}: {}", value.origin, value.reason.code, value.reason.message));
+                } else if constexpr (requires { value.failure.problem; }) {
+                    log_error(std::format("{}: {}", detail::short_type_name(glz::name_v<T>), value.failure.message));
                 } else if constexpr (requires { value.failure.message; }) {
                     log_error(std::format("{}: {}: {}", detail::short_type_name(glz::name_v<T>), value.failure.code, value.failure.message));
                 }
@@ -221,7 +223,7 @@ struct Core::Impl {
         , storage { "storage", config.inbox_capacity, storage::Storage { std::move(opened.store), outbox, config.cache_directory, debug } }
         , coordinator { "coordinator", config.inbox_capacity,
             detail::Coordinator { outbox, http, net::OriginPolicy { .allow_loopback_http = config.allow_loopback_http },
-                storage.address(), std::move(opened.state), config.wall_clock, video, config.cache_directory, debug, config.preload_audio } }
+                storage.address(), std::move(opened.state), config.wall_clock, video, config.cache_directory, debug, config.preload_audio, config.klipy } }
     {
         // No command can arrive before the constructor returns, so Restored is always first.
         outbox->push(std::move(opened.restored));

@@ -50,6 +50,9 @@ using ApiResult = std::expected<T, ApiFailure>;
 // For endpoints that answer with an empty body (204 No Content).
 struct NoContent { };
 
+// Percent-encodes everything but unreserved characters (RFC 3986).
+[[nodiscard]] std::string query_escape(std::string_view text);
+
 [[nodiscard]] ApiProblem problem_from(const HttpResponse& response);
 
 void authorize(HttpRequest& request, std::string_view token);

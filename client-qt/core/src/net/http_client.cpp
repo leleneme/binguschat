@@ -560,6 +560,22 @@ namespace {
         return text;
     }
 
+    std::string shown_url(const HttpRequest& request)
+    {
+        std::string url = request.url;
+
+        if (auto at = request.secret.empty() ? std::string::npos : url.find(request.secret); at != std::string::npos) {
+            url.replace(at, request.secret.size(), "<redacted>");
+        }
+
+        return url;
+    }
+
+    bool is_picture(std::string_view content_type)
+    {
+        return content_type.starts_with("image/");
+    }
+
     std::string body_text(std::string_view body)
     {
         return body.empty() ? std::string { } : "\n" + detail::debug_json(body);
@@ -568,6 +584,7 @@ namespace {
     DebugEntry request_entry(const HttpRequest& request, std::string_view user_agent)
     {
         std::string_view method = method_name(request.method);
+        std::string url = shown_url(request);
         std::string body_size = request.body_file ? std::format("file {}", path_text(*request.body_file)) : std::format("{} bytes", request.body.size());
 
         DebugEntry entry {
@@ -576,15 +593,15 @@ namespace {
             .channel = DebugChannel::NETWORK,
             .direction = DebugDirection::SENT,
             .kind = "HTTP",
-            .summary = std::format("{} {}", method, request.url),
+            .summary = std::format("{} {}", method, url),
             .answers = std::nullopt,
             .metadata = {
                 { "Method", std::string { method } },
-                { "URL", request.url },
+                { "URL", url },
                 { "Body", std::move(body_size) },
                 { "Timeout", std::format("{}", request.timeout) },
             },
-            .raw = std::format("{} {}\nUser-Agent: {}\n{}", method, request.url, user_agent, headers_text(request.headers)),
+            .raw = std::format("{} {}\nUser-Agent: {}\n{}", method, url, user_agent, headers_text(request.headers)),
         };
 
         if (request.response_file) {
@@ -593,7 +610,7 @@ namespace {
 
         // Binary bodies (an avatar) are described, not copied.
         auto type = std::ranges::find_if(request.headers, [](const HttpHeader& header) { return header.name == "Content-Type"; });
-        bool binary = type != request.headers.end() && type->value.starts_with("image/");
+        bool binary = type != request.headers.end() && is_picture(type->value);
 
         if (request.body_file) {
             entry.raw += std::format("\n<the contents of {}>", path_text(*request.body_file));
@@ -639,7 +656,9 @@ namespace {
             { "Body", to_file ? std::format("saved to {}", path_text(*saved_to)) : std::format("{} bytes", response.body.size()) },
         };
 
-        if (auto type = response.header("Content-Type")) {
+        auto type = response.header("Content-Type");
+
+        if (type) {
             entry.metadata.push_back({ "Content type", std::string { *type } });
         }
 
@@ -647,6 +666,8 @@ namespace {
 
         if (to_file) {
             entry.raw += std::format("\n<saved to {}>", path_text(*saved_to));
+        } else if (type && is_picture(*type)) {
+            entry.raw += std::format("\n<{} bytes of {}>", response.body.size(), *type);
         } else {
             entry.raw += body_text(response.body);
         }
@@ -684,7 +705,7 @@ std::expected<HttpRequestId, QueueError> HttpClient::start(HttpRequest request, 
     // Recorded before it is sent; the outcome is recorded before the caller sees it.
     if (impl_->debug && impl_->debug->recording()) {
         std::uint64_t entry = impl_->debug->add(request_entry(request, impl_->user_agent));
-        std::string summary = std::format("{} {}", method_name(request.method), request.url);
+        std::string summary = std::format("{} {}", method_name(request.method), shown_url(request));
 
         done = [debug = impl_->debug, entry, summary = std::move(summary), saved_to = request.response_file,
                    started = std::chrono::steady_clock::now(), done = std::move(done)](HttpResult result) mutable {

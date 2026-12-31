@@ -42,6 +42,21 @@ namespace {
 
 } // namespace
 
+std::string query_escape(std::string_view text)
+{
+    std::string escaped;
+
+    for (char c : text) {
+        auto byte = static_cast<unsigned char>(c);
+        bool unreserved = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || c == '-'
+            || c == '.' || c == '_' || c == '~';
+
+        escaped += unreserved ? std::string(1, c) : std::format("%{:02X}", byte);
+    }
+
+    return escaped;
+}
+
 ApiProblem problem_from(const HttpResponse& response)
 {
     ApiProblem problem { .status = response.status, .error = { }, .retry_after = retry_after(response) };

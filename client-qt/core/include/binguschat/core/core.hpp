@@ -783,11 +783,39 @@ struct CheckMicrophone {
     MicrophoneCheck mode = MicrophoneCheck::OFF;
 };
 
+// A GIF of Klipy's.
+struct Gif {
+    std::string title;
+
+    // An animated WebP, to share.
+    std::string url;
+
+    // The same one small, and its size in pixels.
+    std::string preview;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
+// Searches Klipy; without text, lists what is trending. Pages count from 1. Answered by GifsFound or
+// GifSearchFailed.
+struct SearchGifs {
+    RequestId request;
+    std::string text;
+    int page = 1;
+};
+
+// Downloads a GIF from Klipy's servers into memory; other URLs fail. Works without an API key.
+// Answered by GifReady or GifFetchFailed.
+struct FetchGif {
+    RequestId request;
+    std::string url;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchGuildEmoji, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetVideo, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, SetHardwareEncoding, CheckMicrophone>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetVideo, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, SetHardwareEncoding, CheckMicrophone, SearchGifs, FetchGif>;
 
 // Events: what the core tells the UI.
 struct Pong {
@@ -1318,11 +1346,57 @@ struct VoiceFailed {
     std::string message;
 };
 
+enum class GifProblem {
+    // There is no API key, or Klipy does not accept it: no search will work.
+    INVALID_KEY,
+    RATE_LIMITED,
+    // The network, or an outage at Klipy.
+    UNREACHABLE,
+    // An answer that makes no sense, or a request Klipy refused.
+    FAILED,
+};
+
+struct GifFailure {
+    GifProblem problem = GifProblem::FAILED;
+    std::string message;
+};
+
+struct GifsFound {
+    RequestId request;
+    std::vector<Gif> gifs;
+    bool more = false;
+};
+
+struct GifSearchFailed {
+    RequestId request;
+    GifFailure failure;
+};
+
+struct GifReady {
+    RequestId request;
+    std::string url;
+
+    // The file's bytes.
+    std::string image;
+};
+
+struct GifFetchFailed {
+    RequestId request;
+    std::string url;
+    GifFailure failure;
+};
+
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, GuildIconReady, GuildIconFailed, GuildEmojiReady, GuildEmojiFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel>;
+    VoiceSpeakers, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel, GifsFound, GifSearchFailed, GifReady, GifFetchFailed>;
+
+struct KlipyConfig {
+    // Without one there is no GIF search.
+    std::string key;
+    std::string origin = "https://api.klipy.com";
+};
 
 struct Config {
     std::size_t inbox_capacity = 1024;
@@ -1349,6 +1423,8 @@ struct Config {
 
     // Starts the voice engine up front so the first call doesn't wait for audio. Off in tests.
     bool preload_audio = false;
+
+    KlipyConfig klipy = { };
 };
 
 // The core's whole interface (client spec §2). The core runs its own threads; the UI only submits
