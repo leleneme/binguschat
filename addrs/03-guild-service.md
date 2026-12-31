@@ -322,9 +322,9 @@ sequence of its `message.pinned` event.
 ### Attachments
 
 - `POST /api/v1/attachments?filename=` with the raw file as body answers `201`
-  with `id`, `filename`, `size`, `url`, `width`, `height`, `content_type` and
-  `hash`: the SHA-256 of the content in lowercase hex, null for uploads older
-  than this field. Equal hashes mean equal content.
+  with `id`, `filename`, `size`, `url`, `width`, `height`, `content_type`,
+  `hash` and `thumbnail_hash`. `hash` is the SHA-256 of the content in lowercase
+  hex, null for uploads older than this field. Equal hashes mean equal content.
   Uploads are limited to `[attachments] max_upload_bytes` (default 25 MiB,
   `413 attachment_too_large`), 10 per minute (`429 upload_rate_limited`) and
   10 pending (`409 too_many_pending_attachments`); empty files are refused.
@@ -342,6 +342,13 @@ sequence of its `message.pinned` event.
   images are `inline`, everything else `attachment`.
 - Filenames lose directories and control, reserved and Unicode format
   characters, and are cut to 200 characters.
+- `PUT /api/v1/attachments/{id}/thumbnail` with a JPEG as body, up to 1 MiB and
+  16 megapixels, gives the uploader's own unsent video a thumbnail and answers
+  `204`; the first one stays. Other files answer `422 not_a_video`. The guild
+  never decodes the video: the thumbnail is what the uploader sent, encoded again
+  to fit 800 × 600 without metadata.
+- `GET /attachments/{id}/thumbnail` answers it as `image/jpeg` to whoever may
+  download the video. `thumbnail_hash` is its SHA-256, null when there is none.
 - Deleting a message deletes its attachments.
 
 ### Embeds
