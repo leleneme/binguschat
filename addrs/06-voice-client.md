@@ -90,12 +90,13 @@ Qt UI ──► core (Coordinator) ──► Room ──► LiveKit signaling (W
 
 ## 7. Platforms and building
 
-- Voice is built on Linux x86-64 (`BINGUSCHAT_BUILD_VOICE`, ON there and OFF
-  elsewhere), with Clang 21 or newer.
-- libwebrtc is LiveKit's prebuilt archive, pinned in `voice/CMakeLists.txt`. It
-  is built with its own libc++, so the engine is too, while the rest of the
+- Voice is built on Linux and Windows x86-64 (`BINGUSCHAT_BUILD_VOICE`, ON there
+  and OFF elsewhere), with Clang 21 or newer.
+- libwebrtc is LiveKit's prebuilt archive, pinned in `voice/CMakeLists.txt`. On
+  Linux it is built with its own libc++, so the engine is too, while the rest of the
   client uses the system's libstdc++.
 - RNNoise 0.2 is fetched the same way, with the changes in `voice/patches/` applied.
-- The engine is linked into one object whose only global symbols are `bv_*`.
+- On Windows the engine is a DLL that exports only `bv_*`.
+- On Linux the engine is linked into one object whose only global symbols are `bv_*`.
   The archive's BoringSSL and C++ runtime would otherwise replace the system's
   libssl, libcrypto and libstdc++.
