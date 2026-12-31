@@ -31,7 +31,6 @@ build_image() {
 
     podman images --format '{{.Repository}}:{{.Tag}}' localhost/binguschat-windows-cross \
         | grep -vx "$image" | xargs -r podman rmi
-    podman image prune -f > /dev/null
 }
 
 # The source is always at /src/client-qt in the container, so paths in the output do not depend on
