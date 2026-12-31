@@ -268,6 +268,9 @@ Item {
             visible: !preview.rounded && preview.ready && preview.animated
             source: preview.animated ? preview.source : ""
             asynchronous: true
+
+            // Keeping every frame takes hundreds of megabytes in a channel full of GIFs.
+            cache: false
             fillMode: Image.PreserveAspectFit
             onStatusChanged: {
                 if (status === Image.Ready)
@@ -373,7 +376,7 @@ Item {
         // pins, a reaction or the add button after them (their count), an attachment, or a link or
         // hidden spoiler in the text.
         function hit(point) {
-            let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, text: null };
+            let found = { key: row.key, author: false, reply: false, pins: false, reaction: -1, attachment: -1, link: "", text: null };
 
             if (!row.is_entry)
                 return found;
@@ -404,8 +407,10 @@ Item {
             const boxes = files.item as Files;
 
             for (let i = 0; boxes && i < boxes.count; ++i) {
-                if (within(boxes.box(i), point))
+                if (within(boxes.box(i), point)) {
                     found.attachment = i;
+                    found.link = row.model.attachments[i].link;
+                }
             }
 
             if (!row.model.deleted && within(formatted, point)) {
@@ -476,8 +481,13 @@ Item {
 
             const boxes = files.item as Files;
 
-            for (let i = 0; boxes && i < boxes.count; ++i)
-                add(boxes.box(i), "attachment", i, qsTr("Attachment %1").arg(row.model.attachments[i].name), Theme.radius_small);
+            for (let i = 0; boxes && i < boxes.count; ++i) {
+                const attachment = row.model.attachments[i];
+                const control = add(boxes.box(i), "attachment", i, attachment.link !== "" ? qsTr("Image %1").arg(attachment.name) : qsTr("Attachment %1").arg(attachment.name), Theme.radius_small);
+
+                if (control)
+                    control.url = attachment.link;
+            }
 
             const chips = reactions_row.item as Reactions;
 

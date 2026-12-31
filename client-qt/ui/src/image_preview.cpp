@@ -26,6 +26,22 @@ QSize preview_image_size(const QString& path)
     return { };
 }
 
+QSize linked_image_size(const QString& path)
+{
+    constexpr qint64 MAX_PIXELS = 50'000'000;
+
+    QImageReader reader { path };
+    QByteArray format = reader.format();
+    QSize size = reader.size();
+
+    if ((format != "png" && format != "jpeg" && format != "gif" && format != "webp") || size.isEmpty()
+        || qint64 { size.width() } * size.height() > MAX_PIXELS) {
+        return { };
+    }
+
+    return reader.transformation().testFlag(QImageIOHandler::TransformationRotate90) ? size.transposed() : size;
+}
+
 QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio)
 {
     // Files that are there but cannot be decoded, so they are not read again on every paint.

@@ -120,7 +120,7 @@ void TabNotice::act()
 }
 
 ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, OpenChannels& channels, DraftStore& drafts, AvatarStore& avatars,
-    EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent)
+    LinkedImages& links, EmojiPicker& emoji, QWindow& host, ToScreen to_screen, QObject* parent)
     : QObject { parent }
     , bridge_ { bridge }
     , store_ { store }
@@ -137,6 +137,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
     message_view_->set_avatars(&avatars);
     previews_ = new AttachmentPreviews { bridge_, this };
     message_view_->set_previews(previews_);
+    message_view_->set_links(&links);
 
     scene_ = new CallScene { bridge_, store_, voice, avatars, view_, host_ };
 

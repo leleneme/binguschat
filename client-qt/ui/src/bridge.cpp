@@ -500,6 +500,11 @@ quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachmen
     return submit(core::FetchAttachment { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString() });
 }
 
+quint64 Bridge::fetch_linked_image(const QString& url)
+{
+    return submit(core::FetchLinkedImage { core_->next_request_id(), url.toStdString() });
+}
+
 QString Bridge::cached_avatar(const QString& issuer, const QString& url) const
 {
     auto path = core_->cached_avatar(issuer.toStdString(), url.toStdString());
@@ -984,6 +989,10 @@ void Bridge::deliver(core::Event& event)
                    [this](core::AttachmentFailed& failed) {
                        emit attachment_failed(failed.request.value, guild_failure_message(failed.failure));
                    },
+                   [this](core::LinkedImageReady& ready) {
+                       emit linked_image_ready(ready.request.value, QString::fromStdU16String(ready.path.generic_u16string()));
+                   },
+                   [this](core::LinkedImageFailed& failed) { emit linked_image_failed(failed.request.value); },
                    [this](core::StorageFailed& failed) { emit storage_failed(QString::fromStdString(failed.message)); },
                    [this](core::SignedIn& signed_in) {
                        emit account_changed(account_info(signed_in.account));

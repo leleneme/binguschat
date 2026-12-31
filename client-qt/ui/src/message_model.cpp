@@ -8,6 +8,7 @@
 #include "emoji.hpp"
 #include "guild_store.hpp"
 #include "image_preview.hpp"
+#include "linked_images.hpp"
 #include "quick.hpp"
 
 #include <QImageReader>
@@ -178,7 +179,7 @@ namespace {
 
     AttachmentRow attachment_row(const core::Attachment& attachment)
     {
-        AttachmentRow row { QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size, { }, { } };
+        AttachmentRow row { QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size, { }, { }, { } };
 
         if (previewable(attachment.content_type) && attachment.width.value_or(0) > 0 && attachment.height.value_or(0) > 0
             && attachment.size <= MAX_PREVIEW_BYTES) {
@@ -192,7 +193,7 @@ namespace {
     AttachmentRow pending_row(const core::PendingAttachment& attachment)
     {
         QString path = QString::fromStdU16String(attachment.path.u16string());
-        AttachmentRow row { QString::fromStdString(attachment.attachment_id.value_or("")), QString::fromStdString(attachment.filename), 0, { }, { } };
+        AttachmentRow row { QString::fromStdString(attachment.attachment_id.value_or("")), QString::fromStdString(attachment.filename), 0, { }, { }, { } };
 
         if (QSize size = preview_image_size(path); size.isValid()) {
             row.image = size;
@@ -571,6 +572,45 @@ void MessageModel::set_previews(AttachmentPreviews* previews)
     refresh(ATTACHMENTS);
 }
 
+void MessageModel::set_links(LinkedImages* links)
+{
+    links_ = links;
+    update_links();
+}
+
+void MessageModel::update_links()
+{
+    if (messages_ && !found_) {
+        rebuild();
+    }
+}
+
+void MessageModel::add_linked_images(MessageRow& row) const
+{
+    if (links_ == nullptr || !row.document) {
+        return;
+    }
+
+    bool shown = false;
+
+    for (const QString& url : LinkedImages::links_in(*row.document)) {
+        LinkedImage image = links_->find(url);
+
+        if (image.state == LinkedImage::State::FAILED) {
+            continue;
+        }
+
+        bool blocked = image.state == LinkedImage::State::BLOCKED;
+        shown = !blocked;
+        row.attachments.push_back({ { }, QUrl { url }.fileName(), 0, image.size, image.file, url, blocked });
+    }
+
+    // The picture stands for a link sent on its own.
+    if (shown && LinkedImages::only_link(*row.document)) {
+        row.document.reset();
+    }
+}
+
 void MessageModel::set_self_avatar(const QString& file)
 {
     self_avatar_ = file;
@@ -650,6 +690,10 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
     QString origin = messages_ ? QString::fromStdString(messages_->origin) : QString { };
 
     for (const AttachmentRow& attachment : row.attachments) {
+        if (!attachment.link.isEmpty() && links_ != nullptr) {
+            links_->load(attachment.link);
+        }
+
         QString file = !attachment.local_file.isEmpty() ? attachment.local_file
             : attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id)
                                                                  : QString { };
@@ -661,13 +705,15 @@ QVariantList MessageModel::attachments_of(const MessageRow& row) const
             animated = known != animated_.cend() ? *known : *animated_.insert(file, QImageReader { file }.supportsAnimation());
         }
 
-        QString label = attachment.size <= 0 ? attachment.filename
+        QString label = attachment.blocked ? tr("Show image from %1").arg(QUrl { attachment.link }.host())
+            : attachment.size <= 0         ? attachment.filename
                                              : QStringLiteral("%1  ·  %2").arg(attachment.filename, QLocale().formattedDataSize(attachment.size));
 
         list.push_back(QVariantMap {
             { QStringLiteral("name"), attachment.filename },
+            { QStringLiteral("link"), attachment.link },
             { QStringLiteral("label"), label },
-            { QStringLiteral("sent"), !attachment.id.isEmpty() },
+            { QStringLiteral("sent"), !attachment.id.isEmpty() || attachment.blocked },
             { QStringLiteral("picture"), attachment.image.isValid() },
             { QStringLiteral("width"), attachment.image.width() },
             { QStringLiteral("height"), attachment.image.height() },
@@ -716,7 +762,7 @@ std::vector<MessageRow> MessageModel::build_found()
         parsed.insert(row.id, Parsed { 0, state, row.document, row.text, source });
 
         for (const QString& filename : message.attachments) {
-            row.attachments.push_back({ { }, filename, 0, { }, { } });
+            row.attachments.push_back({ { }, filename, 0, { }, { }, { } });
         }
 
         if (state != nullptr) {
@@ -836,6 +882,10 @@ std::vector<MessageRow> MessageModel::build()
             row.attachments.push_back(attachment_row(attachment));
         }
 
+        if (!pin) {
+            add_linked_images(row);
+        }
+
         if (message.reply_to && !message.deleted) {
             row.reply = reply_line(directory, message.reply_to->id, message.reply_to);
         }
@@ -881,6 +931,8 @@ std::vector<MessageRow> MessageModel::build()
         for (const auto& attachment : pending.attachments) {
             row.attachments.push_back(pending_row(attachment));
         }
+
+        add_linked_images(row);
 
         if (pending.state == core::PendingState::FAILED) {
             row.failed = true;

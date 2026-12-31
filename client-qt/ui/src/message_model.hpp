@@ -28,6 +28,7 @@ namespace binguschat::ui {
 
 class AttachmentPreviews;
 class AvatarStore;
+class LinkedImages;
 
 struct AttachmentRow {
     QString id;
@@ -37,6 +38,11 @@ struct AttachmentRow {
     // Set for pictures the client can show: their size in pixels, and for unsent ones the file itself.
     QSize image;
     QString local_file;
+
+    // For an image the text links to instead of an attached file: its URL, and whether it waits for a
+    // click to load.
+    QString link;
+    bool blocked = false;
 
     bool operator==(const AttachmentRow&) const = default;
 };
@@ -189,6 +195,11 @@ public:
     void set_avatars(AvatarStore* avatars);
     void set_previews(AttachmentPreviews* previews);
 
+    // Shows the images that messages link to. Call update_links() when they change.
+    void set_links(LinkedImages* links);
+    [[nodiscard]] LinkedImages* links() const noexcept { return links_; }
+    void update_links();
+
     // The picture of one of the guild's custom emoji; null until it is on this device. For an animated
     // one, the frame showing now for the `viewer` painting it in `area`.
     [[nodiscard]] QPixmap custom_emoji_image(const QString& id, int size, qreal ratio, QQuickPaintedItem* viewer, const QRectF& area) const;
@@ -231,6 +242,7 @@ private:
     void rebuild();
     [[nodiscard]] std::vector<MessageRow> build();
     [[nodiscard]] std::vector<MessageRow> build_found();
+    void add_linked_images(MessageRow& row) const;
     void refresh(Role role);
     [[nodiscard]] QString avatar_of(const MessageRow& row) const;
     [[nodiscard]] QVariantList attachments_of(const MessageRow& row) const;
@@ -249,6 +261,7 @@ private:
 
     AvatarStore* avatars_ = nullptr;
     AttachmentPreviews* previews_ = nullptr;
+    LinkedImages* links_ = nullptr;
     QString self_avatar_;
     mutable QHash<QString, bool> animated_;
 };

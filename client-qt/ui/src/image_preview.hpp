@@ -24,6 +24,10 @@ constexpr qint64 MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
 // invalid size. Reads only its header.
 [[nodiscard]] QSize preview_image_size(const QString& path);
 
+// The size of a downloaded picture as shown, turned the way it asks; invalid unless it is a PNG, JPEG,
+// GIF or WebP of a sane size, whatever its name says. Reads only its header.
+[[nodiscard]] QSize linked_image_size(const QString& path);
+
 // The picture in a file fitted in `size`, decoded at that size and cached; null when it cannot be
 // decoded.
 [[nodiscard]] QPixmap preview_pixmap(const QString& path, QSize size, qreal ratio);

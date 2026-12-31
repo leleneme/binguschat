@@ -21,6 +21,7 @@ namespace binguschat::ui {
 
 class AccountPanel;
 class AvatarStore;
+class LinkedImages;
 class Composer;
 class GuildRailModel;
 class GuildStore;
@@ -276,6 +277,7 @@ private:
     QTimer* presence_refill_ = nullptr;
 
     AvatarStore* avatars_ = nullptr;
+    LinkedImages* links_ = nullptr;
     NotificationCenter* notifications_ = nullptr;
     QString self_member_id_;
 

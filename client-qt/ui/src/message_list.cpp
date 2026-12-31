@@ -4,6 +4,7 @@
 #include "message_list.hpp"
 
 #include "emoji_markup.hpp"
+#include "linked_images.hpp"
 
 #include <QFocusEvent>
 #include <QQuickItem>
@@ -108,6 +109,20 @@ void MessageList::set_messages(const ChannelMessagesPtr& messages, const QString
     if (!reveal.isEmpty() && model_->find(reveal) >= 0) {
         this->reveal(reveal);
     }
+}
+
+void MessageList::set_links(LinkedImages* links)
+{
+    model_->set_links(links);
+
+    connect(links, &LinkedImages::changed, this, [this] {
+        const ChannelMessagesPtr& shown = model_->messages();
+        bool newer = shown && shown->has_newer;
+
+        emit replacing();
+        model_->update_links();
+        emit replaced({ }, newer, newer);
+    });
 }
 
 void MessageList::set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight)
@@ -559,7 +574,9 @@ QString MessageList::plain_text(const MessageRow& row)
     QString text = row.text;
 
     for (const AttachmentRow& attachment : row.attachments) {
-        text += (text.isEmpty() ? QString { } : QStringLiteral("\n")) + attachment.filename;
+        if (attachment.link.isEmpty()) {
+            text += (text.isEmpty() ? QString { } : QStringLiteral("\n")) + attachment.filename;
+        }
     }
 
     return text;
@@ -647,7 +664,7 @@ QString MessageList::spoken(const QString& key) const
     }
 
     for (const AttachmentRow& attachment : row->attachments) {
-        parts.push_back(tr("Attachment %1").arg(attachment.filename));
+        parts.push_back(attachment.link.isEmpty() ? tr("Attachment %1").arg(attachment.filename) : tr("Image %1").arg(attachment.filename));
     }
 
     for (const ReactionChip& chip : row->reactions) {
@@ -871,7 +888,10 @@ void MessageList::click_attachment(const QString& key, int attachment)
 
     const AttachmentRow& file = row->attachments.at(attachment);
 
-    if (file.image.isValid()) {
+    if (file.blocked) {
+        // A copy: the row changes.
+        model_->links()->allow(QString { file.link });
+    } else if (file.image.isValid()) {
         emit picture_clicked(key, attachment);
     } else if (!file.id.isEmpty()) {
         // Unsent files have no ID yet; there is nothing to fetch.

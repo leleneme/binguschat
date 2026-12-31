@@ -161,6 +161,8 @@ add_library(binguschat_ui STATIC
     src/image_viewer.hpp
     src/join_dialog.cpp
     src/join_dialog.hpp
+    src/linked_images.cpp
+    src/linked_images.hpp
     src/login_page.cpp
     src/login_page.hpp
     src/main_window.cpp

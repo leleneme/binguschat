@@ -113,6 +113,9 @@ class SettingsDialog : public QObject {
     Q_PROPERTY(double sensitivity_db READ sensitivity_db WRITE set_sensitivity_db NOTIFY processing_changed)
     Q_PROPERTY(QVariantList noise_choices READ noise_choices CONSTANT FINAL)
     Q_PROPERTY(int noise_suppression READ noise_suppression WRITE set_noise_suppression NOTIFY processing_changed)
+    // Whether images that messages link to load without a click.
+    Q_PROPERTY(bool linked_images READ linked_images WRITE set_linked_images NOTIFY linked_images_changed)
+
     Q_PROPERTY(bool hardware_encoding_supported READ hardware_encoding_supported CONSTANT FINAL)
     Q_PROPERTY(bool hardware_encoding READ hardware_encoding WRITE set_hardware_encoding NOTIFY hardware_encoding_changed)
     Q_PROPERTY(double mic_level READ mic_level NOTIFY mic_level_changed)
@@ -254,6 +257,9 @@ public:
     [[nodiscard]] QVariantList noise_choices() const;
     [[nodiscard]] int noise_suppression() const;
     void set_noise_suppression(int mode);
+    [[nodiscard]] bool linked_images() const;
+    void set_linked_images(bool load);
+
     [[nodiscard]] static bool hardware_encoding_supported();
     [[nodiscard]] bool hardware_encoding() const;
     void set_hardware_encoding(bool enabled);
@@ -282,6 +288,7 @@ signals:
     void notifications_changed();
     void devices_changed();
     void processing_changed();
+    void linked_images_changed();
     void hardware_encoding_changed();
     void mic_level_changed();
     void microphone_test_changed();

@@ -16,6 +16,7 @@ namespace binguschat::ui {
 
 class AttachmentPreviews;
 class AvatarStore;
+class LinkedImages;
 class MessageList;
 class MessageModel;
 struct MessageRow;
@@ -57,6 +58,7 @@ public:
     void set_self_avatar(const QString& file);
     void set_avatars(AvatarStore* avatars);
     void set_previews(AttachmentPreviews* previews);
+    void set_links(LinkedImages* links);
 
     void scroll_to_bottom();
 

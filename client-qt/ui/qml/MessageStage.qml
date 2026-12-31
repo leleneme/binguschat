@@ -335,7 +335,7 @@ Rectangle {
             return;
 
         const focused = control >= 0 ? item.controls()[control] : null;
-        list.request_menu(focus_key, focused && focused.kind === "link" ? focused.url : "", control_point(item, focused));
+        list.request_menu(focus_key, focused && focused.url ? focused.url : "", control_point(item, focused));
     }
 
     // A wheel notch scrolls by lines, a touchpad by its own distance. Only touchpads report a phase:
@@ -725,7 +725,7 @@ Rectangle {
                 const found = hit_at(mouse.x, mouse.y);
 
                 if (found.key !== "")
-                    root.list.request_menu(found.key, found.text && found.text.url ? found.text.url : "", mapToItem(null, mouse.x, mouse.y));
+                    root.list.request_menu(found.key, found.text && found.text.url ? found.text.url : found.link ?? "", mapToItem(null, mouse.x, mouse.y));
 
                 return;
             }

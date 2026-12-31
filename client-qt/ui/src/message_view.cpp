@@ -115,6 +115,11 @@ void MessageView::set_previews(AttachmentPreviews* previews)
     list_->model()->set_previews(previews);
 }
 
+void MessageView::set_links(LinkedImages* links)
+{
+    list_->set_links(links);
+}
+
 void MessageView::set_status(const QString& status, bool failed)
 {
     list_->set_status(status, failed);

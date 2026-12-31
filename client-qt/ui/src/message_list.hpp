@@ -77,6 +77,8 @@ public:
     // With `reveal`, the view scrolls to that message, when it is there, instead of keeping its place.
     void set_messages(const ChannelMessagesPtr& messages, const QString& reveal);
 
+    void set_links(LinkedImages* links);
+
     void set_found(const QList<FoundMessage>& messages, bool more, const QRegularExpression& highlight = { });
 
     [[nodiscard]] bool browsing() const noexcept { return browsing_; }

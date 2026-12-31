@@ -2,6 +2,7 @@
 // Copyright (c) 2026 leleneme
 
 #include "settings_dialog.hpp"
+#include "linked_images.hpp"
 #include "settings_common.hpp"
 
 #include "avatar.hpp"
@@ -119,6 +120,7 @@ SettingsDialog::SettingsDialog(Bridge& bridge, VoiceStore& voice, const AccountI
     });
 
     connect(&voice_, &VoiceStore::processing_changed, this, &SettingsDialog::processing_changed);
+    connect(&LinkedImagePreference::instance(), &LinkedImagePreference::changed, this, &SettingsDialog::linked_images_changed);
     connect(&voice_, &VoiceStore::hardware_encoding_changed, this, &SettingsDialog::hardware_encoding_changed);
 
     connect(&voice_, &VoiceStore::microphone_level, this, [this](float level_db, bool open) {
@@ -337,6 +339,16 @@ void SettingsDialog::choose_theme(int mode)
     theme_ = static_cast<ThemeMode>(mode);
     emit theme_changed();
     emit theme_chosen(theme_);
+}
+
+bool SettingsDialog::linked_images() const
+{
+    return LinkedImagePreference::instance().load_all();
+}
+
+void SettingsDialog::set_linked_images(bool load)
+{
+    LinkedImagePreference::instance().set_load_all(load);
 }
 
 void SettingsDialog::choose_member_list(bool shown)

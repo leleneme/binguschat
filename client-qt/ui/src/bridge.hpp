@@ -211,6 +211,9 @@ public:
     // Downloads an attachment with the guild session; answered by attachment_ready or attachment_failed.
     quint64 fetch_attachment(const QString& origin, const QString& attachment_id);
 
+    // Downloads an image that a message links to; answered by linked_image_ready or linked_image_failed.
+    quint64 fetch_linked_image(const QString& url);
+
     // A member's avatar already on this device (empty if not), and asking for one: answered by
     // avatar_ready or avatar_failed. Only pictures on the member's own ID server are fetched.
     [[nodiscard]] QString cached_avatar(const QString& issuer, const QString& url) const;
@@ -379,6 +382,9 @@ signals:
     // `path` is the downloaded file, readable only by this user.
     void attachment_ready(quint64 request, const QString& path);
     void attachment_failed(quint64 request, const QString& message);
+
+    void linked_image_ready(quint64 request, const QString& path);
+    void linked_image_failed(quint64 request);
 
     void guild_joined(quint64 request, const QString& origin);
     void guild_join_failed(quint64 request, const QString& message);
