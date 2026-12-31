@@ -810,11 +810,21 @@ struct FetchGif {
     std::string url;
 };
 
+inline constexpr std::size_t MAX_LINKED_IMAGE_BYTES = std::size_t { 16 } * 1024 * 1024;
+
+// Downloads an image that a message links to, from any public https server; servers on this computer
+// or a private network are refused. The file may be something else than an image, and is gone the
+// next time the core starts. Answered by LinkedImageReady or LinkedImageFailed.
+struct FetchLinkedImage {
+    RequestId request;
+    std::string url;
+};
+
 using Command = std::variant<Ping, SignIn, JoinGuild, AnswerOriginChange, RefreshGuild, RefreshAccount, SetSetting, ViewGuild, OpenChannel,
     CloseChannel, LoadOlderMessages, LoadNewerMessages, LoadMessagesAround, SendMessage, RetryMessage, DiscardMessage, EditMessage, DeleteMessage, ReactToMessage, PinMessage, ListPins, SaveDraft,
     FetchAttachment,     SignOut, UpdateProfile, SetAvatar, RemoveAvatar, ChangeUsername, ChangeEmail, ChangePassword, RegenerateRecoveryCode, ListIdSessions,
     RevokeIdSession, SignOutEverywhere, DeleteAccount, FetchAvatar, FetchGuildIcon, FetchGuildEmoji, FetchProfile, ManageGuild, LeaveGuild, SearchMessages, JoinVoice, LeaveVoice,
-    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetVideo, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, SetHardwareEncoding, CheckMicrophone, SearchGifs, FetchGif>;
+    SetVoiceMuted, SetVoiceDeafened, ListAudioDevices, SelectAudioDevice, SetPresence, SendTyping, SetVideo, WatchShareableApps, WatchVideo, UnwatchVideo, SetScreenVolume, SetMemberVolume, SetVoiceProcessing, SetHardwareEncoding, CheckMicrophone, SearchGifs, FetchGif, FetchLinkedImage>;
 
 // Events: what the core tells the UI.
 struct Pong {
@@ -1385,11 +1395,21 @@ struct GifFetchFailed {
     GifFailure failure;
 };
 
+struct LinkedImageReady {
+    RequestId request;
+    std::filesystem::path path;
+};
+
+struct LinkedImageFailed {
+    RequestId request;
+    std::string message;
+};
+
 using Event = std::variant<Pong, GuildStateChanged, GuildActivity, GuildLiveEvent, ChannelMessagesChanged, ChannelMessagesFailed,
     MessageQueued, MessageSent, MessageSendFailed, MessageActionDone, MessageActionFailed, AttachmentReady, AttachmentFailed, GuildLoadFailed, EventsDropped, Restored, StorageFailed, SignedIn, AccountUpdated, SignedOut, GuildUpdated,
     GuildSessionLost, SignInFailed, ConfirmOriginChange, GuildJoined, GuildJoinFailed, AccountActionDone, AccountActionFailed,
     IdSessionsListed, AvatarReady, AvatarFailed, GuildIconReady, GuildIconFailed, GuildEmojiReady, GuildEmojiFailed, ProfileFetched, ProfileFetchFailed, GuildConnectionChanged, GuildActionDone, GuildActionFailed, GuildLeft, GuildLeaveFailed, MessagesFound, MessagesFailed, PinsListed, PinsFailed, PinsChanged, VoiceConnectionChanged, VoiceStatesChanged,
-    VoiceSpeakers, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel, GifsFound, GifSearchFailed, GifReady, GifFetchFailed>;
+    VoiceSpeakers, AudioDevicesListed, VoiceFailed, PresencesChanged, TypingChanged, LocalVideoChanged, VideoTracksChanged, ShareableAppsChanged, MicrophoneLevel, GifsFound, GifSearchFailed, GifReady, GifFetchFailed, LinkedImageReady, LinkedImageFailed>;
 
 struct KlipyConfig {
     // Without one there is no GIF search.

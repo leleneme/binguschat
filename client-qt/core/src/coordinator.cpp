@@ -192,6 +192,7 @@ void Coordinator::handle(CoordinatorMessage&& message)
                                       [this](SearchMessages& search) { handle_search(std::move(search)); },
                                       [this](SearchGifs& search) { handle_search_gifs(std::move(search)); },
                                       [this](FetchGif& fetch) { handle_fetch_gif(std::move(fetch)); },
+                                      [this](FetchLinkedImage& fetch) { handle_fetch_linked_image(std::move(fetch)); },
                                       [this](JoinVoice& join) { handle_join_voice(std::move(join)); },
                                       [this](LeaveVoice& leave) { handle_leave_voice(std::move(leave)); },
                                       [this](SetVoiceMuted& muted) { handle_voice_muted(std::move(muted)); },
@@ -723,6 +724,7 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [](const TypingFlow&) { },
                    [&](const GifSearchFlow&) { outbox_->push(GifSearchFailed { request, { GifProblem::UNREACHABLE, std::move(reason.message) } }); },
                    [&](const GifFetchFlow& gif) { outbox_->push(GifFetchFailed { request, gif.url, { GifProblem::UNREACHABLE, std::move(reason.message) } }); },
+                   [&](const LinkedImageFlow&) { outbox_->push(LinkedImageFailed { request, std::move(reason.message) }); },
                },
         flow);
 }

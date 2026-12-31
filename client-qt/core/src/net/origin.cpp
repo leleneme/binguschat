@@ -8,9 +8,18 @@
 #include "binguschat/core/fatal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <ranges>
+
+#if defined(_WIN32)
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#endif
 
 namespace binguschat::core::net {
 
@@ -69,6 +78,34 @@ namespace {
 bool is_loopback(std::string_view host)
 {
     return host == "localhost" || host == "127.0.0.1" || host == "[::1]";
+}
+
+bool is_public_address(const std::string& address)
+{
+    auto public_v4 = [](const std::uint8_t* b) {
+        return b[0] != 0 && b[0] != 10 && b[0] != 127 && b[0] < 224 && !(b[0] == 100 && (b[1] & 0xC0) == 64) && !(b[0] == 169 && b[1] == 254)
+            && !(b[0] == 172 && (b[1] & 0xF0) == 16) && !(b[0] == 192 && b[1] == 168);
+    };
+
+    std::array<std::uint8_t, 16> bytes { };
+
+    if (inet_pton(AF_INET, address.c_str(), bytes.data()) == 1) {
+        return public_v4(bytes.data());
+    }
+
+    if (inet_pton(AF_INET6, address.c_str(), bytes.data()) != 1) {
+        return false;
+    }
+
+    auto starts_with = [&](std::initializer_list<std::uint8_t> prefix) { return std::ranges::starts_with(bytes, prefix); };
+
+    // IPv4 addresses written as IPv6: mapped, and through a NAT64.
+    if (starts_with({ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF }) || starts_with({ 0, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0 })) {
+        return public_v4(bytes.data() + 12);
+    }
+
+    // 2000::/3 is all of the public internet.
+    return (bytes[0] & 0xE0) == 0x20;
 }
 
 std::expected<std::string, std::string> canonical_origin(std::string_view input, OriginPolicy policy)

@@ -43,6 +43,11 @@ std::optional<std::filesystem::path> guild_emoji_path(const std::filesystem::pat
     return attachment_folder(cache_directory, origin) / ("emoji-" + hash + ".webp");
 }
 
+std::filesystem::path linked_image_folder(const std::filesystem::path& cache_directory)
+{
+    return cache_directory / "linked";
+}
+
 void touch_cached_file(const std::filesystem::path& file)
 {
     std::error_code ignored;
@@ -61,7 +66,7 @@ SweepResult sweep_cache(const std::filesystem::path& cache_directory, const std:
     std::vector<Entry> entries;
     std::uintmax_t total = 0;
 
-    for (const char* folder : { "attachments", "avatars" }) {
+    for (const char* folder : { "attachments", "avatars", "linked" }) {
         std::error_code error;
         std::filesystem::recursive_directory_iterator walk { cache_directory / folder, std::filesystem::directory_options::skip_permission_denied, error };
 
@@ -155,6 +160,7 @@ SweepResult clean_cache_leftovers(const std::filesystem::path& cache_directory, 
     remove_older_than(cache_directory / "attachments", PART_MAX_AGE, true);
     remove_older_than(cache_directory / "avatars", PART_MAX_AGE, true);
     remove_older_than(cache_directory / "pasted", PASTED_MAX_AGE, false);
+    remove_older_than(linked_image_folder(cache_directory), std::chrono::seconds { 0 }, false);
 
     return result;
 }

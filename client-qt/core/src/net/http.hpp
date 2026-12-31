@@ -53,6 +53,10 @@ struct HttpRequest {
     // Part of the URL that the debug log must not show.
     std::string secret;
 
+    // Fails when the host turns out to be this computer or on a private network, before the request is
+    // sent. For URLs that other people chose.
+    bool public_only = false;
+
     // For the whole exchange, connecting included.
     std::chrono::milliseconds timeout = DEFAULT_HTTP_TIMEOUT;
 

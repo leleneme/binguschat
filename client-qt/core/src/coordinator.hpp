@@ -344,13 +344,17 @@ private:
 
     struct GifSearchFlow { };
 
+    struct LinkedImageFlow {
+        std::filesystem::path path;
+    };
+
     struct GifFetchFlow {
         std::string url;
     };
 
     using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
         DownloadFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, PinListFlow, PinFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, GuildIconFlow, GuildEmojiFlow, ProfileFlow,
-        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow, GifSearchFlow, GifFetchFlow>;
+        VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow, GifSearchFlow, GifFetchFlow, LinkedImageFlow>;
 
     // Not persisted: rebuilt at startup.
     struct Upkeep {
@@ -688,6 +692,8 @@ private:
     void advance(RequestId request, GifSearchFlow& flow, net::HttpResult&& result);
     void handle_fetch_gif(FetchGif&& command);
     void advance(RequestId request, GifFetchFlow& flow, net::HttpResult&& result);
+    void handle_fetch_linked_image(FetchLinkedImage&& command);
+    void advance(RequestId request, LinkedImageFlow& flow, net::HttpResult&& result);
 
     void handle_sign_out(SignOut&& command);
     void start_account(RequestId request, AccountFlow flow, const std::function<net::HttpRequest(const std::string&, const std::string&)>& build);

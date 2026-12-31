@@ -39,6 +39,9 @@ inline constexpr std::uintmax_t CACHE_SWEEP_TARGET_BYTES = CACHE_LIMIT_BYTES / 1
 // A custom emoji's image, named by its hash; unset like guild_icon_path.
 [[nodiscard]] std::optional<std::filesystem::path> guild_emoji_path(const std::filesystem::path& cache_directory, const std::string& origin, const std::string& hash);
 
+// Images that messages link to, for as long as the core runs.
+[[nodiscard]] std::filesystem::path linked_image_folder(const std::filesystem::path& cache_directory);
+
 void touch_cached_file(const std::filesystem::path& file);
 
 struct SweepResult {
@@ -46,14 +49,14 @@ struct SweepResult {
     std::uintmax_t bytes = 0;
 };
 
-// Removes files of attachments/ and avatars/ not used for CACHE_MAX_AGE, then the least recently
+// Removes files of attachments/, avatars/ and linked/ not used for CACHE_MAX_AGE, then the least recently
 // used until at most CACHE_SWEEP_TARGET_BYTES remain if they exceed CACHE_LIMIT_BYTES. Files still
 // downloading (.part) and `keep` stay. Failures are ignored: it is a cache.
 SweepResult sweep_cache(const std::filesystem::path& cache_directory, const std::optional<std::filesystem::path>& keep,
     std::filesystem::file_time_type now);
 
-// Removes downloads that never finished (.part) under attachments/ and avatars/, and pasted
-// pictures older than PASTED_MAX_AGE.
+// Removes downloads that never finished (.part) under attachments/ and avatars/, pasted
+// pictures older than PASTED_MAX_AGE, and every linked image from before `now`.
 SweepResult clean_cache_leftovers(const std::filesystem::path& cache_directory, std::filesystem::file_time_type now);
 
 } // namespace binguschat::core::detail

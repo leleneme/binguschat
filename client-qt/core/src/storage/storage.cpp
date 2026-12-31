@@ -67,6 +67,7 @@ void Storage::handle(StorageMessage&& message)
                                         std::filesystem::remove_all(*forget.cache_directory / "attachments", ignored);
                                         std::filesystem::remove_all(*forget.cache_directory / "avatars", ignored);
                                         std::filesystem::remove_all(*forget.cache_directory / "pasted", ignored);
+                                        std::filesystem::remove_all(*forget.cache_directory / "linked", ignored);
                                     }
 
                                     return forgotten;

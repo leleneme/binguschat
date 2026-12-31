@@ -84,6 +84,9 @@ namespace {
         bool finish_on_shutdown = false;
         std::size_t received = 0;
         bool too_large = false;
+
+        // The host was not public (see HttpRequest::public_only).
+        bool refused = false;
         std::array<char, CURL_ERROR_SIZE> error { };
         HttpCompletion done;
 
@@ -193,6 +196,19 @@ namespace {
         }
 
         return "GET";
+    }
+
+    // Called by curl once connected, with the address it reached.
+    int refuse_private(void* user, char* address, char*, int, int) noexcept
+    {
+        auto& transfer = *static_cast<Transfer*>(user);
+
+        if (is_public_address(address)) {
+            return CURL_PREREQFUNC_OK;
+        }
+
+        transfer.refused = true;
+        return CURL_PREREQFUNC_ABORT;
     }
 
     // Called by curl on the network thread; exceptions must not cross back into C.
@@ -397,6 +413,11 @@ namespace {
             set(CURLOPT_WRITEDATA, static_cast<void*>(&transfer));
             set(CURLOPT_PRIVATE, static_cast<void*>(&transfer));
 
+            if (request.public_only) {
+                set(CURLOPT_PREREQFUNCTION, &refuse_private);
+                set(CURLOPT_PREREQDATA, static_cast<void*>(&transfer));
+            }
+
             switch (request.method) {
             case HttpMethod::GET:
                 set(CURLOPT_HTTPGET, 1L);
@@ -477,6 +498,10 @@ namespace {
 
         static HttpResult outcome(Transfer& transfer, CURLcode code)
         {
+            if (transfer.refused) {
+                return failure(HttpErrorKind::CONNECT, "the host is not on the public internet");
+            }
+
             if (code != CURLE_OK) {
                 std::string detail = transfer.error[0] != '\0' ? transfer.error.data() : curl_easy_strerror(code);
                 return failure(curl::error_kind(code, transfer.too_large), std::move(detail));

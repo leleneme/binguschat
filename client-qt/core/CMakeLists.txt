@@ -121,6 +121,7 @@ add_library(binguschat_core
     src/coordinator.cpp
     src/coordinator_guilds.cpp
     src/coordinator_gifs.cpp
+    src/coordinator_linked_images.cpp
     src/coordinator_polls.cpp
     src/coordinator_profiles.cpp
     src/coordinator_live.cpp
