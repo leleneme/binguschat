@@ -319,7 +319,9 @@ sequence of its `message.pinned` event.
 ### Attachments
 
 - `POST /api/v1/attachments?filename=` with the raw file as body answers `201`
-  with `id`, `filename`, `size`, `url`, `width`, `height` and `content_type`.
+  with `id`, `filename`, `size`, `url`, `width`, `height`, `content_type` and
+  `hash`: the SHA-256 of the content in lowercase hex, null for uploads older
+  than this field. Equal hashes mean equal content.
   Uploads are limited to `[attachments] max_upload_bytes` (default 25 MiB,
   `413 attachment_too_large`), 10 per minute (`429 upload_rate_limited`) and
   10 pending (`409 too_many_pending_attachments`); empty files are refused.

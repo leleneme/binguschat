@@ -242,7 +242,8 @@ viewed and the tier are persisted with the guild.
 - **Drafts**: `SaveDraft` per (origin, channel); empty content removes it.
 - **Downloads**: `FetchAttachment` → `AttachmentReady` (a path) or
   `AttachmentFailed`. The URL is built from the origin and attachment ID, never
-  taken from the guild, so the session token only goes to the guild.
+  taken from the guild, so the session token only goes to the guild. Files are
+  kept by their `hash`, so the same content is downloaded once per guild.
 - **Typing**: `SendTyping` on edits of a non-empty draft; the core posts at most
   every 8 seconds per channel, and again right after the user sends there.
   `TypingChanged` lists who else is typing in a channel of an active guild, each
