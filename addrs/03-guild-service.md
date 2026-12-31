@@ -225,7 +225,7 @@ Messages are written over HTTP; the socket only delivers events.
 
 Every message answer (sends, edits, history, search, pins and events) has `id`,
 `channel_id`, `author_member_id`, `client_message_id`, `kind`, `content`,
-`data`, `attachments`, `mentions`, `reply_to`, `reactions`, `pinned`,
+`data`, `attachments`, `embeds`, `mentions`, `reply_to`, `reactions`, `pinned`,
 `deleted`, `revision`, `created_at`, `edited_at`, and `cursor` (the sequence of
 its creation event, which orders a channel).
 
@@ -252,7 +252,7 @@ messages per five seconds across channels (`429 rate_limited`).
 `PATCH .../messages/{messageId}` edits the author's own message with
 `expected_revision` (`409 revision_conflict`, `403 not_message_author`).
 `DELETE .../messages/{messageId}`, by the author or with `manage_messages`,
-leaves a tombstone: no content, attachments, reactions or reply preview,
+leaves a tombstone: no content, attachments, embeds, reactions or reply preview,
 `deleted: true`, revision incremented. Deletion does not reach backups or
 clients that already received the message.
 
@@ -339,6 +339,32 @@ sequence of its `message.pinned` event.
   characters, and are cut to 200 characters.
 - Deleting a message deletes its attachments.
 
+### Embeds
+
+`embeds` holds the previews of the links in a message, read by the guild:
+
+```json
+{"url":"https://x.com/…","site_name":"X","title":"…","description":"…",
+ "image":{"url":"https://…","width":720,"height":1280},
+ "video":{"url":"https://…","content_type":"video/mp4","width":720,"height":1280},
+ "published_at":"…"}
+```
+
+- `url` is the link as written. Everything but `url` and `site_name` may be null.
+  Text is plain text. `image` and `video` are HTTPS URLs on other servers;
+  `video` is a file (`video/mp4` or `video/webm`), never a page.
+- Sending and editing never wait for previews. They arrive later with
+  `message.embeds_updated` and do not change `revision`; clients ignore the
+  event for a revision they do not have. A link without a preview has no entry.
+- The first four different links get one, except links to images and those in
+  code, spoilers or `[text](url)`.
+- Previews come from a page's Open Graph tags, and for posts on X from an FxEmbed
+  API. The guild asks as `binguschat`, over HTTPS and to public addresses only.
+- Answers, failures included, are cached by canonical URL: without fragment and
+  tracking parameters, and one form for each post on X and video on YouTube. The
+  guild honours `429` and `Retry-After` and limits requests per site and new
+  links per member.
+
 ### Search
 
 `GET /api/v1/search/messages` filters by `q` (full-text words in any language;
@@ -369,7 +395,7 @@ authentication (header, never the URL). Frames:
 ```
 
 Cursors are strings. Event types:
-`message.created|updated|deleted|reactions_updated|pinned|unpinned`,
+`message.created|updated|deleted|reactions_updated|embeds_updated|pinned|unpinned`,
 `channel.created|updated|deleted|permissions_updated`,
 `role.created|updated|deleted`, `emoji.created|updated|deleted`,
 `member.joined|updated|removed`,
@@ -379,6 +405,7 @@ Cursors are strings. Event types:
 no-longer-visible content is never sent: `data` is null when the resource no
 longer exists. Message events carry the message object; `message.reactions_updated`
 carries `{message_id, member_id, reactions}` with `me` for that member;
+`message.embeds_updated` `{message_id, revision, embeds}`;
 `message.pinned` the pin object; `emoji.created|updated` the emoji object; `message.unpinned` `{message_id}`. Channel
 events reach only members who can see the channel; permission-related events go
 to everyone so clients refresh their visible state.
@@ -474,6 +501,7 @@ GET /api/v1/events/poll?after=<cursor>&wait=<seconds>
   `allowed`, `blocked`, `private_origins` with `private_networks`, and
   `[[issuers.pinned]]` with up to eight key IDs), `[sessions]
   identity_grace_days` (default 7, 0–30), `[events]`, `[attachments]`,
+  `[embeds]` (`enabled`, `cache_hours`, default 8, and `fxembed_api`),
   `[retention] audit_days` (default 180) and `[voice]`. Unknown settings stop
   startup.
 - `/health/live` and `/health/ready` report liveness and readiness.
