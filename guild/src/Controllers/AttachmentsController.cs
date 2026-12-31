@@ -17,8 +17,6 @@ namespace Binguschat.Guild.Controllers;
 
 public sealed class AttachmentsController(AttachmentService attachments, AppConfig config) : MemberControllerBase
 {
-    private static readonly ApiFailure AttachmentNotFound = new(404, "attachment_not_found", "Attachment not found");
-
     /// <summary>
     /// Uploads a file as the raw request body, with its name in <c>filename</c>. The file stays private to
     /// you until attached to a message, and expires after an hour if never sent.
@@ -49,7 +47,7 @@ public sealed class AttachmentsController(AttachmentService attachments, AppConf
     {
         if (await attachments.OpenAsync(MemberId, id, cancellationToken) is not { } file)
         {
-            return ApiResults.Failure(HttpContext, AttachmentNotFound);
+            return ApiResults.Failure(HttpContext, AttachmentService.NotFound);
         }
 
         var attachment = file.Attachment;
@@ -61,13 +59,42 @@ public sealed class AttachmentsController(AttachmentService attachments, AppConf
             FileNameStar = attachment.Filename
         }.ToString();
 
+        Protect();
+        return File(file.Content, attachment.ContentType, enableRangeProcessing: true);
+    }
+
+    /// <summary>
+    /// Sets the thumbnail of your own unsent video: a JPEG as the raw request body, which the guild makes
+    /// again at its own size. The first one stays.
+    /// </summary>
+    [HttpPut("api/v1/attachments/{id:guid}/thumbnail")]
+    [RequestSizeLimit(ThumbnailProcessor.MaxUploadBytes)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetThumbnailAsync(Guid id, CancellationToken cancellationToken) =>
+        await attachments.SetThumbnailAsync(MemberId, id, Request.Body, cancellationToken) is { } failure
+            ? ApiResults.Failure(HttpContext, failure)
+            : NoContent();
+
+    /// <summary>Downloads a video's thumbnail, for whoever can download the video.</summary>
+    [HttpGet("attachments/{id:guid}/thumbnail")]
+    public async Task<IActionResult> ThumbnailAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (await attachments.OpenThumbnailAsync(MemberId, id, cancellationToken) is not { } content)
+        {
+            return ApiResults.Failure(HttpContext, AttachmentService.NotFound);
+        }
+
+        Protect();
+        return File(content, "image/jpeg");
+    }
+
+    private void Protect()
+    {
         Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
 
         // Contents never change, but only the authenticated client may keep a copy.
         Response.Headers.CacheControl = "private, max-age=86400, immutable";
-
-        return File(file.Content, attachment.ContentType, enableRangeProcessing: true);
     }
 
     private static string AsciiFallback(string filename)

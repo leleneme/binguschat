@@ -29,6 +29,9 @@ public sealed class Attachment
     public int? Width { get; set; }
     public int? Height { get; set; }
 
+    // SHA-256 of a video's thumbnail, which is stored like any other content.
+    public string? ThumbnailHash { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DeletedAt { get; set; }
 }

@@ -170,6 +170,7 @@ public static class Program
         builder.Services.AddSingleton<EmbedWorker>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<EmbedWorker>());
         builder.Services.AddSingleton<AttachmentStorage>();
+        builder.Services.AddSingleton<ThumbnailProcessor>();
         builder.Services.AddSingleton<UploadGates>();
         builder.Services.AddScoped<AttachmentService>();
         builder.Services.AddSingleton<AttachmentCleanupWorker>();

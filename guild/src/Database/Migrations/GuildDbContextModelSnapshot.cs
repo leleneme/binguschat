@@ -108,6 +108,11 @@ namespace Binguschat.Guild.Database.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("size");
 
+                    b.Property<string>("ThumbnailHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("thumbnail_hash");
+
                     b.Property<Guid>("UploaderMemberId")
                         .HasColumnType("uuid")
                         .HasColumnName("uploader_member_id");
@@ -127,6 +132,9 @@ namespace Binguschat.Guild.Database.Migrations
 
                     b.HasIndex("MessageId")
                         .HasDatabaseName("ix_attachments_message_id");
+
+                    b.HasIndex("ThumbnailHash")
+                        .HasDatabaseName("ix_attachments_thumbnail_hash");
 
                     b.HasIndex("UploaderMemberId", "CreatedAt")
                         .HasDatabaseName("ix_attachments_uploader_member_id_created_at");

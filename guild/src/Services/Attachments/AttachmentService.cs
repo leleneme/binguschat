@@ -18,13 +18,16 @@ namespace Binguschat.Guild.Services.Attachments;
 public sealed record AttachmentFile(Attachment Attachment, Stream Content);
 
 public sealed class AttachmentService(
-    GuildDbContext db, GuildAdministration administration, AttachmentStorage storage, UploadGates gates, AppConfig config)
+    GuildDbContext db, GuildAdministration administration, AttachmentStorage storage, ThumbnailProcessor thumbnails,
+    UploadGates gates, AppConfig config)
 {
     public const int MaxPending = 10;
     public const int MaxUploadsPerMinute = 10;
     public const int MaxPerMessage = 10;
     public static readonly TimeSpan PendingLifetime = TimeSpan.FromHours(1);
 
+    public static readonly ApiFailure NotFound = new(404, "attachment_not_found", "Attachment not found");
+    public static readonly ApiFailure NotAVideo = new(422, "not_a_video", "Only videos have thumbnails");
     public static readonly ApiFailure TooLarge = new(413, "attachment_too_large", "The file exceeds the upload limit");
     public static readonly ApiFailure Empty = new(400, "empty_attachment", "The file is empty");
     public static readonly ApiFailure TooManyPending = new(409, "too_many_pending_attachments", "Send or wait out your pending uploads first");
@@ -115,6 +118,61 @@ public sealed class AttachmentService(
         return Outcome<AttachmentResponse>.Success(Describe(attachment));
     }
 
+    /// <summary>Gives the member's own unsent video its thumbnail. Null on success; one it already has stays.</summary>
+    public async Task<ApiFailure?> SetThumbnailAsync(Guid memberId, Guid id, Stream body, CancellationToken cancellationToken)
+    {
+        if (await administration.LoadActorAsync(memberId, cancellationToken) is null)
+        {
+            return GuildSessionService.InvalidSession;
+        }
+
+        using var gate = await gates.EnterAsync(memberId, cancellationToken);
+
+        var pending = Pending(db.Attachments.Where(item => item.Id == id && item.UploaderMemberId == memberId), DateTimeOffset.UtcNow);
+
+        if (await pending.AsNoTracking().SingleOrDefaultAsync(cancellationToken) is not { } attachment)
+        {
+            return NotFound;
+        }
+
+        if (!attachment.ContentType.StartsWith("video/", StringComparison.Ordinal))
+        {
+            return NotAVideo;
+        }
+
+        if (attachment.ThumbnailHash is not null)
+        {
+            return null;
+        }
+
+        var made = await thumbnails.ProcessAsync(body, cancellationToken);
+
+        if (made.Failure is { } failure)
+        {
+            return failure;
+        }
+
+        using var content = new MemoryStream(made.Value!);
+        var (temporary, _, hash) = await storage.ReceiveAsync(content, content.Length, cancellationToken);
+        using var files = await storage.LockAsync(cancellationToken);
+        bool created = storage.Publish(temporary, hash);
+        int updated = 0;
+
+        try
+        {
+            updated = await pending.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ThumbnailHash, hash), cancellationToken);
+        }
+        finally
+        {
+            if (updated == 0 && created)
+            {
+                storage.Delete(hash);
+            }
+        }
+
+        return updated == 0 ? NotFound : null;
+    }
+
     /// <summary>
     /// Opens an attachment for an active member. Sent attachments are readable by every member while their
     /// message and channel exist; pending ones only by their uploader. Deleted, expired and unknown
@@ -122,20 +180,28 @@ public sealed class AttachmentService(
     /// </summary>
     public async Task<AttachmentFile?> OpenAsync(Guid memberId, Guid id, CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
-
-        var attachment = await db.Attachments.SingleOrDefaultAsync(item => item.Id == id && item.DeletedAt == null &&
-            (item.MessageId != null
-                ? db.Channels.Any(channel => channel.Id == item.ChannelId && channel.DeletedAt == null)
-                : item.UploaderMemberId == memberId && item.CreatedAt > now - PendingLifetime),
-            cancellationToken);
-
-        if (attachment is null || storage.Open(AttachmentStorage.NameOf(attachment.Id, attachment.Hash)) is not { } content)
+        if (await FindAsync(memberId, id, cancellationToken) is not { } attachment ||
+            storage.Open(AttachmentStorage.NameOf(attachment.Id, attachment.Hash)) is not { } content)
         {
             return null;
         }
 
         return new AttachmentFile(attachment, content);
+    }
+
+    /// <summary>Opens a video's thumbnail for whoever can open the video; null when it has none.</summary>
+    public async Task<Stream?> OpenThumbnailAsync(Guid memberId, Guid id, CancellationToken cancellationToken) =>
+        await FindAsync(memberId, id, cancellationToken) is { ThumbnailHash: { } hash } ? storage.Open(hash) : null;
+
+    private Task<Attachment?> FindAsync(Guid memberId, Guid id, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        return db.Attachments.SingleOrDefaultAsync(item => item.Id == id && item.DeletedAt == null &&
+            (item.MessageId != null
+                ? db.Channels.Any(channel => channel.Id == item.ChannelId && channel.DeletedAt == null)
+                : item.UploaderMemberId == memberId && item.CreatedAt > now - PendingLifetime),
+            cancellationToken);
     }
 
     /// <summary>
@@ -187,13 +253,21 @@ public sealed class AttachmentService(
 
         using var files = await storage.LockAsync(cancellationToken);
 
-        var unused = await db.Attachments
-            .Where(item => ids.Contains(item.Id) && (item.Hash == null ||
-                !db.Attachments.Any(other => other.Hash == item.Hash && !ids.Contains(other.Id))))
-            .Select(item => new { item.Id, item.Hash })
+        var removed = await db.Attachments.Where(item => ids.Contains(item.Id))
+            .Select(item => new { item.Id, item.Hash, item.ThumbnailHash })
             .ToListAsync(cancellationToken);
 
-        foreach (var name in unused.Select(item => AttachmentStorage.NameOf(item.Id, item.Hash)).Distinct())
+        var names = removed.Select(item => AttachmentStorage.NameOf(item.Id, item.Hash))
+            .Concat(removed.Select(item => item.ThumbnailHash).OfType<string>())
+            .ToHashSet();
+
+        var others = db.Attachments.Where(item => !ids.Contains(item.Id));
+        names.ExceptWith(await others.Where(item => item.Hash != null && names.Contains(item.Hash))
+            .Select(item => item.Hash!).Distinct().ToListAsync(cancellationToken));
+        names.ExceptWith(await others.Where(item => item.ThumbnailHash != null && names.Contains(item.ThumbnailHash))
+            .Select(item => item.ThumbnailHash!).Distinct().ToListAsync(cancellationToken));
+
+        foreach (var name in names)
         {
             storage.Delete(name);
         }
@@ -203,7 +277,7 @@ public sealed class AttachmentService(
 
     public AttachmentResponse Describe(Attachment attachment) => new(
         attachment.Id, attachment.Filename, attachment.Size, $"{config.Origin}/attachments/{attachment.Id}",
-        attachment.Width, attachment.Height, attachment.ContentType, attachment.Hash);
+        attachment.Width, attachment.Height, attachment.ContentType, attachment.Hash, attachment.ThumbnailHash);
 
     private static IQueryable<Attachment> Pending(IQueryable<Attachment> attachments, DateTimeOffset now) =>
         attachments.Where(item => item.MessageId == null && item.DeletedAt == null && item.CreatedAt > now - PendingLifetime);
