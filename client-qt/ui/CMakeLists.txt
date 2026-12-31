@@ -228,6 +228,8 @@ add_library(binguschat_ui STATIC
     src/video_capture.hpp
     src/video_feeds.cpp
     src/video_feeds.hpp
+    src/video_file.cpp
+    src/video_file.hpp
     src/video_item.cpp
     src/video_item.hpp
     src/video_player.cpp

@@ -4,6 +4,7 @@
 #include "video_player.hpp"
 
 #include "bridge.hpp"
+#include "video_file.hpp"
 
 #include <binguschat/core/media_stream.hpp>
 
@@ -13,6 +14,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <span>
 #include <utility>
@@ -46,10 +48,25 @@ public:
 protected:
     qint64 readData(char* data, qint64 max) override
     {
+        if (!checked_) {
+            std::array<char, VIDEO_START_BYTES> start { };
+            video_ = read_at(0, start) == VIDEO_START_BYTES && starts_like_video(start);
+            checked_ = true;
+        }
+
+        return video_ ? read_at(pos(), std::span { data, static_cast<std::size_t>(max) }) : -1;
+    }
+
+    qint64 writeData(const char*, qint64) override { return -1; }
+
+private:
+    qint64 read_at(qint64 offset, std::span<char> into)
+    {
+        qint64 max = std::ssize(into);
         qint64 total = 0;
 
         while (total < max) {
-            auto count = stream_->read(pos() + total, std::span { data + total, static_cast<std::size_t>(max - total) });
+            auto count = stream_->read(offset + total, into.subspan(static_cast<std::size_t>(total)));
 
             if (!count) {
                 return total > 0 ? total : -1;
@@ -65,10 +82,9 @@ protected:
         return total;
     }
 
-    qint64 writeData(const char*, qint64) override { return -1; }
-
-private:
     std::shared_ptr<core::MediaStream> stream_;
+    bool checked_ = false;
+    bool video_ = false;
 };
 
 VideoPlayer::VideoPlayer(Bridge& bridge, QWindow& host, QObject* parent)
