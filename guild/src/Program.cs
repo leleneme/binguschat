@@ -222,6 +222,7 @@ public static class Program
         var app = builder.Build();
         app.UseAnonymousLimits(config.Http);
         app.UseApiResponses();
+        app.UseProtocolVersion();
         app.UseWebSockets();
         app.UseAuthentication();
         app.UseAuthorization();
