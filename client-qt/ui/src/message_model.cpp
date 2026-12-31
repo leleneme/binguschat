@@ -602,7 +602,7 @@ void MessageModel::add_linked_images(MessageRow& row) const
 
         bool blocked = image.state == LinkedImage::State::BLOCKED;
         shown = !blocked;
-        row.attachments.push_back({ { }, QUrl { url }.fileName(), 0, image.size, image.file, url, blocked });
+        row.attachments.push_back({ { }, LinkedImages::file_name(url), 0, image.size, image.file, url, blocked });
     }
 
     // The picture stands for a link sent on its own.

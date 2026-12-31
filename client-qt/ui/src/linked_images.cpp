@@ -7,6 +7,7 @@
 #include "image_preview.hpp"
 
 #include <QUrl>
+#include <QUrlQuery>
 
 #include <algorithm>
 #include <array>
@@ -20,6 +21,34 @@ namespace {
 
     constexpr qsizetype MAX_IMAGES = 4;
 
+    constexpr std::array FORMATS { QLatin1String("png"), QLatin1String("jpg"), QLatin1String("jpeg"), QLatin1String("gif"), QLatin1String("webp") };
+
+    bool is_format(const QString& text)
+    {
+        return std::ranges::any_of(FORMATS, [&](QLatin1String format) { return text.compare(format, Qt::CaseInsensitive) == 0; });
+    }
+
+    // The image format a URL names: with its file's ending, which X may follow with a size
+    // (photo.jpg:large), or in its query (photo?format=jpg). Empty when it names none.
+    QString format_of(const QUrl& url)
+    {
+        QString ending = url.fileName().section(u'.', 1).section(u'.', -1).section(u':', 0, 0);
+
+        if (is_format(ending)) {
+            return ending;
+        }
+
+        QUrlQuery query { url };
+
+        for (const QString& name : { QStringLiteral("format"), QStringLiteral("fm") }) {
+            if (QString format = query.queryItemValue(name); is_format(format)) {
+                return format;
+            }
+        }
+
+        return { };
+    }
+
     bool names_image(const markdown::Run& run)
     {
         if (run.url.isEmpty() || run.masked || run.spoiler >= 0) {
@@ -28,13 +57,7 @@ namespace {
 
         QUrl url { run.url };
 
-        if (url.scheme() != QLatin1String("https")) {
-            return false;
-        }
-
-        constexpr std::array ENDINGS { QLatin1String(".png"), QLatin1String(".jpg"), QLatin1String(".jpeg"), QLatin1String(".gif"), QLatin1String(".webp") };
-        QString path = url.path();
-        return std::ranges::any_of(ENDINGS, [&](QLatin1String ending) { return path.endsWith(ending, Qt::CaseInsensitive); });
+        return url.scheme() == QLatin1String("https") && !format_of(url).isEmpty();
     }
 
     // The app talks to Klipy anyway, to search it.
@@ -106,6 +129,19 @@ QStringList LinkedImages::links_in(const markdown::Document& document)
 bool LinkedImages::only_link(const markdown::Document& document)
 {
     return document.size() == 1 && document.front().runs.size() == 1 && names_image(document.front().runs.front());
+}
+
+QString LinkedImages::file_name(const QString& link)
+{
+    QUrl url { link };
+    QString name = url.fileName().section(u':', 0, 0);
+    QString ending = u'.' + format_of(url);
+
+    if (name.isEmpty()) {
+        name = url.host();
+    }
+
+    return name.endsWith(ending, Qt::CaseInsensitive) ? name : name + ending;
 }
 
 LinkedImage LinkedImages::find(const QString& url) const

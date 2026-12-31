@@ -62,12 +62,15 @@ class LinkedImages : public QObject {
 public:
     explicit LinkedImages(Bridge& bridge, QObject* parent = nullptr);
 
-    // The https links in a message that name an image file, without repeats. Links behind a text of
+    // The https links in a message that name an image format, without repeats. Links behind a text of
     // their own and hidden ones stay links.
     [[nodiscard]] static QStringList links_in(const markdown::Document& document);
 
     // Whether the message is one such link and nothing else.
     [[nodiscard]] static bool only_link(const markdown::Document& document);
+
+    // What to call the image a link names, with its format as the ending.
+    [[nodiscard]] static QString file_name(const QString& link);
 
     [[nodiscard]] LinkedImage find(const QString& url) const;
 

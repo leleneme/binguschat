@@ -56,8 +56,4 @@ SettingsPage {
         checked: page.settings.linked_images
         onToggled: page.settings.linked_images = checked
     }
-
-    Hint {
-        text: qsTr("The website an image is on can see your IP address. When this is off, images load only when you click them. Klipy GIFs always load.")
-    }
 }
