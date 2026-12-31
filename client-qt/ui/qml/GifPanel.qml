@@ -17,7 +17,7 @@ Item {
         if (panel.chooser.can_search) {
             search.forceActiveFocus()
         } else {
-            view.forceActiveFocus()
+            flick.forceActiveFocus()
         }
     }
 
@@ -32,28 +32,13 @@ Item {
     TextField {
         id: search
 
-        anchors.left: parent.left
-        anchors.right: view.left
-        anchors.rightMargin: Theme.space_2
+        width: parent.width
         enabled: panel.chooser.can_search
         opacity: enabled ? 1 : Theme.unavailable_opacity
         placeholderText: panel.chooser.can_search ? qsTr("Search KLIPY") : qsTr("GIF search is not available")
         text: panel.chooser.query
         onTextEdited: panel.chooser.query = text
         onAccepted: panel.chooser.search_now()
-    }
-
-    SegmentedControl {
-        id: view
-
-        anchors.right: parent.right
-        enabled: panel.chooser.can_search
-        model: [panel.chooser.query === "" ? qsTr("Trending") : qsTr("Results"), qsTr("Saved")]
-        onChosen: (index) => panel.chooser.saved = index === 1
-
-        Binding on current_index {
-            value: panel.chooser.saved ? 1 : 0
-        }
     }
 
     Flickable {

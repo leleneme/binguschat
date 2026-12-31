@@ -20,7 +20,7 @@ struct Page {
     bool more = false;
 };
 
-// Pages count from 1. Without text, what is trending.
+// Pages count from 1.
 [[nodiscard]] HttpRequest search(const std::string& origin, const std::string& key, std::string_view text, int page);
 [[nodiscard]] std::expected<Page, GifFailure> read_search(const HttpResult& result);
 

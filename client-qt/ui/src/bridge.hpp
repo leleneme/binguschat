@@ -268,7 +268,7 @@ public:
     // Whether this build has a key for GIF search.
     [[nodiscard]] bool gif_search_supported() const noexcept { return gif_search_supported_; }
 
-    // Without text, what is trending. Answered by gifs_found or gif_search_failed.
+    // Answered by gifs_found or gif_search_failed.
     quint64 search_gifs(const QString& text, int page);
 
     // Answered by gif_ready or gif_fetch_failed.

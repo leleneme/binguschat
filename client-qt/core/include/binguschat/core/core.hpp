@@ -796,8 +796,7 @@ struct Gif {
     std::uint32_t height = 0;
 };
 
-// Searches Klipy; without text, lists what is trending. Pages count from 1. Answered by GifsFound or
-// GifSearchFailed.
+// Searches Klipy. Pages count from 1. Answered by GifsFound or GifSearchFailed.
 struct SearchGifs {
     RequestId request;
     std::string text;

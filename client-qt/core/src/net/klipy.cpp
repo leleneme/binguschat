@@ -103,12 +103,8 @@ namespace {
 
 HttpRequest search(const std::string& origin, const std::string& key, std::string_view text, int page)
 {
-    std::string url = std::format("{}/api/v1/{}/gifs/{}?page={}&per_page={}&format_filter=webp&content_filter=medium", origin, key,
-        text.empty() ? "trending" : "search", page, PAGE_SIZE);
-
-    if (!text.empty()) {
-        url += std::format("&q={}", query_escape(text));
-    }
+    std::string url = std::format("{}/api/v1/{}/gifs/search?q={}&page={}&per_page={}&format_filter=webp&content_filter=off", origin, key,
+        query_escape(text), page, PAGE_SIZE);
 
     HttpRequest request = api_request(HttpMethod::GET, std::move(url));
     request.secret = key;

@@ -22,7 +22,7 @@ void Coordinator::handle_search_gifs(SearchGifs&& command)
         return;
     }
 
-    if (command.page < 1 || command.text.size() > MAX_TEXT_BYTES) {
+    if (command.page < 1 || command.text.empty() || command.text.size() > MAX_TEXT_BYTES) {
         outbox_->push(GifSearchFailed { command.request, { GifProblem::FAILED, "not a valid search" } });
         return;
     }

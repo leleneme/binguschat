@@ -21,7 +21,6 @@ namespace {
     constexpr int MAX_HEIGHT = 400;
 
     constexpr auto TYPING_PAUSE = 400ms;
-    constexpr auto TRENDING_KEPT = 10min;
     constexpr int MAX_QUERY = 100;
 
 } // namespace
@@ -137,21 +136,26 @@ GifChooser::GifChooser(Bridge& bridge, QObject* parent)
 
     // A search says so itself when Klipy is away; the saved GIFs have only their pictures to tell.
     connect(library_, &GifLibrary::failed, this, [this](const QString&, core::GifProblem problem) {
-        if (saved_ && problem_.isEmpty()) {
+        if (saved() && problem_.isEmpty()) {
             set_problem(problem);
             emit changed();
         }
     });
 }
 
+bool GifChooser::saved() const
+{
+    return query_.trimmed().isEmpty();
+}
+
 bool GifChooser::loading() const noexcept
 {
-    return !saved_ && (request_ != 0 || typing_.isActive());
+    return request_ != 0 || typing_.isActive();
 }
 
 QString GifChooser::empty_text() const
 {
-    if (saved_) {
+    if (saved()) {
         return tr("GIFs you save with the star show up here.");
     }
 
@@ -167,23 +171,19 @@ void GifChooser::set_query(const QString& query)
     }
 
     query_ = text;
-    saved_ = false;
+
+    if (saved()) {
+        restart();
+        return;
+    }
+
     typing_.start();
     emit changed();
-}
-
-void GifChooser::set_saved(bool saved)
-{
-    if (saved != saved_ && (saved || can_search_)) {
-        saved_ = saved;
-        restart();
-    }
 }
 
 void GifChooser::show()
 {
     query_.clear();
-    saved_ = !can_search_;
     restart();
 }
 
@@ -201,16 +201,13 @@ void GifChooser::restart()
     request_ = 0;
     searched_ = query_.trimmed();
 
-    if (saved_) {
+    results_ = { };
+
+    if (saved()) {
         tiles_->set_gifs(SavedGifs::instance().gifs());
     } else {
-        bool kept = searched_.isEmpty() && trending_age_.isValid() && !trending_age_.hasExpired(std::chrono::milliseconds { TRENDING_KEPT }.count());
-        results_ = kept ? trending_ : Results { };
-        tiles_->set_gifs(results_.gifs);
-
-        if (!kept) {
-            request_page();
-        }
+        tiles_->set_gifs({ });
+        request_page();
     }
 
     emit changed();
@@ -229,7 +226,7 @@ void GifChooser::request_page()
 
 void GifChooser::load_more()
 {
-    if (!saved_ && request_ == 0 && problem_.isEmpty() && results_.more) {
+    if (!saved() && !typing_.isActive() && request_ == 0 && problem_.isEmpty() && results_.more) {
         request_page();
         emit changed();
     }
@@ -237,7 +234,7 @@ void GifChooser::load_more()
 
 void GifChooser::retry()
 {
-    if (saved_ || results_.page == 0) {
+    if (saved() || results_.page == 0) {
         restart();
     } else {
         request_page();
@@ -252,18 +249,9 @@ void GifChooser::found(quint64 request, const QList<GifInfo>& gifs, bool more)
     }
 
     request_ = 0;
-    results_.gifs += gifs;
     results_.more = more;
     ++results_.page;
     tiles_->append(gifs);
-
-    if (searched_.isEmpty()) {
-        trending_ = results_;
-
-        if (results_.page == 1) {
-            trending_age_.start();
-        }
-    }
 
     emit changed();
 }
@@ -279,7 +267,6 @@ void GifChooser::search_failed(quint64 request, core::GifProblem problem)
     if (problem == core::GifProblem::INVALID_KEY) {
         can_search_ = false;
         query_.clear();
-        saved_ = true;
         restart();
         return;
     }

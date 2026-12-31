@@ -7,7 +7,6 @@
 #include "gif_library.hpp"
 
 #include <QAbstractListModel>
-#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QRect>
@@ -61,8 +60,8 @@ private:
     std::array<int, COLUMNS> ends_ { };
 };
 
-// What the GIF part of the emoji panel shows and does, for its QML: what is trending, what a search
-// finds, or the GIFs saved.
+// What the GIF part of the emoji panel shows and does, for its QML: what a search finds, or without
+// one the GIFs saved.
 class GifChooser : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -74,7 +73,6 @@ class GifChooser : public QObject {
 
     // Without a working API key only the saved GIFs are left.
     Q_PROPERTY(bool can_search READ can_search NOTIFY changed)
-    Q_PROPERTY(bool saved READ saved WRITE set_saved NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
 
     // What went wrong, or empty.
@@ -91,8 +89,6 @@ public:
     [[nodiscard]] QString query() const { return query_; }
     void set_query(const QString& query);
     [[nodiscard]] bool can_search() const noexcept { return can_search_; }
-    [[nodiscard]] bool saved() const noexcept { return saved_; }
-    void set_saved(bool saved);
     [[nodiscard]] bool loading() const noexcept;
     [[nodiscard]] QString problem() const { return problem_; }
     [[nodiscard]] QString empty_text() const;
@@ -115,10 +111,12 @@ signals:
 
 private:
     struct Results {
-        QList<GifInfo> gifs;
         int page = 0;
         bool more = true;
     };
+
+    // Whether the saved GIFs show, for lack of a query.
+    [[nodiscard]] bool saved() const;
 
     void restart();
     void request_page();
@@ -132,17 +130,12 @@ private:
 
     QString query_;
     bool can_search_;
-    bool saved_ = false;
     QString problem_;
 
     // The search under way, or 0; and the one whose results show, with its text.
     quint64 request_ = 0;
     Results results_;
     QString searched_;
-
-    // Kept a while, as requests are limited.
-    Results trending_;
-    QElapsedTimer trending_age_;
 
     QTimer typing_;
 };
