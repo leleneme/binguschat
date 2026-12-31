@@ -264,8 +264,21 @@ and revoke its sessions.
   `application/*+json` type. Unknown fields, duplicate keys, trailing data and
   type coercion are rejected. `400` malformed, `401` bad credentials, `403`
   trust or admission restrictions, `409` conflicts, `413` too large, `415`
-  wrong media type, `422` validation, `429` rate limits, `503` temporary
-  unavailability.
+  wrong media type, `426` protocol version, `422` validation, `429` rate
+  limits, `503` temporary unavailability.
+
+### Protocol version
+
+Requests under `/api/v1` carry `Binguschat-Protocol`, the integer version the
+client speaks. A missing header means `1`. The version must equal the server's,
+published as `protocol_version` in its discovery document; otherwise the answer
+is `426` with `Retry-After`, whatever the session, and the code
+`client_outdated` or `server_outdated`.
+
+The ID service and the guild service each have their own version. It goes up
+when a field or endpoint is removed or changes meaning, or when clients send a
+new field. New response fields do not change it: clients ignore fields they do
+not know.
 
 ## 11. ID API
 

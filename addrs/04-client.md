@@ -162,8 +162,8 @@ startup every guild is in the background.
   during a load are applied on top of its result.
 - Close codes: 4001 and 4003 end the guild session; 4004 (taken over) returns
   the guild to polling; 4009 revalidates and reconnects. A refused upgrade with
-  400 or 409 reloads the state and connects after it; 401 or 403 polls once so
-  the answer's error is handled. Anything else reconnects after 1, 2, 4 …
+  400 or 409 reloads the state and connects after it; 401, 403 or 426 polls once
+  so the answer's error is handled. Anything else reconnects after 1, 2, 4 …
   seconds up to a minute, never sooner than `Retry-After`.
 - Voice states and presences are kept only for active guilds (`GET
   /api/v1/voice` and `GET /api/v1/presence` when the socket is ready, then

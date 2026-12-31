@@ -148,6 +148,9 @@ channels both answer `404 channel_not_found`; a missing permission answers
 `403 missing_permission`. Rate limits answer `429` with `Retry-After`. Capacity
 limits answer `503 service_busy` with `Retry-After`.
 
+Requests, the event socket's upgrade included, carry the protocol version in
+`Binguschat-Protocol` (ID spec §10). LiveKit's webhook does not.
+
 ## 6. Guild administration
 
 | Endpoint | Permission | Behavior |
