@@ -53,7 +53,7 @@ public sealed class AttachmentsController(AttachmentService attachments, AppConf
         }
 
         var attachment = file.Attachment;
-        bool image = attachment.Width is not null;
+        bool image = attachment.ContentType.StartsWith("image/", StringComparison.Ordinal);
 
         Response.Headers.ContentDisposition = new ContentDispositionHeaderValue(image ? "inline" : "attachment")
         {

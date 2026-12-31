@@ -11,13 +11,13 @@ namespace Binguschat.Guild.Services.Attachments;
 
 public sealed record InspectedFile(string ContentType, int? Width, int? Height)
 {
-    public bool IsImage => Width is not null;
+    public bool IsImage => ContentType.StartsWith("image/", StringComparison.Ordinal);
 }
 
 /// <summary>
 /// Decides how a file may be served, from its bytes alone. Only PNG, JPEG, GIF and WebP with readable
-/// dimensions count as images; everything else, SVG and HTML included, is application/octet-stream and only
-/// ever served as a download.
+/// dimensions count as images, and what <see cref="VideoInspector"/> recognizes as videos; everything else, SVG
+/// and HTML included, is application/octet-stream.
 /// </summary>
 public static class AttachmentInspector
 {
@@ -26,6 +26,7 @@ public static class AttachmentInspector
     // Large EXIF blocks can push a JPEG's size marker deep into the file.
     private const int HeaderBytes = 512 * 1024;
     private const int MaxDimension = 65535;
+    private const int MinVideoBytes = 64;
 
     public static async Task<InspectedFile> InspectAsync(string path, CancellationToken cancellationToken)
     {
@@ -33,8 +34,12 @@ public static class AttachmentInspector
         var buffer = new byte[Math.Min(HeaderBytes, file.Length)];
         await file.ReadExactlyAsync(buffer, cancellationToken);
 
-        return Inspect(buffer);
+        var inspected = Inspect(buffer);
+
+        return inspected.IsImage || file.Length < MinVideoBytes ? inspected : VideoInspector.Inspect(file) ?? inspected;
     }
+
+    public static bool IsSize(long width, long height) => width is >= 1 and <= MaxDimension && height is >= 1 and <= MaxDimension;
 
     public static InspectedFile Inspect(ReadOnlySpan<byte> header)
     {
@@ -44,7 +49,7 @@ public static class AttachmentInspector
             : Jpeg(header) is { } jpeg ? ("image/jpeg", jpeg)
             : (Binary, ((int, int)?)null);
 
-        if (size is not var (width, height) || width is < 1 or > MaxDimension || height is < 1 or > MaxDimension)
+        if (size is not var (width, height) || !IsSize(width, height))
         {
             return new InspectedFile(Binary, null, null);
         }
