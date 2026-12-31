@@ -326,9 +326,12 @@ sequence of its `message.pinned` event.
   Unsent uploads expire after an hour and are visible only to their uploader.
 - `GET /attachments/{id}` (the `url`) needs the bearer session of an active
   member. Sent attachments are readable by every active member while their
-  message and channel exist.
+  message and channel exist. A `Range` header with one range answers `206` with
+  that part.
 - The content type comes from the bytes: PNG, JPEG, GIF and WebP with parseable
-  dimensions are images with `width` and `height`; everything else is
+  dimensions are images with `width` and `height`; MP4 (`video/mp4`), QuickTime
+  (`video/quicktime`), WebM (`video/webm`), Matroska (`video/matroska`) and AVI
+  (`video/vnd.avi`) are videos, without them; everything else is
   `application/octet-stream`. Downloads carry `nosniff`,
   `Content-Security-Policy: default-src 'none'; sandbox`,
   `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private`;

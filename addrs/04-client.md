@@ -243,6 +243,16 @@ viewed and the tier are persisted with the guild.
 - **Downloads**: `FetchAttachment` → `AttachmentReady` (a path) or
   `AttachmentFailed`. The URL is built from the origin and attachment ID, never
   taken from the guild, so the session token only goes to the guild.
+- **Videos**: an attachment with a `video/` type plays inside its message, one
+  at a time per channel view. It is downloaded whole when the user plays it,
+  never before, and pauses once nothing shows it. Full screen is a window of its
+  own over the same playback. The volume is kept until the app quits.
+- **Video thumbnails**: the first picture of a video, made on this device when its
+  message comes into view, one at a time. `FetchAttachmentPart` downloads only
+  the first MiB and, when an MP4 or QuickTime file keeps its index after the
+  pictures, the index (up to 4 MiB). Files that do not start like one of the
+  known containers are never decoded, and neither are pictures over 4096 × 4096.
+  A video without a thumbnail shows its name alone.
 - **Typing**: `SendTyping` on edits of a non-empty draft; the core posts at most
   every 8 seconds per channel, and again right after the user sends there.
   `TypingChanged` lists who else is typing in a channel of an active guild, each
@@ -308,6 +318,7 @@ Builds without voice answer every voice command with `VoiceFailed`
   a guild session or signing in as another account deletes the guild's cache.
 - **Files**: downloaded attachments and avatars stay under 150 MB together and
   at most 30 days unused, least recently used first. They are removed with their
-  message, guild or account.
+  message, guild or account. Video thumbnails are kept among them; the parts they
+  were made from are not kept.
 - Only unsent messages and drafts exist nowhere else; everything else can be
   fetched again.
