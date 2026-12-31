@@ -7,3 +7,4 @@ web-keys/
 # Caddy binary built with xcaddy
 caddy
 client-qt/data/
+/klipy-key
