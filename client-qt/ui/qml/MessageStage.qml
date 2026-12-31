@@ -352,8 +352,17 @@ Rectangle {
             list.click_embed_picture(focus_key, focused.index);
         else if (focused.kind === "reaction")
             list.click_reaction(focus_key, focused.index, point);
+        else if (focused.kind === "video")
+            focused.controls.activate(focused.target);
 
         return true;
+    }
+
+    // Whether the focused control takes the left and right keys.
+    function adjust(direction) {
+        const item = focused_item();
+        const focused = item && control >= 0 ? item.controls()[control] : null;
+        return !!focused && focused.kind === "video" && focused.controls.adjust(focused.target, direction);
     }
 
     function open_menu() {
@@ -403,7 +412,7 @@ Rectangle {
             if (forward && root.control + 1 < count)
                 ++root.control;
             else if (!forward && root.control >= 0)
-                --root.control;
+                root.control = Math.min(root.control, count) - 1;
             else {
                 root.control = -1;
                 return;
@@ -959,6 +968,9 @@ Rectangle {
             list.clear_selection();
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
             if (!activate())
+                return;
+        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+            if (!adjust(event.key === Qt.Key_Left ? -1 : 1))
                 return;
         } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
             keyboard = true;

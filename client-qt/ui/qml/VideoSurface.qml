@@ -13,7 +13,12 @@ Item {
     required property VideoPlayer player
     property bool can_save: false
 
-    readonly property bool resting: player.playing && !player.waiting && !awake && !controls_hover.hovered
+    readonly property alias controls: bar
+
+    // Keeps the controls shown.
+    property bool held: false
+
+    readonly property bool resting: !held && player.playing && !player.waiting && !awake && !controls_hover.hovered
     property bool awake: true
 
     signal save_requested

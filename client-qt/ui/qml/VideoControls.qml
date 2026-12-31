@@ -14,7 +14,53 @@ Rectangle {
 
     readonly property bool narrow: width < 320
 
+    // Which of targets() the keyboard is on, or -1.
+    property int current: -1
+
     signal save_requested
+
+    // What the keyboard reaches, in order. Playing and pausing is left to the video itself.
+    function targets() {
+        const found = [seeker, sound];
+
+        if (!narrow)
+            found.push(volume);
+
+        if (can_save)
+            found.push(save);
+
+        found.push(screen);
+        return found;
+    }
+
+    function label(target) {
+        return target === seeker ? qsTrId("video.seek") : target === volume ? volume.label : (target as Control).tip;
+    }
+
+    function activate(target) {
+        if (target !== seeker && target !== volume)
+            (target as Control).activated();
+    }
+
+    function skip(direction) {
+        player.seek(player.position + direction * 5000);
+    }
+
+    function change_volume(direction) {
+        player.volume += direction * 0.1;
+    }
+
+    // Whether the target takes the left and right keys.
+    function adjust(target, direction) {
+        if (target === seeker)
+            skip(direction);
+        else if (target === volume)
+            change_volume(direction);
+        else
+            return false;
+
+        return true;
+    }
 
     implicitHeight: Theme.control_medium
     color: Theme.scrim
@@ -23,6 +69,16 @@ Rectangle {
         variant: "overlay"
         size: "small"
         focusPolicy: Qt.NoFocus
+    }
+
+    Item {
+        parent: controls.targets()[controls.current] ?? controls
+        anchors.fill: parent
+        visible: controls.current >= 0
+
+        FocusRing {
+            control_radius: Theme.control_small / 2
+        }
     }
 
     RowLayout {
@@ -77,6 +133,8 @@ Rectangle {
         }
 
         Control {
+            id: sound
+
             icon_name: controls.player.muted || controls.player.volume < 0.005 ? "volume-x"
                 : controls.player.volume < 0.34 ? "volume"
                 : controls.player.volume < 0.67 ? "volume-1" : "volume-2"
@@ -86,6 +144,8 @@ Rectangle {
 
         Slider {
             id: volume
+
+            readonly property string label: qsTrId("video.volume").arg(Math.round(value * 100))
 
             Layout.preferredWidth: 64
             visible: !controls.narrow
@@ -98,11 +158,13 @@ Rectangle {
 
             ToolTip {
                 visible: volume.pressed
-                text: qsTrId("video.volume").arg(Math.round(volume.value * 100))
+                text: volume.label
             }
         }
 
         Control {
+            id: save
+
             visible: controls.can_save
             icon_name: "download"
             tip: qsTrId("video.download")
@@ -110,6 +172,8 @@ Rectangle {
         }
 
         Control {
+            id: screen
+
             icon_name: controls.player.full_screen ? "minimize" : "maximize"
             tip: controls.player.full_screen ? qsTrId("video.exit_full_screen") : qsTrId("video.full_screen")
             onActivated: controls.player.full_screen = !controls.player.full_screen

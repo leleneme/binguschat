@@ -1182,6 +1182,7 @@
         "pause": "Pause",
         "play": "Play",
         "position": "%1 / %2",
+        "seek": "Position",
         "unmute": "Unmute",
         "mute": "Mute",
         "volume": "Volume: %1%",

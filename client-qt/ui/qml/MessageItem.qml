@@ -180,6 +180,7 @@ Item {
         // "saved" or "unsaved" for a GIF the user can save, else empty.
         readonly property string saving: row.model.stars[index] ?? ""
         readonly property alias star: star
+        readonly property alias open_video: open_video
 
         readonly property bool picture: modelData.picture
         readonly property bool video: modelData.video !== ""
@@ -231,6 +232,8 @@ Item {
         }
 
         OpenVideo {
+            id: open_video
+
             anchors.fill: parent
             item_name: file.modelData.video
             can_save: true
@@ -284,6 +287,7 @@ Item {
 
         readonly property alias title: card_title
         readonly property alias picture: card_picture
+        readonly property alias open_video: open_video
 
         readonly property real room: width - Theme.space_3 * 2
         readonly property bool video: modelData.video !== ""
@@ -378,6 +382,8 @@ Item {
                 }
 
                 OpenVideo {
+                    id: open_video
+
                     anchors.fill: parent
                     item_name: card.modelData.video
                 }
@@ -401,7 +407,7 @@ Item {
     }
 
     component OpenVideo: Loader {
-        id: open_video
+        id: video_loader
 
         property string item_name
         property bool can_save: false
@@ -414,7 +420,10 @@ Item {
             id: surface
 
             player: row.list.video
-            can_save: open_video.can_save
+            can_save: video_loader.can_save
+
+            controls.current: row.focused_control && row.focused_control.controls === controls ? row.focused_control.index : -1
+            held: controls.current >= 0
 
             // The software renderer draws no effects: there the corners stay square.
             layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
@@ -425,7 +434,7 @@ Item {
                 maskSpreadAtMin: 1
             }
 
-            onSave_requested: open_video.save_requested()
+            onSave_requested: video_loader.save_requested()
             onMenu_requested: at => row.list.request_menu(row.key, "", at)
 
             Component.onCompleted: row.stage.open_video = surface
@@ -685,6 +694,26 @@ Item {
                 return control;
             }
 
+            // Those of a video that is open; they may be hidden now, but show once the keyboard is on one.
+            function add_video(loader) {
+                const surface = loader.item as VideoSurface;
+                const targets = surface ? surface.controls.targets() : [];
+
+                for (let i = 0; i < targets.length; ++i) {
+                    const at = targets[i].mapToItem(row, 0, 0);
+
+                    found.push({
+                        x: at.x, y: at.y, width: targets[i].width, height: targets[i].height, radius: 0,
+                        kind: "video", index: i, controls: surface.controls, target: targets[i],
+                        label: surface.controls.label(targets[i])
+                    });
+                }
+            }
+
+            function video_label(loader, closed) {
+                return !loader.item ? closed : row.list.video.playing ? qsTrId("video.pause") : qsTrId("video.play");
+            }
+
             const head = header.item as Header;
 
             if (head)
@@ -725,11 +754,12 @@ Item {
 
             for (let i = 0; boxes && i < boxes.count; ++i) {
                 const attachment = row.model.attachments[i];
-                const control = add(boxes.box(i), "attachment", i, attachment.video !== "" ? qsTrId("message.play_video").arg(attachment.name) : attachment.link !== "" ? qsTrId("message.image").arg(attachment.name) : qsTrId("message.attachment").arg(attachment.name), Theme.radius_small);
+                const control = add(boxes.box(i), "attachment", i, attachment.video !== "" ? video_label(boxes.box(i).open_video, qsTrId("message.play_video").arg(attachment.name)) : attachment.link !== "" ? qsTrId("message.image").arg(attachment.name) : qsTrId("message.attachment").arg(attachment.name), Theme.radius_small);
 
                 if (control)
                     control.url = attachment.link;
 
+                add_video(boxes.box(i).open_video);
                 add(boxes.box(i).star, "star", i, row.model.stars[i] === "saved" ? qsTrId("message.remove_from_saved_gifs") : qsTrId("message.save_gif"), Theme.control_small / 2);
             }
 
@@ -744,9 +774,10 @@ Item {
                     title.masked = false;
                 }
 
-                if (card.video)
-                    add(card.picture, "embed", i, qsTrId("message.play_linked_video").arg(card.modelData.title), Theme.radius_small);
-                else if (card.modelData.blocked)
+                if (card.video) {
+                    add(card.picture, "embed", i, video_label(card.open_video, qsTrId("message.play_linked_video").arg(card.modelData.title)), Theme.radius_small);
+                    add_video(card.open_video);
+                } else if (card.modelData.blocked)
                     add(card.picture, "embed", i, card.modelData.label, Theme.radius_small);
             }
 
@@ -1074,7 +1105,8 @@ Item {
         }
 
         Item {
-            visible: !!row.focused_control
+            // A video draws its own.
+            visible: !!row.focused_control && row.focused_control.kind !== "video"
             x: row.focused_control ? row.focused_control.x : 0
             y: row.focused_control ? row.focused_control.y : 0
             width: row.focused_control ? row.focused_control.width : 0
