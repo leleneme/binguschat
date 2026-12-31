@@ -526,6 +526,10 @@ Rectangle {
         anchors.topMargin: status.visible ? Theme.space_2 : 0
         anchors.bottom: parent.bottom
         anchors.right: bar.left
+
+        // Rows scroll under the status line, not over it.
+        clip: status.visible
+
         model: root.list.model
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
