@@ -12,6 +12,7 @@ Dialog {
     property string confirm_text
     property bool destructive: true
 
+    // Comes before `closed`.
     signal confirmed
 
     width: Theme.dialog_width
@@ -36,8 +37,8 @@ Dialog {
             text: dialog.confirm_text
             variant: dialog.destructive ? "danger" : "primary"
             onActivated: {
-                dialog.close()
                 dialog.confirmed()
+                dialog.close()
             }
         }
     }
