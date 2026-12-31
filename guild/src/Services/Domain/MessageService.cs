@@ -14,6 +14,7 @@ using Binguschat.Guild.Models;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Models.Responses;
 using Binguschat.Guild.Services.Attachments;
+using Binguschat.Guild.Services.Embeds;
 using Binguschat.Guild.Services.Typing;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,7 +23,8 @@ namespace Binguschat.Guild.Services.Domain;
 public sealed record SentMessage(MessageResponse Message, bool Created);
 
 public sealed partial class MessageService(
-    GuildDbContext db, GuildAdministration administration, ChannelAccess access, AttachmentService attachments, TypingBroadcaster typing)
+    GuildDbContext db, GuildAdministration administration, ChannelAccess access, AttachmentService attachments, TypingBroadcaster typing,
+    EmbedWorker embeds)
 {
     public const int MaxPageSize = 100;
 
@@ -89,7 +91,20 @@ public sealed partial class MessageService(
     /// Sends a message. A retry with the same client_message_id, content, attachments and reply target
     /// returns the original (Created = false); anything different is a conflict.
     /// </summary>
-    public Task<Outcome<SentMessage>> SendAsync(
+    public async Task<Outcome<SentMessage>> SendAsync(
+        Guid actorId, Guid channelId, SendMessageRequest request, CancellationToken cancellationToken)
+    {
+        var sent = await SaveAsync(actorId, channelId, request, cancellationToken);
+
+        if (sent is { Failure: null, Value: { Created: true } saved })
+        {
+            embeds.Enqueue(saved.Message);
+        }
+
+        return sent;
+    }
+
+    private Task<Outcome<SentMessage>> SaveAsync(
         Guid actorId, Guid channelId, SendMessageRequest request, CancellationToken cancellationToken) =>
         administration.RunAsync<SentMessage>(actorId, async (actor, now) =>
         {
@@ -155,7 +170,20 @@ public sealed partial class MessageService(
         }, cancellationToken);
 
     /// <summary>Edits the author's own message, if it is still at the expected revision.</summary>
-    public Task<Outcome<MessageResponse>> EditAsync(
+    public async Task<Outcome<MessageResponse>> EditAsync(
+        Guid actorId, Guid channelId, Guid messageId, EditMessageRequest request, CancellationToken cancellationToken)
+    {
+        var edited = await SaveEditAsync(actorId, channelId, messageId, request, cancellationToken);
+
+        if (edited is { Failure: null, Value: { } saved })
+        {
+            embeds.Enqueue(saved);
+        }
+
+        return edited;
+    }
+
+    private Task<Outcome<MessageResponse>> SaveEditAsync(
         Guid actorId, Guid channelId, Guid messageId, EditMessageRequest request, CancellationToken cancellationToken) =>
         administration.RunAsync<MessageResponse>(actorId, async (actor, now) =>
         {
@@ -190,11 +218,13 @@ public sealed partial class MessageService(
             }
 
             message.Content = request.Content;
+            message.Embeds = EmbedWorker.Keep(message.Embeds, request.Content);
             message.Revision++;
             message.EditedAt = now;
 
             await db.Messages.Where(item => item.Id == message.Id).ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Content, message.Content)
+                .SetProperty(item => item.Embeds, message.Embeds)
                 .SetProperty(item => item.Revision, message.Revision)
                 .SetProperty(item => item.EditedAt, now), cancellationToken);
 
@@ -250,6 +280,7 @@ public sealed partial class MessageService(
             await db.Messages.Where(item => item.Id == message.Id).ExecuteUpdateAsync(setters => setters
                 .SetProperty(item => item.Content, (string?)null)
                 .SetProperty(item => item.Data, (string?)null)
+                .SetProperty(item => item.Embeds, (string?)null)
                 .SetProperty(item => item.Revision, revision)
                 .SetProperty(item => item.DeletedAt, now), cancellationToken);
 
@@ -501,7 +532,8 @@ public sealed partial class MessageService(
             files[message.Id].ToList(), mentions[message.Id].ToList(),
             message.DeletedAt is null && message.ReplyToId is { } reply ? replies.GetValueOrDefault(reply) : null,
             reactions.GetValueOrDefault((message.Id, viewerId)) ?? [], pinned.Contains(message.Id), message.Kind,
-            message.DeletedAt is null && message.Data is { } data ? JsonDocument.Parse(data).RootElement.Clone() : null)).ToList();
+            message.DeletedAt is null && message.Data is { } data ? JsonDocument.Parse(data).RootElement.Clone() : null,
+            EmbedWorker.Read(message.DeletedAt is null ? message.Embeds : null))).ToList();
     }
 
     /// <summary>

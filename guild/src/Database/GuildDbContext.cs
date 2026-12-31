@@ -23,6 +23,7 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
     public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
     public DbSet<MessageReactionCount> MessageReactionCounts => Set<MessageReactionCount>();
     public DbSet<MessagePin> MessagePins => Set<MessagePin>();
+    public DbSet<LinkPreview> LinkPreviews => Set<LinkPreview>();
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<GuildSession> GuildSessions => Set<GuildSession>();
     public DbSet<AdmissionChallenge> AdmissionChallenges => Set<AdmissionChallenge>();
@@ -113,6 +114,7 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         messages.Property(item => item.Content).HasMaxLength(4000);
         messages.Property(item => item.Kind).HasMaxLength(MessageKinds.MaxLength).HasDefaultValue(MessageKinds.Default);
         messages.Property(item => item.Data).HasColumnType("jsonb");
+        messages.Property(item => item.Embeds).HasColumnType("jsonb");
         messages.HasIndex(item => new { item.AuthorMemberId, item.ChannelId, item.ClientMessageId }).IsUnique();
         messages.HasIndex(item => new { item.ChannelId, item.CreatedSequence }).IsUnique();
         // Per-member send limits and author search look up a member's messages by time.
@@ -158,6 +160,12 @@ public sealed class GuildDbContext(DbContextOptions<GuildDbContext> options) : D
         messages.HasOne<Channel>().WithMany().HasForeignKey(item => item.ChannelId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Member>().WithMany().HasForeignKey(item => item.AuthorMemberId).OnDelete(DeleteBehavior.Restrict);
         messages.HasOne<Message>().WithMany().HasForeignKey(item => item.ReplyToId).OnDelete(DeleteBehavior.SetNull);
+
+        var previews = model.Entity<LinkPreview>();
+        previews.HasKey(item => item.Key);
+        previews.Property(item => item.Key).HasMaxLength(64);
+        previews.Property(item => item.Data).HasColumnType("jsonb");
+        previews.HasIndex(item => item.ExpiresAt);
 
         var head = model.Entity<EventHead>();
         head.ToTable("event_heads", table => table.HasCheckConstraint("ck_event_heads_singleton", "id = 1"));

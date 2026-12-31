@@ -16,6 +16,7 @@ namespace Binguschat.Guild.Models.Responses;
 /// false in events, which every viewer shares. `Kind` is <c>default</c> for members' messages; any other kind
 /// is a system entry (see <see cref="MessageKinds"/>), whose `ReplyTo` is the message it refers to and whose
 /// `Data` (a JSON object, or null) holds its details. `Pinned` says whether the message is in its channel's pins.
+/// `Embeds` are the previews of its links, in their order; they come after the message, with their own event.
 /// </summary>
 public sealed record MessageResponse(
     Guid Id,
@@ -34,7 +35,8 @@ public sealed record MessageResponse(
     IReadOnlyList<ReactionResponse> Reactions,
     bool Pinned,
     string Kind,
-    JsonElement? Data);
+    JsonElement? Data,
+    IReadOnlyList<EmbedResponse> Embeds);
 
 /// <summary>
 /// The replied-to message: its cursor, author and the start of its content, cut to at most

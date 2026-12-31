@@ -14,6 +14,7 @@ using Binguschat.Guild.Http.Authentication;
 using Binguschat.Guild.Models.Requests;
 using Binguschat.Guild.Services.Attachments;
 using Binguschat.Guild.Services.Core;
+using Binguschat.Guild.Services.Embeds;
 using Binguschat.Guild.Services.Events;
 using Binguschat.Guild.Services.Domain;
 using Binguschat.Guild.Services.Presence;
@@ -163,6 +164,11 @@ public static class Program
         builder.Services.AddHostedService(provider => provider.GetRequiredService<TypingBroadcaster>());
         builder.Services.AddSingleton<LiveKitWebhookVerifier>();
         builder.Services.AddHostedService<VoiceReconciler>();
+        builder.Services.AddSingleton(_ => new EmbedFetcher(config, EmbedFetcher.CreateHandler(), TimeProvider.System));
+        builder.Services.AddSingleton(provider => new EmbedCache(provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<EmbedFetcher>(), config, TimeProvider.System));
+        builder.Services.AddSingleton<EmbedWorker>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<EmbedWorker>());
         builder.Services.AddSingleton<AttachmentStorage>();
         builder.Services.AddSingleton<UploadGates>();
         builder.Services.AddScoped<AttachmentService>();

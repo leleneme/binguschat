@@ -603,6 +603,30 @@ namespace Binguschat.Guild.Database.Migrations
                     b.ToTable("invites", (string)null);
                 });
 
+            modelBuilder.Entity("Binguschat.Guild.Database.Models.LinkPreview", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Data")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("data");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.HasKey("Key")
+                        .HasName("pk_link_previews");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_link_previews_expires_at");
+
+                    b.ToTable("link_previews", (string)null);
+                });
+
             modelBuilder.Entity("Binguschat.Guild.Database.Models.Member", b =>
                 {
                     b.Property<Guid>("Id")
@@ -739,6 +763,10 @@ namespace Binguschat.Guild.Database.Migrations
                     b.Property<DateTimeOffset?>("EditedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("edited_at");
+
+                    b.Property<string>("Embeds")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("embeds");
 
                     b.Property<string>("Kind")
                         .IsRequired()

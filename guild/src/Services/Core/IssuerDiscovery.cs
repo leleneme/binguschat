@@ -7,7 +7,6 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -262,31 +261,11 @@ public sealed class IssuerDiscovery : IDisposable
         ConnectCallback = (context, cancellationToken) => ConnectAsync(policy, context, cancellationToken)
     };
 
-    private static async ValueTask<Stream> ConnectAsync(
+    private static ValueTask<Stream> ConnectAsync(
         IssuerPolicy policy, SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         var origin = context.InitialRequestMessage.RequestUri!.GetLeftPart(UriPartial.Authority);
-        var networks = policy.PrivateNetworksFor(origin);
-        var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
-
-        // Resolve once and connect to exactly the checked addresses, so DNS rebinding cannot swap them.
-        if (addresses.Length == 0 || !addresses.All(address => NetworkRules.IsPermitted(address, networks)))
-        {
-            throw new HttpRequestException("Issuer resolves to an address that is not permitted");
-        }
-
-        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-
-        try
-        {
-            await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, cancellationToken);
-            return new NetworkStream(socket, ownsSocket: true);
-        }
-        catch
-        {
-            socket.Dispose();
-            throw;
-        }
+        return CheckedConnections.ConnectAsync(context.DnsEndPoint, policy.PrivateNetworksFor(origin), cancellationToken);
     }
 
     public void Dispose()

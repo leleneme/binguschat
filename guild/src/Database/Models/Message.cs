@@ -22,6 +22,9 @@ public sealed class Message
     // A system entry's details, as a JSON object; null for members' messages.
     public string? Data { get; set; }
 
+    // The previews of its links, as a JSON array; null for none.
+    public string? Embeds { get; set; }
+
     public int Revision { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? EditedAt { get; set; }

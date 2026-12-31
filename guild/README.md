@@ -284,6 +284,16 @@ the database.
 Each file is stored once, however often it is uploaded, and deleted with the last
 attachment that uses it.
 
+## Link previews
+
+After a message with links is sent, the guild reads the linked pages and adds
+their previews as `embeds`; clients get them with `message.embeds_updated`. It
+asks as `binguschat`, only public HTTPS addresses, and keeps each answer for
+`[embeds] cache_hours` (default 8) however often the link is shared. Posts on X
+are read from [FxEmbed](https://docs.fxembed.com)'s public API: set
+`fxembed_api` to your own instance, or to `""` for no previews of X. `enabled =
+false` turns all previews off.
+
 ## Search
 
 `GET /api/v1/search/messages` with any of: `q` (words; supports "phrases", `OR`

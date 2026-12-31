@@ -24,7 +24,8 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
         List<Guid> Ids(Func<GuildEvent, bool> select) =>
             events.Where(select).Select(item => item.ResourceId).OfType<Guid>().Distinct().ToList();
 
-        var messageIds = Ids(item => item.Type is EventTypes.MessageCreated or EventTypes.MessageUpdated or EventTypes.MessageDeleted);
+        var messageIds = Ids(item => item.Type is EventTypes.MessageCreated or EventTypes.MessageUpdated or EventTypes.MessageDeleted
+            or EventTypes.MessageEmbedsUpdated);
         var channelIds = Ids(item => item.Type is EventTypes.ChannelCreated or EventTypes.ChannelUpdated);
         var roleIds = Ids(item => item.Type is EventTypes.RoleCreated or EventTypes.RoleUpdated);
         var emojiIds = Ids(item => item.Type is EventTypes.EmojiCreated or EventTypes.EmojiUpdated);
@@ -73,6 +74,8 @@ public sealed class EventHydrator(GuildDbContext db, MessageService messageServi
                     message,
                 EventTypes.MessageReactionsUpdated when item.MemberId is { } reactor && reactions.TryGetValue((id, reactor), out var summary) =>
                     new MessageReactionsEventData(id, reactor, summary),
+                EventTypes.MessageEmbedsUpdated when messages.TryGetValue(id, out var message) && !message.Deleted =>
+                    new MessageEmbedsEventData(id, message.Revision, message.Embeds),
                 EventTypes.MessagePinned when pins.TryGetValue(id, out var pin) => pin,
                 EventTypes.MessageUnpinned => new MessageUnpinnedEventData(id),
                 EventTypes.ChannelCreated or EventTypes.ChannelUpdated when channels.TryGetValue(id, out var channel) =>

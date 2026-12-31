@@ -13,7 +13,7 @@ namespace Binguschat.Guild.Services.Domain;
 
 /// <summary>
 /// Removes data that can no longer be used: dead sessions, expired challenges, finished invites and old
-/// audit entries. Also carries out channel purges an operator requested for deleted channels.
+/// audit entries and old link previews. Also carries out channel purges an operator requested for deleted channels.
 /// </summary>
 public sealed class RetentionWorker(
     IServiceScopeFactory scopes, AppConfig config, ILogger<RetentionWorker> logger) : BackgroundService
@@ -64,6 +64,10 @@ public sealed class RetentionWorker(
         var auditCutoff = now.AddDays(-config.Retention.AuditDays);
         await DeleteBatchAsync(db.AuditEntries.Where(entry => entry.CreatedAt < auditCutoff).Select(entry => entry.Id),
             ids => db.AuditEntries.Where(entry => ids.Contains(entry.Id)), cancellationToken);
+
+        // Kept past their time, to fall back on while a site has trouble.
+        var previewCutoff = now.AddDays(-1);
+        await db.LinkPreviews.Where(preview => preview.ExpiresAt < previewCutoff).ExecuteDeleteAsync(cancellationToken);
 
         await PurgeChannelsAsync(db, scope.ServiceProvider.GetRequiredService<AttachmentService>(), cancellationToken);
     }

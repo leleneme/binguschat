@@ -42,10 +42,18 @@ private_networks = []
 identity_grace_days = 7
 
 [attachments]
-# Uploaded files, relative to this file. Keep it private and backed up; files are named only by attachment ID.
+# Uploaded files, relative to this file. Keep it private and backed up; files are named by the hash of their content.
 directory = "../data/attachments"
 # Largest accepted upload, in bytes.
 max_upload_bytes = 26214400
+
+[embeds]
+# Previews of links in messages. The guild reads the linked pages itself, from public addresses only.
+enabled = true
+# Hours a page's preview is kept before it is read again (1-168).
+cache_hours = 8
+# Reads posts on X (https://docs.fxembed.com). Set your own instance, or "" for no previews of X.
+fxembed_api = "https://api.fxtwitter.com"
 
 [events]
 # Hours that delivered events stay available for clients resuming after a disconnect (1-168).
