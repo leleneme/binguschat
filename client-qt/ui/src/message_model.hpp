@@ -35,7 +35,8 @@ struct AttachmentRow {
     QString filename;
     qint64 size = 0;
 
-    // Set for pictures the client can show: their size in pixels, and for unsent ones the file itself.
+    // Set for pictures the client can show: their size in pixels, and for unsent ones the file itself (a
+    // video's thumbnail).
     QSize image;
     QString local_file;
 
@@ -46,6 +47,9 @@ struct AttachmentRow {
 
     // Of the content, for a file the guild knows it for.
     QString hash = { };
+
+    // Of a video's thumbnail, when it has one.
+    QString thumbnail_hash = { };
 
     // The size a video is shown at; invalid for anything else.
     QSize video = { };

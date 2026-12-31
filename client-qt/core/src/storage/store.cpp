@@ -22,6 +22,7 @@ struct Attachment {
     std::string path;
     std::string filename;
     std::optional<std::string> attachment_id;
+    std::optional<std::string> thumbnail;
 };
 
 struct File {
@@ -33,6 +34,7 @@ struct File {
     std::optional<int> height;
     std::string content_type;
     std::optional<std::string> hash;
+    std::optional<std::string> thumbnail_hash;
 };
 
 struct Embed {
@@ -147,7 +149,8 @@ namespace {
         std::vector<stored::Attachment> rows;
 
         for (const auto& attachment : attachments) {
-            rows.push_back({ path_text(attachment.path), attachment.filename, attachment.attachment_id });
+            rows.push_back({ path_text(attachment.path), attachment.filename, attachment.attachment_id,
+                attachment.thumbnail.empty() ? std::nullopt : std::optional { path_text(attachment.thumbnail) } });
         }
 
         return net::to_json(rows);
@@ -160,7 +163,7 @@ namespace {
         // An unreadable column loses the files, not the message.
         if (auto rows = net::parse_json<std::vector<stored::Attachment>>(json)) {
             for (auto& row : *rows) {
-                attachments.push_back({ text_path(row.path), std::move(row.filename), std::move(row.attachment_id) });
+                attachments.push_back({ text_path(row.path), std::move(row.filename), std::move(row.attachment_id), text_path(row.thumbnail.value_or("")) });
             }
         }
 
@@ -190,7 +193,7 @@ namespace {
         };
 
         for (const auto& file : message.attachments) {
-            row.attachments.push_back({ file.id, file.filename, file.size, file.url, file.width, file.height, file.content_type, file.hash });
+            row.attachments.push_back({ file.id, file.filename, file.size, file.url, file.width, file.height, file.content_type, file.hash, file.thumbnail_hash });
         }
 
         if (!message.embeds.empty()) {
@@ -234,7 +237,7 @@ namespace {
 
         for (auto& file : row->attachments) {
             message.attachments.push_back({ std::move(file.id), std::move(file.filename), file.size, std::move(file.url), file.width, file.height,
-                std::move(file.content_type), std::move(file.hash) });
+                std::move(file.content_type), std::move(file.hash), std::move(file.thumbnail_hash) });
         }
 
         for (auto& embed : std::move(row->embeds).value_or(std::vector<stored::Embed> { })) {
@@ -848,9 +851,17 @@ DbResult<std::vector<std::string>> Store::cache_messages(std::string_view origin
 
     std::vector<std::string> unused;
 
-    for (const auto& attachment : dropped) {
-        std::string name = detail::attachment_name(attachment.id, attachment.hash);
+    std::vector<std::string> names;
 
+    for (const auto& attachment : dropped) {
+        names.push_back(detail::attachment_name(attachment.id, attachment.hash));
+
+        if (attachment.thumbnail_hash) {
+            names.push_back(detail::attachment_name(attachment.id, attachment.thumbnail_hash));
+        }
+    }
+
+    for (auto& name : names) {
         auto statement = database_.prepare("SELECT 1 FROM message_cache WHERE origin = ? AND instr(data, ?) > 0 LIMIT 1");
 
         if (!statement) {

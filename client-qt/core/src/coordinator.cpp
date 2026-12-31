@@ -710,6 +710,7 @@ void Coordinator::fail(RequestId request, Failure reason)
                    [&](const HistoryFlow& history) { history_failed(history, std::move(reason)); },
                    [&](const SendFlow& send) { send_failed(send, reason); },
                    [&](const UploadFlow& upload) { send_failed(SendFlow { upload.origin, upload.client_message_id }, reason); },
+                   [&](const ThumbnailFlow& thumbnail) { thumbnail_finished(thumbnail); },
                    [&](const DownloadFlow& download) { download_finished(download, std::move(reason)); },
                    [&](const MessageActionFlow&) { outbox_->push(MessageActionFailed { request, std::move(reason) }); },
                    [&](const ReactionFlow& reaction) { reaction_failed(request, reaction, std::move(reason)); },

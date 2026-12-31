@@ -36,6 +36,8 @@ namespace emoji {
     struct Emoji;
 }
 
+class VideoThumbnails;
+
 // What the composer shows and does, for its QML: the text (in the QML's own text document), the files
 // to send, editing and replying, and suggestions. Mentions are written as @Name and sent as
 // <@member-id>. A custom emoji is one character of the document, drawn as its picture, and sent as
@@ -123,6 +125,7 @@ public:
     void set_avatars(AvatarStore* avatars);
     void set_self_avatar(const QString& file);
     void set_paste_directory(const QString& directory);
+    void set_thumbnails(VideoThumbnails& thumbnails);
     void set_dropping(bool dropping);
     void set_bottom_margin(int margin);
     void set_typing(const QString& typing);
@@ -273,6 +276,7 @@ private:
     AvatarStore* avatars_ = nullptr;
     QString self_avatar_;
     QString paste_directory_;
+    VideoThumbnails* thumbnails_ = nullptr;
 
     bool can_send_ = false;
     QString blocked_text_;

@@ -228,6 +228,10 @@ struct SendMessage {
 
     // In the same channel.
     std::optional<std::string> reply_to_id = { };
+
+    // By the index of its file, for videos; empty paths for the others. One that is still being made
+    // is used if it is there once its video is uploaded.
+    std::vector<std::filesystem::path> thumbnails = { };
 };
 
 // Restarts automatic attempts. No reply beyond the send's own events.
@@ -300,6 +304,9 @@ struct FetchAttachment {
 
     // Attachment::hash: content already on this device is not downloaded again.
     std::optional<std::string> hash = { };
+
+    // The video's thumbnail instead; `hash` is then its Attachment::thumbnail_hash.
+    bool thumbnail = false;
 };
 
 // Empty content removes the draft. No reply; drafts come back in Restored.

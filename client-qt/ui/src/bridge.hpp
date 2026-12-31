@@ -147,6 +147,8 @@ struct ShareableAppInfo {
 
 // The only place the UI touches the core (client spec §2). Core events are drained on the UI thread
 // and turned into Qt signals.
+class VideoThumbnails;
+
 class Bridge : public QObject {
     Q_OBJECT
 
@@ -213,7 +215,7 @@ public:
     void save_draft(const QString& origin, const QString& channel_id, const QString& content);
 
     // Downloads an attachment with the guild session; answered by attachment_ready or attachment_failed.
-    quint64 fetch_attachment(const QString& origin, const QString& attachment_id, const QString& hash);
+    quint64 fetch_attachment(const QString& origin, const QString& attachment_id, const QString& hash, bool thumbnail = false);
 
     // Downloads an image that a message links to; answered by linked_image_ready or linked_image_failed.
     quint64 fetch_linked_image(const QString& url);
@@ -330,6 +332,9 @@ public:
     // Where pictures pasted into the composer are kept until their messages are sent; signing out
     // removes them. Empty without a cache directory.
     [[nodiscard]] QString pasted_directory() const;
+
+    // Of videos on this device; send_message() sends them along.
+    [[nodiscard]] VideoThumbnails& thumbnails() const;
 
     // Where copies of saved GIFs go; empty when nothing is kept on this device.
     [[nodiscard]] QString saved_gifs_directory() const;
@@ -497,6 +502,7 @@ private:
 
     std::unique_ptr<core::Core> core_;
     QString pasted_directory_;
+    VideoThumbnails* thumbnails_ = nullptr;
     QString saved_gifs_directory_;
     bool gif_search_supported_ = false;
 

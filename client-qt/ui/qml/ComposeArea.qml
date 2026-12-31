@@ -197,7 +197,7 @@ Item {
 
                     Image {
                         anchors.fill: parent
-                        visible: card.modelData.picture && !card.modelData.animated
+                        visible: (card.modelData.picture || card.modelData.video) && !card.modelData.animated
                         source: visible ? card.modelData.url : ""
                         sourceSize.width: files.picture
                         sourceSize.height: files.picture
@@ -215,9 +215,24 @@ Item {
 
                     Icon {
                         anchors.centerIn: parent
-                        visible: !card.modelData.picture
+                        visible: !card.modelData.picture && !card.modelData.video
                         name: "file"
                         color: Theme.text_quiet
+                    }
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        visible: card.modelData.video
+                        width: Theme.control_medium
+                        height: width
+                        radius: width / 2
+                        color: Theme.scrim
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "play"
+                            color: Theme.on_scrim
+                        }
                     }
 
                     Rectangle {

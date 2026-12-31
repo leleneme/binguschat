@@ -10,6 +10,7 @@
 #include "emoji_shortcode.hpp"
 #include "guild_store.hpp"
 #include "image_preview.hpp"
+#include "video_thumbnails.hpp"
 #include "message_model.hpp"
 #include "quick.hpp"
 
@@ -400,6 +401,12 @@ void ComposeBox::set_paste_directory(const QString& directory)
     paste_directory_ = directory;
 }
 
+void ComposeBox::set_thumbnails(VideoThumbnails& thumbnails)
+{
+    thumbnails_ = &thumbnails;
+    connect(thumbnails_, &VideoThumbnails::changed, this, &ComposeBox::rebuild_files);
+}
+
 void ComposeBox::set_dropping(bool dropping)
 {
     if (dropping != dropping_) {
@@ -681,13 +688,15 @@ void ComposeBox::rebuild_files()
     for (const QString& path : files_) {
         QFileInfo info { path };
         bool picture = preview_image_size(path).isValid();
+        QString thumbnail = picture || thumbnails_ == nullptr ? QString { } : thumbnails_->file(path);
 
         file_list_.push_back(QVariantMap {
             { QStringLiteral("path"), path },
             { QStringLiteral("name"), info.fileName() },
-            { QStringLiteral("url"), QUrl::fromLocalFile(path).toString() },
+            { QStringLiteral("url"), QUrl::fromLocalFile(thumbnail.isEmpty() ? path : thumbnail).toString() },
             { QStringLiteral("tip"), QStringLiteral("%1 (%2)").arg(path, QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat)) },
             { QStringLiteral("picture"), picture },
+            { QStringLiteral("video"), !thumbnail.isEmpty() },
             { QStringLiteral("animated"), picture && QImageReader { path }.supportsAnimation() },
         });
     }

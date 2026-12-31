@@ -328,6 +328,7 @@
         "no_guild_session": "You are not in this guild on this device.",
         "no_secure_connection": "There is no secure connection to the server.",
         "not_a_text_channel": "Voice channels have no messages.",
+        "not_a_video": "Only videos have thumbnails.",
         "not_found": "The server does not have what Binguschat asked for. One of them may need an update.",
         "not_in_voice": "You are not in a voice channel.",
         "not_message_author": "Only its author can edit a message.",

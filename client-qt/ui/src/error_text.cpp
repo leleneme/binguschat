@@ -112,6 +112,7 @@ QString error_text(const std::string& code)
         { "network failure", QT_TRID_NOOP("error.could_not_connect") },
         { "no_guild_session", QT_TRID_NOOP("error.no_guild_session") },
         { "not_a_text_channel", QT_TRID_NOOP("error.not_a_text_channel") },
+        { "not_a_video", QT_TRID_NOOP("error.not_a_video") },
         { "not_found", QT_TRID_NOOP("error.not_found") },
         { "not_in_voice", QT_TRID_NOOP("error.not_in_voice") },
         { "not_message_author", QT_TRID_NOOP("error.not_message_author") },

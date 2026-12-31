@@ -318,6 +318,7 @@ std::expected<Message, Failure> to_message(net::guild_api::MessageData&& data)
             .height = attachment.height,
             .content_type = std::move(attachment.content_type),
             .hash = std::move(attachment.hash),
+            .thumbnail_hash = std::move(attachment.thumbnail_hash),
         });
     }
 
@@ -931,9 +932,16 @@ PendingMessage Coordinator::queue_message(SendMessage&& command)
         .failure_message = { },
     };
 
-    for (auto& file : command.files) {
+    command.thumbnails.resize(command.files.size());
+
+    for (auto [file, thumbnail] : std::views::zip(command.files, command.thumbnails)) {
         std::u8string name = file.filename().u8string();
-        message.attachments.push_back(PendingAttachment { .path = std::move(file), .filename = { name.begin(), name.end() }, .attachment_id = std::nullopt });
+        message.attachments.push_back(PendingAttachment {
+            .path = std::move(file),
+            .filename = { name.begin(), name.end() },
+            .attachment_id = std::nullopt,
+            .thumbnail = std::move(thumbnail),
+        });
     }
 
     unsent_.add(message, wall_now());
@@ -990,11 +998,24 @@ void Coordinator::start_send(Outgoing& outgoing)
     const PendingMessage& message = outgoing.message;
     outgoing.in_flight = true;
 
-    // Files first, one at a time; the message goes once the guild has them all.
-    auto upload = std::ranges::find_if(message.attachments, [](const PendingAttachment& file) { return !file.attachment_id; });
+    // Files first, one at a time, each with its thumbnail; the message goes once the guild has them all.
+    auto thumbnail_waits = [](const PendingAttachment& file) {
+        std::error_code error;
+        return !file.thumbnail_sent && !file.thumbnail.empty() && std::filesystem::exists(file.thumbnail, error);
+    };
+
+    auto upload = std::ranges::find_if(message.attachments,
+        [&](const PendingAttachment& file) { return !file.attachment_id || thumbnail_waits(file); });
 
     if (upload != message.attachments.end()) {
         auto index = static_cast<std::size_t>(upload - message.attachments.begin());
+
+        if (upload->attachment_id) {
+            flows_[request.value] = ThumbnailFlow { .origin = message.origin, .client_message_id = message.client_message_id, .index = index };
+            send_guild(request, message.origin, net::guild_api::upload_thumbnail(message.origin, *upload->attachment_id, upload->thumbnail));
+            return;
+        }
+
         flows_[request.value] = UploadFlow { .origin = message.origin, .client_message_id = message.client_message_id, .index = index };
         send_guild(request, message.origin, net::guild_api::upload_attachment(message.origin, upload->path, upload->filename));
         return;
@@ -1036,6 +1057,30 @@ void Coordinator::advance(RequestId request, UploadFlow& flow, net::HttpResult&&
 
     outgoing->message.attachments[done.index].attachment_id = std::move(uploaded->id);
     save_outgoing(*outgoing);
+    start_send(*outgoing);
+}
+
+void Coordinator::advance(RequestId request, ThumbnailFlow& flow, net::HttpResult&& result)
+{
+    if (auto sent = net::decode_response<net::NoContent>(std::move(result)); !sent) {
+        fail(request, failure_from(sent.error()));
+        return;
+    }
+
+    ThumbnailFlow done = std::move(flow);
+    flows_.erase(request.value);
+    thumbnail_finished(done);
+}
+
+void Coordinator::thumbnail_finished(const ThumbnailFlow& flow)
+{
+    Outgoing* outgoing = unsent_.find(flow.client_message_id);
+
+    if (outgoing == nullptr || flow.index >= outgoing->message.attachments.size()) {
+        return;
+    }
+
+    outgoing->message.attachments[flow.index].thumbnail_sent = true;
     start_send(*outgoing);
 }
 
@@ -1097,6 +1142,7 @@ void Coordinator::send_failed(const SendFlow& flow, const Failure& failure)
     if (failure.kind == FailureKind::SERVER && failure.code == "invalid_attachments" && !message.attachments.empty()) {
         for (auto& file : message.attachments) {
             file.attachment_id.reset();
+            file.thumbnail_sent = false;
         }
 
         kind = SendFailure::TRANSIENT;
@@ -1335,9 +1381,10 @@ void Coordinator::handle_fetch_attachment(FetchAttachment&& command)
     }
 
     RequestId request = internal_request();
-    flows_[request.value] = DownloadFlow { .origin = command.origin, .attachment_id = command.attachment_id, .hash = command.hash };
+    flows_[request.value] = DownloadFlow { .origin = command.origin, .attachment_id = command.attachment_id, .hash = command.hash, .thumbnail = command.thumbnail };
     send_guild(request, command.origin,
-        net::guild_api::download_attachment(command.origin, command.attachment_id, path));
+        command.thumbnail ? net::guild_api::download_thumbnail(command.origin, command.attachment_id, path)
+                          : net::guild_api::download_attachment(command.origin, command.attachment_id, path));
 }
 
 void Coordinator::advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result)
@@ -1365,7 +1412,7 @@ void Coordinator::download_finished(const DownloadFlow& flow, std::optional<Fail
         if (!failure) {
             outbox_->push(AttachmentReady { request, flow.origin, std::move(attachment_id), attachment_path(flow.origin, name) });
         } else if (gone && attachment_id != flow.attachment_id) {
-            handle_fetch_attachment({ request, flow.origin, std::move(attachment_id), flow.hash });
+            handle_fetch_attachment({ request, flow.origin, std::move(attachment_id), flow.hash, flow.thumbnail });
         } else {
             outbox_->push(AttachmentFailed { request, std::move(attachment_id), *failure });
         }

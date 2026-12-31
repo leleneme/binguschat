@@ -145,6 +145,7 @@ ChannelTab::ChannelTab(Bridge& bridge, GuildStore& store, VoiceStore& voice, Ope
 
     composer_ = new Composer { emoji_, this };
     composer_->set_paste_directory(bridge_.pasted_directory());
+    composer_->set_thumbnails(bridge_.thumbnails());
     composer_->set_avatars(&avatars);
 
     draft_timer_ = new QTimer { this };

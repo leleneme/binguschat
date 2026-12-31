@@ -104,6 +104,11 @@ void Composer::set_paste_directory(const QString& directory)
     box_->set_paste_directory(directory);
 }
 
+void Composer::set_thumbnails(VideoThumbnails& thumbnails)
+{
+    box_->set_thumbnails(thumbnails);
+}
+
 void Composer::set_dropping(bool dropping)
 {
     box_->set_dropping(dropping);

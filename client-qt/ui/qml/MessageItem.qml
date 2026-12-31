@@ -192,7 +192,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            visible: !file.picture || !file.ready
+            visible: file.video || !file.picture || !file.ready
             radius: Theme.radius_small
             color: Theme.surface_raised
             border.width: Theme.border_width
@@ -202,6 +202,7 @@ Item {
                 id: file_label
 
                 anchors.fill: parent
+                visible: !file.ready
                 leftPadding: Theme.space_3
                 rightPadding: Theme.space_3
                 topPadding: file.video ? Theme.space_2 : 0
@@ -217,7 +218,7 @@ Item {
             id: preview
 
             anchors.fill: parent
-            active: file.picture && file.modelData.file !== ""
+            active: (file.picture || file.video) && file.modelData.file !== ""
 
             sourceComponent: Preview {
                 source: file.modelData.file

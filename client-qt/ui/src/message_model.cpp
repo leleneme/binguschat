@@ -196,6 +196,7 @@ namespace {
     {
         AttachmentRow row { QString::fromStdString(attachment.id), QString::fromStdString(attachment.filename), attachment.size, { }, { }, { } };
         row.hash = QString::fromStdString(attachment.hash.value_or(""));
+        row.thumbnail_hash = QString::fromStdString(attachment.thumbnail_hash.value_or(""));
 
         if (previewable(attachment.content_type) && attachment.width.value_or(0) > 0 && attachment.height.value_or(0) > 0
             && attachment.size <= MAX_PREVIEW_BYTES) {
@@ -211,7 +212,7 @@ namespace {
         return row;
     }
 
-    // An unsent file is shown from where it is, when it is a picture.
+    // An unsent file is shown from where it is, when it is a picture or a video with a thumbnail.
     AttachmentRow pending_row(const core::PendingAttachment& attachment)
     {
         QString path = QString::fromStdU16String(attachment.path.u16string());
@@ -220,6 +221,13 @@ namespace {
         if (QSize size = preview_image_size(path); size.isValid()) {
             row.image = size;
             row.local_file = path;
+        } else if (!attachment.thumbnail.empty()) {
+            QString thumbnail = QString::fromStdU16String(attachment.thumbnail.u16string());
+
+            if (QSize shown = preview_image_size(thumbnail); shown.isValid()) {
+                row.video = shown;
+                row.local_file = thumbnail;
+            }
         }
 
         return row;
@@ -808,6 +816,11 @@ QString MessageModel::file_of(const AttachmentRow& attachment) const
     }
 
     QString origin = messages_ ? QString::fromStdString(messages_->origin) : QString { };
+
+    if (attachment.video.isValid() && previews_ != nullptr) {
+        return previews_->thumbnail(origin, attachment.id, attachment.thumbnail_hash);
+    }
+
     return attachment.image.isValid() && previews_ != nullptr ? previews_->file(origin, attachment.id, attachment.hash) : QString { };
 }
 

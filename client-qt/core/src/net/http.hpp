@@ -41,7 +41,7 @@ struct HttpRequest {
     std::vector<HttpHeader> headers;
     std::string body;
 
-    // Sent as the body instead of `body` (POST only), read while sending. A file that cannot be read
+    // Sent as the body instead of `body` (POST and PUT only), read while sending. A file that cannot be read
     // fails the request with INVALID_REQUEST before anything is sent.
     std::optional<std::filesystem::path> body_file;
 

@@ -4,6 +4,7 @@
 #include "bridge.hpp"
 
 #include "error_text.hpp"
+#include "video_thumbnails.hpp"
 
 #include <binguschat/core/overloaded.hpp>
 
@@ -315,6 +316,10 @@ Bridge::Bridge(core::Config config, QObject* parent)
         pasted_directory_ = QString::fromStdU16String((*config.cache_directory / "pasted").u16string());
     }
 
+    thumbnails_ = new VideoThumbnails {
+        config.cache_directory ? QString::fromStdU16String((*config.cache_directory / "thumbnails").u16string()) : QString { }, this
+    };
+
     if (config.database_path) {
         saved_gifs_directory_ = QString::fromStdU16String((config.database_path->parent_path() / "gifs").u16string());
     }
@@ -426,15 +431,17 @@ quint64 Bridge::send_message(const QString& origin, const QString& channel_id, c
     const QString& reply_to)
 {
     std::vector<std::filesystem::path> paths;
+    std::vector<std::filesystem::path> thumbnails;
 
     for (const QString& file : files) {
         paths.emplace_back(file.toStdU16String());
+        thumbnails.emplace_back(thumbnails_->path(file).toStdU16String());
     }
 
     std::optional<std::string> reply_to_id = reply_to.isEmpty() ? std::nullopt : std::optional { reply_to.toStdString() };
 
     return submit(core::SendMessage { core_->next_request_id(), origin.toStdString(), channel_id.toStdString(), content.toStdString(), std::move(paths),
-        std::move(reply_to_id) });
+        std::move(reply_to_id), std::move(thumbnails) });
 }
 
 quint64 Bridge::edit_message(const QString& origin, const QString& channel_id, const QString& message_id, const QString& content, int expected_revision)
@@ -470,10 +477,10 @@ quint64 Bridge::list_pins(const QString& origin, const QString& channel_id, cons
         before.isEmpty() ? std::nullopt : std::optional { before.toStdString() } });
 }
 
-quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachment_id, const QString& hash)
+quint64 Bridge::fetch_attachment(const QString& origin, const QString& attachment_id, const QString& hash, bool thumbnail)
 {
     return submit(core::FetchAttachment { core_->next_request_id(), origin.toStdString(), attachment_id.toStdString(),
-        hash.isEmpty() ? std::nullopt : std::optional { hash.toStdString() } });
+        hash.isEmpty() ? std::nullopt : std::optional { hash.toStdString() }, thumbnail });
 }
 
 quint64 Bridge::fetch_linked_image(const QString& url)
@@ -589,6 +596,11 @@ quint64 Bridge::submit(core::Command command)
 QString Bridge::saved_gifs_directory() const
 {
     return saved_gifs_directory_;
+}
+
+VideoThumbnails& Bridge::thumbnails() const
+{
+    return *thumbnails_;
 }
 
 QString Bridge::pasted_directory() const

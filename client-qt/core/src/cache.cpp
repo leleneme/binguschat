@@ -170,6 +170,7 @@ SweepResult clean_cache_leftovers(const std::filesystem::path& cache_directory, 
     remove_older_than(cache_directory / "attachments", PART_MAX_AGE, true);
     remove_older_than(cache_directory / "avatars", PART_MAX_AGE, true);
     remove_older_than(cache_directory / "pasted", PASTED_MAX_AGE, false);
+    remove_older_than(cache_directory / "thumbnails", PASTED_MAX_AGE, false);
     remove_older_than(linked_image_folder(cache_directory), std::chrono::seconds { 0 }, false);
 
     return result;

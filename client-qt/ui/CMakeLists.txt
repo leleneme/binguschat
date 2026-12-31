@@ -236,6 +236,8 @@ add_library(binguschat_ui STATIC
     src/video_player.hpp
     src/video_renderer.cpp
     src/video_renderer.hpp
+    src/video_thumbnails.cpp
+    src/video_thumbnails.hpp
     src/voice_store.cpp
     src/voice_store.hpp)
 

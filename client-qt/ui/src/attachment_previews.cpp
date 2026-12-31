@@ -44,15 +44,27 @@ QString AttachmentPreviews::file(const QString& origin, const QString& attachmen
         return { };
     }
 
-    QString key = preview_key(origin, attachment_id);
+    return find(preview_key(origin, attachment_id), origin, attachment_id, hash, false);
+}
 
+QString AttachmentPreviews::thumbnail(const QString& origin, const QString& attachment_id, const QString& hash)
+{
+    if (origin.isEmpty() || attachment_id.isEmpty() || hash.isEmpty()) {
+        return { };
+    }
+
+    return find(preview_key(origin, attachment_id) + QStringLiteral("\nthumbnail"), origin, attachment_id, hash, true);
+}
+
+QString AttachmentPreviews::find(const QString& key, const QString& origin, const QString& attachment_id, const QString& hash, bool thumbnail)
+{
     if (auto found = files_.constFind(key); found != files_.constEnd()) {
         return *found;
     }
 
     if (!asked_.contains(key)) {
         // A busy core is asked again on the next paint.
-        if (quint64 request = bridge_.fetch_attachment(origin, attachment_id, hash); request != 0) {
+        if (quint64 request = bridge_.fetch_attachment(origin, attachment_id, hash, thumbnail); request != 0) {
             asked_.insert(key);
             waiting_.insert(request, key);
         }

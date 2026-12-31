@@ -19,6 +19,8 @@ class AvatarStore;
 class ComposeBox;
 class EmojiPicker;
 
+class VideoThumbnails;
+
 // Writes and edits messages at the bottom of the message area, drawn in QML (ComposeArea, with
 // CompletionList over the messages); see ComposeBox.
 class Composer : public QObject {
@@ -53,6 +55,7 @@ public:
     void add_files(const QStringList& paths);
 
     void set_paste_directory(const QString& directory);
+    void set_thumbnails(VideoThumbnails& thumbnails);
 
     void set_dropping(bool dropping);
     void clear_files();

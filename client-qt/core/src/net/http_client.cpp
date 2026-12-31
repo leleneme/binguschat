@@ -426,27 +426,6 @@ namespace {
                 set(CURLOPT_NOBODY, 1L);
                 break;
             case HttpMethod::POST:
-                if (request.body_file) {
-                    std::error_code error;
-                    auto size = std::filesystem::file_size(*request.body_file, error);
-
-#if defined(_WIN32)
-                    transfer.upload.reset(_wfopen(request.body_file->c_str(), L"rb"));
-#else
-                    transfer.upload.reset(std::fopen(request.body_file->c_str(), "rb"));
-#endif
-
-                    if (error || !transfer.upload) {
-                        return failure(HttpErrorKind::INVALID_REQUEST, std::format("cannot read {}", path_text(*request.body_file)));
-                    }
-
-                    set(CURLOPT_POST, 1L);
-                    set(CURLOPT_READFUNCTION, &read_body);
-                    set(CURLOPT_READDATA, static_cast<void*>(&transfer));
-                    set(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(size));
-                    break;
-                }
-
                 set(CURLOPT_POSTFIELDS, transfer.body.c_str());
                 set(CURLOPT_POSTFIELDSIZE_LARGE, body_size);
                 break;
@@ -461,6 +440,28 @@ namespace {
                 }
 
                 break;
+            }
+
+            if (request.body_file && (request.method == HttpMethod::POST || request.method == HttpMethod::PUT)) {
+                std::error_code error;
+                auto size = std::filesystem::file_size(*request.body_file, error);
+
+#if defined(_WIN32)
+                transfer.upload.reset(_wfopen(request.body_file->c_str(), L"rb"));
+#else
+                transfer.upload.reset(std::fopen(request.body_file->c_str(), "rb"));
+#endif
+
+                if (error || !transfer.upload) {
+                    return failure(HttpErrorKind::INVALID_REQUEST, std::format("cannot read {}", path_text(*request.body_file)));
+                }
+
+                // A body in memory would win over the file.
+                set(CURLOPT_POSTFIELDS, nullptr);
+                set(CURLOPT_POST, 1L);
+                set(CURLOPT_READFUNCTION, &read_body);
+                set(CURLOPT_READDATA, static_cast<void*>(&transfer));
+                set(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(size));
             }
 
             // An empty Expect stops curl from waiting on "100 Continue" before sending large bodies.

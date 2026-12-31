@@ -22,6 +22,9 @@ public:
     // The file once it is on this device; otherwise empty, and it is fetched once: `changed` says when.
     [[nodiscard]] QString file(const QString& origin, const QString& attachment_id, const QString& hash);
 
+    // The same for a video's thumbnail, whose hash this is.
+    [[nodiscard]] QString thumbnail(const QString& origin, const QString& attachment_id, const QString& hash);
+
     // Like `file`, but asks again after a download failed.
     [[nodiscard]] QString fetch(const QString& origin, const QString& attachment_id, const QString& hash);
 
@@ -30,6 +33,8 @@ signals:
     void failed(const QString& origin, const QString& attachment_id, const QString& message);
 
 private:
+    [[nodiscard]] QString find(const QString& key, const QString& origin, const QString& attachment_id, const QString& hash, bool thumbnail);
+
     Bridge& bridge_;
     QHash<QString, QString> files_;
     QHash<quint64, QString> waiting_;

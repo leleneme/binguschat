@@ -29,6 +29,9 @@ struct Attachment {
 
     // SHA-256 of the content in lowercase hex, when the guild knows it: equal ones are the same file.
     std::optional<std::string> hash = { };
+
+    // The same of a video's thumbnail, when it has one.
+    std::optional<std::string> thumbnail_hash = { };
 };
 
 // The message a reply answers, as the guild previews it. `excerpt` is the start of its content
@@ -143,6 +146,10 @@ struct PendingAttachment {
     std::filesystem::path path;
     std::string filename;
     std::optional<std::string> attachment_id;
+
+    // A video's thumbnail, a JPEG. The message goes without it when it is not there or is refused.
+    std::filesystem::path thumbnail = { };
+    bool thumbnail_sent = false;
 };
 
 // A message this client has not delivered yet. It survives restarts until the guild has it or the

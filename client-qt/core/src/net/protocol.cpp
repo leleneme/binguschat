@@ -312,6 +312,21 @@ namespace guild_api {
         return request;
     }
 
+    HttpRequest upload_thumbnail(const std::string& origin, const std::string& attachment_id, const std::filesystem::path& file)
+    {
+        HttpRequest request = guild_request(HttpMethod::PUT, std::format("{}/api/v1/attachments/{}/thumbnail", origin, attachment_id));
+        request.headers.push_back({ "Content-Type", "image/jpeg" });
+        request.body_file = file;
+        return request;
+    }
+
+    HttpRequest download_thumbnail(const std::string& origin, const std::string& attachment_id, const std::filesystem::path& destination)
+    {
+        HttpRequest request = api_request(HttpMethod::GET, std::format("{}/attachments/{}/thumbnail", origin, attachment_id));
+        request.response_file = destination;
+        return request;
+    }
+
     HttpRequest read_attachment(const std::string& origin, const std::string& attachment_id)
     {
         return api_request(HttpMethod::GET, std::format("{}/attachments/{}", origin, attachment_id));

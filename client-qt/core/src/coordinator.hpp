@@ -239,10 +239,17 @@ private:
         std::size_t index = 0;
     };
 
+    struct ThumbnailFlow {
+        std::string origin;
+        std::string client_message_id;
+        std::size_t index = 0;
+    };
+
     struct DownloadFlow {
         std::string origin;
         std::string attachment_id;
         std::optional<std::string> hash;
+        bool thumbnail = false;
     };
 
     struct MessageActionFlow {
@@ -362,7 +369,7 @@ private:
         std::string url;
     };
 
-    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow,
+    using Flow = std::variant<SignInFlow, JoinFlow, UpkeepFlow, KeepAliveFlow, LoadFlow, PollFlow, HistoryFlow, SendFlow, UploadFlow, ThumbnailFlow,
         DownloadFlow, MessageActionFlow, ReactionFlow, ManageFlow, LeaveFlow, SearchFlow, PinListFlow, PinFlow, AccountFlow, AvatarFlow, RevokeFlow, MemberAvatarFlow, GuildIconFlow, GuildEmojiFlow, ProfileFlow,
         VoiceJoinFlow, VoiceStatesFlow, VoiceSelfFlow, PresenceReportFlow, PresencesFlow, TypingFlow, GifSearchFlow, GifFetchFlow, LinkedImageFlow>;
 
@@ -572,6 +579,7 @@ private:
     void advance(RequestId request, HistoryFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, SendFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, UploadFlow& flow, net::HttpResult&& result);
+    void advance(RequestId request, ThumbnailFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, DownloadFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, MessageActionFlow& flow, net::HttpResult&& result);
     void advance(RequestId request, ReactionFlow& flow, net::HttpResult&& result);
@@ -786,6 +794,7 @@ private:
     void message_sent(const std::string& origin, const std::string& client_message_id, Message&& message);
     void send_failed(const SendFlow& flow, const Failure& failure);
     void save_outgoing(const Outgoing& outgoing);
+    void thumbnail_finished(const ThumbnailFlow& flow);
     void download_finished(const DownloadFlow& flow, std::optional<Failure> failure);
     [[nodiscard]] std::filesystem::path attachment_path(const std::string& origin, const std::string& name) const;
     [[nodiscard]] std::string new_uuid();

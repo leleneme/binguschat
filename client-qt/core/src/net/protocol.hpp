@@ -330,6 +330,7 @@ struct AttachmentData {
     std::optional<int> height;
     std::string content_type;
     std::optional<std::string> hash;
+    std::optional<std::string> thumbnail_hash;
 };
 
 struct MessageReplyData {
@@ -467,6 +468,8 @@ inline constexpr int MESSAGE_PAGE_SIZE = 100;
     const EditMessageBody& body);
 // Uploads a file as a pending attachment of the caller, named `filename`.
 [[nodiscard]] HttpRequest upload_attachment(const std::string& origin, const std::filesystem::path& file, const std::string& filename);
+[[nodiscard]] HttpRequest upload_thumbnail(const std::string& origin, const std::string& attachment_id, const std::filesystem::path& file);
+[[nodiscard]] HttpRequest download_thumbnail(const std::string& origin, const std::string& attachment_id, const std::filesystem::path& destination);
 
 // Downloads an attachment into `destination`. Built from the origin and ID, never from a URL the
 // guild sent, so the session token only ever goes to the guild itself.
