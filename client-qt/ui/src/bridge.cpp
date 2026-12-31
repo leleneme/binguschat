@@ -29,6 +29,14 @@ namespace {
     {
         using core::FailureKind;
 
+        if (failure.code == "client_outdated") {
+            return Bridge::tr("Update Binguschat to use this identity provider.");
+        }
+
+        if (failure.code == "server_outdated") {
+            return Bridge::tr("This identity provider needs an update to work with this version of Binguschat.");
+        }
+
         if (failure.code == "invalid_credentials") {
             return Bridge::tr("Wrong email, username or password.");
         }
@@ -70,6 +78,15 @@ namespace {
     QString join_message(const core::Failure& failure)
     {
         using core::FailureKind;
+
+        if (failure.code == "client_outdated") {
+            return Bridge::tr("Update Binguschat to join this guild.");
+        }
+
+        // Joining also asks the identity provider.
+        if (failure.code == "server_outdated") {
+            return Bridge::tr("The guild or your identity provider needs an update to work with this version of Binguschat.");
+        }
 
         if (failure.code == "invalid_origin") {
             return Bridge::tr("That is not a valid guild address.");
@@ -140,6 +157,14 @@ namespace {
             return Bridge::tr("The session expired.");
         default:
             break;
+        }
+
+        if (failure.code == "client_outdated") {
+            return Bridge::tr("Update Binguschat to use this guild.");
+        }
+
+        if (failure.code == "server_outdated") {
+            return Bridge::tr("This guild's server needs an update.");
         }
 
         if (failure.code == "member_banned") {
@@ -222,6 +247,8 @@ namespace {
     QString account_message(const core::Failure& failure)
     {
         static const QHash<QString, const char*> MESSAGES = {
+            { QStringLiteral("client_outdated"), QT_TRANSLATE_NOOP("Bridge", "Update Binguschat to use this ID server.") },
+            { QStringLiteral("server_outdated"), QT_TRANSLATE_NOOP("Bridge", "This ID server needs an update.") },
             { QStringLiteral("invalid_credentials"), QT_TRANSLATE_NOOP("Bridge", "The password is not right.") },
             { QStringLiteral("username_conflict"), QT_TRANSLATE_NOOP("Bridge", "That username is not available.") },
             { QStringLiteral("username_cooldown"), QT_TRANSLATE_NOOP("Bridge", "Your username can change only once every 30 days.") },
@@ -920,7 +947,8 @@ void Bridge::deliver(core::Event& event)
                        emit guild_state_changed(QString::fromStdString(changed.origin), changed.state);
                    },
                    [this](core::GuildLoadFailed& failed) {
-                       emit guild_load_failed(QString::fromStdString(failed.origin), guild_failure_message(failed.failure));
+                       emit guild_load_failed(QString::fromStdString(failed.origin), guild_failure_message(failed.failure),
+                           core::is_outdated(failed.failure));
                    },
                    [this](core::GuildConnectionChanged& changed) {
                        emit guild_connection_changed(QString::fromStdString(changed.origin), changed.connection);

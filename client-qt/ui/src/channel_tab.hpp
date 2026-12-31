@@ -253,6 +253,9 @@ private:
     ToScreen to_screen_;
     QString page_;
     bool composing_ = false;
+
+    // Why the open guild refused our protocol version; empty otherwise.
+    QString outdated_;
     TabNotice* notice_ = nullptr;
     MessageView* message_view_ = nullptr;
     CallScene* scene_ = nullptr;

@@ -513,7 +513,10 @@ void ChannelTab::update_notice()
     bool loaded = channel != nullptr && message_view_->messages()->messages() != nullptr;
     set_page(call ? QStringLiteral("call") : loaded ? QStringLiteral("messages") : QStringLiteral("notice"));
 
-    if (!loaded) {
+    QString outdated = loaded && guild->outdated ? guild->failure : QString { };
+
+    if (!loaded || outdated != outdated_) {
+        outdated_ = outdated;
         set_message_status({ });
     }
 
@@ -582,6 +585,7 @@ void ChannelTab::close_channel()
     reveal_.clear();
     open_failure_.clear();
     message_view_->clear_messages();
+    outdated_.clear();
     set_message_status({ });
 }
 
@@ -703,6 +707,12 @@ void ChannelTab::messages_failed(quint64 request, quint64 view, const QString& o
 
 void ChannelTab::set_message_status(const QString& text, bool failed)
 {
+    // Outranks every other status: it is why they fail.
+    if (!outdated_.isEmpty()) {
+        message_view_->set_status(outdated_, true);
+        return;
+    }
+
     message_view_->set_status(text, failed);
 }
 

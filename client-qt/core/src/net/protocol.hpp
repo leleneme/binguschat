@@ -14,9 +14,17 @@
 #include <string>
 #include <vector>
 
+namespace binguschat::core::net {
+
+inline constexpr const char* PROTOCOL_HEADER = "Binguschat-Protocol";
+
+} // namespace binguschat::core::net
+
 // The ID and guild endpoints the client uses, as request builders and JSON shapes. Field names match
 // the servers' snake_case JSON; timestamps stay strings here and are parsed by the caller.
 namespace binguschat::core::net::id_api {
+
+inline constexpr int PROTOCOL_VERSION = 1;
 
 struct LoginBody {
     std::string login;

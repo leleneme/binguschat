@@ -563,7 +563,8 @@ void Coordinator::advance(RequestId request, JoinFlow& flow, net::HttpResult&& r
 void Coordinator::discovered(RequestId request, JoinFlow& flow, Discovery&& discovery)
 {
     if (discovery.protocol_version != net::guild_api::PROTOCOL_VERSION) {
-        fail(request, failure(FailureKind::PROTOCOL, "unsupported_protocol", std::format("the guild speaks protocol version {}", discovery.protocol_version)));
+        const char* code = discovery.protocol_version > net::guild_api::PROTOCOL_VERSION ? "client_outdated" : "server_outdated";
+        fail(request, failure(FailureKind::PROTOCOL, code, std::format("the guild speaks protocol version {}", discovery.protocol_version)));
         return;
     }
 
@@ -660,7 +661,7 @@ void Coordinator::observe_guild_response(const std::string& origin, const net::H
         revalidate_soon(origin);
     }
 
-    if (result->status != 401 && result->status != 403) {
+    if (result->status != 401 && result->status != 403 && result->status != 426) {
         return;
     }
 
@@ -671,6 +672,8 @@ void Coordinator::observe_guild_response(const std::string& origin, const net::H
         revalidate_soon(origin);
     } else if (problem.error.code == "invalid_session" || problem.error.code == "member_banned") {
         lose_guild(origin, std::move(reason));
+    } else if (is_outdated(reason) && outdated_.insert(origin).second) {
+        outbox_->push(GuildLoadFailed { origin, std::move(reason) });
     }
 }
 

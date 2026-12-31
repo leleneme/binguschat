@@ -179,6 +179,10 @@ void Coordinator::polled(const std::string& origin, net::guild_api::PollResponse
         outbox_->push(std::move(activity));
     }
 
+    if (outdated_.contains(origin)) {
+        load_guild(origin);
+    }
+
     // An answer cut short means more is waiting: ask again at once.
     schedule_poll(origin, answer.more);
 }

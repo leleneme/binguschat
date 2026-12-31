@@ -747,6 +747,7 @@ private:
     void load_guild(const std::string& origin);
     void load_failed(const LoadFlow& flow, Failure failure);
     void load_finished(const std::string& origin, bool loaded);
+    void resume_updated(const std::string& origin);
 
     void apply_member_event(const std::string& origin, const net::guild_api::EventFrame& frame);
 
@@ -836,7 +837,8 @@ private:
     bool send_guild(RequestId request, const std::string& origin, net::HttpRequest http_request);
 
     // Binguschat-Revalidation-Due starts revalidation; identity_revalidation_required starts it at
-    // once (recovery); invalid_session and member_banned end the session.
+    // once (recovery); invalid_session and member_banned end the session; client_outdated and
+    // server_outdated pause the guild.
     void observe_guild_response(const std::string& origin, const net::HttpResult& result);
 
     void fail(RequestId request, Failure failure);
@@ -894,6 +896,9 @@ private:
     std::unordered_map<std::string, WallTime> unsaved_states_;
     std::unordered_set<std::string> loading_;
     std::unordered_set<std::string> reload_;
+
+    // Guilds that refused our protocol version, until their state loads again.
+    std::unordered_set<std::string> outdated_;
     KeepAlive keep_alive_;
     std::function<WallTime()> wall_clock_;
     std::mt19937_64 random_;

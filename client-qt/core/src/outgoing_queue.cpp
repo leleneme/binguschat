@@ -101,6 +101,15 @@ std::optional<WallTime> OutgoingQueue::next_deadline() const
     return earliest;
 }
 
+void OutgoingQueue::retry_now(const std::string& origin, WallTime now)
+{
+    for (auto& outgoing : messages_) {
+        if (outgoing.message.origin == origin) {
+            outgoing.next_attempt = std::min(outgoing.next_attempt, now);
+        }
+    }
+}
+
 void OutgoingQueue::clear()
 {
     messages_.clear();

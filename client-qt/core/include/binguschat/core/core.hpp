@@ -53,6 +53,12 @@ struct Failure {
     std::optional<std::chrono::seconds> retry_after = std::nullopt;
 };
 
+// The client and the server speak different protocol versions; one of them must be updated.
+[[nodiscard]] inline bool is_outdated(const Failure& failure)
+{
+    return failure.code == "client_outdated" || failure.code == "server_outdated";
+}
+
 struct Account {
     std::string id;
     std::string issuer;

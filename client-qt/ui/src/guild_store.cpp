@@ -67,15 +67,17 @@ GuildStore::GuildStore(Bridge& bridge, QObject* parent)
 
         if (!state->cached) {
             guild->failure.clear();
+            guild->outdated = false;
         }
 
         emit guild_changed(origin);
     });
 
-    connect(&bridge, &Bridge::guild_load_failed, this, [this](const QString& origin, const QString& message) {
+    connect(&bridge, &Bridge::guild_load_failed, this, [this](const QString& origin, const QString& message, bool outdated) {
         if (GuildEntry* guild = entry(origin)) {
             // A state already loaded this run stays good; only say the refresh failed.
             guild->failure = message;
+            guild->outdated = outdated;
 
             if (guild->status != GuildEntry::Status::READY) {
                 guild->status = GuildEntry::Status::FAILED;

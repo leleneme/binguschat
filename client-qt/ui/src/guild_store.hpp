@@ -26,6 +26,9 @@ struct GuildEntry {
     GuildStatePtr state;
     Status status = Status::LOADING;
     QString failure;
+
+    // The guild refused our protocol version, so nothing here is up to date.
+    bool outdated = false;
     core::GuildConnection connection = core::GuildConnection::PENDING;
 
     // New messages per channel ID since the user last looked, and mentions of the user.

@@ -298,6 +298,22 @@ void Coordinator::advance(RequestId request, LoadFlow& flow, net::HttpResult&& r
     publish_state(origin, std::move(state));
     flush_state(origin);
     load_finished(origin, true);
+    resume_updated(origin);
+}
+
+void Coordinator::resume_updated(const std::string& origin)
+{
+    if (outdated_.erase(origin) == 0) {
+        return;
+    }
+
+    if (auto live = live_.find(origin); live != live_.end()) {
+        live->second.reconnect_at = wall_now();
+    }
+
+    unsent_.retry_now(origin, wall_now());
+    reload_windows(origin);
+    run_unsent();
 }
 
 void Coordinator::load_failed(const LoadFlow& flow, Failure failure)

@@ -28,6 +28,9 @@ namespace {
     constexpr Backoff RECONNECT_BACKOFF { RECONNECT_MIN, RECONNECT_MAX, 6 };
     constexpr auto STABLE_SOCKET = 30s;
 
+    // How often to look whether a guild on another protocol version was updated.
+    constexpr milliseconds OUTDATED_RETRY = 5min;
+
     // The applied cursor is saved at most this often while events stream in, and when the socket ends.
     constexpr milliseconds SAVE_INTERVAL = 30s;
 
@@ -240,7 +243,12 @@ void Coordinator::open_socket(const std::string& origin)
     };
 
     live.socket = std::make_unique<net::WebSocket>(std::format("socket {}", origin),
-        net::WebSocketConfig { .url = std::move(*url), .token = record.token }, std::move(sink));
+        net::WebSocketConfig {
+            .url = std::move(*url),
+            .token = record.token,
+            .headers = { { net::PROTOCOL_HEADER, std::to_string(net::guild_api::PROTOCOL_VERSION) } },
+        },
+        std::move(sink));
 }
 
 void Coordinator::handle_socket(SocketReport&& report)
@@ -323,6 +331,10 @@ void Coordinator::socket_frame(const std::string& origin, std::string&& text)
             live.ready_at = wall_now();
             load_voice_states(origin);
             load_presences(origin);
+
+            if (outdated_.contains(origin)) {
+                load_guild(origin);
+            }
 
             // The state loaded again because events were missed: so were messages.
             if (live.fresh_state) {
@@ -418,9 +430,9 @@ void Coordinator::socket_closed(const std::string& origin, net::SocketClosed&& c
             return;
         }
 
-        // Without the body, a refusal of the session does not say why. An ordinary guild request
+        // Without the body, a refusal of the session or of our version does not say why. An ordinary guild request
         // does, and the guild-call path then acts on it (lost session, revalidation).
-        if ((status == 401 || status == 403) && problem.error.code == "unexpected_response" && !polls_[origin].in_flight) {
+        if ((status == 401 || status == 403 || status == 426) && problem.error.code == "unexpected_response" && !polls_[origin].in_flight) {
             start_poll(origin);
         }
 
@@ -453,6 +465,10 @@ void Coordinator::reconnect_later(const std::string& origin, std::optional<std::
 
     if (retry_after) {
         wait = std::max<milliseconds>(wait, *retry_after);
+    }
+
+    if (outdated_.contains(origin)) {
+        wait = std::max(wait, OUTDATED_RETRY);
     }
 
     ++live.failures;

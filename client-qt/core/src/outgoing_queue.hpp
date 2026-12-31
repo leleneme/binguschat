@@ -37,6 +37,9 @@ public:
 
     [[nodiscard]] std::optional<WallTime> next_deadline() const;
 
+    // Ends the wait of the guild's messages.
+    void retry_now(const std::string& origin, WallTime now);
+
     void clear();
 
 private:

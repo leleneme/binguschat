@@ -528,6 +528,7 @@ void Coordinator::clear_account_state()
 
     guilds_.clear();
     upkeep_.clear();
+    outdated_.clear();
     polls_.clear();
     live_.clear();
     buffered_.clear();

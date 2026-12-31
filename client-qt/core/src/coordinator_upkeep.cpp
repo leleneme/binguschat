@@ -554,6 +554,7 @@ void Coordinator::forget_guild(const std::string& origin, Failure reason, Event 
     states_.erase(origin);
     unsaved_states_.erase(origin);
     reload_.erase(origin);
+    outdated_.erase(origin);
     save(storage::RemoveGuild { origin });
     outbox_->push(std::move(announcement));
 

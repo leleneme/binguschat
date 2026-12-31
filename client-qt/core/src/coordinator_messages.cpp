@@ -56,7 +56,8 @@ namespace {
     constexpr milliseconds SLOW_DOWN_WAIT = 5s;
 
     enum class SendFailure {
-        // Slowmode or a rate limit: wait as long as asked, and it is not held against the message.
+        // Slowmode, a rate limit or another protocol version: wait as long as asked, and it is not held
+        // against the message.
         SLOW_DOWN,
         // The network, a busy guild, a broken answer: try again later.
         TRANSIENT,
@@ -68,7 +69,8 @@ namespace {
     SendFailure classify(const Failure& failure)
     {
         if (failure.kind == FailureKind::SERVER) {
-            if (failure.code == "slowmode" || failure.code == "rate_limited" || failure.code == "upload_rate_limited") {
+            if (failure.code == "slowmode" || failure.code == "rate_limited" || failure.code == "upload_rate_limited"
+                || is_outdated(failure)) {
                 return SendFailure::SLOW_DOWN;
             }
 

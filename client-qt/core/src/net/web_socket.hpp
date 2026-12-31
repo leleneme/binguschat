@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace binguschat::core::net {
 
@@ -42,6 +43,7 @@ struct WebSocketConfig {
     // ws:// (loopback only) or wss://.
     std::string url;
     std::string token;
+    std::vector<HttpHeader> headers = { };
     std::string user_agent = "Binguschat/0.1";
 
     // Larger messages end the connection.

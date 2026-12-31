@@ -237,6 +237,10 @@ namespace {
 
             curl::append(headers_, "Authorization: Bearer " + config_.token);
 
+            for (const auto& header : config_.headers) {
+                curl::append(headers_, header.name + ": " + header.value);
+            }
+
             set(CURLOPT_URL, config_.url.c_str());
             set(CURLOPT_PROTOCOLS_STR, "ws,wss");
             set(CURLOPT_FOLLOWLOCATION, 0L);
