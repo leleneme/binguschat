@@ -37,6 +37,10 @@ function(binguschat_windows_bundle target)
 
     install(TARGETS ${target} RUNTIME DESTINATION .)
 
+    if(BINGUSCHAT_BUILD_VOICE)
+        install(TARGETS binguschat_voice RUNTIME DESTINATION .)
+    endif()
+
     set(modules "")
 
     foreach(plugin IN LISTS plugins)

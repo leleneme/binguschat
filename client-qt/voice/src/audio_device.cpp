@@ -16,11 +16,47 @@ namespace {
 
     using Adm = webrtc::AudioDeviceModule;
 
+    // PulseAudio lists the default device first. Windows leaves it out, so it is added here.
+#ifdef WEBRTC_WIN
+    constexpr int FIRST_DEVICE = 1;
+    constexpr const char* DEFAULT_DEVICE = "Default";
+#else
+    constexpr int FIRST_DEVICE = 0;
+#endif
+
+    int32_t set_playout_device(Adm& device, int index)
+    {
+#ifdef WEBRTC_WIN
+        if (index < FIRST_DEVICE) {
+            return device.SetPlayoutDevice(Adm::kDefaultDevice);
+        }
+#endif
+
+        return device.SetPlayoutDevice(static_cast<uint16_t>(index - FIRST_DEVICE));
+    }
+
+    int32_t set_recording_device(Adm& device, int index)
+    {
+#ifdef WEBRTC_WIN
+        if (index < FIRST_DEVICE) {
+            return device.SetRecordingDevice(Adm::kDefaultDevice);
+        }
+#endif
+
+        return device.SetRecordingDevice(static_cast<uint16_t>(index - FIRST_DEVICE));
+    }
+
     std::vector<std::string> device_names(webrtc::AudioDeviceModule& device, BvAudioKind kind)
     {
         const bool input = kind == BV_AUDIO_INPUT;
         const int count = input ? device.RecordingDevices() : device.PlayoutDevices();
         std::vector<std::string> names;
+
+#ifdef WEBRTC_WIN
+        if (count > 0) {
+            names.emplace_back(DEFAULT_DEVICE);
+        }
+#endif
 
         for (int index = 0; index < count; ++index) {
             char name[webrtc::kAdmMaxDeviceNameSize] = { };
@@ -51,12 +87,12 @@ namespace {
     }
 
     // Stops the stream of one direction around the change, then starts it if `active`.
-    bool switch_device(webrtc::AudioDeviceModule& device, BvAudioKind kind, uint16_t index, bool active)
+    bool switch_device(webrtc::AudioDeviceModule& device, BvAudioKind kind, int index, bool active)
     {
         if (kind == BV_AUDIO_INPUT) {
             device.StopRecording();
 
-            if (device.SetRecordingDevice(index) != 0) {
+            if (set_recording_device(device, index) != 0) {
                 return false;
             }
 
@@ -67,7 +103,7 @@ namespace {
 
         device.StopPlayout();
 
-        if (device.SetPlayoutDevice(index) != 0) {
+        if (set_playout_device(device, index) != 0) {
             return false;
         }
 
@@ -172,7 +208,7 @@ namespace {
 
             const bool active = kind == BV_AUDIO_INPUT ? recording_ : playing_;
 
-            if (!switch_device(*device_, kind, static_cast<uint16_t>(index), active)) {
+            if (!switch_device(*device_, kind, index, active)) {
                 // Back to the device in use before.
                 switch_device(*device_, kind, chosen_index(kind, 0), active);
                 return Selection::failed;
@@ -227,14 +263,14 @@ namespace {
         int32_t SetPlayoutDevice(uint16_t index) override
         {
             return on_worker([this, index] {
-                return device_ ? device_->SetPlayoutDevice(chosen_index(BV_AUDIO_OUTPUT, index)) : 0;
+                return device_ ? set_playout_device(*device_, chosen_index(BV_AUDIO_OUTPUT, index)) : 0;
             });
         }
 
         int32_t SetRecordingDevice(uint16_t index) override
         {
             return on_worker([this, index] {
-                return device_ ? device_->SetRecordingDevice(chosen_index(BV_AUDIO_INPUT, index)) : 0;
+                return device_ ? set_recording_device(*device_, chosen_index(BV_AUDIO_INPUT, index)) : 0;
             });
         }
 
@@ -319,14 +355,9 @@ namespace {
             return forward<int32_t>(-1, [&](Adm& adm) { return adm.RecordingDeviceName(index, name, guid); });
         }
 
-        int32_t SetPlayoutDevice(WindowsDeviceType type) override
-        {
-            return forward<int32_t>(0, [&](Adm& adm) { return adm.SetPlayoutDevice(type); });
-        }
-        int32_t SetRecordingDevice(WindowsDeviceType type) override
-        {
-            return forward<int32_t>(0, [&](Adm& adm) { return adm.SetRecordingDevice(type); });
-        }
+        // What libwebrtc calls on Windows, with the default device: the chosen one stays.
+        int32_t SetPlayoutDevice(WindowsDeviceType) override { return SetPlayoutDevice(uint16_t { 0 }); }
+        int32_t SetRecordingDevice(WindowsDeviceType) override { return SetRecordingDevice(uint16_t { 0 }); }
         int32_t InitPlayout() override
         {
             return forward<int32_t>(0, [&](Adm& adm) { return adm.InitPlayout(); });
@@ -440,18 +471,9 @@ namespace {
         {
             return forward<int32_t>(-1, [&](Adm& adm) { return adm.SetStereoRecording(enable); });
         }
-        int32_t EnableBuiltInAEC(bool enable) override
-        {
-            return forward<int32_t>(-1, [&](Adm& adm) { return adm.EnableBuiltInAEC(enable); });
-        }
-        int32_t EnableBuiltInAGC(bool enable) override
-        {
-            return forward<int32_t>(-1, [&](Adm& adm) { return adm.EnableBuiltInAGC(enable); });
-        }
-        int32_t EnableBuiltInNS(bool enable) override
-        {
-            return forward<int32_t>(-1, [&](Adm& adm) { return adm.EnableBuiltInNS(enable); });
-        }
+        int32_t EnableBuiltInAEC(bool) override { return -1; }
+        int32_t EnableBuiltInAGC(bool) override { return -1; }
+        int32_t EnableBuiltInNS(bool) override { return -1; }
         int32_t SpeakerMute(bool* enabled) const override
         {
             return forward<int32_t>(-1, [&](Adm& adm) { return adm.SpeakerMute(enabled); });
@@ -468,21 +490,15 @@ namespace {
         {
             return forward<int32_t>(-1, [&](Adm& adm) { return adm.StereoRecording(enabled); });
         }
-        bool BuiltInAECIsAvailable() const override
-        {
-            return forward<bool>(false, [&](Adm& adm) { return adm.BuiltInAECIsAvailable(); });
-        }
-        bool BuiltInAGCIsAvailable() const override
-        {
-            return forward<bool>(false, [&](Adm& adm) { return adm.BuiltInAGCIsAvailable(); });
-        }
-        bool BuiltInNSIsAvailable() const override
-        {
-            return forward<bool>(false, [&](Adm& adm) { return adm.BuiltInNSIsAvailable(); });
-        }
+
+        // libwebrtc's own processing is used everywhere. Windows' echo cancellation would take its place,
+        // and records only while something plays.
+        bool BuiltInAECIsAvailable() const override { return false; }
+        bool BuiltInAGCIsAvailable() const override { return false; }
+        bool BuiltInNSIsAvailable() const override { return false; }
 
     private:
-        uint16_t chosen_index(BvAudioKind kind, uint16_t fallback) const
+        int chosen_index(BvAudioKind kind, int fallback) const
         {
             const auto& name = chosen_[kind];
 
@@ -492,18 +508,18 @@ namespace {
 
             const int index = index_of(device_names(*device_, kind), *name);
 
-            return index < 0 ? fallback : static_cast<uint16_t>(index);
+            return index < 0 ? fallback : index;
         }
 
         void configure()
         {
-            device_->SetPlayoutDevice(chosen_index(BV_AUDIO_OUTPUT, 0));
+            set_playout_device(*device_, chosen_index(BV_AUDIO_OUTPUT, 0));
             device_->InitSpeaker();
             bool stereo = false;
             device_->StereoPlayoutIsAvailable(&stereo);
             device_->SetStereoPlayout(stereo);
 
-            device_->SetRecordingDevice(chosen_index(BV_AUDIO_INPUT, 0));
+            set_recording_device(*device_, chosen_index(BV_AUDIO_INPUT, 0));
             device_->InitMicrophone();
         }
 

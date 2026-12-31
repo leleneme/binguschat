@@ -57,8 +57,8 @@ endforeach()
 option(BINGUSCHAT_BUILD_UI "Build the Qt desktop application" ON)
 option(BINGUSCHAT_BUILD_TESTS "Build the test suites" ON)
 
-# The voice engine has a libwebrtc archive for Linux x86-64 only so far.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+# The voice engine has libwebrtc archives for x86-64 only.
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows)$" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
     set(binguschat_voice_default ON)
 else()
     set(binguschat_voice_default OFF)

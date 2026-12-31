@@ -5,15 +5,17 @@ build it reproducibly. Releases are a zip of the program for now; an installer a
 later.
 
 The client cross-compiles from Linux into a release zip (see "Cross-compiling from Linux"), but it
-has not run on Windows yet. Statements about Windows behavior that were not tried are marked
+has not run on Windows yet. Under Wine the program starts, and its voice engine holds a call with a
+Linux client: camera and screen go both ways, and the server hears its microphone. Statements about Windows behavior that were not tried are marked
 "verify".
 
 ## State of the code
 
-- Windows builds have no voice for now: `BINGUSCHAT_BUILD_VOICE` is off. When voice returns on
-  Windows it will again be a DLL, because libwebrtc uses the static C runtime (`/MT`) and Qt the DLL
-  one (`/MD`).
-- Everything uses the release C runtime as a DLL (`/MD`).
+- The voice engine is a DLL, `binguschat_voice.dll`, because libwebrtc uses the static C runtime
+  (`/MT`) and Qt the DLL one (`/MD`). It exports only the C API, through a `.def` file made from the
+  header.
+- Everything else uses the release C runtime as a DLL (`/MD`).
+- Video is encoded and decoded in software.
 - `cmake/BinguschatOptions.cmake` knows clang-cl's MSVC-style options. Warnings become errors
   there too.
 - libcurl uses Schannel and the Windows certificate store.
@@ -24,7 +26,8 @@ has not run on Windows yet. Statements about Windows behavior that were not trie
   - data in `%LOCALAPPDATA%\Binguschat`;
   - cache in `%LOCALAPPDATA%\Binguschat\Cache`.
 
-  Nothing is written next to the program, so a new zip can replace the old one.
+  Only the log, `binguschat.log`, is written next to the program, so a new zip can replace the old
+  one. In a folder the user cannot write to, there is no log file.
 - **Private files** (`core/src/private_files.cpp`). On Linux, the data folder and the files with
   tokens are made owner-only with `0700` and `0600`. On Windows, they get a protected ACL that
   grants access only to the user's SID. The folder's ACL is inherited, so SQLite's `-wal` and
@@ -38,6 +41,9 @@ has not run on Windows yet. Statements about Windows behavior that were not trie
 
 ## Missing
 
+- **The sound of a shared screen.** The dialog says it is not available. Capturing it needs process
+  loopback, which came with Windows 10 version 2004.
+- **Hardware encoding** of a shared screen.
 - **An icon.** The repository has none yet. Once it does, add an `ICON` line to
   `ui/src/binguschat.rc.in` (a `.ico` with 16 to 256 px sizes), so Explorer, the taskbar, Alt-Tab
   and toasts show it.
@@ -46,6 +52,8 @@ has not run on Windows yet. Statements about Windows behavior that were not trie
 
 ### Things to check in the first runs
 
+- **Calls.** The lists of microphones and speakers, that "Default" follows the Windows setting, and
+  changing devices during a call.
 - **Notifications.** That toasts show, group, and open the right channel.
 - **Screen capture.** Qt uses Windows Graphics Capture or DXGI duplication. Check:
   - the frame format (BGRA is expected);
@@ -80,7 +88,7 @@ in `build/windows-cross-release` and prints their SHA-256. The build folder take
 `tools/windows/Containerfile`, built on first use as
 `localhost/binguschat-windows-cross:<tag>`. The tag is a hash of the Containerfile, `fetch_qt.py`
 and `qt.lock`, so changing any of them builds a new image, which then replaces the old one. The
-image takes about 6 GB.
+image takes about 6 GB. Later builds reuse it.
 
 Everything in it is pinned:
 
@@ -107,8 +115,9 @@ publish the image.
 - `cmake --install` lays out the program folder (`cmake/WindowsBundle.cmake`): the executable, the
   Qt plugins the client loads (a fixed list), Qt's QML modules in `qml/` (those
   `qmlimportscanner` finds in the QML under `ui/`), a `qt.conf` pointing Qt at them, Microsoft's
-  runtime DLLs, and every DLL the executable, plugins and QML modules import from Qt's folder,
-  found by reading the imports with `llvm-objdump`. That brings Qt's own DLLs and FFmpeg's.
+  runtime DLLs, `binguschat_voice.dll`, and every DLL the executable, plugins and QML modules import
+  from Qt's folder, found by reading the imports with `llvm-objdump`. That brings Qt's own DLLs and
+  FFmpeg's.
 
 To add a Qt plugin, add it to the list in `cmake/WindowsBundle.cmake`; the DLLs it needs follow on
 their own.
@@ -163,8 +172,8 @@ Two goals:
 ### Inputs
 
 - **Tools** are pinned by the image (see "The image").
-- **Dependencies.** Every `FetchContent_Declare` has a `URL_HASH`: curl, glaze, SQLite, Adwaita
-  fonts and Twemoji.
+- **Dependencies.** Every `FetchContent_Declare` has a `URL_HASH`: curl, glaze, SQLite, libwebrtc,
+  RNNoise, Adwaita fonts and Twemoji.
 - **Not done yet: proving nothing else is downloaded.** Fill the caches once, then build with the
   network off (`podman run --network=none`) and
   `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`.

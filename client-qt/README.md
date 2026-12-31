@@ -7,14 +7,13 @@ then `ctest --preset clang-debug --parallel`; presets are listed in `CMakePreset
 
 - CMake 3.31, Ninja, Clang 21 or newer (no other compiler), Qt 6.8 or newer
   (`-DBINGUSCHAT_BUILD_UI=OFF` for the core alone).
-- The voice engine, a static library in `voice/` over LiveKit's prebuilt libwebrtc, covers Linux x86-64
-  only for now. `BINGUSCHAT_BUILD_VOICE` is on there and off elsewhere. It also needs
-  Git and the libX11 and PipeWire development files, and FFmpeg's (libavcodec) to encode the shared
-  screen on the GPU, unless `BINGUSCHAT_HARDWARE_VIDEO` is off.
+- The voice engine in `voice/`, over LiveKit's prebuilt libwebrtc, covers Linux and Windows x86-64.
+  `BINGUSCHAT_BUILD_VOICE` is on there and off elsewhere. It also needs Git and, on Linux, the libX11
+  and PipeWire development files, and FFmpeg's (libavcodec) to encode the shared screen on the GPU,
+  unless `BINGUSCHAT_HARDWARE_VIDEO` is off.
 - The first configure with voice on needs network access: it downloads libwebrtc (`webrtc-a545de4`,
-  156 MB) and RNNoise, both pinned by SHA-256.
-- Windows builds use clang-cl with the MSVC runtime and SDK, and have no voice for now. They are
-  cross-compiled from Linux in a Podman container (`tools/windows/build.sh`); porting and building
+  156 MB for Linux, 114 MB for Windows) and RNNoise, both pinned by SHA-256.
+- Windows builds use clang-cl with the MSVC runtime and SDK. They are cross-compiled from Linux in a Podman container (`tools/windows/build.sh`); porting and building
   notes are in `WINDOWS.md`.
 
 ## Log

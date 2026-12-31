@@ -19,6 +19,10 @@
 #include "rtc_base/logging.h"
 #include "rtc_base/ssl_adapter.h"
 
+#ifdef WEBRTC_WIN
+#include "rtc_base/win32_socket_init.h"
+#endif
+
 #include <mutex>
 #include <string_view>
 #include <utility>
@@ -51,6 +55,9 @@ namespace {
         static std::once_flag once;
 
         std::call_once(once, [] {
+#ifdef WEBRTC_WIN
+            static webrtc::WinsockInitializer winsock;
+#endif
             static LibwebrtcLog sink;
 
             webrtc::LogMessage::SetLogToStderr(false);

@@ -116,7 +116,7 @@ void Coordinator::handle_set_video(SetVideo&& command)
         room_->set_video(command.source, own.wanted);
 
         if (screen) {
-            room_->set_screen_audio(voice_->screen_audio.transform(&ScreenAudio::kbps));
+            room_->set_screen_audio(voice_->screen_audio.transform([](const ScreenAudio& audio) { return audio.kbps; }));
         }
 
         dispatch_room_events();
@@ -240,7 +240,7 @@ void Coordinator::restore_video()
         room_->set_video(source, voice_->own(source).wanted);
     }
 
-    room_->set_screen_audio(voice_->screen_audio.transform(&ScreenAudio::kbps));
+    room_->set_screen_audio(voice_->screen_audio.transform([](const ScreenAudio& audio) { return audio.kbps; }));
 
     for (const auto& [key, views] : voice_->watches) {
         watch_in_room(key);

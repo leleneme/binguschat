@@ -10,7 +10,6 @@
 #include "video_item.hpp"
 
 #include <QGuiApplication>
-#include <QOperatingSystemVersion>
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickView>
@@ -344,9 +343,6 @@ bool ScreenShareDialog::audio_available() noexcept
 {
 #if defined(Q_OS_LINUX)
     return true;
-#elif defined(Q_OS_WIN)
-    // Process loopback capture arrived in Windows 10 version 2004.
-    return QOperatingSystemVersion::current() >= QOperatingSystemVersion::Windows10_2004;
 #else
     return false;
 #endif

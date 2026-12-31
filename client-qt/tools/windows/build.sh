@@ -66,7 +66,7 @@ package_script="
     python -I tools/windows/make_zip.py \$out/$name \$out/$name.zip
 
     mkdir \$out/symbols
-    cp \$out/ui/binguschat.pdb \$out/symbols/
+    cp \$out/ui/binguschat.pdb \$out/voice/binguschat_voice.pdb \$out/symbols/
     python -I tools/windows/make_zip.py \$out/symbols \$out/$name-symbols.zip
     rm -rf \$out/$name \$out/symbols
 "
