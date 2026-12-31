@@ -27,15 +27,15 @@ ROADMAP AND NOTES
 - [X] URL previews (embeds) and Youtube preview (will it need webviews?)
   > Decided to not include Youtube video watching in embeds, but thumbs show up
 - [X] Video player for attachments and video URLs
-- [ ] Server-side client version checking
+- [X] Server-side client version checking
 - [ ] Translations (English and Portuguese full coverage)
-- [ ] Flatpak releases and Windows releases (+ installer)
-- [ ] More defined design language and visual identity
 - [ ] System tray and minimize to tray (configurable)
 - [ ] Command pallete and go-to guild/channel. Think of VSCode's Ctrl-P or Emacs M-x
 - [ ] Plugins/Applications (Slash commands, and traditional messaging bots)
 - [ ] "Open with Binguschat" browser thingy
 - [ ] Spell checking
+- [ ] More defined design language and visual identity
+- [ ] Flatpak releases and Windows releases (+ installer)
 
 ### Release 1.0:
 - [ ] Use system keychain for tokens and other sensitive data
