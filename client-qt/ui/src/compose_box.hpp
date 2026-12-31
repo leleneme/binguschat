@@ -142,6 +142,9 @@ public:
     void add_files(const QStringList& paths);
     void clear_files();
 
+    // Sends `content` as a message of its own, with the reply under way; the text and files stay.
+    void send_alone(const QString& content);
+
     void start_edit(const QString& message_id, const QString& content, int revision);
     [[nodiscard]] QString editing_id() const;
     void start_reply(const QString& message_id, const QString& author, const QColor& author_color);
@@ -182,6 +185,7 @@ public:
     Q_INVOKABLE void request_attach();
     // `corner` is the field's top right, in the scene.
     Q_INVOKABLE void request_emoji(QPointF corner);
+    Q_INVOKABLE void request_gifs(QPointF corner);
 
     // Tab, while suggestions show, picks the one highlighted; true when it did.
     Q_INVOKABLE bool tab();
@@ -200,6 +204,7 @@ signals:
 
     void attach_requested();
     void emoji_requested(QPointF corner);
+    void gifs_requested(QPointF corner);
     void file_view_requested(const QString& path);
 
     void send_requested(const QString& content, const QStringList& files, const QString& reply_to);

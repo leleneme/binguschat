@@ -13,6 +13,9 @@ then `ctest --preset clang-debug --parallel`; presets are listed in `CMakePreset
   unless `BINGUSCHAT_HARDWARE_VIDEO` is off.
 - The first configure with voice on needs network access: it downloads libwebrtc (`webrtc-a545de4`,
   156 MB for Linux, 114 MB for Windows) and RNNoise, both pinned by SHA-256.
+- GIF search needs a Klipy API key, which is optional. Put it in the file `klipy-key` at the root of the
+  repository (Git ignores it), or point `BINGUSCHAT_KLIPY_KEY_FILE` at another file. The key is compiled into
+  the program. Without one, only the saved GIFs are offered.
 - Windows builds use clang-cl with the MSVC runtime and SDK. They are cross-compiled from Linux in a Podman container (`tools/windows/build.sh`); porting and building
   notes are in `WINDOWS.md`.
 

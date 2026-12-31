@@ -9,6 +9,7 @@
 #include "context_menu.hpp"
 #include "debug_window.hpp"
 #include "emoji_preferences.hpp"
+#include "saved_gifs.hpp"
 #include "guild_settings.hpp"
 #include "guild_store.hpp"
 #include "join_dialog.hpp"
@@ -138,6 +139,9 @@ MainWindow::MainWindow(Bridge& bridge, Notifier* notifier)
     connect(&bridge_, &Bridge::settings_restored, this, &MainWindow::apply_settings);
 
     connect(&EmojiPreferences::instance(), &EmojiPreferences::setting_changed, this,
+        [this](const QString& key, const QString& value) { bridge_.save_setting(key, value); });
+
+    connect(&SavedGifs::instance(), &SavedGifs::setting_changed, this,
         [this](const QString& key, const QString& value) { bridge_.save_setting(key, value); });
 
     connect(&bridge_, &Bridge::signed_in, this, &MainWindow::show_signed_in);
@@ -608,6 +612,7 @@ void MainWindow::apply_settings(const QHash<QString, QString>& settings)
     client_->restore_tabs(saved_tabs_);
     notifications_->apply_settings(settings);
     EmojiPreferences::instance().restore(settings);
+    SavedGifs::instance().restore(settings);
 }
 
 } // namespace binguschat::ui

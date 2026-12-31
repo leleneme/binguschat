@@ -13,6 +13,7 @@
 #include <QPair>
 #include <QByteArray>
 #include <QDateTime>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
@@ -75,6 +76,14 @@ struct IncomingMessage {
     // A system entry's kind (core::MESSAGE_KIND_PIN, ...); empty for a member's message. A pin entry's
     // `content` is the start of the pinned message.
     QString system_kind = { };
+};
+
+// A GIF of Klipy's: the picture to share, and a small one of `size` to show in a list.
+struct GifInfo {
+    QString title;
+    QString url;
+    QString preview;
+    QSize size;
 };
 
 // One of the account's ID sessions (a signed-in device).
@@ -256,6 +265,15 @@ public:
     quint64 search_messages(const QString& origin, const QString& text, const QStringList& author_ids, const QStringList& channel_ids,
         const QStringList& mentions, std::optional<core::SearchHas> has, const QString& before);
 
+    // Whether this build has a key for GIF search.
+    [[nodiscard]] bool gif_search_supported() const noexcept { return gif_search_supported_; }
+
+    // Without text, what is trending. Answered by gifs_found or gif_search_failed.
+    quint64 search_gifs(const QString& text, int page);
+
+    // Answered by gif_ready or gif_fetch_failed.
+    quint64 fetch_gif(const QString& url);
+
     // Voice, one call at a time. Joining leaves the current call; progress comes as
     // voice_connection_changed and failures as voice_failed.
     void join_voice(const QString& origin, const QString& channel_id);
@@ -402,6 +420,11 @@ signals:
     void messages_found(quint64 request, const QString& origin, const QList<binguschat::ui::FoundMessage>& messages, bool more);
     void messages_search_failed(quint64 request, const QString& origin, const QString& message);
 
+    void gifs_found(quint64 request, const QList<binguschat::ui::GifInfo>& gifs, bool more);
+    void gif_search_failed(quint64 request, binguschat::core::GifProblem problem);
+    void gif_ready(const QString& url, const QByteArray& image);
+    void gif_fetch_failed(const QString& url, binguschat::core::GifProblem problem);
+
     // `more`: the page was full, so older pins may follow.
     void pins_listed(quint64 request, const QString& origin, const QString& channel_id, const QList<binguschat::ui::PinnedMessage>& pins, bool more);
     void pins_failed(quint64 request, const QString& origin, const QString& channel_id, const QString& message);
@@ -459,6 +482,7 @@ private:
 
     std::unique_ptr<core::Core> core_;
     QString pasted_directory_;
+    bool gif_search_supported_ = false;
 
     // Events drained but not delivered yet. A slot that runs a nested event loop drains again inside it;
     // what that drains waits here, so events are never delivered out of order.

@@ -233,7 +233,7 @@ ClientPage::ClientPage(Bridge& bridge, GuildStore& store, VoiceStore& voice, Pre
     connect(search_panel_, &SearchPanel::message_chosen, this, &ClientPage::reveal_message);
 
     pins_panel_ = new PinsPanel { bridge_, store_, *avatars_, to_screen_, this };
-    emoji_ = new EmojiPicker { this };
+    emoji_ = new EmojiPicker { bridge_, this };
     connect(pins_panel_, &PinsPanel::message_chosen, this, &ClientPage::reveal_message);
     connect(tabs_, &TabStrip::pins_requested, this, &ClientPage::open_pins);
 

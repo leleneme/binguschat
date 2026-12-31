@@ -784,6 +784,11 @@ void ComposeBox::request_emoji(QPointF corner)
     emit emoji_requested(corner);
 }
 
+void ComposeBox::request_gifs(QPointF corner)
+{
+    emit gifs_requested(corner);
+}
+
 QString ComposeBox::to_wire(const QString& text) const
 {
     return mentions_to_wire(emoji_to_wire(text));
@@ -1052,6 +1057,17 @@ void ComposeBox::submit()
 
     rebuild_files();
     set_text({ });
+    emit changed();
+}
+
+void ComposeBox::send_alone(const QString& content)
+{
+    if (!can_send_ || editing()) {
+        return;
+    }
+
+    QString reply_to = std::exchange(reply_id_, { });
+    emit send_requested(content, { }, reply_to);
     emit changed();
 }
 

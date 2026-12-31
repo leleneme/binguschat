@@ -221,7 +221,7 @@ Rectangle {
 
         contentItem: EmojiPanel {
             focus: true
-            chooser: view.page.emoji.chooser
+            picker: view.page.emoji
         }
 
         Connections {

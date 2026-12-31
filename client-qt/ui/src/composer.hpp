@@ -101,7 +101,7 @@ signals:
     void picture_requested(const ViewedPicture& picture);
 
 private:
-    void open_emoji_panel(QPointF corner);
+    void open_emoji_panel(QPointF corner, bool at_gifs);
 
     ComposeBox* box_;
     EmojiPicker& emoji_;

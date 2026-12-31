@@ -11,7 +11,9 @@ import Binguschat.Design
 Item {
     id: panel
 
-    required property EmojiChooser chooser
+    required property EmojiPicker picker
+    readonly property EmojiChooser chooser: picker.chooser
+    readonly property bool at_gifs: tabs.currentIndex === 1
 
     readonly property int cell: Theme.control_large
     readonly property int picture: Theme.control_small
@@ -55,14 +57,23 @@ Item {
         search.forceActiveFocus()
     }
 
+    function show_tab() {
+        if (panel.at_gifs) {
+            panel.picker.gifs.show()
+            gifs.focus_search()
+        } else {
+            search.forceActiveFocus()
+        }
+    }
+
     Connections {
         target: panel.chooser
 
         function onOpened() {
             panel.choosing_tone = false
-            tabs.currentIndex = 0
             list.positionViewAtBeginning()
-            search.forceActiveFocus()
+            tabs.currentIndex = panel.picker.at_gifs ? 1 : 0
+            panel.show_tab()
         }
 
         function onRebuilt() {
@@ -85,11 +96,20 @@ Item {
 
         TabButton {
             text: qsTr("Emoji")
+            onClicked: panel.show_tab()
+        }
+
+        TabButton {
+            visible: panel.picker.with_gifs
+            text: qsTr("GIFs")
+            onClicked: panel.show_tab()
         }
     }
 
     Item {
         id: search_row
+
+        visible: !panel.at_gifs
 
         anchors.top: tabs.bottom
         anchors.topMargin: Theme.space_2
@@ -177,6 +197,7 @@ Item {
     Column {
         id: categories
 
+        visible: !panel.at_gifs
         anchors.top: search_row.bottom
         anchors.topMargin: Theme.space_2
         x: panel.padding
@@ -236,6 +257,8 @@ Item {
 
     ListView {
         id: list
+
+        visible: !panel.at_gifs
 
         // Nothing is drawn as a highlight; without this its empty item glides after the current row.
         highlightFollowsCurrentItem: false
@@ -340,6 +363,7 @@ Item {
     Item {
         id: footer
 
+        visible: !panel.at_gifs
         anchors.top: list.bottom
         anchors.topMargin: Theme.space_2
         x: panel.padding
@@ -387,6 +411,19 @@ Item {
                 text: panel.chooser.current_detail
             }
         }
+    }
+
+    GifPanel {
+        id: gifs
+
+        anchors.top: tabs.bottom
+        anchors.topMargin: Theme.space_2
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: panel.padding
+        x: panel.padding
+        width: panel.width - 2 * panel.padding
+        visible: panel.at_gifs
+        chooser: panel.picker.gifs
     }
 
     component ToneButton: T.AbstractButton {

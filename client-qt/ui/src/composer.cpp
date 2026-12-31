@@ -26,7 +26,8 @@ Composer::Composer(EmojiPicker& emoji, QObject* parent)
     connect(box_, &ComposeBox::edit_last_requested, this, &Composer::edit_last_requested);
     connect(box_, &ComposeBox::draft_changed, this, &Composer::draft_changed);
     connect(box_, &ComposeBox::notice, this, &Composer::notice);
-    connect(box_, &ComposeBox::emoji_requested, this, &Composer::open_emoji_panel);
+    connect(box_, &ComposeBox::emoji_requested, this, [this](QPointF corner) { open_emoji_panel(corner, false); });
+    connect(box_, &ComposeBox::gifs_requested, this, [this](QPointF corner) { open_emoji_panel(corner, true); });
     connect(box_, &ComposeBox::field_changed, this, [this] { emit field_height_changed(field_height()); });
 
     connect(box_, &ComposeBox::attach_requested, this, [this] {
@@ -178,15 +179,27 @@ QString Composer::from_wire(const QString& content)
     return box_->from_wire(content);
 }
 
-void Composer::open_emoji_panel(QPointF corner)
+void Composer::open_emoji_panel(QPointF corner, bool at_gifs)
 {
-    emoji_.open(corner, true, this, CustomEmojis::of(state_, avatars_), [this](const QString& text, bool keep_open) {
+    auto insert = [this](const QString& text, bool keep_open) {
         box_->insert(text);
 
         if (!keep_open) {
             emit box_->focus_requested();
         }
-    });
+    };
+
+    EmojiPicker::GifChosen send_gif;
+
+    // A message being edited takes emoji, but a GIF is a message of its own.
+    if (!box_->editing()) {
+        send_gif = [this](const QString& url) {
+            box_->send_alone(url);
+            emit box_->focus_requested();
+        };
+    }
+
+    emoji_.open(corner, true, this, CustomEmojis::of(state_, avatars_), std::move(insert), std::move(send_gif), at_gifs);
 }
 
 } // namespace binguschat::ui

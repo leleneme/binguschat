@@ -318,7 +318,7 @@ Item {
                 id: scroller
 
                 anchors.left: attach.right
-                anchors.right: counter.visible ? counter.left : emoji.left
+                anchors.right: counter.visible ? counter.left : gifs.left
                 visible: area.box.can_send
                 height: Math.min(text.implicitHeight, area.max_lines * area.line_height + text.topPadding + text.bottomPadding)
                 contentWidth: width
@@ -389,7 +389,7 @@ Item {
             Label {
                 id: counter
 
-                anchors.right: emoji.left
+                anchors.right: gifs.left
                 y: (area.one_line - height) / 2
                 visible: area.box.can_send && area.box.counter_shown
                 size: "small"
@@ -403,6 +403,23 @@ Item {
                 ToolTip {
                     text: area.box.counter_tip
                     visible: counter_hover.hovered
+                }
+            }
+
+            Button {
+                id: gifs
+
+                anchors.right: emoji.left
+                y: (area.one_line - height) / 2
+                visible: area.box.can_send
+                size: "small"
+                variant: "quiet"
+                text: qsTr("GIF")
+                available: !area.box.editing
+                tip: area.box.editing ? qsTr("GIFs cannot be sent while editing") : qsTr("GIFs")
+                onActivated: {
+                    const corner = field.mapToItem(null, field.width, 0)
+                    area.box.request_gifs(Qt.point(corner.x, corner.y))
                 }
             }
 

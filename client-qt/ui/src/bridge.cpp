@@ -338,6 +338,7 @@ namespace {
 
 Bridge::Bridge(core::Config config, QObject* parent)
     : QObject { parent }
+    , gif_search_supported_ { !config.klipy.key.empty() }
 {
     if (config.cache_directory) {
         pasted_directory_ = QString::fromStdU16String((*config.cache_directory / "pasted").u16string());
@@ -644,6 +645,16 @@ quint64 Bridge::search_messages(const QString& origin, const QString& text, cons
         .until = std::nullopt,
         .before = before.isEmpty() ? std::nullopt : std::optional { before.toStdString() },
     });
+}
+
+quint64 Bridge::search_gifs(const QString& text, int page)
+{
+    return submit(core::SearchGifs { core_->next_request_id(), text.toStdString(), page });
+}
+
+quint64 Bridge::fetch_gif(const QString& url)
+{
+    return submit(core::FetchGif { core_->next_request_id(), url.toStdString() });
 }
 
 void Bridge::join_voice(const QString& origin, const QString& channel_id)
@@ -1047,6 +1058,23 @@ void Bridge::deliver(core::Event& event)
 
                        emit messages_found(found.request.value, QString::fromStdString(found.origin), messages, found.more);
                    },
+                   [this](core::GifsFound& found) {
+                       QList<GifInfo> gifs;
+
+                       for (const auto& gif : found.gifs) {
+                           gifs.push_back({
+                               .title = QString::fromStdString(gif.title),
+                               .url = QString::fromStdString(gif.url),
+                               .preview = QString::fromStdString(gif.preview),
+                               .size = { static_cast<int>(gif.width), static_cast<int>(gif.height) },
+                           });
+                       }
+
+                       emit gifs_found(found.request.value, gifs, found.more);
+                   },
+                   [this](core::GifSearchFailed& failed) { emit gif_search_failed(failed.request.value, failed.failure.problem); },
+                   [this](core::GifReady& ready) { emit gif_ready(QString::fromStdString(ready.url), QByteArray::fromStdString(ready.image)); },
+                   [this](core::GifFetchFailed& failed) { emit gif_fetch_failed(QString::fromStdString(failed.url), failed.failure.problem); },
                    [this](core::PinsListed& listed) {
                        QList<PinnedMessage> pins;
 

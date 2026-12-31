@@ -25,7 +25,8 @@ namespace {
         }
 
         QByteArray stroke = QStringLiteral(R"(stroke="%1" stroke-opacity="%2")").arg(color.name(QColor::HexRgb)).arg(static_cast<double>(color.alphaF())).toUtf8();
-        return file.readAll().replace(R"(stroke="currentColor")", stroke);
+        QByteArray fill = QByteArray { stroke }.replace("stroke", "fill");
+        return file.readAll().replace(R"(stroke="currentColor")", stroke).replace(R"(fill="currentColor")", fill);
     }
 
 } // namespace

@@ -43,8 +43,16 @@ run() {
     local epoch
     epoch="$(git -C "$client" log -1 --format=%ct)"
 
+    # Where the build looks for the Klipy API key.
+    local key="$client/../klipy-key"
+    local key_mount=()
+
+    if [[ -f "$key" ]]; then
+        key_mount=(-v "$key:/src/klipy-key:ro")
+    fi
+
     podman run --rm --userns=keep-id --security-opt label=disable \
-        -v "$client:/src/client-qt" \
+        -v "$client:/src/client-qt" "${key_mount[@]}" \
         -e SOURCE_DATE_EPOCH="$epoch" \
         -e QT_RCC_SOURCE_DATE_OVERRIDE="$epoch" \
         -w /src/client-qt \

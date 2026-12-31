@@ -22,6 +22,30 @@ qt_standard_project_setup(REQUIRES 6.8)
 set(BINGUSCHAT_DEFAULT_ID_SERVER "https://id.binguschat.net:8443"
     CACHE STRING "ID server the login screen uses by default")
 
+# GIF search is off without a key. It ends up in the program, so it is no secret, but it stays out of
+# the repository.
+set(BINGUSCHAT_KLIPY_KEY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../../klipy-key"
+    CACHE FILEPATH "File with the Klipy API key for GIF search; optional")
+
+set(BINGUSCHAT_KLIPY_KEY "")
+
+if(BINGUSCHAT_KLIPY_KEY_FILE AND EXISTS "${BINGUSCHAT_KLIPY_KEY_FILE}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${BINGUSCHAT_KLIPY_KEY_FILE}")
+    file(READ "${BINGUSCHAT_KLIPY_KEY_FILE}" BINGUSCHAT_KLIPY_KEY)
+    string(STRIP "${BINGUSCHAT_KLIPY_KEY}" BINGUSCHAT_KLIPY_KEY)
+
+    if(NOT BINGUSCHAT_KLIPY_KEY MATCHES "^[A-Za-z0-9_-]*$")
+        message(WARNING "${BINGUSCHAT_KLIPY_KEY_FILE} does not hold a Klipy API key")
+        set(BINGUSCHAT_KLIPY_KEY "")
+    endif()
+endif()
+
+if(BINGUSCHAT_KLIPY_KEY STREQUAL "")
+    message(STATUS "GIF search: off, no Klipy API key")
+else()
+    message(STATUS "GIF search: on")
+endif()
+
 configure_file(src/build_config.hpp.in generated/build_config.hpp @ONLY)
 
 # Adwaita Sans and Adwaita Mono (SIL Open Font License 1.1), compiled into the application.
@@ -106,6 +130,12 @@ add_library(binguschat_ui STATIC
     src/emoji_shortcode.hpp
     src/formatted_text.cpp
     src/formatted_text.hpp
+    src/gif_chooser.cpp
+    src/gif_chooser.hpp
+    src/gif_image.cpp
+    src/gif_image.hpp
+    src/gif_library.cpp
+    src/gif_library.hpp
     src/guild_channels_page.cpp
     src/guild_emojis_page.cpp
     src/guild_lists_pages.cpp
@@ -155,6 +185,8 @@ add_library(binguschat_ui STATIC
     src/profile_view.hpp
     src/quick.cpp
     src/quick.hpp
+    src/saved_gifs.cpp
+    src/saved_gifs.hpp
     src/screen_capture.cpp
     src/screen_capture.hpp
     src/screen_share_dialog.cpp
@@ -253,6 +285,7 @@ qt_add_qml_module(binguschat_ui
         qml/EditFooter.qml
         qml/EmojiPanel.qml
         qml/FoundView.qml
+        qml/GifPanel.qml
         qml/GuildAuditPage.qml
         qml/GuildBansPage.qml
         qml/GuildChannelsPage.qml
@@ -341,6 +374,8 @@ qt_add_resources(binguschat_ui "icons"
         icons/feather/settings.svg
         icons/feather/sidebar.svg
         icons/feather/smile.svg
+        icons/feather/star-filled.svg
+        icons/feather/star.svg
         icons/feather/trash-2.svg
         icons/feather/user.svg
         icons/feather/video-off.svg

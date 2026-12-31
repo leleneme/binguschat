@@ -747,9 +747,10 @@ QVariantMap EmojiChooser::move(int key)
     return reveal(index);
 }
 
-EmojiPicker::EmojiPicker(QObject* parent)
+EmojiPicker::EmojiPicker(Bridge& bridge, QObject* parent)
     : QObject { parent }
     , chooser_ { new EmojiChooser { this } }
+    , gifs_ { new GifChooser { bridge, this } }
 {
     connect(chooser_, &EmojiChooser::chosen, this, [this](const QString& text, bool keep_open) {
         if (receiver_ != nullptr && chosen_) {
@@ -758,15 +759,25 @@ EmojiPicker::EmojiPicker(QObject* parent)
     });
 
     connect(chooser_, &EmojiChooser::close_requested, this, [this] { set_shown(false); });
+
+    connect(gifs_, &GifChooser::chosen, this, [this](const QString& url) {
+        set_shown(false);
+
+        if (receiver_ != nullptr && gif_chosen_) {
+            gif_chosen_(url);
+        }
+    });
 }
 
-void EmojiPicker::open(QPointF corner, bool from_right, QObject* receiver, CustomEmojis custom, Chosen chosen)
+void EmojiPicker::open(QPointF corner, bool from_right, QObject* receiver, CustomEmojis custom, Chosen chosen, GifChosen gif_chosen, bool at_gifs)
 {
     chooser_->reset(std::move(custom));
     corner_ = corner;
     from_right_ = from_right;
     receiver_ = receiver;
     chosen_ = std::move(chosen);
+    gif_chosen_ = std::move(gif_chosen);
+    at_gifs_ = at_gifs;
     shown_ = true;
     emit shown_changed();
 }

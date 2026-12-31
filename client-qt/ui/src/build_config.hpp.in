@@ -10,4 +10,7 @@ namespace binguschat::ui {
 // BINGUSCHAT_DEFAULT_ID_SERVER: the ID server the login screen uses unless the user picks another.
 inline constexpr char DEFAULT_ID_SERVER[] = R"bc(@BINGUSCHAT_DEFAULT_ID_SERVER@)bc";
 
+// From BINGUSCHAT_KLIPY_KEY_FILE; empty without one.
+inline constexpr char KLIPY_KEY[] = "@BINGUSCHAT_KLIPY_KEY@";
+
 } // namespace binguschat::ui

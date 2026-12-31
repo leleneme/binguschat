@@ -4,6 +4,7 @@
 #pragma once
 
 #include "emoji_data.hpp"
+#include "gif_chooser.hpp"
 #include "guild_store.hpp"
 
 #include <QAbstractListModel>
@@ -189,13 +190,18 @@ private:
     int current_ = -1;
 };
 
-// The emoji panel as a popup over the window, for its QML. The composer and the reaction picker share it.
+// The emoji and GIF panel as a popup over the window, for its QML. The composer and the reaction picker share it.
 class EmojiPicker : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Made by ClientPage")
 
     Q_PROPERTY(binguschat::ui::EmojiChooser* chooser READ chooser CONSTANT)
+    Q_PROPERTY(binguschat::ui::GifChooser* gifs READ gifs CONSTANT)
+
+    // Whether GIFs can be picked too, and whether the panel opens at them.
+    Q_PROPERTY(bool with_gifs READ with_gifs NOTIFY shown_changed)
+    Q_PROPERTY(bool at_gifs READ at_gifs NOTIFY shown_changed)
 
     // Set by the QML too, when the popup closes.
     Q_PROPERTY(bool shown READ shown WRITE set_shown NOTIFY shown_changed)
@@ -209,12 +215,18 @@ public:
     // Gets what is picked, and whether the panel stays open (Shift was held).
     using Chosen = std::function<void(const QString& text, bool keep_open)>;
 
-    explicit EmojiPicker(QObject* parent = nullptr);
+    using GifChosen = std::function<void(const QString& url)>;
 
-    // Opens the panel for `receiver`, which gets what is picked through `chosen` while it lives.
-    void open(QPointF corner, bool from_right, QObject* receiver, CustomEmojis custom, Chosen chosen);
+    explicit EmojiPicker(Bridge& bridge, QObject* parent = nullptr);
+
+    // Opens the panel for `receiver`, which gets what is picked through `chosen` while it lives. With
+    // `gif_chosen` the panel has GIFs too, and shows them first when `at_gifs`.
+    void open(QPointF corner, bool from_right, QObject* receiver, CustomEmojis custom, Chosen chosen, GifChosen gif_chosen = { }, bool at_gifs = false);
 
     [[nodiscard]] EmojiChooser* chooser() const noexcept { return chooser_; }
+    [[nodiscard]] GifChooser* gifs() const noexcept { return gifs_; }
+    [[nodiscard]] bool with_gifs() const noexcept { return static_cast<bool>(gif_chosen_); }
+    [[nodiscard]] bool at_gifs() const noexcept { return at_gifs_; }
     [[nodiscard]] bool shown() const noexcept { return shown_; }
     void set_shown(bool shown);
     [[nodiscard]] QPointF corner() const noexcept { return corner_; }
@@ -225,11 +237,14 @@ signals:
 
 private:
     EmojiChooser* chooser_;
+    GifChooser* gifs_;
     bool shown_ = false;
     QPointF corner_;
     bool from_right_ = false;
     QPointer<QObject> receiver_;
     Chosen chosen_;
+    GifChosen gif_chosen_;
+    bool at_gifs_ = false;
 };
 
 } // namespace binguschat::ui
