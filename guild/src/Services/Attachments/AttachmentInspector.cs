@@ -16,8 +16,8 @@ public sealed record InspectedFile(string ContentType, int? Width, int? Height)
 
 /// <summary>
 /// Decides how a file may be served, from its bytes alone. Only PNG, JPEG, GIF and WebP with readable
-/// dimensions count as images; everything else, SVG and HTML included, is application/octet-stream and only
-/// ever served as a download.
+/// dimensions count as images. MP4, QuickTime, WebM, Matroska and AVI are videos, and everything else, SVG and
+/// HTML included, is application/octet-stream; both are only ever served as a download.
 /// </summary>
 public static class AttachmentInspector
 {
@@ -26,6 +26,9 @@ public static class AttachmentInspector
     // Large EXIF blocks can push a JPEG's size marker deep into the file.
     private const int HeaderBytes = 512 * 1024;
     private const int MaxDimension = 65535;
+
+    // A Matroska header names its format within its first few elements.
+    private const int MatroskaHeaderBytes = 64;
 
     public static async Task<InspectedFile> InspectAsync(string path, CancellationToken cancellationToken)
     {
@@ -46,7 +49,8 @@ public static class AttachmentInspector
 
         if (size is not var (width, height) || width is < 1 or > MaxDimension || height is < 1 or > MaxDimension)
         {
-            return new InspectedFile(Binary, null, null);
+            // Videos get no dimensions: having them is what makes an attachment an image.
+            return new InspectedFile(IsoMedia(header) ?? Matroska(header) ?? Avi(header) ?? Binary, null, null);
         }
 
         return new InspectedFile(type, width, height);
@@ -149,6 +153,53 @@ public static class AttachmentInspector
 
         return null;
     }
+
+    private static string? IsoMedia(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 12 || !data[4..8].SequenceEqual("ftyp"u8))
+        {
+            return null;
+        }
+
+        var brand = Encoding.ASCII.GetString(data[8..12]);
+
+        // HEIC and AVIF pictures and M4A audio share this container, so only brands known to be video count.
+        return brand switch
+        {
+            "qt  " => "video/quicktime",
+            "mp41" or "mp42" or "avc1" or "dash" or "M4V " or "MSNV" => "video/mp4",
+            _ when brand.StartsWith("iso", StringComparison.Ordinal) || brand.StartsWith("3g", StringComparison.Ordinal) => "video/mp4",
+            _ => null
+        };
+    }
+
+    private static string? Matroska(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < MatroskaHeaderBytes || !data[..4].SequenceEqual(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }))
+        {
+            return null;
+        }
+
+        // The DocType element: its ID, one byte of length, then the name.
+        var header = data[..MatroskaHeaderBytes];
+        int element = header.IndexOf(new byte[] { 0x42, 0x82 });
+
+        if (element < 0 || element + 3 > header.Length)
+        {
+            return null;
+        }
+
+        var name = header[(element + 3)..];
+
+        return name.StartsWith("webm"u8) ? "video/webm"
+            : name.StartsWith("matroska"u8) ? "video/matroska"
+            : null;
+    }
+
+    private static string? Avi(ReadOnlySpan<byte> data) =>
+        data.Length >= 12 && data[..4].SequenceEqual("RIFF"u8) && data[8..12].SequenceEqual("AVI "u8)
+            ? "video/vnd.avi"
+            : null;
 
     /// <summary>
     /// A filename that is safe to store and send back: no directories, control or reserved characters,

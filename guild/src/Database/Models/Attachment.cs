@@ -19,7 +19,7 @@ public sealed class Attachment
 
     public string Filename { get; set; } = "";
 
-    // Detected from the file's bytes, never taken from the upload: an image type or application/octet-stream.
+    // Detected from the file's bytes, never taken from the upload: an image or video type, or application/octet-stream.
     public string ContentType { get; set; } = "application/octet-stream";
     public long Size { get; set; }
     public int? Width { get; set; }

@@ -276,10 +276,11 @@ is optional then). Downloading `url` needs an active member's bearer session;
 uploads you have not sent yet are visible only to you and expire after an hour.
 
 The server decides the type from the file's bytes: only PNG, JPEG, GIF and WebP
-are images and are shown inline. Everything else (SVG and HTML included) is
-served as a download with a sandboxing Content-Security-Policy. Configure the
-storage directory and size limit in `[attachments]`; back the directory up with
-the database.
+are images and are shown inline. MP4, QuickTime, WebM, Matroska and AVI get a
+`video/` type. They and everything else (SVG and HTML included) are served as
+a download with a sandboxing Content-Security-Policy. Configure the storage
+directory and size limit in `[attachments]`; back the directory up with the
+database.
 
 ## Search
 

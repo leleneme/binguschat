@@ -150,6 +150,68 @@ public sealed class AttachmentTests
         Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect([0xFF, 0xD8, 0xFF, 0xDA, 0, 2]).ContentType);
     }
 
+    [Fact]
+    public async Task Videos_are_detected_from_bytes_and_served_as_downloads()
+    {
+        var member = await App.JoinAsync();
+
+        var upload = await UploadAsync(member.Token, IsoMedia("isom"), "clip.txt", "text/plain");
+        Assert.Equal(("video/mp4", (int?)null, (int?)null), (upload.ContentType, upload.Width, upload.Height));
+
+        using var download = await App.Client(member.Token).GetAsync($"/attachments/{upload.Id}");
+        await TestApplication.ExpectAsync(download, HttpStatusCode.OK);
+        Assert.Equal("video/mp4", download.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("attachment", download.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal("default-src 'none'; sandbox", download.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    [Fact]
+    public void Each_video_container_has_its_type()
+    {
+        Assert.Equal("video/mp4", AttachmentInspector.Inspect(IsoMedia("mp42")).ContentType);
+        Assert.Equal("video/mp4", AttachmentInspector.Inspect(IsoMedia("3gp6")).ContentType);
+        Assert.Equal("video/quicktime", AttachmentInspector.Inspect(IsoMedia("qt  ")).ContentType);
+        Assert.Equal("video/webm", AttachmentInspector.Inspect(Matroska("webm")).ContentType);
+        Assert.Equal("video/matroska", AttachmentInspector.Inspect(Matroska("matroska")).ContentType);
+        Assert.Equal("video/vnd.avi", AttachmentInspector.Inspect("RIFF\0\0\0\0AVI LIST"u8).ContentType);
+    }
+
+    [Fact]
+    public void Pictures_audio_and_truncated_files_are_not_videos()
+    {
+        foreach (var brand in new[] { "heic", "avif", "mif1", "M4A " })
+        {
+            Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect(IsoMedia(brand)).ContentType);
+        }
+
+        Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect("RIFF\0\0\0\0WAVEfmt "u8).ContentType);
+        Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect(IsoMedia("isom")[..10]).ContentType);
+        Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect(Matroska("other")).ContentType);
+
+        // Cut anywhere, a header is refused rather than read past its end.
+        var webm = Matroska("webm");
+
+        for (int length = 0; length < webm.Length; length++)
+        {
+            Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect(webm.AsSpan(0, length)).ContentType);
+        }
+
+        // The DocType's ID as the last bytes looked at.
+        var late = new byte[64];
+        new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }.CopyTo(late, 0);
+        new byte[] { 0x42, 0x82 }.CopyTo(late, 62);
+        Assert.Equal(AttachmentInspector.Binary, AttachmentInspector.Inspect(late).ContentType);
+    }
+
+    private static byte[] IsoMedia(string brand) =>
+        [0, 0, 0, 0x18, .. "ftyp"u8, .. Encoding.ASCII.GetBytes(brand), 0, 0, 2, 0, .. "isommp41"u8];
+
+    private static byte[] Matroska(string format)
+    {
+        byte[] start = [0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 1, 0x42, 0x82, (byte)(0x80 | format.Length), .. Encoding.ASCII.GetBytes(format)];
+        return [.. start, .. new byte[64 - start.Length]];
+    }
+
     private static async Task<AttachmentResponse> UploadAsync(string token, byte[] content, string filename, string contentType = "image/png")
     {
         using var response = await App.UploadAsync(token, content, filename, contentType);
