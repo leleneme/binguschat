@@ -23,7 +23,7 @@ ROADMAP AND NOTES
   - [X] Everything works
   - [X] Hardware acceleration on Linux (VA-API and NVENC)
   - [~] Windows support (Almost done, missing hardware acceleration)
-- [ ] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
+- [X] Gif picker (+ when a URL is a image/gif, show it as an image/gif, not a plain URL)
 - [ ] URL previews (embeds) and Youtube preview (will it need webviews?)
 - [ ] Video player for attachments and video URLs
 - [ ] Use system keychain for tokens and other sensitive data
@@ -36,12 +36,12 @@ ROADMAP AND NOTES
 - [ ] Plugins/Applications (Slash commands, and traditional messaging bots)
 - [ ] "Open with Binguschat" browser thingy
 - [ ] Spell checking
-- [ ] E2EE and secure direct messaging
 
 ### Release 1.0:
 - [ ] Server-side profile (nicknames, custom PFP per-server)
 - [ ] Soundboard (client + server-side audios)
 - [ ] Polls
+- [ ] E2EE and secure direct messaging
 
 ## Bugs:
 
